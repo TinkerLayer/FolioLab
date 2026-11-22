@@ -1,0 +1,27 @@
+\chapter{Methoden}
+\label{ch:methods}
+
+Die interessierende Größe wird modelliert als
+\begin{equation}
+  y(t) = A\left(1 - e^{-t/\tau}\right) + \varepsilon,
+  \label{eq:model}
+\end{equation}
+wobei $\tau$ eine Zeitkonstante und $\varepsilon$ Rauschen ist~\cite{mittelbach2004}.
+
+\section{Parameter}
+\Cref{tab:params} listet die verwendeten Parameter auf.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Modellparameter.}
+  \label{tab:params}
+  \begin{tabular}{llr}
+    \toprule
+    Symbol & Bedeutung & Wert \\
+    \midrule
+    $A$    & Amplitude        & 5,0 \\
+    $\tau$ & Zeitkonstante    & 3,2\,s \\
+    $\sigma$ & Rauschniveau   & 0,1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

@@ -7,6 +7,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
+import labstyle  # noqa: E402
+
 COLORS = ["#b45309", "#007b83", "#4338ca", "#15803d", "#a21caf", "#c2410c", "#0369a1", "#be123c"]
 INK, MUTED, GRIDC = "#1f1d24", "#625d6b", "#e4e1ea"
 
@@ -24,7 +26,7 @@ def _fmt(v, lang, nd=0):
     return s.replace(".", ",") if lang == "de" else s
 
 
-def _style(ax, xlab=None, ylab=None):
+def _style(ax, xlab=None, ylab=None, lang="de"):
     if xlab:
         ax.set_xlabel(xlab, color=INK)
     if ylab:
@@ -34,6 +36,7 @@ def _style(ax, xlab=None, ylab=None):
     for s in ("top",):
         ax.spines[s].set_visible(False)
     ax.tick_params(colors=MUTED, labelsize=8.5)
+    labstyle.comma_ticks(ax, lang)                       # decimal comma in German, point in English, true minus
 
 
 def xlabel(x, lang):
@@ -63,13 +66,14 @@ def fig_tg_dtg(a, lang="de", x="T", show_steps=True):
     dtg = -(d.get("dT") if xk == "T" else d.get("dt"))
     fig, ax = plt.subplots(figsize=(6.6, 3.8))
     ax.plot(xs, m, color=COLORS[0], lw=1.2, label="TG")
-    _style(ax, xlabel(xk, lang), "Masse [%]" if lang == "de" else "Mass [%]")
+    _style(ax, xlabel(xk, lang), "Masse [%]" if lang == "de" else "Mass [%]", lang)
     ax2 = ax.twinx()
     ok = np.isfinite(dtg)
     _part(ax2.plot(xs[ok], dtg[ok], color=COLORS[1], lw=0.9, label="DTG"), "dtg")
     ax2.set_ylabel(("DTG, −dm/dT [%/°C]" if xk == "T" else "DTG, −dm/dt [%/min]") if lang == "de" else
                    ("DTG, −dm/dT [%/°C]" if xk == "T" else "DTG, −dm/dt [%/min]"), color=COLORS[1])
     ax2.tick_params(colors=MUTED, labelsize=8.5)
+    labstyle.comma_ticks(ax2, lang, x=False)
     ax2.spines["top"].set_visible(False)
     if show_steps:
         for s in a.steps:
@@ -116,8 +120,8 @@ def fig_overlay(series, lang="de", x="T"):
         d = np.asarray(s["dtg"], float)
         ok = np.isfinite(d)
         _part(a2.plot(np.asarray(s["x"])[ok], d[ok], color=c, lw=0.9), s.get("part"))
-    _style(a1, None, "Masse [%]" if lang == "de" else "Mass [%]")
-    _style(a2, xlabel(x, lang), "DTG [%/°C]" if x == "T" else "DTG [%/min]")
+    _style(a1, None, "Masse [%]" if lang == "de" else "Mass [%]", lang)
+    _style(a2, xlabel(x, lang), "DTG [%/°C]" if x == "T" else "DTG [%/min]", lang)
     a1.legend(fontsize=7.5, frameon=False, loc="lower left")
     fig.tight_layout()
     return fig
@@ -140,7 +144,7 @@ def fig_search(grid, q, hits, lang="de", qname=""):
         sh = f", {h['shift']:+d} K" if h.get("shift") else ""
         _part(ax.text(grid[0], off + 0.95, f"{i + 1}. {h['name']} ({_fmt(h['hqi'], lang, 1)}{sh}) · {ref_tag(h, lang)}",
                       fontsize=7.3, color=c, va="top"), f"treffer{i + 1}")
-    _style(ax, xlabel("T", lang), "DTG, normiert" if lang == "de" else "DTG, normalised")
+    _style(ax, xlabel("T", lang), "DTG, normiert" if lang == "de" else "DTG, normalised", lang)
     ax.set_yticks([])
     fig.tight_layout()
     return fig
@@ -159,12 +163,12 @@ def fig_mixture(grid, q, combo, lang="de", qname=""):
         _part(a1.plot(grid, y, color=COLORS[(i + 1) % len(COLORS)], lw=0.8,
                       label=f"{c['name']} ({_fmt(100 * c['frac'], lang)} %) · {ref_tag(c, lang)}"), f"komponente{i + 1}")
     a1.legend(fontsize=7, frameon=False, loc="upper left")
-    _style(a1, None, "DTG [%/°C]")
+    _style(a1, None, "DTG [%/°C]", lang)
     r = np.asarray(combo["residual"], float)
     m = np.isfinite(r)
     a2.plot(grid[m], r[m], color=MUTED, lw=0.8)
     a2.axhline(0, color=GRIDC, lw=0.8)
-    _style(a2, xlabel("T", lang), "Rest" if lang == "de" else "Residual")
+    _style(a2, xlabel("T", lang), "Rest" if lang == "de" else "Residual", lang)
     fig.tight_layout()
     return fig
 
@@ -183,6 +187,7 @@ def fig_composition(comp, lang="de"):
     for s in ("top", "right", "left"):
         ax.spines[s].set_visible(False)
     ax.tick_params(colors=MUTED, labelsize=8)
+    labstyle.comma_ticks(ax, lang, y=False)
     ax.set_xlabel("Anteil [%]" if lang == "de" else "Fraction [%]", color=INK)
     from matplotlib.patches import Patch
     ax.legend([Patch(color=COLORS[i % len(COLORS)]) for i in range(len(rows))], [r["name"] for r in rows],
@@ -201,10 +206,10 @@ def fig_deconv(dc, lang="de", qname=""):
         a1.fill_between(x, 0, p["y"], color=c, alpha=0.18, lw=0)
         a1.plot(x, p["y"], color=c, lw=0.8, label=f"{p['name']}: {_fmt(p['x0'], lang)} °C, {_fmt(p['area'], lang, 1)} %")
     a1.legend(fontsize=7, frameon=False, loc="upper left")
-    _style(a1, None, "−dm/dT [%/°C]")
+    _style(a1, None, "−dm/dT [%/°C]", lang)
     a2.plot(x, dc["residual"], color=MUTED, lw=0.8)
     a2.axhline(0, color=GRIDC, lw=0.8)
-    _style(a2, xlabel("T", lang), "Rest" if lang == "de" else "Residual")
+    _style(a2, xlabel("T", lang), "Rest" if lang == "de" else "Residual", lang)
     fig.tight_layout()
     return fig
 
@@ -233,7 +238,7 @@ def fig_dsc(run, dsc, lang="de"):
     unit = {"mW": "mW", "W/g": "W/g", "uV": "µV"}[dsc["unit"]]
     ax.annotate("exo ↑" if dsc["sign"] == "exo_up" else "endo ↑", (0.01, 0.97), xycoords="axes fraction", fontsize=7,
                 color=MUTED, va="top")
-    _style(ax, xlabel("T", lang), ("Wärmestrom" if lang == "de" else "Heat flow") + f" [{unit}]")
+    _style(ax, xlabel("T", lang), ("Wärmestrom" if lang == "de" else "Heat flow") + f" [{unit}]", lang)
     fig.tight_layout()
     return fig
 
@@ -246,7 +251,7 @@ def fig_kinetics(res, lang="de", methods=("friedman", "ofw", "kas", "vyazovkin")
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(6.8, 3.2))
     for i, c in enumerate(res["curves"]):
         a1.plot(c["T"], c["a"], color=COLORS[i % len(COLORS)], lw=1.0, label=f"{_fmt(c['beta'], lang, 0 if c['beta'] == int(c['beta']) else 1)} K/min")
-    _style(a1, xlabel("T", lang), "Umsatz α" if lang == "de" else "Conversion α")
+    _style(a1, xlabel("T", lang), "Umsatz α" if lang == "de" else "Conversion α", lang)
     a1.legend(fontsize=7, frameon=False)
     for i, m in enumerate(methods):
         rows = res["iso"]["methods"].get(m) or []
@@ -257,7 +262,7 @@ def fig_kinetics(res, lang="de", methods=("friedman", "ofw", "kas", "vyazovkin")
         ci = [r["ci"] or 0 for r in rows]
         a2.errorbar(al, E, yerr=ci if any(ci) else None, color=COLORS[(i + 1) % len(COLORS)], lw=1.0, ms=3, marker="o",
                     capsize=2, label=METHOD_LABEL[m])
-    _style(a2, "α", "Eₐ [kJ/mol]")
+    _style(a2, "α", "Eₐ [kJ/mol]", lang)
     a2.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig

@@ -7,6 +7,9 @@ Pendel ...) stehen auf auto=False und werden nur auf Wunsch benutzt.
 from __future__ import annotations
 
 import ast
+import re
+import threading
+from contextlib import contextmanager
 
 from . import expr as E          # legt sdk/python in den Suchpfad
 from . import render as R
@@ -56,6 +59,7 @@ class Equation:
         self.source = None
         lhs, rhs = text.split("=", 1)
         self.lhs, self.rhs = E.parse(lhs), E.parse(rhs)
+        self.show_lhs, self.show_rhs = self.lhs, self.rhs   # Anzeige; eigene Gleichungen rechnen evtl. mit Umrechnung
         over = vars or {}
         clash = set(over) & set(U.CONSTANTS)
         if clash:
@@ -100,11 +104,13 @@ class Equation:
         return self._iso[sym]
 
     def to_dict(self, lang="de"):
-        tex, html = R.render(ast.Compare(left=self.lhs, ops=[ast.Eq()], comparators=[self.rhs]))
+        tex, html = R.render(ast.Compare(left=self.show_lhs, ops=[ast.Eq()], comparators=[self.show_rhs]))
+        src = self.source or {}
         return {"id": self.id, "cat": self.cat, "sub": self.sub, "de": self.de, "en": self.en, "text": self.text,
                 "tex": tex, "html": html, "vars": [{**v, "html": R.sym_html(v["sym"]), "tex": R.sym_tex(v["sym"])} for v in self.vars],
                 "consts": self.consts, "auto": self.auto, "note": self.note, "note_en": self.note_en, "target": self.target,
-                "source": self.source, "source_short": labcite.short(self.source), "source_text": labcite.text(self.source)}
+                "source": self.source, "source_short": labcite.short(src) if src else "",
+                "source_text": labcite.text(src) if src else ""}
 
 
 _RAW = []
@@ -1155,13 +1161,148 @@ BY_ID = {e.id: e for e in EQUATIONS}
 CATEGORY_EN = {"Mechanik": "Mechanics", "Festigkeitslehre": "Strength of materials", "Geometrie": "Geometry",
                "Wärmelehre": "Heat", "Fluidmechanik": "Fluid mechanics", "Elektrotechnik": "Electrical engineering",
                "Optik und Mikroskopie": "Optics and microscopy", "Chemie": "Chemistry", "Werkstoffkunde": "Materials science",
-               "Mathematik": "Mathematics"}
+               "Mathematik": "Mathematics", "Eigene Gleichungen": "Own equations"}
+# English names of the formula sections (sub-categories of the formula tree); a section made from an own equation's tag keeps its name
+SUB_EN = {"Kinematik": "Kinematics", "Freier Fall und Wurf": "Free fall and projectile motion", "Kreisbewegung": "Circular motion",
+          "Dynamik": "Dynamics", "Energie und Leistung": "Energy and power", "Schwingungen und Wellen": "Oscillations and waves",
+          "Spannung und Dehnung": "Stress and strain", "Zugversuch": "Tensile test", "Biegung": "Bending",
+          "Torsion und Knickung": "Torsion and buckling", "Behälter": "Vessels", "Bruchmechanik": "Fracture mechanics", "Härte": "Hardness",
+          "Flächen": "Areas", "Körper": "Solids", "Wärme und Temperatur": "Heat and temperature", "Wärmeübertragung": "Heat transfer",
+          "Gase": "Gases", "Hydrostatik": "Hydrostatics", "Strömung": "Flow", "Gleichstrom": "Direct current",
+          "Felder, Kondensator, Spule": "Fields, capacitor, coil", "Wechselstrom": "Alternating current", "Licht": "Light",
+          "Abbildung und Mikroskop": "Imaging and microscope", "Stoffmenge und Konzentration": "Amount of substance and concentration",
+          "Säuren und Basen": "Acids and bases", "Löslichkeit und Gleichgewicht": "Solubility and equilibrium",
+          "Thermodynamik": "Thermodynamics", "Elektrochemie": "Electrochemistry", "Kolligative Eigenschaften": "Colligative properties",
+          "Radioaktivität": "Radioactivity", "Kinetik und Spektroskopie": "Kinetics and spectroscopy",
+          "Laborpraxis und grüne Kennzahlen": "Lab practice and green metrics", "Kristallographie": "Crystallography",
+          "Defekte und Diffusion": "Defects and diffusion", "Phasen und Umwandlungen": "Phases and transformations",
+          "Verformung und Festigkeit": "Deformation and strength", "Kriechen": "Creep", "Ermüdung": "Fatigue",
+          "Bruch und Zuverlässigkeit": "Fracture and reliability", "Verbundwerkstoffe": "Composites", "Polymere": "Polymers",
+          "Elektrische und thermische Eigenschaften": "Electrical and thermal properties", "Korrosion": "Corrosion",
+          "Stahl und Wärmebehandlung": "Steel and heat treatment", "Werkstoffauswahl": "Materials selection",
+          "Algebra und Trigonometrie": "Algebra and trigonometry", "Allgemein": "General"}
+OWN_CAT = "Eigene Gleichungen"
+_TL = threading.local()
+
+
+def own_id(iid) -> str:
+    return f"own:{iid}"
+
+
+def _own_kind(name: str, unit: str) -> str:
+    """Grössenart einer Variablen: aus ihrer Einheit, sonst aus dem Namen (erster Buchstabe), sonst reine Zahl."""
+    if unit:
+        return U.kind_for_unit(unit)
+    from . import recognize as RC
+    r = RC.recognize(name, "", None, "de")
+    return r["best"]["kind"] if r.get("confident") else "number"
+
+
+def _in_unit(name: str, unit: str) -> str | None:
+    """Ausdruck für die Variable in der angegebenen Einheit; None, wenn sie schon SI-kohärent ist."""
+    if not unit:
+        return None
+    b = float(U.from_si(0.0, unit))
+    a = float(U.from_si(1.0, unit)) - b
+    if abs(a - 1) < 1e-12 and abs(b) < 1e-12:
+        return None
+    return f"({name}*{a!r}{'+' + repr(b) if b > 0 else repr(b) if b < 0 else ''})"
+
+
+def own_equation(item: dict) -> Equation:
+    """Gleichung aus der Bibliothek. Eine angegebene Einheit einer Variablen gilt für die Formel: Zahlenwertgleichungen
+    wie HV = 0.1891*F/d^2 (d in mm) rechnen dadurch richtig, obwohl der Rechner intern in SI arbeitet."""
+    sym, expr = str(item.get("sym") or "").strip(), str(item.get("expr") or "").strip()
+    if not sym or not expr:
+        raise ValueError("Gleichung unvollständig")
+    units = {str(k): str(v).strip() for k, v in (item.get("var_units") or {}).items() if str(v).strip()}
+    if item.get("unit"):
+        units.setdefault(sym, str(item["unit"]).strip())
+    shown = f"{sym} = {expr}"
+    names = [n for n in dict.fromkeys(R.names_in(E.parse(sym)) + R.names_in(E.parse(expr))) if n not in U.CONSTANTS]
+    spec = {}
+    calc = shown
+    for n in names:
+        k = U.ensure_kind(_own_kind(n, units.get(n, "")))
+        spec[E.plain_name(n)] = f"{k.key}|{k.de}|{k.en}"
+        rep = _in_unit(n, units.get(n, ""))
+        if rep:
+            calc = re.sub(rf"(?<![\w.]){re.escape(n)}(?![\w(])", rep, calc)
+    name = str(item.get("name") or item.get("label") or sym)
+    tags = item.get("tags") or []
+    eq = Equation(own_id(item["id"]), OWN_CAT, str(tags[0]) if tags else "Allgemein", calc, name,
+                  str(item.get("name_en") or name), spec, auto=False,
+                  note=str(item.get("description") or "")[:300], note_en=str(item.get("description") or "")[:300])
+    if calc != shown:
+        left, right = shown.split("=", 1)
+        eq.show_lhs, eq.show_rhs = E.parse(left), E.parse(right)
+        where = ", ".join(f"{n} in {units[n]}" for n in names if units.get(n))
+        eq.note = "; ".join(x for x in (eq.note, f"Zahlenwertgleichung: {where}") if x)
+        eq.note_en = "; ".join(x for x in (eq.note_en, f"Numerical-value equation: {where}") if x)
+    eq.source = item.get("source") if isinstance(item.get("source"), dict) else None
+    eq.source_key = None
+    eq.own_item = {k: item.get(k) for k in ("id", "sym", "expr", "unit", "var_units", "name", "name_en", "tags",
+                                            "description", "source")}
+    return eq
+
+
+def set_own(items) -> list[str]:
+    """Eigene Gleichungen einhängen. Die Listen werden neu gebunden, damit laufende Rechnungen nichts Halbes sehen."""
+    global EQUATIONS, BY_ID
+    base = [e for e in EQUATIONS if not e.id.startswith("own:")]
+    own, errs = [], []
+    for it in items or []:
+        try:
+            own.append(own_equation(it))
+        except (ValueError, KeyError, TypeError, SyntaxError, E.CalcError, U.UnitError) as e:
+            errs.append(f"{it.get('name') or it.get('sym')}: {e}")
+    EQUATIONS = base + own
+    BY_ID = {e.id: e for e in EQUATIONS}
+    return errs
+
+
+def eq_by_id(iid):
+    """Formel zu einer Kennung; ein Bericht rechnet mit der Kopie, die er beim Erstellen gespeichert hat."""
+    over = getattr(_TL, "over", None)
+    return (over or {}).get(iid) or BY_ID.get(iid)
+
+
+@contextmanager
+def using(copies):
+    """Eigene Gleichungen eines Berichts für diesen Thread: Aktualisieren übersteht Ändern und Löschen."""
+    over = {}
+    for it in copies or []:
+        try:
+            eq = own_equation(it)
+            over[eq.id] = eq
+        except (ValueError, KeyError, TypeError, SyntaxError, E.CalcError, U.UnitError):
+            continue
+    old = getattr(_TL, "over", None)
+    _TL.over = over
+    try:
+        yield
+    finally:
+        _TL.over = old
+
+
+def own_copies(env_lists) -> list[dict]:
+    """Kopien der eigenen Gleichungen, die in den Blättern einer Anfrage verwendet werden."""
+    out, seen = [], set()
+    for env in env_lists or []:
+        for it in (env.get("items") or []) if isinstance(env, dict) else []:
+            iid = it.get("eq") if isinstance(it, dict) else None
+            if isinstance(iid, str) and iid.startswith("own:") and iid not in seen and iid in BY_ID:
+                seen.add(iid)
+                out.append(BY_ID[iid].own_item)
+    return out
 
 
 def symbols_list():
     """Alle in der Sammlung vorkommenden (Symbol, Groessenart) mit Bezeichnung, fuer Vorschlaege."""
     seen, out = set(), []
     for e in EQUATIONS:
+        if e.id.startswith("own:"):
+            continue
         for v in e.vars:
             key = (v["sym"], v["kind"])
             if key in seen:

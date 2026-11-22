@@ -1,6 +1,8 @@
 {
   "name": "Plots & diagrams (pgfplots / TikZ)",
   "description": "Function plots, plots from CSV data, bar charts, 3D surfaces and TikZ diagrams.",
+  "name_de": "Diagramme (pgfplots / TikZ)",
+  "description_de": "Funktionsplots, Plots aus CSV-Daten, Balkendiagramme, 3D-Flächen und TikZ-Skizzen.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 5,

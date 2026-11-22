@@ -7,6 +7,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
+import labstyle  # noqa: E402
+
 from .readers import ylabel  # noqa: E402
 
 COLORS = ["#007b83", "#c2410c", "#4338ca", "#15803d", "#a21caf", "#b45309", "#0369a1", "#be123c"]
@@ -22,6 +24,7 @@ def _style(ax, lang, yunit=None, ylab=None):
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     ax.tick_params(colors=MUTED, labelsize=8.5)
+    labstyle.comma_ticks(ax, lang)                       # decimal comma in German, point in English, true minus
 
 
 def _part(arts, pid):
@@ -83,6 +86,30 @@ def fig_spectra(series, yunit, lang="de", peaks=None, regions=None, stacked=Fals
     if len(series) > 1:
         ax.legend(fontsize=7.5, frameon=False, loc="best")
     fig.tight_layout()
+    return fig
+
+
+def fig_fit(res: dict, lang="de", name=""):
+    """Band fit: data and sum of the bands above, the single bands with the baseline, the residual below."""
+    x, y, fit = res["x"], res["y"], res["fit"]
+    fig, (ax, ar) = plt.subplots(2, 1, figsize=(6.6, 4.2), sharex=True, gridspec_kw={"height_ratios": [3, 1], "hspace": 0.08})
+    _part(ax.plot(x, y, color=INK, lw=1.0, label="Messung" if lang == "de" else "Data"), "daten")
+    _part(ax.plot(x, fit, color="#c2410c", lw=1.2, ls="--", label="Anpassung" if lang == "de" else "Fit"), "summe")
+    for i, cv in enumerate(res["components"]):
+        _part(ax.plot(x, cv, color=COLORS[i % len(COLORS)], lw=0.9), "banden")
+    ar.plot(x, y - fit, color=MUTED, lw=0.8)
+    ar.axhline(0, color=GRIDC, lw=0.6)
+    ax.set_xlim(float(x.max()), float(x.min()))
+    _style(ax, lang, ylab=ylabel(res.get("basis", "A"), lang))
+    ax.set_xlabel("")
+    ar.set_ylabel("Rest" if lang == "de" else "Residual", color=INK, fontsize=8)
+    ar.set_xlabel("Wellenzahl [cm⁻¹]" if lang == "de" else "Wavenumber [cm⁻¹]", color=INK)
+    ar.grid(True, color=GRIDC, lw=0.6)
+    ar.tick_params(colors=MUTED, labelsize=8)
+    labstyle.comma_ticks(ar, lang)
+    for s in ("top", "right"):
+        ar.spines[s].set_visible(False)
+    ax.legend(fontsize=7.5, frameon=False, loc="best")
     return fig
 
 

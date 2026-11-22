@@ -5,7 +5,7 @@ and the mechanics and lab data of a materials lab (laminates, fatigue, Weibull, 
 Every value and every equation has a source; anything that is computed or drawn schematically, rather than measured,
 says so in the page, the figure and the report.
 
-Module version: see `module.json` (currently 0.5.0). Methods, formulas, defaults, limits and test references:
+Module version: see `module.json` (currently 0.7.1). Methods, formulas, defaults, limits and test references:
 [docs/methods/werkstoffe.md](../../docs/methods/werkstoffe.md).
 
 ## Starting
@@ -19,10 +19,14 @@ The page starts in German; **DE | EN** in the header switches the language.
 
 ## The page at a glance
 
-- **Search (`Ctrl+K`, field in the header):** one search over tools, views and modes, materials (names, aliases,
-  designations), phase diagrams, crystal phases and compendium entries, grouped by kind. Enter opens the tool with the
-  material or view set; Shift+Enter opens a material in *Struktur*. With an empty field it lists the last used tools and
-  all tools by task.
+- **Search (`Ctrl+K`, field in the header):** one search over tools, views and modes, quantities (yield strength,
+  Poisson's ratio, thermal conductivity, ... in German and English; a hit opens *Auswahl* with that property on the axis),
+  methods and equations (Scherrer, Williamson–Hall, Basquin, Goodman, Larson–Miller, Tafel, ...), materials (names,
+  aliases, designations and their property statements), phase diagrams, crystal phases and compendium entries with
+  their statements, grouped by kind and ranked (exact name first, then names, then body text). A query in one language
+  finds the other language's text. Enter opens the tool with the material or view set; Shift+Enter opens a material in
+  *Struktur*. With an empty field it lists the last used tools and all tools by task. The compendium list has the same
+  search.
 - **Rail on the left:** three groups by task: **Auswahl & Kennwerte**, **Struktur & Gefüge**, **Prüfen & Auswerten**.
 - **Tabs on the right:** the tools of the group, last used first. The order is set when you enter a group, so no tab
   moves under the pointer; the rest are under **Mehr ▾**.

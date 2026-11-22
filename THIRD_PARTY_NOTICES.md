@@ -37,7 +37,19 @@ shipped by the project.
 | [Node.js](https://nodejs.org/) | portable build, current LTS at install time | MIT and others (see its LICENSE) |
 | [Monaco Editor](https://github.com/microsoft/monaco-editor) (`monaco-editor`) | 0.52.2 | MIT |
 | [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | 4.10.38 | Apache-2.0 |
+| [nspell](https://github.com/wooorm/nspell) | 2.1.5 | MIT |
+| [is-buffer](https://github.com/feross/is-buffer) (used by nspell) | 2.0.5 | MIT |
+| [dictionary-en](https://github.com/wooorm/dictionaries) (`dictionary-en`, English spelling dictionary) | 4.0.0 | MIT AND BSD |
+| [dictionary-de](https://github.com/wooorm/dictionaries) (`dictionary-de`, German spelling dictionary) | 3.0.0 | GPL-2.0 OR GPL-3.0 |
 | [MiKTeX](https://miktex.org/) and the LaTeX packages it installs on demand | current at install time | LPPL and others, per package |
+
+The four spell-check packages (nspell, is-buffer, dictionary-en, dictionary-de) serve the editor's spell check. They are
+installed from the npm registry by `npm install` and used unmodified, as they are: the repository does not contain,
+copy or convert any of their files. **`dictionary-de` is a separate, GPL-licensed data package installed through npm.
+It is not covered by this project's MIT licence;** its own licence (GPL-2.0 or GPL-3.0, at your choice) applies to it,
+and its licence text ships inside the package (`node_modules/dictionary-de/license`). The hub reads the dictionary
+files at run time in a separate worker thread; nothing is sent over the network. Without these packages the hub runs
+as before and the spell check reports what is missing.
 
 ### Python packages (installed with pip from `requirements*.txt`)
 
@@ -48,6 +60,7 @@ shipped by the project.
 | Pillow | MIT-CMU (HPND) | yes |
 | openpyxl | MIT | yes |
 | reportlab | BSD-3-Clause | yes |
+| SymPy (brings mpmath, BSD-3-Clause) | BSD-3-Clause | yes (exact matrix analysis and solving for variables; without it the numeric checks still work) |
 | xlrd | BSD-3-Clause | optional (.xls files) |
 | pyarrow | Apache-2.0 | optional (Parquet files) |
 | pyngb | MIT | optional (NETZSCH .ngb files) |

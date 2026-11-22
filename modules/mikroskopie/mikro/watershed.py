@@ -78,13 +78,32 @@ def _dil8(a: np.ndarray, fill) -> np.ndarray:
 
 def _reconstruct(seed: np.ndarray, lim: np.ndarray) -> np.ndarray:
     """Morphologische Rekonstruktion durch Dilatation (8er-Nachbarschaft) von seed unter lim."""
+    # Der erste Durchgang laeuft ueber das ganze Bild, danach werden nur noch die Nachbarn der zuletzt geaenderten Pixel
+    # neu berechnet (Wellenfront). Der Fixpunkt ist derselbe wie bei der Iteration ueber das ganze Bild, die Werte
+    # stammen immer aus seed und lim; die Zahl der Durchgaenge hat aber keinen Einfluss mehr auf die Laufzeit pro Pixel.
     g = np.minimum(seed, lim)
-    for _ in range(int(g.shape[0] * g.shape[1])):
-        n = np.minimum(_dil8(g, -np.inf), lim)
-        if np.array_equal(n, g):
+    first = np.minimum(_dil8(g, -np.inf), lim)
+    changed = first != g
+    if not changed.any():
+        return g
+    H, W = g.shape
+    gp = np.pad(first, 1, constant_values=-np.inf).ravel()
+    lp = np.pad(lim, 1, constant_values=-np.inf).ravel()
+    Wp = W + 2
+    offs = np.array([-Wp - 1, -Wp, -Wp + 1, -1, 1, Wp - 1, Wp, Wp + 1], dtype=np.int64)
+    ys, xs = np.nonzero(changed)
+    front = (ys + 1).astype(np.int64) * Wp + (xs + 1)
+    while front.size:
+        cand = _uniq((front[:, None] + offs[None, :]).ravel())
+        cand = cand[lp[cand] > gp[cand]]                       # nur wo lim noch Luft nach oben laesst
+        if not cand.size:
             break
-        g = n
-    return g
+        best = np.minimum(gp[cand[:, None] + offs[None, :]].max(axis=1), lp[cand])
+        up = best > gp[cand]
+        cand = cand[up]
+        gp[cand] = best[up]
+        front = cand
+    return gp.reshape(H + 2, Wp)[1:-1, 1:-1].copy()
 
 
 def hmax_markers(f: np.ndarray, mask: np.ndarray, h: float) -> np.ndarray:
@@ -98,10 +117,56 @@ def hmax_markers(f: np.ndarray, mask: np.ndarray, h: float) -> np.ndarray:
         return mask & (np.where(mask, rec - rec2, 0.0) > eps / 2)
 
 
-def _nb8(L: np.ndarray):
-    p = np.pad(L, 1)
+def _uniq(a: np.ndarray) -> np.ndarray:
+    """Sortierte eindeutige Werte; schneller als np.unique (Hash-Pfad) bei vielen kleinen Aufrufen."""
+    a = np.sort(a)
+    if a.size < 2:
+        return a
+    keep = np.empty(a.size, bool)
+    keep[0] = True
+    np.not_equal(a[1:], a[:-1], out=keep[1:])
+    return a[keep]
+
+
+def _flood(L: np.ndarray, m: np.ndarray, D: np.ndarray, step: float, BOUND: int) -> np.ndarray:
+    """Immersion Stufe fuer Stufe (alle Pixel mit D >= v), Welle fuer Welle: in jeder Welle bekommen alle freien erlaubten
+    Pixel mit einem beschrifteten Nachbarn gleichzeitig die Marke ihrer Nachbarn, oder BOUND, wenn es zwei verschiedene
+    sind. Rechnet nur auf der Wellenfront (Kandidaten) statt auf dem ganzen Bild; das Ergebnis ist Pixel fuer Pixel das
+    der Iteration ueber das ganze Bild (siehe Test), die Laufzeit waechst aber mit der Zahl der Pixel, nicht mit
+    Pixel mal Wellen."""
     H, W = L.shape
-    return [p[dy:dy + H, dx:dx + W] for dy in (0, 1, 2) for dx in (0, 1, 2) if not (dy == 1 and dx == 1)]
+    Wp = W + 2
+    lab = np.pad(L, 1).ravel().astype(np.int32)
+    Dp = np.pad(np.where(m, D, 0.0), 1).ravel()
+    inside = np.pad(m, 1).ravel()
+    order = np.nonzero(inside)[0]
+    order = order[np.argsort(-Dp[order], kind="stable")]
+    dsorted = -Dp[order]                                       # aufsteigend
+    allowed = np.zeros(lab.shape, bool)
+    offs = np.array([-Wp - 1, -Wp, -Wp + 1, -1, 1, Wp - 1, Wp, Wp + 1], dtype=np.int64)
+    big = np.iinfo(np.int32).max
+    ptr = 0
+    for v in np.arange(np.floor(D.max() / step) * step, 0, -step):
+        end = int(np.searchsorted(dsorted, -(v - 1e-9), side="right"))       # alle mit D >= v - 1e-9
+        new = order[ptr:end]
+        ptr = end
+        allowed[new] = True
+        cand = new[lab[new] == 0]
+        while cand.size:
+            nb = lab[cand[:, None] + offs[None, :]]
+            mx = nb.max(axis=1)
+            ok = mx > 0
+            if not ok.any():
+                break
+            cand, nb, mx = cand[ok], nb[ok], mx[ok]
+            mn = np.where(nb > 0, nb, big).min(axis=1)
+            lab[cand] = np.where(mn == mx, mx, BOUND).astype(np.int32)
+            got = cand[mn == mx]                                # nur beschriftete Pixel erweitern die Front
+            if not got.size:
+                break
+            nxt = _uniq((got[:, None] + offs[None, :]).ravel())
+            cand = nxt[allowed[nxt] & (lab[nxt] == 0)]
+    return lab.reshape(H + 2, Wp)[1:-1, 1:-1].copy()
 
 
 def watershed(mask: np.ndarray, h: float = 1.0, step: float = 0.5) -> tuple[np.ndarray, dict]:
@@ -114,21 +179,7 @@ def watershed(mask: np.ndarray, h: float = 1.0, step: float = 0.5) -> tuple[np.n
     L, n = label(mk, conn=8)
     L = L.astype(np.int32)
     BOUND = -1
-    levels = np.arange(np.floor(D.max() / step) * step, 0, -step)
-    for v in levels:
-        allowed = m & (D >= v - 1e-9)
-        for _ in range(10 * (D.shape[0] + D.shape[1])):
-            free = allowed & (L == 0)
-            if not free.any():
-                break
-            nbs = _nb8(L)
-            mx = np.max(np.stack(nbs), axis=0)
-            pos = [np.where(x > 0, x, np.iinfo(np.int32).max) for x in nbs]
-            mn = np.min(np.stack(pos), axis=0)
-            cand = free & (mx > 0)
-            if not cand.any():
-                break
-            L = np.where(cand & (mn == mx), mx, np.where(cand & (mn != mx), BOUND, L)).astype(np.int32)
+    L = _flood(L, m, D, step, BOUND)
     # 8er-Nachbarn mit verschiedenen Becken (gleichzeitig geflutet) – eines der beiden wird Trennlinie
     H, W = L.shape
     p = np.pad(L, 1)
@@ -139,3 +190,5 @@ def watershed(mask: np.ndarray, h: float = 1.0, step: float = 0.5) -> tuple[np.n
         p = np.pad(L, 1)
     out = m & (L != BOUND)
     return out, {"markers": int(n), "lines": int((m & (L == BOUND)).sum())}
+
+

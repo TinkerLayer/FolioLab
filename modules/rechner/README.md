@@ -45,6 +45,10 @@ German (see below); their labels are given in German with a translation in quota
   in calculation lines both names work (`Geschwindigkeit/t` and `v/t`). If *v* is already taken on the same sheet,
   the role stays free and *v1*, *v2* … are offered. *ändern* ("change") shows all suggestions, *keine Rolle* ("no
   role") and the kind of quantity by hand.
+* **Names with an underscore:** the part before the underscore suggests the quantity, the part after it only tells
+  values apart. `v_0` and `v_f` are two separate velocities. Only a whole name from the library takes that symbol's
+  role (`v_0` for *v0*, `E_a`). Capital `V_F` without a unit suggests volume, because *V* is the library's symbol for
+  volume. Velocity is offered in the list, and with `m/s` it is chosen automatically.
 * If a name matches nothing, the unit determines the kind of quantity (`x1` in mm → length). For units without a
   predefined kind (e.g. kg/m) a kind "quantity in kg/m" is created: the variable calculates with its unit in
   calculation lines but is not inserted into formulas automatically.
@@ -73,13 +77,19 @@ variables of the sheet, the results of the formula cards, the derived values and
 | `sin(30)` | angle according to the **DEG/RAD** setting (top) |
 | `k = 2*v`, `f(x) = x^2 - 2` | assignment and user function (valid in the following lines) |
 | `m = 2 kg`, `a = 9,81 m/s^2` | number with a unit. A compound unit stays a unit even if the page defines `m`. A single name the page defines stays the variable (`m = 3`, then `y = 2 m` is 6) and the line says so; `L = 3 [m]` always means the unit. If every name of a compound is a page name or a usual algebra letter (`s = 0.5 a t^2`), it is read as algebra, also with a note |
+| `3 m + 20 cm`, `2 kW*3 h`, `5 m/s + 2 km/h`, `2 bar + 3 psi`, `100 °C`, `sin(30 deg)` | **units inside an expression**: a number followed by a known unit is one quantity (`6 m/3 s` is (6 m)/(3 s), `3 m^2` is 3 m²). A word is read as a unit only if the sheet has no variable of that name (`3 m` stays 3·`m` when the page defines `m`; `3 [m]` always means the unit), a single letter needs a space after the number (`2m` stays 2·m), and `a`, `d`, `t`, `u` never count as units without brackets. The result is in SI; `-> kWh` converts. `°C`/`°F` are absolute temperatures, so `10 °C - 5 °C` is 5 K. `deg`/`rad` give the number in the current angle mode. Equations (`3 m * x = 6 m^2`) are not read this way |
+| `3 m + 2 s`, `exp(3 m)`, `ln(c)` with `c` in mol/L | a real unit mismatch is an **error on the line** ("Einheiten passen nicht"), also for functions that need a plain number (`exp`, `sin`, `ln`, `log10`: write `ln(c/(1 mol/L))`). Temperature ± a plain number (`T - 273.15`) stays allowed and has an unknown unit |
+| `round(2.5)`, `round(-2.5)`, `round(2.675, 2)` | **half away from zero**: 3, −3, 2.68 (applied to the shortest decimal text of the number, so 2.675 rounds to 2.68 as written). Only the `round` function; the display rounding of results is unchanged |
+| `0.1*3 == 0.3`, `sqrt(2)^2 == 2` | `==` and `!=` compare with a relative tolerance of 1e-12 (`|a − b| ≤ 1e-12·max(|a|, |b|)`); a comparison with 0 stays exact |
+| `limit(sin(x)/x, x, 0)`, `limit(1/x, x, 0, "+")`, `taylor(exp(x), x, 0, 4)`, `simplify(…)`, `expand((x+1)^3)`, `factor(x^2-5x+6)`, `solve(a*x^2 + b*x + c = 0, x)`, `solve(x + y = 3, x - y = 1, x, y)` | exact results with SymPy (optional; runs in radians, refuses degree mode; names with a unit are refused; names that are plain numbers on the sheet are inserted). The call stands alone in the line or after `name =`; a number comes out as a normal result, a term as an exact result that later lines can use. `taylor(f, x, x0, n)` is the polynomial up to degree n; `series` is the same. A call that takes longer than 10 s is abandoned |
 | `f'(x)`, `f''(x)`, `f'(3)` | symbolic derivative of a function: with `f(x) = x^2`, `f'(x)` gives 2x, `f''(x)` gives 2, `f'(3)` gives 6 |
 | `diff(sin(x^2), x)`, `diff(x^3, x, 2)`, `d/dx(x^3)`, `d²/dx²(x^4)` | symbolic derivative of an expression; with a value for x the line shows the number, the unit is divided by the unit of x. `d/dx` is a quotient only if the page defines `d` or `dx` |
-| `inv(A)*b`, `A'`, `A[2,1]`, `det(A)*2`, `A^2+E` | matrices from the Matrices tab (valid on every sheet) |
+| `inv(A)*b`, `A'`, `A^T`, `A^H`, `A[2,1]`, `det(A)*2`, `A^2+E` | matrices from the Matrices tab (valid on every sheet). Vectors are columns: `v^T*w` is the scalar product |
 | `inv(A) = Q`, `adj(A) = Q`, `eig(A) = Q`, `rref(A) = Q` | the result is assigned to the free name on the right |
 | `AB = C` | with matrices `A`, `B` and no name `AB` on the page: read as `A*B = C`, with a note. A defined `AB` always wins |
 | `A*X = B`, `X*A = B` | solves for the free matrix `X`; singular and contradictory systems are reported as such |
 | `integral(f(x), x, 0, 2)`, `deriv(x^3, x, 2)`, `nsolve(x^2 == 2, x, 1)`, `sum(k^2, k, 1, 10)` | calculus |
+| `integral(x^2, x)`, `integral(x^2)` | antiderivative with `+ C`; later calculations use C = 0 |
 | `mean(L)`, `std(L)`, `linreg(x, y)`, `polyfit(x, y, 2)`, `roots([1,0,-4])` | statistics, polynomials |
 | `v/t`, `E_kin -> kJ` | calculates in SI with units; `->` converts |
 | `T2 - T1 -> °F`, `dT -> Δ°C` | a temperature difference is converted without offset (shown as Δ°F); `Δ` forces a difference |
@@ -118,6 +128,18 @@ after asking. A calculation line behaves like any assignment: `A*B = C` gives `C
 line on, also when `C` was defined before. Complex results are stored the same way, listed as *complex* and shown
 read-only, because the number grid cannot edit complex cells; they can be used in lines and operations and stay in
 saved workspaces and reports.
+
+**Matrix properties:** the Matrices tab recognises 145 properties (unit, singular, orthogonal, positive definite,
+nilpotent and so on) and shows those that apply, with the rank, trace and condition number. *All properties* lists
+each one with its definition and source. *All operations* holds 155 functions and 15 decompositions with a search.
+
+**Matrices with variables:** type a name into a cell, for example `a`. Pick the properties the matrix should have and
+choose **Solve**. The result is the values of the variables, a proof that the goal is impossible, or a note that it
+could not be decided. A solution can be stored as a matrix.
+
+**Names in card fields:** a field of a formula card takes any name from the sheet, even if it differs from the
+equation's symbol, or an expression such as `2*F_max`. The value and its unit come from the sheet. A mistyped name
+gets a message with a suggestion and nothing is calculated.
 
 If two lines on a page would both determine the same unknown (`x^2 = k` and `x + y = k; x - y = 2`), both lines say so
 and name each other instead of reporting a circular reference.
@@ -350,7 +372,21 @@ resolution.
 **Refresh** in the editor recalculates everything from the stored working state, **English/Deutsch** switches the
 language.
 
+## Export
+
+**Results as CSV** (menu ⋯ in the header): every calculation line with its value and unit plus the quantities of each
+sheet; lists and matrices give one row per entry (`Index` column). UTF-8 with byte-order mark, German: `;` and a decimal
+comma, English: `,` and a decimal point. **Graph as image (PNG)** saves the plot as drawn on the Graph tab (white ground).
+
 ## Technical notes
+
+**One sheet context.** Everything that evaluates an expression for a sheet (graph rows, the plot of a report, the matrix
+window, the equation-system box, matrix cells, the curve of a formula card) gets the whole working state and the sheet
+it is about, and the server builds the context with `workspace.sheet_context` (quantities, variables of the lines,
+imports, dataset columns, user functions, units). `k = 5` in a line is therefore usable in `y = k*x`, in `A*k` in the
+matrix window and in the plot of the report. Never send a reduced copy (`S.vars`) to an evaluating route; use
+`sheetBody()` on the page. The context is cached per working state, so panning a graph does not recompute the sheet.
+
 
 Calculation core in the SDK, shared with FTIR, Tensile test and TGA: `sdk/python/labcalc/units.py` (units, kinds of
 quantity, constants), `expr.py` (parsing and evaluation, only permitted expressions, no `eval`), `deriv.py` (symbolic

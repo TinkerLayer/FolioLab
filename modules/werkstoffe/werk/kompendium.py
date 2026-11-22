@@ -16,8 +16,10 @@ Verweisziel für Pins (``statement(sid)``):
   einzelnen Satz steht noch aus), ``data`` (Quelle des Datensatzes) oder ``none``;
 * ``unsourced``: ``None``, ``software`` (beschreibt das Programm, keine Literaturstelle nötig) oder ``open`` (Sachaussage
   ohne nachvollziehbare Quelle, offen für die Quellenprüfung);
-* ``check``: ``unchecked`` (nur ungeprüfte Quellen), ``mixed``, ``partial``, ``no_record`` (kein Prüfvermerk) oder
-  ``none``. „Kein Prüfvermerk“ heisst nicht „geprüft“: das Programm behauptet für keine Quelle eine vollständige Prüfung.
+* ``check``: ``checked`` (Wert, Einheit und Bedingungen am Original verglichen, belegt in ``labcalc/data/source_checks.json``),
+  ``unchecked`` (nur ungeprüfte Quellen, oder das Original nennt einen anderen Wert), ``mixed``, ``partial``, ``no_record``
+  (kein Prüfvermerk) oder ``none``. „Kein Prüfvermerk“ heisst nicht „geprüft“, und eine im Katalog bestätigte Quelle gilt
+  nicht als geprüft: der Katalog zeigt nicht, ob die Quelle den Wert enthält.
 
 Der Text steht in ``data/kompendium_text.json``; Atlas, Mechanismen und Werkstoffe werden aus ihren Daten aufgebaut.
 """
@@ -32,8 +34,9 @@ from pathlib import Path
 
 from . import refs as RF
 from . import views as VW
+from labcalc import source_checks as SC  # noqa: E402  (Pfad zum SDK setzt ``refs``)
 
-DATA = Path(__file__).resolve().parent / "data" / "kompendium.json"
+DATA =Path(__file__).resolve().parent / "data" / "kompendium.json"
 TEXT = Path(__file__).resolve().parent / "data" / "kompendium_text.json"
 BEZ = "bezeichnung"
 
@@ -58,6 +61,14 @@ def tool_name(tool: str, lang: str = "de") -> str:
 
 def tool_desc(tool: str, lang: str = "de") -> str:
     return data()["tools"][tool][2 + _i(lang)]
+
+
+def tool_terms(tool: str, view: str | None = None) -> str:
+    """Verfahrens- und Gleichungsnamen (beide Sprachen) für die Suche, je Werkzeug und Ansicht."""
+    d = data()
+    if view:
+        return (d.get("view_terms", {}).get(tool) or {}).get(view, "")
+    return d.get("terms", {}).get(tool, "")
 
 
 def groups(lang: str = "de") -> list[dict]:
@@ -92,13 +103,30 @@ def link(tool: str, view: str | None = None, req: dict | None = None) -> str:
 
 
 # ----------------------------------------------------------------------------- Prüfstatus
-def status_of(rec: dict | None) -> str:
-    """Prüfstatus einer Quelle aus ihrem Vermerk: ``unchecked``, ``partial`` (Teil geprüft) oder ``no_record``."""
+def status_of(rec: dict | None, key: str | None = None) -> str:
+    """Prüfstatus einer Quelle: ``checked``, ``unchecked``, ``partial`` (Teil geprüft) oder ``no_record``. Der Vermerk
+    „nicht am Original geprüft“ am Datensatz geht vor; ein Katalogabgleich (``biblio``) ändert den Status nicht."""
     note = str((rec or {}).get("note") or "")
     if RF.NG in note:
         return "unchecked"
+    lv = SC.level(key)
+    if lv == "values":
+        return "checked"
+    if lv == "partial":
+        return "partial"
     rest = re.sub(r"nicht[^;.]*geprüft", "", note)
     return "partial" if "geprüft" in rest else "no_record"
+
+
+def statement_status(key: str, sid: str) -> str:
+    """Prüfstatus einer Aussage bei einer Quelle. Nur eine einzeln am Original gesehene Aussage (``seen``) gilt als
+    geprüft, und nur sie; alle anderen Aussagen derselben Quelle behalten den Status der Quelle."""
+    state = SC.statement_state(key, sid)
+    if state == "match":
+        return "checked"
+    if state == "differs":
+        return "unchecked"
+    return status_of(_rec(key), key)
 
 
 def _rec(key: str) -> dict | None:
@@ -117,15 +145,24 @@ def _check(states: list[str]) -> str:
         return "unchecked"
     if any(s == "unchecked" for s in states):
         return "mixed"
-    return "partial" if any(s == "partial" for s in states) else "no_record"
+    if all(s == "checked" for s in states):
+        return "checked"
+    return "partial" if any(s in ("partial", "checked") for s in states) else "no_record"
 
 
 def _st(sid: str, txt: str, keys, basis: str, software: bool = False, **extra) -> dict:
     keys = list(dict.fromkeys(k for k in keys or [] if k))
-    states = [status_of(_rec(k)) for k in keys]
-    unsourced = None if keys else ("software" if software else "open")
-    return {"id": sid, "text": txt, "keys": keys, "basis": basis if keys else "none", "software": bool(software),
-            "unsourced": unsourced, "check": _check(states), **extra}
+    states = [statement_status(k, sid) for k in keys]
+    unsourced =None if keys else ("software" if software else "open")
+    out = {"id": sid, "text": txt, "keys": keys, "basis": basis if keys else "none", "software": bool(software),
+           "unsourced": unsourced, "check": _check(states), **extra}
+    seen = [{"key": k, "locator": SC.seen(k, sid).get("locator", "")} for k in keys if SC.statement_state(k, sid) == "match"]
+    if seen:
+        out["seen"] = seen
+    absent = [{"key": k, "locator": SC.seen(k, sid).get("locator", "")} for k in keys if SC.statement_state(k, sid) == "absent"]
+    if absent:                                           # document opened, statement not in it: no mark change
+        out["absent"] = absent
+    return out
 
 
 def _row(prefix: str, row: list, lang: str) -> dict:
@@ -202,7 +239,7 @@ def _sections(tool: str, lang: str) -> list[dict]:
     out = []
     for vid in spec:
         st = [_row(f"tool:{tool}#{vid}", r, lang) for r in tx.get(vid) or []]
-        out.append({"id": f"tool:{tool}#{vid}", "view": vid, "statements": st, "keys": _all_keys(st),
+        out.append({"id": f"tool:{tool}#{vid}", "view": vid, "statements": st, "keys": _all_keys(st), "methods": tool_terms(tool, vid),
                     "title": view_title(tool, vid, lang) if vid != "_" else tool_name(tool, lang)})
     return out
 
@@ -219,7 +256,7 @@ def _tool_entry(tool: str, lang: str) -> dict:
     acts = [{"id": "ex:" + x["id"], "label": x["de" if de else "en"]} for x in (data()["examples"].get(tool) or [])]
     g = group_of(tool)
     return {"id": "tool:" + tool, "kind": "tool", "tool": tool, "title": tool_name(tool, lang), "short": tool_desc(tool, lang),
-            "group": (g["de"] if de else g["en"]) if g else "", "statements": st, "sections": secs, "keys": keys,
+            "group": (g["de"] if de else g["en"]) if g else "", "statements": st, "sections": secs, "keys": keys, "methods": tool_terms(tool),
             "actions": [{"id": "open:" + tool, "label": ("Werkzeug öffnen" if de else "Open the tool")}] + acts}
 
 
@@ -321,6 +358,25 @@ def _source_key(key, rec: dict | None) -> str:
     return "q:" + hashlib.sha1(str((rec or {}).get("title") or key or "").encode("utf-8")).hexdigest()[:10]
 
 
+_PROP_STATUS = {"match": "checked", "value": "partial", "differs": "unchecked", "absent": "no_record"}
+
+
+def _value_status(v: dict, vk: list[str], prop: str, sid: str | None = None) -> str:
+    """Prüfstatus eines einzelnen Werts: führt die Quelle Einzelvermerke, zählt der der Eigenschaft.
+    Eine einzeln am Original gesehene Aussage (``seen``) gilt für genau diesen Wert; ``absent`` ändert nichts."""
+    state = SC.statement_state(vk[0], sid) if vk and sid else None
+    if state == "match":
+        return "checked"
+    if state == "differs":
+        return "unchecked"
+    if v.get("nicht_geprueft"):
+        return "unchecked"
+    if not vk:
+        return "none"
+    state = SC.prop_state(vk[0], prop)
+    return _PROP_STATUS[state] if state else status_of(v.get("source"), vk[0])
+
+
 def _value_row(r: dict, prop: str, lang: str, local: dict) -> dict | None:
     """Ein Kennwert als Aussage: Wert, Einheit, Wertart, Spanne, je eigene Quelle und Prüfstatus."""
     from labcalc import materials as M
@@ -351,13 +407,13 @@ def _value_row(r: dict, prop: str, lang: str, local: dict) -> dict | None:
     vk = [] if no_src else [_source_key(v.get("key"), v.get("source"))]
     for k in vk:
         local[k] = v.get("source") or {}
-    vstat = "unchecked" if v.get("nicht_geprueft") else (status_of(v.get("source")) if vk else "none")
+    vstat = _value_status(v, vk, prop, sid)
     art = (M.ART.get(v.get("art") or "") or ("", ""))[_i(lang)]
     if v.get("si") is None:                              # Text, z. B. Kristallstruktur
         st = _st(sid, f"{label}: {v.get('text', '')}", vk, "data", prop=prop, label=label, value=None, unit="", shown=v.get("text", ""),
                  range=None, art=art, value_keys=vk, range_keys=[], value_status=vstat, range_status="none", range_note="")
         if vk:
-            st["check"] = "unchecked" if vstat == "unchecked" else st["check"]
+            st["check"] = _check([vstat])
         return st
     val = SL.disp(v["si"], prop)
     lo, hi = SL.disp(v.get("min_si"), prop), SL.disp(v.get("max_si"), prop)
@@ -385,8 +441,11 @@ def _material_group(r: dict, lang: str) -> tuple[str, str]:
     from labcalc import materials as M
     from . import select as SL
     de = lang != "en"
-    cls = (M.CLASSES.get(r.get("klasse")) or ("", ""))[_i(lang)]
-    return ("Werkstoffe · " if de else "Materials · ") + cls, SL.family_name(r.get("familie") or "", "de" if de else "en")
+    cls = (M.CLASSES.get(r.get("klasse")) or ("Eigene Werkstoffe", "Own materials"))[_i(lang)]    # own entries of the library have no class
+    fam = SL.family_name(r.get("familie") or "", "de" if de else "en")
+    if not de and fam == "Eigene Werkstoffe":
+        fam = "Own materials"
+    return ("Werkstoffe · " if de else "Materials · ") + cls, fam
 
 
 @lru_cache(maxsize=4)
@@ -457,7 +516,7 @@ def _phase_links(mid: str, lang: str) -> list[dict]:
         out = SK.build(mid, 20.0, lang, 1, 3)
     except (SK.StructError, KeyError, ValueError):
         return []
-    builtin = {p["id"] for p in C.builtin_phases()}
+    builtin = {p["id"] for p in C.builtin_phases() if not p.get("own")}
     seen, res = set(), []
     for p in out.get("panels") or []:
         ph = p.get("phase")
@@ -570,8 +629,9 @@ def ref_text(rec: dict, lang: str) -> str:
 
 def _ref_item(key: str, rec: dict, lang: str) -> dict:
     import labcite
-    st = status_of(rec)
-    return {"key": key, "short": labcite.short(rec, lang), "text": ref_text(rec, lang), "status": st, "unchecked": st == "unchecked"}
+    st = status_of(rec, key)
+    return {"key": key, "short": labcite.short(rec, lang), "text": ref_text(rec, lang), "status": st, "unchecked": st == "unchecked",
+            "ref_confirmed": SC.level(key) in ("values", "partial", "biblio"), "check_note": SC.summary(key, lang)}
 
 
 def _listing(keys, local: dict, lang: str) -> list[dict]:
@@ -627,7 +687,7 @@ def statement(sid: str, lang: str = "de") -> dict:
 
 def text_of(e: dict) -> str:
     """Aller Text eines Eintrags (Suche, Tests). Die Zahlenwerte der Werkstoffe gehören nicht in den Suchtext."""
-    parts = [e.get("title", ""), e.get("short", ""), e.get("note", ""), e.get("terms", "")]
+    parts = [e.get("title", ""), e.get("short", ""), e.get("note", ""), e.get("terms", ""), e.get("methods", "")]
     for s in e.get("facts") or []:
         parts += [s.get("label", ""), s["text"]]
     parts += [s["text"] for s in e.get("statements") or [] if "prop" not in s]
@@ -654,7 +714,9 @@ def index(lang: str = "de") -> list[dict]:
 
 def balance(lang: str = "de") -> dict:
     """Bilanz über alle Aussagen und Quellen (Prüfungen, Bericht an die Quellenprüfung)."""
-    out = {"entries": 0, "statements": 0, "cited": 0, "open": 0, "software": 0, "only_unchecked": 0, "entry_level": 0, "sources": {}}
+    out = {"entries": 0, "statements": 0, "cited": 0, "open": 0, "software": 0, "only_unchecked": 0, "any_unchecked": 0, "checked": 0,
+           "entry_level": 0, "sources": {}}
+    biblio = set()
     for x in _entries(lang):
         e = entry(x["id"], lang)
         out["entries"] += 1
@@ -664,11 +726,17 @@ def balance(lang: str = "de") -> dict:
             out["open"] += s["unsourced"] == "open"
             out["software"] += s["unsourced"] == "software"
             out["only_unchecked"] += s["check"] == "unchecked"
+            out["any_unchecked"] += s["check"] in ("unchecked", "mixed")
+            out["checked"] += s["check"] == "checked"
             out["entry_level"] += s["basis"] == "entry"
         for q in e["refs"]:
             out["sources"][q["key"]] = q["status"]
+            if SC.level(q["key"]) in ("values", "partial", "biblio"):
+                biblio.add(q["key"])
     src = out.pop("sources")
     out["sources"] = len(src)
+    out["sources_confirmed"] = len(biblio)                # mindestens die bibliografischen Angaben bestätigt
+    out["sources_checked"] = sum(1 for v in src.values() if v == "checked")
     out["sources_unchecked"] = sum(1 for v in src.values() if v == "unchecked")
     out["sources_partial"] = sum(1 for v in src.values() if v == "partial")
     out["sources_no_record"] = sum(1 for v in src.values() if v == "no_record")

@@ -4,14 +4,8 @@ Gemeinsame Quellen (CODATA 2022, SI-Broschüre, Green Book, Lehrbücher) kommen 
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-from labcalc import sources as SRC  # noqa: E402
+from labcalc import sources as SRC
 
 REFS: dict[str, dict] = {
     "ciaaw2021": {"type": "article", "authors": "Prohaska, Thomas; Irrgeher, Johanna; Benefield, Jacqueline; Böhlke, John K.; "

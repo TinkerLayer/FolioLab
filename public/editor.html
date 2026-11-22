@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,68 +13,71 @@
 </head>
 <body class="editor-page">
   <header class="ed-header">
-    <a class="btn ghost icon" href="/" title="Back to Folio Lab (analyses and reports)" data-icon="arrow-left"></a>
-    <button class="title" id="proj-title" title="Rename project">Loading…</button>
+    <a class="btn ghost icon" href="/" title="Back to Folio Lab (analyses and reports)" data-de-title="Zurück zu Folio Lab (Analysen und Berichte)" aria-label="Back to Folio Lab" data-de-label="Zurück zu Folio Lab" data-icon="arrow-left"></a>
+    <button class="title" id="proj-title" title="Rename project" data-de-title="Projekt umbenennen">…</button>
     <span class="save-state" id="save-state"></span>
+    <button class="wc-state" id="wc-state" type="button" hidden></button>
     <div class="center">
-      <button class="btn ghost icon sm" id="btn-sidebar" title="Show/hide file tree" data-icon="sidebar"></button>
+      <button class="btn ghost icon sm" id="btn-sidebar" title="Show/hide file tree" data-de-title="Dateibaum ein-/ausblenden" aria-label="Show/hide file tree" data-de-label="Dateibaum ein-/ausblenden" data-icon="sidebar"></button>
       <span class="sep"></span>
-      <button class="btn ghost sm" data-layout="editor" title="Editor only" data-icon="code"></button>
-      <button class="btn ghost sm" data-layout="split" title="Editor and PDF side by side" data-icon="columns"></button>
-      <button class="btn ghost sm" data-layout="pdf" title="PDF only" data-icon="eye"></button>
+      <button class="btn ghost sm" data-layout="editor" title="Editor only" data-de-title="Nur Editor" aria-label="Editor only" data-de-label="Nur Editor" data-icon="code"></button>
+      <button class="btn ghost sm" data-layout="split" title="Editor and PDF side by side" data-de-title="Editor und PDF nebeneinander" aria-label="Editor and PDF side by side" data-de-label="Editor und PDF nebeneinander" data-icon="columns"></button>
+      <button class="btn ghost sm" data-layout="pdf" title="PDF only" data-de-title="Nur PDF" aria-label="PDF only" data-de-label="Nur PDF" data-icon="eye"></button>
     </div>
     <div class="compile-group">
-      <button class="btn primary" id="btn-compile" title="Compile (Ctrl+S / Ctrl+Enter)"></button>
-      <button class="btn primary caret" id="btn-compile-menu" title="Compile options" data-icon="chevron-down"></button>
+      <button class="btn primary" id="btn-compile" title="Compile (Ctrl+S / Ctrl+Enter)" data-de-title="Kompilieren (Strg+S / Strg+Enter)"></button>
+      <button class="btn primary caret" id="btn-compile-menu" title="Compile options" data-de-title="Kompilier-Optionen" aria-label="Compile options" data-de-label="Kompilier-Optionen" data-icon="chevron-down"></button>
     </div>
-    <button class="btn" id="btn-logs" title="Logs and errors"></button>
+    <button class="btn" id="btn-logs" title="Logs and errors" data-de-title="Protokolle und Fehler"></button>
     <span class="sep"></span>
-    <button class="btn ghost icon" id="btn-download" title="Download PDF" data-icon="download"></button>
-    <button class="btn ghost icon" id="btn-zip" title="Download as .zip: Folio project, or portable LaTeX for other projects" data-icon="folder"></button>
-    <button class="btn ghost icon" id="btn-settings" title="Settings" data-icon="settings"></button>
-    <button class="btn ghost icon" id="btn-theme" title="Toggle light/dark"></button>
+    <button class="btn ghost icon" id="btn-download" title="Download PDF" data-de-title="PDF herunterladen" aria-label="Download PDF" data-de-label="PDF herunterladen" data-icon="download"></button>
+    <button class="btn ghost icon" id="btn-zip" title="Download as .zip: Folio project (backup), or portable LaTeX for other projects" data-de-title="Als .zip herunterladen: Folio-Projekt (Backup) oder portables LaTeX für andere Projekte" aria-label="Download as .zip" data-de-label="Als .zip herunterladen" data-icon="folder"></button>
+    <button class="btn ghost icon" id="btn-settings" title="Settings" data-de-title="Einstellungen" aria-label="Settings" data-de-label="Einstellungen" data-icon="settings"></button>
+    <button class="btn ghost icon" id="btn-theme" title="Toggle light/dark" data-de-title="Hell/Dunkel wechseln" aria-label="Toggle light/dark" data-de-label="Hell/Dunkel wechseln"></button>
   </header>
 
   <div class="ed-main" id="main">
     <aside class="pane sidebar">
       <div class="side-section files">
         <div class="pane-toolbar">
-          <span class="label">Files</span>
-          <button class="btn ghost icon sm" id="btn-new-file" title="New file" data-icon="file-plus"></button>
-          <button class="btn ghost icon sm" id="btn-new-folder" title="New folder" data-icon="folder-plus"></button>
-          <button class="btn ghost icon sm" id="btn-upload" title="Upload files (or drag & drop)" data-icon="upload"></button>
+          <span class="label" data-de="Dateien">Files</span>
+          <button class="btn ghost icon sm" id="btn-search" title="Search in project (Ctrl+Shift+F)" data-de-title="In Projekt suchen (Strg+Umschalt+F)" aria-label="Search in project" data-de-label="In Projekt suchen" data-icon="search"></button>
+          <button class="btn ghost icon sm" id="btn-new-file" title="New file" data-de-title="Neue Datei" aria-label="New file" data-de-label="Neue Datei" data-icon="file-plus"></button>
+          <button class="btn ghost icon sm" id="btn-new-folder" title="New folder" data-de-title="Neuer Ordner" aria-label="New folder" data-de-label="Neuer Ordner" data-icon="folder-plus"></button>
+          <button class="btn ghost icon sm" id="btn-upload" title="Upload files (or drag & drop)" data-de-title="Dateien hochladen (oder hineinziehen)" aria-label="Upload files" data-de-label="Dateien hochladen" data-icon="upload"></button>
         </div>
         <div class="tree" id="tree"></div>
       </div>
       <div class="hgutter" id="gutter-outline"></div>
       <div class="side-section outline" id="outline-section">
-        <div class="pane-toolbar"><span class="label" id="outline-toggle" style="cursor:pointer">Outline</span></div>
+        <div class="pane-toolbar"><button class="label" id="outline-toggle" style="cursor:pointer;background:none;border:0;padding:0;font:inherit;color:inherit" data-de="Gliederung" aria-expanded="true">Outline</button></div>
         <div class="outline-list" id="outline"></div>
       </div>
     </aside>
     <div class="gutter" id="gutter-side"></div>
 
     <section class="pane editor-pane">
-      <div class="tabs" id="tabs"></div>
+      <div class="tabs" id="tabs" role="tablist"></div>
       <div class="pane-toolbar fmt-toolbar" id="fmt-toolbar">
-        <button class="btn ghost icon sm" data-fmt="bold" title="Bold (Ctrl+B)" data-icon="bold"></button>
-        <button class="btn ghost icon sm" data-fmt="italic" title="Italic (Ctrl+I)" data-icon="italic"></button>
-        <button class="btn ghost icon sm" data-fmt="section" title="Section heading" data-icon="heading"></button>
+        <button class="btn ghost icon sm" data-fmt="bold" title="Bold (Ctrl+B)" data-de-title="Fett (Strg+B)" aria-label="Bold" data-de-label="Fett" data-icon="bold"></button>
+        <button class="btn ghost icon sm" data-fmt="italic" title="Italic (Ctrl+I)" data-de-title="Kursiv (Strg+I)" aria-label="Italic" data-de-label="Kursiv" data-icon="italic"></button>
+        <button class="btn ghost icon sm" data-fmt="section" title="Section heading" data-de-title="Abschnittsüberschrift" aria-label="Section heading" data-de-label="Abschnittsüberschrift" data-icon="heading"></button>
         <span class="sep"></span>
-        <button class="btn ghost icon sm" data-fmt="itemize" title="Bulleted list" data-icon="list"></button>
-        <button class="btn ghost icon sm" data-fmt="enumerate" title="Numbered list" data-icon="list-ol"></button>
-        <button class="btn ghost icon sm" data-fmt="math" title="Inline math / equation" data-icon="sigma"></button>
+        <button class="btn ghost icon sm" data-fmt="itemize" title="Bulleted list" data-de-title="Aufzählung" aria-label="Bulleted list" data-de-label="Aufzählung" data-icon="list"></button>
+        <button class="btn ghost icon sm" data-fmt="enumerate" title="Numbered list" data-de-title="Nummerierte Liste" aria-label="Numbered list" data-de-label="Nummerierte Liste" data-icon="list-ol"></button>
+        <button class="btn ghost icon sm" data-fmt="math" title="Inline math / equation" data-de-title="Formel im Text / Gleichung" aria-label="Inline math / equation" data-de-label="Formel im Text / Gleichung" data-icon="sigma"></button>
         <span class="sep"></span>
-        <button class="btn ghost sm" data-fmt="figure" title="Insert figure (image)" data-icon="image"></button>
-        <button class="btn ghost sm" data-fmt="table" title="Insert table" data-icon="table"></button>
-        <button class="btn ghost sm" data-fmt="plot" title="Insert plot (pgfplots)" data-icon="chart"></button>
-        <button class="btn ghost sm" data-fmt="cite" title="Insert citation" data-icon="cite"></button>
-        <button class="btn ghost sm lab-btn" data-fmt="lab" title="Insert analysis results: figures, tables, values, data, references (Folio Lab)" data-icon="flask"></button>
-        <button class="btn ghost sm" data-fmt="import" title="Import from Folio: graphs, tables and values of a module environment, with their references and methods text; also other reports, analysis results, shared data or a ZIP/LaTeX project" data-icon="merge"></button>
-        <button class="btn ghost icon sm" data-fmt="ref" title="Insert cross-reference" data-icon="ref"></button>
-        <button class="btn ghost icon sm" data-fmt="link" title="Insert link" data-icon="link"></button>
+        <button class="btn ghost sm" data-fmt="figure" title="Insert figure (image)" data-de-title="Abbildung einfügen (Bild)" data-icon="image"></button>
+        <button class="btn ghost sm" data-fmt="table" title="Insert table" data-de-title="Tabelle einfügen" data-icon="table"></button>
+        <button class="btn ghost sm" data-fmt="plot" title="Insert plot (pgfplots)" data-de-title="Diagramm einfügen (pgfplots)" data-icon="chart"></button>
+        <button class="btn ghost sm" data-fmt="cite" title="Insert citation" data-de-title="Zitat einfügen" data-icon="cite"></button>
+        <button class="btn ghost sm lab-btn" data-fmt="lab" title="Insert analysis results: figures, tables, values, data, references (Folio Lab)" data-de-title="Analyseergebnisse einfügen: Grafiken, Tabellen, Werte, Daten, Quellen (Folio Lab)" data-icon="flask"></button>
+        <button class="btn ghost sm" data-fmt="import" title="Import from Folio: graphs, tables and values of a module environment, with their references and methods text; also other reports, analysis results, shared data or a ZIP/LaTeX project" data-de-title="Aus Folio importieren: Grafiken, Tabellen und Werte einer Modul-Umgebung mit Quellen und Methodentext; auch andere Berichte, Analyseergebnisse, geteilte Daten oder ein ZIP/LaTeX-Projekt" data-icon="merge"></button>
+        <button class="btn ghost sm" data-fmt="manager" title="Import manager: see everything imported into this report and delete any of it, with all its references and files" data-de-title="Import-Manager: alles sehen, was in diesen Bericht importiert wurde, und es mit allen Verweisen und Dateien löschen" aria-label="Import manager" data-de-label="Import-Manager" data-icon="layers"></button>
+        <button class="btn ghost icon sm" data-fmt="ref" title="Insert cross-reference" data-de-title="Querverweis einfügen" aria-label="Insert cross-reference" data-de-label="Querverweis einfügen" data-icon="ref"></button>
+        <button class="btn ghost icon sm" data-fmt="link" title="Insert link" data-de-title="Link einfügen" aria-label="Insert link" data-de-label="Link einfügen" data-icon="link"></button>
         <span style="flex:1"></span>
-        <button class="btn ghost sm" id="btn-sync-fwd" title="Show this line in the PDF" data-icon="arrow-right"></button>
+        <button class="btn ghost sm" id="btn-sync-fwd" title="Show this line in the PDF" data-de-title="Diese Zeile im PDF zeigen" data-icon="arrow-right"></button>
       </div>
       <div class="monaco-host" id="monaco"></div>
       <div class="preview-host hidden" id="preview"></div>
@@ -85,17 +88,26 @@
       <div class="pane-toolbar">
         <span class="page-label" id="page-label"></span>
         <span style="flex:1"></span>
-        <button class="btn ghost icon sm" id="zoom-out" title="Zoom out" data-icon="zoom-out"></button>
-        <button class="zoom-label" id="zoom-label" title="Zoom options">100%</button>
-        <button class="btn ghost icon sm" id="zoom-in" title="Zoom in" data-icon="zoom-in"></button>
-        <button class="btn ghost icon sm" id="zoom-fit" title="Fit width" data-icon="fit-width"></button>
-        <a class="btn ghost icon sm" id="pdf-open" title="Open PDF in a new tab" target="_blank" data-icon="external"></a>
+        <button class="btn ghost icon sm" id="pdf-find-btn" title="Search in the PDF (Ctrl+F)" data-de-title="Im PDF suchen (Strg+F)" aria-label="Search in the PDF" data-de-label="Im PDF suchen" aria-expanded="false" data-icon="search"></button>
+        <button class="btn ghost icon sm" id="zoom-out" title="Zoom out" data-de-title="Verkleinern" aria-label="Zoom out" data-de-label="Verkleinern" data-icon="zoom-out"></button>
+        <button class="zoom-label" id="zoom-label" title="Zoom options" data-de-title="Zoom-Optionen">100%</button>
+        <button class="btn ghost icon sm" id="zoom-in" title="Zoom in" data-de-title="Vergrössern" aria-label="Zoom in" data-de-label="Vergrössern" data-icon="zoom-in"></button>
+        <button class="btn ghost icon sm" id="zoom-fit" title="Fit width" data-de-title="Breite anpassen" aria-label="Fit width" data-de-label="Breite anpassen" data-icon="fit-width"></button>
+        <a class="btn ghost icon sm" id="pdf-open" title="Open PDF in a new tab" data-de-title="PDF in neuem Tab öffnen" aria-label="Open PDF in a new tab" data-de-label="PDF in neuem Tab öffnen" target="_blank" data-icon="external"></a>
       </div>
-      <div class="pdf-scroll" id="pdf-scroll" tabindex="0">
-        <div class="pdf-empty" id="pdf-empty"><div><div class="big">No PDF yet</div>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> or click Recompile.</div></div>
+      <div class="pdf-find hidden" id="pdf-find" role="search">
+        <input class="input" id="pdf-find-q" type="search" placeholder="Search in the PDF" data-de-placeholder="Im PDF suchen" aria-label="Search in the PDF" data-de-label="Im PDF suchen" autocomplete="off" spellcheck="false">
+        <span class="hint" id="pdf-find-count" role="status"></span>
+        <button class="btn ghost icon sm" id="pdf-find-prev" type="button" title="Previous match (Shift+Enter)" data-de-title="Vorheriger Treffer (Umschalt+Enter)" aria-label="Previous match" data-de-label="Vorheriger Treffer">&uarr;</button>
+        <button class="btn ghost icon sm" id="pdf-find-next" type="button" title="Next match (Enter)" data-de-title="Nächster Treffer (Enter)" aria-label="Next match" data-de-label="Nächster Treffer">&darr;</button>
+        <button class="btn ghost icon sm" id="pdf-find-close" type="button" title="Close (Esc)" data-de-title="Schliessen (Esc)" aria-label="Close" data-de-label="Schliessen" data-icon="x"></button>
+      </div>
+      <div class="pdf-stale hidden" id="pdf-stale" role="status"></div>
+      <div class="pdf-scroll" id="pdf-scroll" tabindex="0" role="region" aria-label="PDF preview" data-de-label="PDF-Vorschau">
+        <div class="pdf-empty" id="pdf-empty"><div><div class="big" data-de="Noch kein PDF">No PDF yet</div><span id="pdf-empty-hint"></span></div></div>
       </div>
       <div class="logs hidden" id="logs"></div>
-      <div class="compile-overlay hidden" id="compile-overlay"></div>
+      <div class="compile-overlay hidden" id="compile-overlay" role="status"></div>
     </section>
   </div>
   <input type="file" id="upload-input" multiple hidden>

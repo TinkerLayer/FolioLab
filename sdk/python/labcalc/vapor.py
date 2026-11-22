@@ -1,9 +1,10 @@
 """Dampfdruck (Antoine) und kolligative Konstanten (ER-X03, Gate Q8).
 
 Antoine-Form wie im NIST Chemistry WebBook: lg(p/bar) = A − B/(T/K + C), jeweils mit Gültigkeitsbereich und
-Originalquelle. Kryoskopische und ebullioskopische Konstanten K_f, K_b in K·kg/mol (Atkins, Tabelle der
-kolligativen Konstanten). Beide Tabellen aus Referenzwissen übertragen – bitte gegen die Quelle prüfen
-(DECISIONS ER-X03).
+Originalquelle. Koeffizienten, Bereiche und Originalquellen am 21.11.2026 mit dem WebBook verglichen (VS-01); die dort
+als „Williamham“ geführte Arbeit steht unter dem bei Crossref belegten Namen Willingham (doi:10.6028/jres.035.009).
+Kryoskopische und ebullioskopische Konstanten K_f, K_b in K·kg/mol (Atkins, Tabelle der kolligativen Konstanten): aus
+Referenzwissen übertragen, nicht gegen die Quelle geprüft (DECISIONS ER-X03).
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import math
 from . import chem as C
 
 CHECK = "aus Referenzwissen übertragen, bitte gegen die Quelle prüfen"
+CHECKED_ANTOINE = "mit dem NIST Chemistry WebBook verglichen (21.11.2026)"
 REFS = ["nistwebbook"]
 
 # Name -> (Aliase, [(Tmin K, Tmax K, A, B, C, Originalquelle)])
@@ -20,13 +22,13 @@ ANTOINE: dict[str, tuple[tuple[str, ...], list[tuple[float, float, float, float,
         (273.0, 303.0, 5.40221, 1838.675, -31.737, "Bridgeman & Aldrich 1964"),
         (304.0, 333.0, 5.20389, 1733.926, -39.485, "Bridgeman & Aldrich 1964"),
         (334.0, 363.0, 5.0768, 1659.793, -45.854, "Bridgeman & Aldrich 1964"),
-        (344.0, 373.0, 5.08354, 1663.125, -45.622, "Liu & Lindsay 1970")]),
-    "Ethanol": (("ethanol", "c2h5oh", "c2h6o"), [(292.77, 366.63, 5.37229, 1670.409, -40.191, "Ambrose & Sprake 1970")]),
+        (344.0, 373.0, 5.08354, 1663.125, -45.622, "Bridgeman & Aldrich 1964")]),
+    "Ethanol": (("ethanol", "c2h5oh", "c2h6o"), [(273.0, 351.70, 5.37229, 1670.409, -40.191, "Kretschmer & Wiebe 1949")]),
     "Methanol": (("methanol", "ch3oh", "ch4o"), [(288.10, 356.83, 5.20409, 1581.341, -33.50, "Ambrose & Sprake 1970")]),
     "Aceton": (("acetone", "aceton", "c3h6o"), [(259.16, 507.60, 4.42448, 1312.253, -32.445, "Ambrose, Sprake & Townsend 1974")]),
-    "Benzol": (("benzene", "benzol", "c6h6"), [(287.70, 354.07, 4.01814, 1203.835, -53.226, "Eon, Pommier & Guiochon 1971")]),
-    "Toluol": (("toluene", "toluol", "c7h8"), [(308.52, 384.66, 4.07827, 1343.943, -53.773, "Williamson & Harrison 1957")]),
-    "n-Hexan": (("hexane", "n-hexane", "hexan", "c6h14"), [(286.18, 342.69, 4.00266, 1171.53, -48.784, "Williamson & Harrison 1957")]),
+    "Benzol": (("benzene", "benzol", "c6h6"), [(287.70, 354.07, 4.01814, 1203.835, -53.226, "Willingham, Taylor, Pignocco & Rossini 1945")]),
+    "Toluol": (("toluene", "toluol", "c7h8"), [(308.52, 384.66, 4.07827, 1343.943, -53.773, "Willingham, Taylor, Pignocco & Rossini 1945")]),
+    "n-Hexan": (("hexane", "n-hexane", "hexan", "c6h14"), [(286.18, 342.69, 4.00266, 1171.53, -48.784, "Willingham, Taylor, Pignocco & Rossini 1945")]),
     "Chloroform": (("chloroform", "trichlormethan", "chcl3"), [(215.0, 334.4, 4.20772, 1233.129, -40.953, "Stull 1947")]),
     "Essigsäure": (("acetic acid", "essigsaure", "essigsäure", "ch3cooh", "c2h4o2"), [(290.26, 391.01, 4.68206, 1642.54, -39.764, "McDonald, Shrader & Stull 1959")]),
 }
@@ -83,7 +85,7 @@ def vapour_pressure(name: str, T: float) -> dict:
     if T + Cc <= 0:
         raise C.ChemError(f"Antoine-Gleichung für {k} bei {T:.2f} K nicht auswertbar")
     p_bar = 10 ** (A - B / (T + Cc))
-    notes = [f"Antoine-Koeffizienten {CHECK}."]
+    notes = [f"Antoine-Koeffizienten {CHECKED_ANTOINE}."]
     if out:
         notes.insert(0, f"{_de(T, '.2f')} K liegt ausserhalb des Gültigkeitsbereichs {_de(t0)}–{_de(t1)} K; Wert extrapoliert, nicht belastbar.")
     return {"name": k, "T": T, "p_bar": p_bar, "p_kPa": p_bar * 100, "A": A, "B": B, "C": Cc, "range": [t0, t1],
@@ -102,7 +104,7 @@ def boiling_point(name: str, p_bar: float = 1.01325) -> dict:
         if best is None or (best[1] and not out):
             best = (T, out, (t0, t1), ref)
     T, out, rng, ref = best
-    notes = [f"Antoine-Koeffizienten {CHECK}."]
+    notes = [f"Antoine-Koeffizienten {CHECKED_ANTOINE}."]
     if out:
         notes.insert(0, f"Ergebnis {_de(T, '.1f')} K ausserhalb des Gültigkeitsbereichs {_de(rng[0])}–{_de(rng[1])} K; nicht belastbar.")
     return {"name": k, "p_bar": p_bar, "T": T, "range": list(rng), "orig": ref, "out_of_range": out, "notes": notes, "refs": REFS}

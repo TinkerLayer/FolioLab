@@ -168,7 +168,7 @@ class Refused(Base):
 
     def test_http_route_refuses_with_german_message(self):
         sid = self.publish(series(True, bad_T_unit="mm"))["id"]
-        old, SV.STATE = SV.STATE, types.SimpleNamespace(envs=self.envs)
+        old, SV.STATE = SV.STATE, types.SimpleNamespace(envs=self.envs, refresh=lambda: None)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), SV.Handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:

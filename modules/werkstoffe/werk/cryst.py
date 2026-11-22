@@ -329,15 +329,24 @@ def _builtin() -> dict:
     return {p["id"]: p for p in data["phasen"]}
 
 
+_LIBRARY: dict = {}             # eigene Phasen aus der Bibliothek, Kennung "own:<id>"
+
+
+def set_library_phases(rows: list[dict]):
+    """Eigene Phasen einhängen; das Dict wird ersetzt, laufende Rechnungen sehen nichts Halbes."""
+    global _LIBRARY
+    _LIBRARY = {p["id"]: p for p in rows}
+
+
 def builtin_phases() -> list[dict]:
-    return list(_builtin().values())
+    return list(_builtin().values()) + list(_LIBRARY.values())
 
 
 def phase(pid: str, own: list[dict] | None = None) -> dict:
     for p in own or []:
         if p.get("id") == pid:
             return p
-    p = _builtin().get(pid)
+    p = _LIBRARY.get(pid) or _builtin().get(pid)
     if p is None:
         raise CrystError(f"Phase „{pid}“ unbekannt")
     return p

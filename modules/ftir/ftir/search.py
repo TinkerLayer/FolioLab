@@ -21,6 +21,7 @@ from __future__ import annotations
 from itertools import combinations
 
 import numpy as np
+from labnum import moving_mean, nnls_small
 
 from .library import GRID, Library, deriv
 
@@ -183,29 +184,6 @@ def scaled_overlay(q: np.ndarray, l: np.ndarray, wq: np.ndarray) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------- Mischungen
-def _nnls_small(G: np.ndarray, b: np.ndarray):
-    """min |y - Xw|² mit w ≥ 0 für kleine k (G = XᵀX, b = Xᵀy), exakt durch Aufzählen aller Trägermengen S: je S
-    ungebundene kleinste Quadrate, gültig nur mit allen Gewichten > 0; das Optimum des NNLS-Problems ist die gültige
-    Lösung mit der grössten Abnahme der Quadratsumme. Gibt (w, Abnahme der SSQ)."""
-    k = len(b)
-    best_w, best_gain = np.zeros(k), 0.0
-    for r in range(1, k + 1):
-        for S in combinations(range(k), r):
-            S = list(S)
-            try:
-                w = np.linalg.solve(G[np.ix_(S, S)], b[S])
-            except np.linalg.LinAlgError:
-                continue
-            if np.any(w <= 0):
-                continue
-            gain = float(2 * w @ b[S] - w @ G[np.ix_(S, S)] @ w)
-            if gain > best_gain:
-                best_gain = gain
-                best_w = np.zeros(k)
-                best_w[S] = w
-    return best_w, best_gain
-
-
 def _gkey(c):
     lib, i = c[1], c[2]
     return lib.id, lib.entries[i].get("group") or lib.entries[i]["id"]
@@ -222,6 +200,35 @@ def _distinct(cands, k):
         out.append(c)
         if len(out) >= k:
             break
+    return out
+
+
+WEAK_FIT_HQI = 80.0          # below this R² (as HQI) the fit counts as weak (rule of thumb of this module, not from a standard)
+UNEXPLAINED_REL = 0.15       # a smoothed residual above this share of the sample's range is an unexplained band (same)
+
+
+def fit_warnings(x: np.ndarray, y: np.ndarray, res: np.ndarray, hqi: float) -> list[dict]:
+    """Quality notes for one mixture fit: weak fit overall, and a band of the sample the references leave unexplained.
+
+    x, y: grid and sample in the fitted range; res: residual there (sample minus fit). The two limits are rules of thumb of
+    this module (WEAK_FIT_HQI, UNEXPLAINED_REL); they are stated in the report text."""
+    out = []
+    if hqi < WEAK_FIT_HQI:
+        out.append({"kind": "weak_fit",
+                    "de": f"Schwache Anpassung (HQI {hqi:.0f} < {WEAK_FIT_HQI:.0f}): die Referenzen erklären das Spektrum nur teilweise; "
+                          "die Anteile sind unsicher.",
+                    "en": f"Weak fit (HQI {hqi:.0f} < {WEAK_FIT_HQI:.0f}): the references explain the spectrum only in part; "
+                          "the shares are uncertain."})
+    rng = float(np.ptp(y)) if len(y) else 0.0
+    if rng > 0 and len(res) >= 9:
+        sm = moving_mean(np.asarray(res, float), 9)
+        i = int(np.argmax(sm))
+        if sm[i] > UNEXPLAINED_REL * rng:
+            out.append({"kind": "unexplained", "at": float(x[i]), "rel": float(sm[i] / rng),
+                        "de": f"Unerklärter Rest bei etwa {x[i]:.0f} cm⁻¹ ({100 * sm[i] / rng:.0f} % des Wertebereichs): "
+                              "eine Bande der Probe fehlt in den gewählten Referenzen.",
+                        "en": f"Unexplained residual near {x[i]:.0f} cm⁻¹ ({100 * sm[i] / rng:.0f} % of the range): "
+                              "a band of the sample is missing in the chosen references."})
     return out
 
 
@@ -278,7 +285,7 @@ def mixture(q: np.ndarray, libs: list[Library], include=None, exclude=None, max_
     for k in range(1, k_max + 1):
         for S in combinations(range(P), k):
             S = list(S)
-            w, gain = _nnls_small(Gm[np.ix_(S, S)], bm[S])
+            w, gain = nnls_small(Gm[np.ix_(S, S)], bm[S])
             if np.count_nonzero(w) != k:
                 continue
             r2 = gain / sst
@@ -326,4 +333,5 @@ def mixture(q: np.ndarray, libs: list[Library], include=None, exclude=None, max_
         res = np.full(len(GRID), np.nan, dtype=np.float32)
         res[m] = (y - (fit[m] + off)).astype(np.float32)
         c["residual"] = res
+        c["warnings"] = fit_warnings(GRID[m], y, res[m], c["hqi"])
     return {"combos": combos, "mask": mask, "query": q, "note": ""}

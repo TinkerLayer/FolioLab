@@ -8,56 +8,31 @@ Start:  python -m rechner.server  [--port 8767] [--aus Ausgaben] [--kein-browser
 from __future__ import annotations
 
 import argparse
-import json
 import math
-import re
 import sys
 import threading
-import traceback
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
 import numpy as np
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-import labcite  # noqa: E402
-from labcalc import fitting as FIT  # noqa: E402
-from labproject import EnvError, ModuleEnvs  # noqa: E402
+import labserve
+import lablib
+from labcalc import fitting as FIT
+from labcalc import matops as MATOPS
+from labproject import EnvError, ModuleEnvs
 
 from . import __version__
 from . import console as CON
 from . import expr as E
 from . import library as L
+from . import messages as MSG
 from . import plots as P
 from . import solver as S
 from . import units as U
 
 STATIC = Path(__file__).resolve().parent / "static"
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 _META = None
-
-
-def clean(o):
-    if isinstance(o, dict):
-        return {str(k): clean(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [clean(v) for v in o]
-    if isinstance(o, np.ndarray):
-        return clean(o.tolist())
-    if isinstance(o, np.integer):
-        return int(o)
-    if isinstance(o, (float, np.floating)):
-        f = float(o)
-        return f if math.isfinite(f) else None
-    if isinstance(o, np.bool_):
-        return bool(o)
-    return o
 
 
 def materials_payload(lang: str = "de") -> dict:
@@ -82,14 +57,15 @@ def meta_payload() -> dict:
                 cats.append(c)
             s = next((s for s in c["subs"] if s["name"] == e.sub), None)
             if s is None:
-                s = {"name": e.sub, "eqs": []}
+                s = {"name": e.sub, "en": L.SUB_EN.get(e.sub, e.sub), "eqs": []}
                 c["subs"].append(s)
             s["eqs"].append(e.id)
         _META = {
             "version": __version__,
             "kinds": [k.to_dict() for k in U.KINDS.values() if not k.key.startswith("dim:")],
             "constants": U.constants_list(),
-            "functions": E.FUNC_DOC,
+            "functions": list(E.FUNC_DOC) + [(f"Matrizen: {g['de']}", [it["sig"] for it in g["items"]])
+                                             for g in MATOPS.CATALOG],
             "equations": L.library_dict(),
             "categories": cats,
             "symbols": L.symbols_list(),
@@ -98,6 +74,32 @@ def meta_payload() -> dict:
                           for k, v in FIT.MODELS.items()],
         }
     return _META
+
+
+def _on_library(lib):
+    """Bibliothek geändert: eigene Gleichungen neu einhängen, Formelliste neu aufbauen."""
+    global _META
+    L.set_own(lib.items("equation"))                   # every scope: the Rechner is the generalist, an equation made in another module is listed here too
+    _META = None
+    from . import workspace as W
+    W.clear_cache()                                    # own constants and units may have changed
+
+
+lablib.on_sync(_on_library)
+
+
+def sync_library():
+    """Eigene Gleichungen, Konstanten, Einheiten und Werkstoffe aktuell halten (ohne Projektumgebung: nur Eingebautes)."""
+    if ENVS is not None:
+        try:
+            lablib.sync_calc(lablib.Library.at(ENVS.suite.root))
+        except (OSError, ValueError):
+            pass
+
+
+def library_sync():
+    """None, or what the shared library could not load (for the page's folded note; see `lablib.sync_status`)."""
+    return lablib.sync_status(ENVS.suite.root.parent) if ENVS is not None else None
 
 
 ENVS: ModuleEnvs | None = None
@@ -222,121 +224,125 @@ def dataset_route(req: dict) -> dict:
             "cols": cols, "producer": {k: (env.get("producer") or {}).get(k) for k in ("module", "env_name", "item_name")}}
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(labserve.ModuleHandler):
     server_version = "FolioRechner/1.0"
+    module_id = "rechner"
+    static_dir = STATIC
+    errors = ((E.CalcError, 400), (U.UnitError, 400), (E.DimError, 400), (EnvError, 400))
+    max_json = 64 << 20                                   # the page sends the whole working state with every request
 
-    def log_message(self, fmt, *args):
-        pass
+    def before(self, method, path, query):
+        if method == "POST":
+            sync_library()
 
-    def _send(self, code, body: bytes, ctype):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+    def _fail(self, e):
+        """An error answers in the language of the page (`ui_lang` / `unc_lang` of the request) when the message has an English wording."""
+        if isinstance(e, (E.CalcError, U.UnitError, E.DimError, EnvError, ValueError)) and not isinstance(e, labserve.HttpError):
+            try:
+                d = self.json() if self.command == "POST" else {}
+                lang = d.get("ui_lang") or d.get("unc_lang") or ""
+            except Exception:  # noqa: BLE001 - the answer must not fail because of the language
+                lang = ""
+            if str(lang).lower().startswith("en"):
+                text = MSG.en(str(e))
+                if text != str(e):
+                    try:
+                        e = type(e)(text)
+                    except Exception:  # noqa: BLE001
+                        e = ValueError(text)
+        super()._fail(e)
 
-    def _json(self, obj, code=200):
-        self._send(code, json.dumps(clean(obj), ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+    def get(self, path, query):
+        if path == "/api/meta":
+            sync_library()
+            return dict(meta_payload(), library_sync=library_sync())    # outside the cached part: it changes with the file
+        if path == "/matpanel.js":
+            return self.send_static("matpanel.js") or None
+        return None
 
-    def _req(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}") if n else {}
-
-    def do_GET(self):
-        p = urlparse(self.path).path
-        if p in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if p == "/api/meta":
-            return self._json(meta_payload())
-        if p in ("/labenv.js", "/labindex.js", "/labui.js", "/labboard.js", "/laboverview.js", "/labimport.js",
-                 "/labunc.js"):                         # gemeinsame Seitenskripte
-            return self._send(200, labcite.web_asset(p[1:]), "text/javascript; charset=utf-8")
-        self._send(404, b"nicht gefunden", "text/plain")
-
-    def do_POST(self):
-        origin = self.headers.get("Origin")
-        if origin and not ORIGIN_OK.match(origin):
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 1 << 20:
-                self.rfile.read(n)                       # read the small body so the answer arrives cleanly
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)
-        try:
-            return self._route(urlparse(self.path).path)
-        except (E.CalcError, U.UnitError, E.DimError, EnvError) as e:
-            return self._json({"error": str(e)}, 400)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
-
-    def _route(self, p):
-        req = self._req()
+    def post(self, p, query):
+        req = self.json()
         if p.startswith("/api/env/"):
             # A2: der ganze Arbeitsstand (Blätter, Variablen, Grafik) ist der Seitenzustand der Umgebung; keine Dateien
-            return self._json(ENVS.route(p.rsplit("/", 1)[1], req, list))
+            return ENVS.route(p.rsplit("/", 1)[1], req, list)
         if p.startswith("/api/index/"):                # A7: Projektindex
             import labindex
-            return self._json(labindex.route(ENVS, "rechner", __version__, p.rsplit("/", 1)[1], req))
+            return labindex.route(ENVS, "rechner", __version__, p.rsplit("/", 1)[1], req)
         if p.startswith("/api/prov/"):                 # A8: Herkunftskette, Abhängigkeiten
             import labprov
-            return self._json(labprov.route(ENVS, p.rsplit("/", 1)[1], req))
+            return labprov.route(ENVS, p.rsplit("/", 1)[1], req)
         if p.startswith("/api/unc/"):                  # Messunsicherheit: Messmittel, Vorschau im ±-Fenster, Verfahren
             import labunc
-            return self._json(labunc.route(unc_envs(), p.rsplit("/", 1)[1], req))
+            return labunc.route(unc_envs(), p.rsplit("/", 1)[1], req)
+        if p.startswith("/api/matrix/"):               # Matrixfenster: Eigenschaften, Zerlegungen, Variablen bestimmen
+            from . import matroutes as MR
+            known = None
+            if req.get("envs") is not None:            # cells may name what the sheet defines (k = 5)
+                from . import dsvars as DV
+                from . import workspace as W
+                load_own_instruments()
+                known = W.scalars_of(W.sheet_context(DV.attach({**req, "unc": "off"}, ENVS), req.get("env")))
+            return MR.route(p.rsplit("/", 1)[1], req, known)
         if p == "/api/materials":                      # Werkstoffdatenbank für die Auswahl in der Bibliothek
-            return self._json(materials_payload(req.get("lang") or "de"))
+            return materials_payload(req.get("lang") or "de")
         if p == "/api/material":
             from labcalc import materials as MAT
             try:
-                return self._json(MAT.card(req.get("id") or "", req.get("lang") or "de"))
+                return MAT.card(req.get("id") or "", req.get("lang") or "de")
             except MAT.MatError as e:
-                return self._json({"error": str(e)}, 400)
+                raise labserve.HttpError(400, str(e)) from None
         if p == "/api/eval":
+            if req.get("envs") is not None:            # one line in the context of a sheet: matrix window, equation system
+                from . import dsvars as DV
+                from . import workspace as W
+                load_own_instruments()
+                req = W.with_line_context(DV.attach({**req, "unc": "off"}, ENVS))
             out = CON.evaluate_safe(req)
-            return self._json(out, 400 if out.get("error") else 200)
+            self.send_json(out, 400 if out.get("error") else 200)    # the page reads the line error from the body
+            return True
         if p == "/api/sheet":
-            return self._json(S.eval_sheet(req))
+            return S.eval_sheet(req)
         if p == "/api/workspace":
             from . import dsvars as DV
             from . import workspace as W
             load_own_instruments()
-            return self._json(W.evaluate(DV.attach(req, ENVS)))    # DP-11: Datensatz-Spalten als Listenvariablen
+            return W.evaluate(DV.attach(req, ENVS))    # DP-11: Datensatz-Spalten als Listenvariablen
         if p == "/api/workspace/compare":              # Messunsicherheit einer Zeile nach allen vier Verfahren
             from . import dsvars as DV
             from . import workspace as W
             load_own_instruments()
-            return self._json(W.compare_line(DV.attach(req, ENVS)))
+            return W.compare_line(DV.attach(req, ENVS))
+        if p == "/api/export/csv":                     # results of all sheets as CSV (lists and matrices: one row per entry)
+            from . import dsvars as DV
+            from . import export as X
+            load_own_instruments()
+            return {"filename": "rechner-ergebnisse.csv", "csv": X.results_csv(DV.attach(req, ENVS), req.get("lang") or "de")}
         if p == "/api/dataset":                        # DP-M6: Tabelle aus einem Datensatz der Datenaufbereitung
-            return self._json(dataset_route(req))
+            return dataset_route(req)
         if p == "/api/graph":
+            from . import dsvars as DV
             from . import graph as G
-            return self._json(G.compute(req))
+            from . import workspace as W
+            if req.get("envs") is not None:            # the graph sees what the sheet sees (line variables included)
+                load_own_instruments()
+                req = W.with_sheet_context(DV.attach({**req, "unc": "off"}, ENVS))
+            return G.compute(req)
         if p == "/api/recognize":
             from . import recognize as RC
-            return self._json(RC.recognize(req.get("name") or "", req.get("unit") or "", req.get("kind"), req.get("lang", "de")))
+            return RC.recognize(req.get("name") or "", req.get("unit") or "", req.get("kind"), req.get("lang", "de"))
         if p == "/api/goal":
-            return self._json(S.goal(req.get("sheet") or {}, req.get("sym"), req.get("kind")))
-        if p == "/api/plot":
-            ctx = P.make_ctx(req.get("ctx") or {})
-            view = req.get("view") or {}
-            out = []
-            for f in req.get("functions") or []:
-                try:
-                    out.append({"id": f.get("id"), **P.sample(f, ctx, view)})
-                except (E.CalcError, KeyError, ValueError, TypeError) as e:
-                    out.append({"id": f.get("id"), "error": str(e)})
-            return self._json({"series": out})
+            from . import dsvars as DV
+            from . import workspace as W
+            load_own_instruments()
+            return W.goal(DV.attach(req, ENVS))
         if p == "/api/curve":
-            return self._json(S.card_curve(req.get("sheet") or {}, req.get("card"), req.get("xvar"),
-                                           float(req.get("x0")), float(req.get("x1")), int(req.get("n") or 200),
-                                           bool(req.get("log"))))
-        if p == "/api/analyze":
-            return self._json(P.analyze(req, P.make_ctx(req.get("ctx") or {})))
-        if p == "/api/fit":
-            return self._json(P.fit(req.get("x") or [], req.get("y") or [], req.get("model") or "lin"))
+            from . import dsvars as DV
+            from . import workspace as W
+            load_own_instruments()
+            return W.card_curve(DV.attach(req, ENVS))
         if p in ("/api/bundle", "/api/bundle/rebuild"):
             return self._bundle(p, req)
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     def _bundle(self, p, req):
         from . import bundle as B
@@ -348,19 +354,22 @@ class Handler(BaseHTTPRequestHandler):
         req = DV.attach(req, ENVS)                     # DP-11: live = neueste Version, gepinnt bleibt
         load_own_instruments()
         lang = req.get("lang", "de")
-        try:
-            return self._json(B.build(req, lang=lang, include=req.get("include"), title=req.get("title")))
-        except ValueError as e:
-            return self._json({"error": str(e)}, 400)
-
+        if not req.get("own_equations"):               # der Bericht behält seine Fassung der eigenen Gleichungen
+            req["own_equations"] = L.own_copies(req.get("envs"))
+        with L.using(req["own_equations"]):
+            return B.build(req, lang=lang, include=req.get("include"), title=req.get("title"))      # ValueError -> 400
 
 def env_bundle(_stored, report: dict, lang: str) -> dict:
     """Bündel einer gespeicherten Umgebung aus dem Berichtsauftrag ihrer Seite (keine Dateien)."""
     from . import bundle as B
     from . import dsvars as DV
+    sync_library()
     req = DV.attach({**report, "lang": lang}, ENVS)
     load_own_instruments()
-    return B.build(req, lang=lang, include=req.get("include"), title=req.get("title"))
+    if not req.get("own_equations"):
+        req["own_equations"] = L.own_copies(req.get("envs"))
+    with L.using(req["own_equations"]):
+        return B.build(req, lang=lang, include=req.get("include"), title=req.get("title"))
 
 
 def env_default_report(_stored, client: dict, _eid: str = "") -> dict | None:
@@ -381,24 +390,13 @@ def env_default_report(_stored, client: dict, _eid: str = "") -> dict | None:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Rechner, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8767)
-    ap.add_argument("--aus", default=str(ROOT / "Ausgaben"), help="Ausgabeordner (Umgebungen im Einzelbetrieb)")
-    ap.add_argument("--kein-browser", action="store_true")
+    labserve.add_cli(ap, default_port=8767, default_out=str(ROOT / "Ausgaben"))     # --aus / --kein-browser still work
     a = ap.parse_args(argv)
     global ENVS
-    ENVS = ModuleEnvs(Path(a.aus).resolve(), "rechner")
+    ENVS = ModuleEnvs(Path(a.out).resolve(), "rechner")
     ENVS.env_bundle = env_bundle
     ENVS.env_default_report = env_default_report
-    srv =ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"Rechner läuft auf {url}  (Beenden mit Strg+C)")
-    if not a.kein_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    return labserve.serve(Handler, port=a.port, name="Rechner", open_browser=not a.no_browser)
 
 
 if __name__ == "__main__":

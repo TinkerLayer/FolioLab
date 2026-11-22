@@ -60,6 +60,15 @@ class CpModel(unittest.TestCase):
         self.assertTrue(r["outside"])
         self.assertTrue(any("Gültigkeitsbereich" in n for n in r["notes"]))
 
+    @skip_unless('burcat')
+    def test_curve_leaves_out_temperatures_outside_every_polynomial(self):
+        # H2O(l) polynomial: 273.15-600 K; beyond it the cubic runs away (about -4.5e5 kJ/mol at 3000 K)
+        eq = C.parse_equation("2 H2 + O2 -> 2 H2O(l)")
+        p = TT.dG_points(eq, [2, 1, 2], [200.0, 298.15, 500.0, 600.0, 1000.0, 3000.0])
+        self.assertEqual([t for t, _ in p["points"]], [298.15, 500.0, 600.0])
+        self.assertTrue(all(-600 < g < 0 for _, g in p["points"]), p["points"])
+        self.assertIsNone(TT.dG_points(eq, [2, 1, 2], [1000.0, 3000.0]))
+
     def test_bad_temperature(self):
         with self.assertRaises(TH.ThermoError):
             _nh3(10.0)

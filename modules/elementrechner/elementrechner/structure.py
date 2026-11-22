@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 
+import labstyle
+
 # übliche Wertigkeiten ohne Ladung; mit Ladung: N⁺ 4, O⁻ 1 usw. (isoelektronisch)
 VALENCE = {"C": 4, "N": 3, "O": 2, "S": 2, "P": 3, "B": 3, "F": 1, "Cl": 1, "Br": 1, "I": 1, "Si": 4, "Se": 2, "H": 1}
 _OLD_CHG = {1: 3, 2: 2, 3: 1, 4: 0, 5: -1, 6: -2, 7: -3}
@@ -96,8 +98,7 @@ def label(mol: dict, i: int) -> str | None:
 
 def draw(molfile: str, ax=None, scale_in: float = 0.45):
     """Strukturbild zeichnen; gibt die Figur zurück (Vektor, wenn als PDF gespeichert)."""
-    import matplotlib
-    matplotlib.use("Agg")
+    labstyle.use_agg()
     import matplotlib.pyplot as plt
     from matplotlib.patches import Polygon
 

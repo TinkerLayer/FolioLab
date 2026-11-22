@@ -130,9 +130,14 @@ def formula_u(model, names: dict, cols, data, src: str, n: int, const_u: dict | 
             continue
         u_si[k] = u * _scale(c.get("unit"))[0]
         have.append(k)
+    own = UN.own_constants_among(list(dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", src))), skip=set(names))   # own library constants with a u
+    for a in own:
+        u_si[a["name"]] = a["u_si"]
+        have.append(a["name"])
     if not u_si:
         return None, [], skipped
     vals = {k: names[k] for k in used}
+    vals.update({a["name"]: a["value"] for a in own})
     r = UN.gum_rows(lambda X: model({**names, **X}), vals, u_si)
     uo = np.asarray(r["u"], float).copy()
     y = np.broadcast_to(np.asarray(r["value"], float), (n,))
@@ -190,14 +195,18 @@ def op_unc(t, op: dict, lang: str = "de") -> str:
     old = c.get("u")
     ub = add_u_col(t, idx, c, uB, f"Typ B: {what}", f"u_B({c['name']})")
     text = f"Typ-B-Unsicherheit u_B({c['name']}) aus {what}"
+    text_en = f"Type-B uncertainty u_B({c['name']}) from {what}"
     if u0 is not None:
         tot = np.sqrt(np.where(np.isfinite(u0), u0, 0.0) ** 2 + uB ** 2)
         pos = next(i for i, cc in enumerate(t.cols) if cc["key"] == ub["key"])
         add_u_col(t, pos, c, tot, f"u = √(u_±² + u_B²); u_± {how}", f"u({c['name']}) gesamt")
         text += f"; mit der Angabe ± ({how}) quadratisch zu u({c['name']}) gesamt addiert"
+        text_en += f"; added in quadrature to the stated ± ({how}) giving u({c['name']}) total"
     elif old:
         text += f"; die bisherige Angabe ist nicht verwendet ({how})"
-    return text
+        text_en += f"; the previous statement is not used ({how})"
+    from .clean import Msg
+    return Msg(text, text_en)
 
 
 def op_sources(ops) -> list[tuple[str, dict]]:

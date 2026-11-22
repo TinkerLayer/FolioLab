@@ -11,8 +11,9 @@ import math
 
 import numpy as np
 
+import labnum as N
 from . import cryst as C
-from .fit import FitError, linreg, lm, mlinreg
+from .fit import FitError, linreg, lm
 
 REFS = {"smooth": ["savitzky1964"], "background": ["ryan1988", "morhac1997"], "kalpha2": ["rachinger1948"],
         "peaks": ["thompson1987"], "nelson": ["nelson1945"], "scherrer": ["scherrer1918", "langford1978"],
@@ -28,23 +29,12 @@ class XrdCalcError(ValueError):
 
 # ----------------------------------------------------------------------------- Vorverarbeitung
 def savgol(y: np.ndarray, window: int, order: int = 2) -> np.ndarray:
-    """Savitzky–Golay-Glättung (Fenster ungerade, Ränder mit kürzeren Fenstern)."""
-    n = len(y)
+    """Savitzky–Golay-Glättung (Fenster ungerade, Ränder mit kürzeren Fenstern); zu kurze Reihen bleiben unverändert."""
+    y = np.asarray(y, float)
     window = int(window) | 1
-    if window < order + 2 or n < window:
+    if window < order + 2 or len(y) < window:
         return y.copy()
-    h = window // 2
-    k = np.arange(-h, h + 1)
-    A = np.vander(k, order + 1, increasing=True)
-    coef = np.linalg.pinv(A)[0]
-    out = np.convolve(y, coef[::-1], mode="same")
-    for i in list(range(h)) + list(range(n - h, n)):
-        lo, hi = max(0, i - h), min(n, i + h + 1)
-        kk = np.arange(lo, hi) - i
-        Ai = np.vander(kk, min(order + 1, len(kk)), increasing=True)
-        out[i] = (np.linalg.pinv(Ai)[0] @ y[lo:hi])
-    return out
-
+    return N.savgol(y, window, order, edge="shrink")
 
 def snip(y: np.ndarray, m: int) -> np.ndarray:
     """SNIP-Untergrund (Ryan 1988) mit LLS-Transformation und abnehmendem Fenster (Morháč 1997)."""

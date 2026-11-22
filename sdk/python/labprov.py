@@ -12,9 +12,7 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
-from pathlib import Path
 
 from labproject import EnvError, Environments, Suite, _read
 
@@ -338,7 +336,3 @@ def route(envs, action: str, req: dict):
     if action == "deps":
         return dependencies(envs.suite, envs.project)
     raise EnvError("unbekannte Aktion")
-
-
-def _dump(o) -> str:          # für Fehlersuche
-    return json.dumps(o, ensure_ascii=False, indent=1, default=str)

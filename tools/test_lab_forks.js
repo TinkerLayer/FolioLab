@@ -79,7 +79,8 @@ test('a table variant is its own result; the original stays as it is', async () 
   const it = v.items.find((i) => i.id === 'kennwerte');
   assert.equal(it.caption, 'Nur Rm');
   assert.equal(it.hidden, undefined);
-  assert.equal(it.label, `tab:${v.slug}`); // own label: the original and the variant can both be in the report
+  assert.equal(it.label, `tab:${v.slug}-v`); // own label: the original and the variant can both be in the report
+  assert.notEqual(it.label, (await lab.readManifest(id, 'zug')).items.find((i) => i.id === 'kennwerte').label);
   assert.equal(v.items.find((i) => i.id === 'feld').hidden, true);
   assert.match(read(v.slug, 'kennwerte.tex'), /P1 & 412\s*\\\\/);
   assert.equal(read('zug', 'kennwerte.tex'), TABLE);

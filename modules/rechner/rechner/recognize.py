@@ -90,6 +90,17 @@ def _word_score(q: str, w: str) -> float:
     return r
 
 
+def spec_parts(n: str):
+    """v_f -> ("v", "f"): vor dem Unterstrich steht die Grösse, dahinter nur die Präzisierung. Sonst None."""
+    head, sep, tail = str(n).partition("_")
+    return (head, tail) if sep and head and tail else None
+
+
+def _is_standard(n: str, sym: str) -> bool:
+    """Der ganze Name ist ein Symbol der Sammlung: E_a, v_corr, und v_0 für v0."""
+    return n == sym or n.replace("_", "") == sym
+
+
 def _name_score(name: str, sym: str, e) -> tuple[float, str]:
     raw = str(name).strip()
     if not raw:
@@ -98,15 +109,24 @@ def _name_score(name: str, sym: str, e) -> tuple[float, str]:
         n = E.norm_name(raw)
     except E.CalcError:
         n = raw
-    if n == sym:
+    if _is_standard(n, sym):
         return 1.0, "Symbol"
-    if n.lower() == sym.lower() and len(sym) > 1:
+    parts = spec_parts(n)
+    if n.lower() == sym.lower() and len(sym) > 1 and not parts:
         return 0.9, "Symbol"
     best, why = 0.0, ""
     full = fold(raw)
     toks = _tokens(raw) or [full]
+    if parts:                                               # die Präzisierung entscheidet nicht über die Grösse
+        if parts[0] == sym:
+            best, why = 0.88, "Symbol"
+        elif parts[0].lower() == sym.lower():
+            best, why = 0.75, "Symbol"                      # V_F: auch v, aber hinter dem Symbol genau dieser Schreibung
+        if n.lower() == sym.lower():
+            best, why = max(best, 0.72), "Symbol"           # v_f ist nicht V_f (Volumenanteil), wird aber angeboten
+        toks = toks[:1]
     for w in e["folded"]:
-        sc = _word_score(full, w)
+        sc = 1.0 if full == w else (0.0 if parts else _word_score(full, w))
         for t in toks:
             if t != full:
                 sc = max(sc, 0.93 * _word_score(t, w))      # "Geschwindigkeit_Auto" -> "geschwindigkeit"
@@ -145,7 +165,9 @@ def recognize(name: str = "", unit: str = "", kind: str | None = None, lang: str
             continue
         cands.append({"sym": sym, "kind": kd, "score": round(min(sc, 1.0), 3), "unit_fits": fits,
                       "label": e["de"] if lang == "de" else e["en"], "kind_label": k.de if lang == "de" else k.en,
-                      "html": R.sym_html(sym), "units": k.units, "why": why})
+                      "html": R.sym_html(sym), "units": k.units, "why": why,
+                      # v_f ist eine eigene Grösse der Art von v: sie bekommt die Art, belegt aber nicht das Symbol v
+                      "spec": bool(spec_parts(nname)) and not _is_standard(nname, sym)})
     cands.sort(key=lambda c: (-c["score"], not c["unit_fits"], len(c["sym"])))
     # gleiche Art mehrfach (v, v0, v1 …) nur so weit zeigen, wie sie sich im Wert unterscheiden
     seen, short = {}, []

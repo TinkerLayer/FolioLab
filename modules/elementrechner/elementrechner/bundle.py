@@ -9,20 +9,16 @@ from __future__ import annotations
 
 import math
 import re
-import sys
 from fractions import Fraction
-from pathlib import Path
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
+import labcite
+import labmsg
+import labstyle
+from labbundle import Bundle, booktabs, slugify, tex_escape
+from labcalc import chem as C
 
-import labcite  # noqa: E402
-from labbundle import Bundle, booktabs, slugify, tex_escape  # noqa: E402
-from labcalc import chem as C  # noqa: E402
-
-from . import analysis as AN  # noqa: E402
-from .refs import REFS  # noqa: E402
+from . import analysis as AN
+from .refs import REFS
 
 
 def _amp(s: str) -> str:
@@ -233,6 +229,27 @@ def _m(s: str) -> str:
     return f"${s}$"
 
 
+# Messages of the equilibrium and thermochemistry code are translated in sdk/python/labmsg.py (`calc_en`). What is left here
+# comes from the substance collection and the formula parser.
+_SRV_EN = [
+    (r"„(.+?)“ ist weder Formel noch Stoff der Sammlung", r"“\1” is neither a formula nor a substance of the collection"),
+    (r"„(.+?)“ ist nicht in der Sammlung", r"“\1” is not in the collection"),
+    (r"„(.+?)“: unbekanntes Element „(.+?)“", r"“\1”: unknown element “\2”"),
+    (r"kein Ksp tabelliert", "no Ksp tabulated"),
+    (r"Dichte fehlt", "density missing"),
+]
+
+
+def srv_en(s, lang: str) -> str:
+    """The English wording of a known German message of the shared calculation code (other text is returned as is)."""
+    s = str(s)
+    if lang != "en":
+        return s
+    s = labmsg.calc_en(s)
+    for pat, to in _SRV_EN:
+        s = re.sub(pat, to, s)
+    return s
+
 def _with_u(M: float, u: float, lang: str) -> tuple[str, str]:
     """Wert mit Unsicherheit, gerundet auf zwei signifikante Stellen der Unsicherheit."""
     if not u:
@@ -311,12 +328,7 @@ def _case_tex(dH: float, dS: float, lang: str) -> str:
                             else "not spontaneous at any temperature; the reverse reaction is")
 
 
-def _part(arts, pid):
-    """Mark artists as one part of the figure (labstyle: what the report can switch off with its caption and sources)."""
-    if pid:
-        for a in arts if isinstance(arts, (list, tuple)) else [arts]:
-            a._labpart = pid
-    return arts
+_part = labstyle.mark      # marks artists as one part of the figure (the shared helper also handles nested lists)
 
 
 def _thermo(b, L, lang, eqr, th, steps, tables, cite, vals):
@@ -414,7 +426,7 @@ def _thermo(b, L, lang, eqr, th, steps, tables, cite, vals):
         parts.append(L["th_gcalc"])
     notes = [f"{r['species']}: {r['phase_note']}" for r in rows if r.get("phase_note")] + list(th.get("notes") or [])
     notes += [f"{r['species']}: {r['fix']}" for r in rows if r.get("fix")]
-    for n_ in dict.fromkeys(notes):
+    for n_ in dict.fromkeys(srv_en(x, lang) for x in notes):
         parts.append(r"\textit{%s}" % tex_escape(n_))
     ht = th.get("heat") or {}
     if ht.get("Q_kJ") is not None and eqr.get("stoich"):
@@ -441,8 +453,7 @@ def _thermo(b, L, lang, eqr, th, steps, tables, cite, vals):
         vals.append(("T-star", L["v_Ts"], _m(_fx(th["T_star"], 1, lang) + r"\,\mathrm{K}"), _fxp(th["T_star"], 1, lang) + " K"))
     # Abbildung ΔrG(T)
     if th.get("curve") and dH is not None and dS is not None:
-        import matplotlib
-        matplotlib.use("Agg")
+        labstyle.use_agg()
         import matplotlib.pyplot as plt
         xs = [p[0] for p in th["curve"]]
         ys = [p[1] for p in th["curve"]]
@@ -783,8 +794,7 @@ def _titration_section(b, L, lang, state, ti, cite, vals):
     if ind_txt:
         parts.append(_cite_end(ind_txt, cite("harris")))
     b.add_text("titration", "\n\n".join(parts) + "\n", L["ti"], steps=[])
-    import matplotlib
-    matplotlib.use("Agg")
+    labstyle.use_agg()
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(5.6, 3.4))
     ax.plot([p[0] for p in ti["points"]], [p[1] for p in ti["points"]], color="#6d28d9", lw=1.8)
@@ -932,10 +942,58 @@ def _sp_tex(s: str) -> str:
         return _ptx(s)
 
 
+# English wording of the worksheet steps. The steps come from labcalc.prep in German; the report translates the fixed
+# templates here (numbers keep their decimal points, which are the English ones).
+_WS_EN = [
+    (r"^Molare Masse (.+)$", r"Molar mass \1"),
+    (r"^(.+) je Formeleinheit (.+)$", r"\1 per formula unit \2"),
+    (r"^Stoffmenge (.+)$", r"Amount of substance \1"),
+    (r"^Masse (.+) \(rein\)$", r"Mass of \1 (pure)"),
+    (r"^Masse (.+) im Endvolumen$", r"Mass of \1 in the final volume"),
+    (r"^Masse der Lösung$", "Mass of the solution"),
+    (r"^Masse Lösungsmittel$", "Mass of solvent"),
+    (r"^Masse Stammlösung \(alternativ wägen\)$", "Mass of stock solution (alternatively weigh)"),
+    (r"^Masse (.+)$", r"Mass of \1"),
+    (r"^Einwaage mit Reinheit$", "Weighed portion corrected for purity"),
+    (r"^Einwaage gerundet auf die Waage$", "Weighed portion rounded to the balance"),
+    (r"^Tatsächliche Konzentration$", "Actual concentration"),
+    (r"^c\((.+)\) der Stammlösung$", r"c(\1) of the stock solution"),
+    (r"^Volumen Stammlösung$", "Volume of stock solution"),
+    (r"^Volumen (.+)-Lösung$", r"Volume of \1 solution"),
+    (r"^Ansetzen: lösen(, Titrant zugeben)?, pH mit pH-Meter prüfen, auf (.+) mL auffüllen$",
+     lambda m: "Preparation: dissolve" + (", add titrant" if m.group(1) else "") + ", check the pH with a pH meter, make up to "
+     + m.group(2) + " mL"),
+    (r"^Ansetzen: (.+) mL Stammlösung in einen Messkolben geben und auf (.+) mL auffüllen$",
+     r"Preparation: put \1 mL of stock solution into a volumetric flask and make up to \2 mL"),
+    (r"^Ansetzen: (.+) g (.+) lösen und im Messkolben auf (.+) mL auffüllen$",
+     r"Preparation: dissolve \1 g \2 and make up to \3 mL in a volumetric flask"),
+    (r"^M aus Standardatomgewichten$", "M from standard atomic weights"),
+    (r"^aus der Formel$", "from the formula"),
+    (r"^angegeben$", "as stated"),
+    (r"^Ablesbarkeit (.+) g$", r"readability \1 g"),
+    (r"^Ziel · m\(gerundet\)/m$", "target · m(rounded)/m"),
+]
+_WS_EN_WORDS = [(r"\bm\(rein\)", "m(pure)"), (r"/Reinheit\b", "/purity"), (r"= m\(pure\)/Reinheit", "= m(pure)/purity"),
+                (r"\bm\(Lsg\)", "m(sol)"), (r"\bm\(LM\)", "m(solvent)"), (r"\bn\(Form\)", "n(form)")]
+
+
+def _ws_en(s: str) -> str:
+    s = str(s or "")
+    for pat, rep in _WS_EN:
+        out, n = re.subn(pat, rep, s)
+        if n:
+            return out
+    for pat, rep in _WS_EN_WORDS:
+        s = re.sub(pat, rep, s)
+    return s
+
+
 def _worksheet(b, P, lang, r, tid, what, cite):
     """Arbeitsblatt (Schritte aus labcalc.prep) als Tabelle; Quellen als \\cite."""
     rows = []
     for s in r.get("steps") or []:
+        if lang == "en":
+            s = dict(s, text=_ws_en(s.get("text")), formula=_ws_en(s.get("formula")))
         src = s.get("source") or ""
         if src in REFS:
             src_t = r"~\cite{%s}" % cite(src)
@@ -944,7 +1002,8 @@ def _worksheet(b, P, lang, r, tid, what, cite):
         else:
             src_t = ""
         if s.get("value") is None:
-            rows.append([r"\textit{%s}" % _ptx(s["text"]), "", ""])
+            txt = re.sub(r"(\d)\.(\d)", r"\1,\2", s["text"]) if lang == "de" else s["text"]   # the closing "Ansetzen: 6.242 g ..." line
+            rows.append([r"\textit{%s}" % _ptx(txt), "", ""])
             continue
         v = s["value"]
         val = _m(ntex(v, 5, lang)) if isinstance(v, (int, float)) else _ptx(v)
@@ -986,7 +1045,7 @@ def _prep_section(b, lang, res, steps, tables, cite, vals, used):
                              _m(ntex(m_, 4, lang) + r"\,\mathrm{g}"), nplain(m_, 4, lang) + " g"))
             txt = (P["mix_head"].replace("{V}", _m(ntex(r["V_L"] * 1000, 4, lang))) + "; ".join(items) + P["mix_end"]) \
                 if len(comps) > 1 else items[0]
-            if steps and lang == "de":
+            if steps:
                 for j, c in enumerate(comps, 1):
                     _worksheet(b, P, lang, c, f"arbeitsblatt-{k}-{j}", _m(_fu(c["form"]["formula"])), cite)
         elif kind == "stock":
@@ -997,7 +1056,7 @@ def _prep_section(b, lang, res, steps, tables, cite, vals, used):
                 txt += _fill(P["stock_m"], ms=_m(ntex(r["m_stock_g"], 4, lang)))
             vals.append((_key("stamm-" + r["form"]["formula"], used), _fill(P["v_Vs"], f=_m(_fu(r["form"]["formula"]))),
                          _m(ntex(r["V_stock_mL"], 4, lang) + r"\,\mathrm{mL}"), nplain(r["V_stock_mL"], 4, lang) + " mL"))
-            if steps and lang == "de":
+            if steps:
                 _worksheet(b, P, lang, r, f"arbeitsblatt-{k}", _m(_fu(r["form"]["formula"])), cite)
         elif kind == "series":
             rows = r["rows"]
@@ -1032,8 +1091,8 @@ def _prep_section(b, lang, res, steps, tables, cite, vals, used):
             for p in r["parts"]:
                 vals.append((_key("puffer-" + p["substance"], used), _fill(P["v_buf"], f=_m(_fu(p["substance"]))),
                              _m(ntex(p["mass_g"], 4, lang) + r"\,\mathrm{g}"), nplain(p["mass_g"], 4, lang) + " g"))
-            if steps and lang == "de":
-                _worksheet(b, P, lang, r, f"arbeitsblatt-{k}", "Puffer pH " + _m(_fx(r["pH"], 2, lang)), cite)
+            if steps:
+                _worksheet(b, P, lang, r, f"arbeitsblatt-{k}", ("Buffer pH " if lang == "en" else "Puffer pH ") + _m(_fx(r["pH"], 2, lang)), cite)
         elif kind == "gas":
             gp = []
             gi = r.get("ideal")
@@ -1464,8 +1523,7 @@ def _nuclear_section(b, lang, res, tables, cite, vals, used):
                 txt += _fill(P["eq"], txt=eqt, r=ntex(e["ratio"], 3, lang)) if e.get("ratio") else " " + eqt + "."
             paras.append(txt)
             keys += ["nubase2020", "bateman1910", "krane"]
-            import matplotlib
-            matplotlib.use("Agg")
+            labstyle.use_agg()
             import matplotlib.pyplot as plt
             u = r.get("t_unit") or "d"
             fac = {"s": 1, "min": 60, "h": 3600, "d": 86400, "a": YR}[u]
@@ -1610,8 +1668,7 @@ def _ds_note(r: dict, lang: str) -> str:
 
 
 def _kin_fig(lang):
-    import matplotlib
-    matplotlib.use("Agg")
+    labstyle.use_agg()
     import matplotlib.pyplot as plt
     fig, (ax, ar) = plt.subplots(2, 1, figsize=(6.0, 3.8), sharex=True, gridspec_kw={"height_ratios": [3, 1]})
     if lang == "de":
@@ -1692,8 +1749,7 @@ def _speciation_section(b, lang, r, cite, vals, used):
                "die Ladungsbilanz gleichen Puffer und Gegenionen aus. Nur einkernige Komplexe; Konstanten bei ihrer "
                "Ionenstärke.")
     b.add_text("speziation", _cite_end(txt, cs) + "\n", "Speciation" if en else "Speziation", steps=[])
-    import matplotlib
-    matplotlib.use("Agg")
+    labstyle.use_agg()
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(6.0, 3.2))
     xs = [p["pH"] for p in r["points"]]
@@ -1811,8 +1867,7 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
             if r.get("t_half"):
                 vals.append((_key(f"thalb-{j}" if lang == "de" else f"thalf-{j}", used), P["v_t"],
                              _m(ntex(r["t_half"], 4, lang)), nplain(r["t_half"], 4, lang)))
-            import matplotlib
-            matplotlib.use("Agg")
+            labstyle.use_agg()
             import matplotlib.pyplot as plt
             fig, ax = plt.subplots(figsize=(6.0, 3.0))
             for s, col in zip([k_ for k_ in r["rows"][0] if k_ != "t"], ["#6d28d9", "#0e7490", "#b45309"]):
@@ -2029,6 +2084,8 @@ def _values_section(b, lang, values, tables):
             continue
         src = v.get("source") or {}
         ref = src.get("text") or src.get("short") or ""
+        if not de:
+            ref = re.sub(r"^Projektindex\b", "Project index", ref)
         used = []
         for u in (v.get("used") or [])[:50]:
             w = str((u or {}).get("where") or "").strip() if isinstance(u, dict) else ""
@@ -2091,9 +2148,123 @@ def _unc_section(b, lang, res, tables) -> bool:
     return True
 
 
+
+# ----------------------------------------------------------------------------- Gleichgewichtslage, nicht berechnete Teile
+def _equilibrium_section(b, lang, r, tables, cite, vals, used):
+    """Gleichgewichtszusammensetzung (ideales Gas bzw. ideale Lösung) aus Anfangsmengen, T und p (bzw. V)."""
+    en = lang == "en"
+    ks = [x for x in r.get("refs") or [] if x in REFS]
+    K_t, K_p = _ktex(r["lgK"], lang)
+    where = (f"$T = {_fx(r['T'], 2, lang)}$\\,K" + (f" and $p = {_fx(r['p_bar'], 4, lang)}$\\,bar" if en else
+                                                    f" und $p = {_fx(r['p_bar'], 4, lang)}$\\,bar"))
+    if r.get("V_L") is not None:
+        where += (f", $V = {_fx(r['V_L'], 4, lang)}$\\,L")
+    parts = []
+    if en:
+        parts.append(f"Equilibrium composition from the initial amounts at {where} (ideal gas, ideal solution): with "
+                     f"$K(T) = {K_t}$ ($\\lg K = {_fx(r['lgK'], 3, lang)}$) the extent of reaction is "
+                     f"$\\xi = {ntex(r['xi'], 5, lang)}$\\,mol"
+                     + (f", a conversion of ${ntex(100 * r['conversion'], 4, lang)}$\\,\\%" if r.get("conversion") is not None else "") + ".")
+    else:
+        parts.append(f"Gleichgewichtszusammensetzung aus den Anfangsmengen bei {where} (ideales Gas, ideale Lösung): mit "
+                     f"$K(T) = {K_t}$ ($\\lg K = {_fx(r['lgK'], 3, lang)}$) ergibt sich der Umsatz "
+                     f"$\\xi = {ntex(r['xi'], 5, lang)}$\\,mol"
+                     + (f", das entspricht einem Umsatzgrad von ${ntex(100 * r['conversion'], 4, lang)}$\\,\\%" if r.get("conversion") is not None else "") + ".")
+    if r.get("direction"):
+        parts.append(("Starting state: " if en else "Anfangszustand: ") + tex_escape(srv_en(r["direction"], lang)) + ".")
+    d = r.get("diagnostics") or {}
+    if d.get("limit"):
+        lim = srv_en(d["limit"], lang)
+        parts.append(tex_escape(lim[:1].upper() + lim[1:] + "."))                 # the German text ends with a full stop as well
+    parts.extend(tex_escape(srv_en(n, lang)) for n in (r.get("notes") or []))
+    for n in r.get("thermo_notes") or []:
+        parts.append(tex_escape(srv_en(n, lang)))
+    b.add_text("gleichgewicht", _cite_end("\n\n".join(parts), ",".join(cite(x) for x in ks)) + "\n",
+               "Equilibrium composition" if en else "Gleichgewichtszusammensetzung", steps=[])
+    if tables and r.get("rows"):
+        rows = []
+        for x in r["rows"]:
+            frac = (_m(ntex(x["x"], 4, lang)) if x.get("x") is not None else
+                    (_m(ntex(x["c"], 4, lang)) + r"\,mol/L" if x.get("c") is not None else "--"))
+            rows.append([_m(x["tex"]) if x.get("tex") else tex_escape(x["name"]), _m(ntex(x["n0"], 4, lang)),
+                         _m(ntex(x["n"], 5, lang)), frac,
+                         _m(ntex(x["p_bar"], 4, lang)) if x.get("p_bar") is not None else "--"])
+        heads = (["Species", "$n_0$ in mol", "$n$ in mol", "$x$ or $c$", "$p_i$ in bar"] if en else
+                 ["Stoff", "$n_0$ in mol", "$n$ in mol", "$x$ bzw. $c$", "$p_i$ in bar"])
+        b.add_table("gleichgewicht", booktabs(heads, rows, "lrrrr", escape_header=False),
+                    "Initial and equilibrium amounts; $x$ mole fraction (gas), $c$ concentration (solution)." if en else
+                    "Anfangs- und Gleichgewichtsmengen; $x$ Stoffmengenanteil (Gas), $c$ Konzentration (Lösung).", steps=[])
+    vals.append((_key("gleichgewicht-xi", used), "Extent at equilibrium $\\xi$" if en else "Umsatz im Gleichgewicht $\\xi$",
+                 _m(ntex(r["xi"], 5, lang) + r"\,\mathrm{mol}"), nplain(r["xi"], 5, lang) + " mol"))
+    vals.append((_key("gleichgewicht-lgk", used), "$\\lg K$ at $T$ (equilibrium)" if en else "$\\lg K$ bei $T$ (Gleichgewicht)",
+                 _m(_fx(r["lgK"], 3, lang)), _fxp(r["lgK"], 3, lang)))
+
+
+_WHERE = {
+    "equation": ("Gleichung", "equation"), "equilibrium": ("Gleichgewichtslage", "equilibrium composition"),
+    "ph": ("pH-Wert", "pH"), "titration": ("Titration", "titration"), "plans": ("Reaktionspläne", "reaction plans"),
+    "vapor": ("Dampfdruck", "vapour pressure"), "saturation": ("Sättigungsindex", "saturation index"),
+    "speciation": ("Speziation", "speciation"), "empirical": ("Elementaranalyse", "elemental analysis"),
+    "chain": ("Reaktionskette", "reaction chain"), "species": ("Einzelstoff", "single species"),
+    "prep": ("Ansetzen", "preparation"), "nuclear": ("Kernchemie", "nuclear chemistry"), "kinetics": ("Kinetik", "kinetics"),
+}
+
+
+def failed_parts(res: dict, state: dict, extra=None) -> list[tuple[str, str]]:
+    """Sections that were asked for but could not be calculated: (label, message). The server's own errors, the ones
+    the page saw while the user worked (state["failed"]) and `extra`; one entry per section."""
+    seen, out = set(), []
+    items = list(res.get("errors") or []) + [x for x in state.get("failed") or [] if isinstance(x, dict)] + list(extra or [])
+    for e in items:
+        where = str(e.get("where") or "")
+        base, _, sub = where.partition(":")
+        key = (where, str(e.get("label") or ""))
+        if key in seen or not e.get("error"):
+            continue
+        seen.add(key)
+        out.append((where, e.get("label") or "", str(e["error"])))
+    return [(w + "|" + lab, msg) for w, lab, msg in out]
+
+
+def _failed_section(b, lang, fails) -> None:
+    en = lang == "en"
+    rows = []
+    for key, msg in fails:
+        where, _, lab = key.partition("|")
+        base, _, sub = where.partition(":")
+        name = _WHERE.get(base, (base, base))[1 if en else 0] + (f" ({sub})" if sub else "")
+        msg = srv_en(msg, lang)
+        rows.append(tex_escape((lab + ": " if lab else "") + name + " - " + msg))
+        b.warn(f"{name}: {msg}", where="not calculated")
+    head = ("Not calculated: the following parts of this worksheet could not be calculated and are therefore missing "
+            "from this report:" if en else
+            "Nicht berechnet: die folgenden Teile dieses Arbeitsblatts liessen sich nicht berechnen und fehlen deshalb "
+            "in diesem Bericht:")
+    body = head + "\n\\begin{itemize}\n" + "\n".join(r"\item " + r for r in rows) + "\n\\end{itemize}\n"
+    b.add_text("nicht-berechnet", body, "Not calculated" if en else "Nicht berechnet", steps=[])
+
+
+# sections that belong to a tool of the environment; a state that lists its tools and lacks the tool leaves them out
+TOOL_SECTIONS = {"ansetzen": ("prep", "plans"), "kern": ("nuclear",), "kinetik": ("kinetics",),
+                 "ph": ("titration", "speciation", "saturation"), "thermo": ("equilibrium",)}
+
+
+def tool_filter(state: dict) -> dict:
+    """A removed tool must not appear in the report: with state["tools"] given, drop what its tool owns."""
+    tools = state.get("tools")
+    if not isinstance(tools, list):
+        return state
+    out = dict(state)
+    for tool, keys in TOOL_SECTIONS.items():
+        if tool not in tools:
+            for k in keys:
+                out.pop(k, None)
+    return out
+
+
 def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
     L = T["en" if lang == "en" else "de"]
-    state = dict(request.get("state") or {})
+    state = tool_filter(dict(request.get("state") or {}))
     inc = {"steps": True, "tables": True}
     inc.update(request.get("include") or include or {})
     steps = bool(inc.get("steps"))
@@ -2106,6 +2277,7 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
     n_species += len([c for c in res.get("species") or [] if not c.get("error")])
     b = Bundle(module="elementrechner", module_name=L["module"], title=title, lang=lang, slug=request.get("slug"),
                summary=(eqr or {}).get("text") or L["summary"].format(n=n_species))
+    b.use_device(request.get("device"), cite=True)             # the measuring device chosen in the header (shared device button)
 
     cited: dict[str, str] = {}
 
@@ -2120,6 +2292,7 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
 
     vals, used = [], set()
     any_content = False
+    chain_err = []
 
     # ---- Gleichung
     if eqr:
@@ -2245,6 +2418,11 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
         rx = eqr.get("redox")
         if ok and rx and not rx.get("skip") and (rx.get("redox") or rx.get("half")):
             _redox(b, L, lang, eqr, rx, steps, tables, cite, vals)
+
+    # ---- Gleichgewichtslage
+    if res.get("equilibrium"):
+        _equilibrium_section(b, lang, res["equilibrium"], tables, cite, vals, used)
+        any_content = True
 
     # ---- pH und Titration
     if res.get("ph"):
@@ -2414,16 +2592,23 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
         try:
             if _chain_section(b, lang, ch, tables, cite, vals, used):
                 any_content = True
-        except C.ChemError:
-            pass
+        except C.ChemError as e:
+            chain_err = [{"where": "chain", "error": str(e)}]
     if isinstance(state.get("values"), list) and _values_section(b, lang, state["values"], tables):   # UI-13
         any_content = True
 
+    card_err = [{"where": "species", "label": c.get("text") or "", "error": c["error"]} for c in res.get("species") or [] if c.get("error")]
+    fails = failed_parts(res, state, chain_err + card_err)
     if not any_content:
-        errs = "; ".join(e["error"] for e in res.get("errors") or [])
+        errs = "; ".join(m for _, m in fails)
         raise ValueError(L["nothing"] + (f" ({errs})" if errs else ""))
+    if fails:
+        _failed_section(b, lang, fails)
+    if b.device:                                              # a chosen device is named in a methods paragraph of its own
+        b.add_methods([], "Methodik" if lang == "de" else "Methods")
     if vals:
         b.add_values(vals)
     b.set_source({"state": state, "slug": b.slug, "lang": lang, "include": inc, "title": title,
+                  **({"device": b.device} if b.device else {}),
                   **{k: request[k] for k in ("styles", "describe_figures") if request.get(k)}}, {})
     return b.to_dict()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -106,6 +107,113 @@ def _fig(b, fig, id, caption, width="0.8", **kw):
     b.add_figure(fig, id, caption, width=width, dpi=150, **kw)
 
 
+def _scale_text(a: Analysis, lang: str) -> str:
+    """Woher der Massstab stammt (Satz fuer den Methodentext, ohne Mikroskop-Angaben, die nur der Nutzer kennt).
+    Von Hand gesetzt: Messstrecke oder eingegebene Pixelgroesse (state["scale_origin"]); sonst die Datei (info["calib_meta"])."""
+    de = lang == "de"
+    c = a.calib
+    if not c.calibrated:
+        return ""
+    u = tex_escape(c.unit)
+    org = a.state.get("scale_origin") or {}
+    src = org.get("src") or {}
+    frm = str(org.get("from") or "")
+    if a.state.get("calib"):
+        if src.get("mode") == "line" and src.get("L") and src.get("N"):
+            L, N = float(src["L"]), float(src["N"])
+            t = (f"Der Massstab wurde im Bild bestimmt: eine Strecke von {num(N, 1, lang)}\\,Pixel entspricht {num(L, 4, lang)}\\,{u}."
+                 if de else
+                 f"The scale was determined in the image: a distance of {num(N, 1, lang)}\\,pixels corresponds to {num(L, 4, lang)}\\,{u}.")
+        elif src.get("mode") == "px":
+            t = ("Die Pixelgrösse wurde von Hand eingegeben." if de else "The pixel size was entered by hand.")
+        else:
+            t = ("Der Massstab wurde von Hand festgelegt." if de else "The scale was set by hand.")
+        if frm.startswith("übertragen von"):
+            who = tex_escape(frm[len("übertragen von"):].strip())
+            t += (f" Übernommen von {who}." if de else f" Carried over from {who}.")
+        elif frm.startswith("automatisch übernommen"):
+            t += (" Von der zuletzt gesetzten Kalibrierung automatisch übernommen." if de else
+                  " Taken over automatically from the last calibration set.")
+        return t
+    meta = a.orig.info.get("calib_meta") or {}
+    k = meta.get("kind")
+    if not k:
+        return ""
+    per = {"cm": "cm", "in": "Zoll" if de else "inch", "m": "m"}.get(meta.get("per"), "")
+    xr, yr = meta.get("xres"), meta.get("yres")
+    g = lambda x: f"{x:g}".replace(".", "," if de else ".")          # noqa: E731
+    res = (g(xr) + (f" × {g(yr)}" if yr and yr != xr else "")) if xr else ""
+    if k == "tiff-unit":
+        return (f"Der Massstab stammt aus der TIFF-Datei (ImageJ-Beschreibung, {res}\\,Pixel je {tex_escape(str(meta.get('unit')))})."
+                if de else f"The scale is taken from the TIFF file (ImageJ description, {res}\\,pixels per {tex_escape(str(meta.get('unit')))}).")
+    if k == "tiff-res":
+        return (f"Der Massstab stammt aus der Auflösung der TIFF-Datei ({res}\\,Pixel je {per})."
+                if de else f"The scale is taken from the resolution stored in the TIFF file ({res}\\,pixels per {per}).")
+    if k == "png-phys":
+        return (f"Der Massstab stammt aus der PNG-Datei (pHYs, {res}\\,Pixel je Meter)."
+                if de else f"The scale is taken from the PNG file (pHYs, {res}\\,pixels per metre).")
+    return ""
+
+
+def _frames_text(a: Analysis, lang: str) -> str:
+    """Hinweis, wenn beim Lesen Ebenen eines Stapels ausgelassen wurden (andere Groesse, oder mehr als die Obergrenze)."""
+    inf = a.orig.info
+    out = []
+    if inf.get("dropped_frames"):
+        n = int(inf["dropped_frames"])
+        out.append(f"{n} Ebene(n) mit abweichender Bildgrösse wurden nicht gelesen." if lang == "de"
+                   else f"{n} frame(s) of a different image size were not read.")
+    if inf.get("truncated_frames"):
+        n = int(inf["truncated_frames"])
+        out.append(f"Gelesen wurden nur die ersten {n} Ebenen." if lang == "de" else f"Only the first {n} frames were read.")
+    return " ".join(out)
+
+
+def _ref_scale(analyses: list, lang: str) -> tuple[str, list]:
+    """Bezugseinheit fuer mehrere Bilder (die des ersten) und der Faktor je Bild (Laengen mal f, Flaechen mal f^2).
+    Ein Bild ohne Massstab neben kalibrierten laesst sich nicht vergleichen: ValueError mit der Meldung."""
+    cal = [a for a in analyses if a.calib.calibrated]
+    if not cal:
+        return "px", [1.0] * len(analyses)
+    if len(cal) != len(analyses):
+        names = ", ".join(a.name for a in analyses if not a.calib.calibrated)
+        raise ValueError((f"Bilder mit und ohne Massstab lassen sich nicht in einem Vergleich zusammenfassen. Ohne Massstab: {names}."
+                          if lang == "de" else
+                          f"Images with and without a scale cannot be compared together. Without scale: {names}."))
+    from .compare import CompareError, metres_per
+    ref = analyses[0].calib.unit
+    try:
+        m0 = metres_per(ref)
+        return ref, [metres_per(a.calib.unit) / m0 for a in analyses]
+    except CompareError as e:
+        raise ValueError(str(e)) from None
+
+
+def _unique_names(items: list) -> list:
+    """Gleiche Dateinamen bekommen ein Suffix (x.tif, x (2).tif): Berichtsschluessel, Quelldateien und der Neuaufbau bleiben eindeutig."""
+    seen, out = set(), []
+    for st, raw, state in items:
+        nm, i = st.name, 2
+        while nm in seen:
+            p = Path(st.name)
+            nm = f"{p.stem} ({i}){p.suffix}"
+            i += 1
+        seen.add(nm)
+        out.append((replace(st, name=nm) if nm != st.name else st, raw, state))
+    return out
+
+
+def _uniq_key(seen: set, k: str) -> str:
+    if k not in seen:
+        seen.add(k)
+        return k
+    i = 2
+    while f"{k}-{i}" in seen:
+        i += 1
+    seen.add(f"{k}-{i}")
+    return f"{k}-{i}"
+
+
 def _cal_text(calib) -> str:
     """Pixelgrösse als Text: quadratisch „0.25 µm/px“, sonst „0.25 × 0.3 µm/px“ (Breite × Höhe)."""
     if calib.square:
@@ -179,6 +287,216 @@ def _ovl_cite(b: Bundle, c: dict, lang: str) -> str:
     return key
 
 
+# ----------------------------------------------------------------------------- Korngrösse und Phasenanteile
+def _per_area_unit(a: Analysis) -> str:
+    return "mm$^{-2}$" if a.calib.calibrated and a.grain and a.grain.get("planimetric", {}).get("NA_mm2") is not None else "px$^{-2}$"
+
+
+def _grain_cites(b: Bundle, a: Analysis, inc: dict) -> dict:
+    """Quellen für Korngrösse (E112) und Punktzählung (E562); die Datensätze tragen den Vermerk „nicht am Original geprüft“."""
+    out = {}
+    if not inc.get("citations", True):
+        return out
+    import labcite
+
+    from . import grain as GR
+    from . import uncertainty as UNC
+    if a.grain:
+        out["e112"] = labcite.to_bib(b, "astm-e112", GR.SOURCES["astm-e112"])
+    if a.phases and a.phases.get("grid"):
+        out["e562"] = labcite.to_bib(b, "astm-e562", UNC.SOURCES["astm-e562"])
+    return out
+
+
+def _gp_values(a: Analysis, lang: str) -> tuple[list, dict]:
+    """(Werte, needs) für Korngrösse und Phasen."""
+    de = lang == "de"
+    u = _u(a.calib)
+    vals, need = [], {}
+
+    def add(k, lbl, ltx, txt, step):
+        vals.append((k, lbl, ltx, txt))
+        need[k] = [step]
+    g = a.grain
+    if g:
+        it, pl = g.get("intercept"), g.get("planimetric")
+        if it:
+            add("grainP", "Schnittpunkte" if de else "Intercepts", num(it["P"], 0, lang), str(it["P"]), "korngroesse")
+            add("grainL", "Länge der Prüflinien" if de else "Total test line length", num(it["L"], _nd(it["L"]), lang, u), "", "korngroesse")
+            if it.get("lbar") is not None:
+                add("grainLbar", "Mittlere Sehnenlänge" if de else "Mean lineal intercept", num(it["lbar"], _nd(it["lbar"]), lang, u),
+                    f"{it['lbar']:.4g} {u}", "korngroesse")
+            if it.get("G") is not None:
+                add("grainG", "Korngrössenzahl G (Linienschnitt)" if de else "Grain size number G (intercept)", num(it["G"], 2, lang),
+                    f"{it['G']:.2f}", "korngroesse")
+        if pl:
+            add("grainN", "Körner (innen + Rand/2)" if de else "Grains (inside + intercepted/2)", num(pl["N"], 1, lang), f"{pl['N']:.1f}", "korngroesse")
+            if pl.get("NA") is not None:
+                if pl.get("NA_mm2") is not None:
+                    add("grainNA", "Körner je Fläche" if de else "Grains per area", num(pl["NA_mm2"], 0 if pl["NA_mm2"] >= 100 else 1, lang) + r"\,mm$^{-2}$",
+                        f"{pl['NA_mm2']:.4g} mm^-2", "korngroesse")
+                else:
+                    add("grainNA", "Körner je Fläche" if de else "Grains per area", num(pl["NA"], 4, lang) + r"\,px$^{-2}$", f"{pl['NA']:.4g} px^-2", "korngroesse")
+            if pl.get("G") is not None:
+                add("grainGpl", "Korngrössenzahl G (Planimetrie)" if de else "Grain size number G (planimetric)", num(pl["G"], 2, lang),
+                    f"{pl['G']:.2f}", "korngroesse")
+    ph = a.phases
+    if ph:
+        for i, r in enumerate(ph["rows"], 1):
+            add(f"phase{i}Frac", f"{r['name']}: " + ("Flächenanteil" if de else "area fraction"), num(r["fraction"], 2, lang, "%"),
+                f"{r['fraction']:.2f} %", "phasen")
+            if r.get("points"):
+                add(f"phase{i}Points", f"{r['name']}: " + ("Punktanteil" if de else "point fraction"), num(r["points"]["fraction"], 1, lang, "%"),
+                    f"{r['points']['fraction']:.1f} %", "phasen")
+        add("phaseRest", "Rest (keiner Phase zugeordnet)" if de else "Rest (no phase)", num(ph["rest"]["fraction"], 2, lang, "%"),
+            f"{ph['rest']['fraction']:.2f} %", "phasen")
+    return vals, need
+
+
+def _gp_tables(b: Bundle, a: Analysis, lang: str, n: str, cites: dict):
+    de = lang == "de"
+    u = _u(a.calib)
+    ue = tex_escape(u)
+    g = a.grain
+    if g:
+        tab = []
+        it, pl = g.get("intercept"), g.get("planimetric")
+        pat = {"grid": "Gitter" if de else "grid", "horizontal": "waagerecht" if de else "horizontal", "vertical": "senkrecht" if de else "vertical",
+               "circles": "Kreise" if de else "circles"}[g["settings"]["pattern"]]
+        bnd = (("Korngrenzen = Vordergrund" if de else "grain boundaries = foreground") if g["settings"]["boundary"] == "fg"
+               else ("Körner = Vordergrund" if de else "grains = foreground"))
+        tab.append(["Binärbild" if de else "Binary image", bnd])
+        if it:
+            tab.append(["Prüflinien" if de else "Test lines", f"{pat}, {num(it['n_lines'], 0, lang)}"])
+            tab.append(["Schnittpunkte $P$" if de else "Intercepts $P$", num(it["P"], 0, lang)])
+            tab.append(["Gesamtlänge $L$" if de else "Total length $L$", num(it["L"], _nd(it["L"]), lang) + r"\," + ue])
+            if it.get("lbar") is not None:
+                tab.append(["Mittlere Sehnenlänge $\\bar\\ell = L/P$" if de else "Mean lineal intercept $\\bar\\ell = L/P$",
+                            num(it["lbar"], _nd(it["lbar"]), lang) + r"\," + ue])
+            if it.get("G") is not None:
+                tab.append(["$G$ (Linienschnitt)" if de else "$G$ (intercept)", num(it["G"], 2, lang)])
+        if pl:
+            tab.append(["Körner innen / am Rand" if de else "Grains inside / intercepted", f"{num(pl['N_in'], 0, lang)} / {num(pl['N_int'], 0, lang)}"])
+            if pl.get("NA") is not None:
+                tab.append(["$N_A$"] + [num(pl["NA_mm2"], 0 if pl["NA_mm2"] >= 100 else 1, lang) + r"\,mm$^{-2}$" if pl.get("NA_mm2") is not None
+                                       else num(pl["NA"], 4, lang) + r"\,px$^{-2}$"])
+            if pl.get("G") is not None:
+                tab.append(["$G$ (Planimetrie)" if de else "$G$ (planimetric)", num(pl["G"], 2, lang)])
+        note = ((r"$G$ nach den Gleichungen von ASTM E112 wie im Modul Werkstoffe; Konstanten nicht am Normtext geprüft. Ein Schnittpunkt "
+                 r"ist ein zusammenhängender Lauf von Korngrenzpixeln entlang der Prüflinie; die Zählregeln der Norm für Linienenden "
+                 r"und Dreifachpunkte sind nicht angewendet." if de else
+                 r"$G$ from the equations of ASTM E112 as in the Werkstoffe module; constants not checked against the standard text. An "
+                 r"intercept is a connected run of boundary pixels along the test line; the counting rules of the standard for line "
+                 r"ends and triple points are not applied."))
+        b.add_table("korngroesse", booktabs(["Grösse" if de else "Quantity", "Wert" if de else "Value"], tab, "lr"),
+                    ("Korngrösse von " if de else "Grain size of ") + n + ".", notes=note, cites=[cites["e112"]] if "e112" in cites else None,
+                    steps=["korngroesse"])
+    ph = a.phases
+    if ph:
+        head = ["Phase" if de else "Phase", "Grauwerte" if de else "Grey values", "Flächenanteil [%]" if de else "Area fraction [%]"]
+        pts = bool(ph.get("grid"))
+        if pts:
+            head.append("Punktanteil [%]" if de else "Point fraction [%]")
+        rows = []
+        for r in ph["rows"]:
+            row = [tex_escape(r["name"]), f"{num(r['lo'], 0, lang)}--{num(r['hi'], 0, lang)}", num(r["fraction"], 2, lang)]
+            if pts:
+                p = r["points"]
+                row.append(f"{num(p['fraction'], 1, lang)}\\,$\\pm$\\,{num(p['se'], 1, lang)}")
+            rows.append(row)
+        rest = ["Rest" if de else "Rest", "--", num(ph["rest"]["fraction"], 2, lang)]
+        if pts:
+            p = ph["rest"]["points"]
+            rest.append(f"{num(p['fraction'], 1, lang)}\\,$\\pm$\\,{num(p['se'], 1, lang)}")
+        rows.append(rest)
+        note = ((f"Flächenanteil: Pixel im Grauwertbereich (erste passende Phase) an allen Pixeln der ausgewerteten Fläche. Punktanteil: Raster "
+                 f"{ph['grid']['rows']}$\\times${ph['grid']['cols']}, {ph['grid_points']} Punkte, $\\pm$ binomischer Standardfehler." if de else
+                 f"Area fraction: pixels in the grey-value range (first matching phase) over all pixels of the analysed area. Point fraction: "
+                 f"{ph['grid']['rows']}$\\times${ph['grid']['cols']} grid, {ph['grid_points']} points, $\\pm$ binomial standard error.")
+                if pts else
+                ("Flächenanteil: Pixel im Grauwertbereich (erste passende Phase) an allen Pixeln der ausgewerteten Fläche." if de else
+                 "Area fraction: pixels in the grey-value range (first matching phase) over all pixels of the analysed area."))
+        b.add_table("phasen", booktabs(head, rows, "llr" + ("r" if pts else ""), small=True),
+                    ("Phasenanteile von " if de else "Phase fractions of ") + n + ".", notes=note,
+                    cites=[cites["e562"]] if "e562" in cites else None, steps=["phasen"])
+
+
+def _gp_methods(a: Analysis, lang: str, have: set, v, cites: dict) -> list:
+    de = lang == "de"
+    m = []
+    g = a.grain
+    if g:
+        s = g["settings"]
+        c = f" \\cite{{{cites['e112']}}}" if "e112" in cites else ""
+        bnd = ((("Die Korngrenzen sind im Binärbild Vordergrund" if de else "The grain boundaries are the foreground of the binary image")
+                if s["boundary"] == "fg" else ("Die Körner sind im Binärbild Vordergrund" if de else "The grains are the foreground of the binary image")))
+        txt = bnd + ". "
+        if g.get("intercept"):
+            pat = {"grid": ("ein Gitter aus waagerechten und senkrechten Linien", "a grid of horizontal and vertical lines"),
+                   "horizontal": ("waagerechte Linien", "horizontal lines"), "vertical": ("senkrechte Linien", "vertical lines"),
+                   "circles": (f"{s['circles']} konzentrische Prüfkreise", f"{s['circles']} concentric test circles")}[s["pattern"]]
+            if de:
+                txt += (f"Linienschnitt: {pat[0]} ({g['intercept']['n_lines']} Linien); jeder zusammenhängende Lauf von Korngrenzpixeln entlang der "
+                        f"Linie zählt als ein Schnittpunkt, die mittlere Sehnenlänge ist die kalibrierte Gesamtlänge geteilt durch die Zahl der "
+                        f"Schnittpunkte. Die Zählregeln der Norm für Linienenden, Tangenten und Dreifachpunkte wurden nicht angewendet. ")
+            else:
+                txt += (f"Line intercept method: {pat[1]} ({g['intercept']['n_lines']} lines); each connected run of boundary pixels along the line "
+                        f"counts as one intercept, and the mean lineal intercept is the calibrated total length divided by the number of "
+                        f"intercepts. The counting rules of the standard for line ends, tangents and triple points were not applied. ")
+        if g.get("planimetric"):
+            txt += ((f"Planimetrie: Körner, die den Rand des Zählrahmens berühren, zählen halb, die übrigen ganz; Gebiete unter {s['min_px']} Pixel "
+                     f"werden nicht gezählt. " if de else
+                     f"Planimetric method: grains touching the border of the counting frame count one half, the others one; regions below "
+                     f"{s['min_px']} pixels are not counted. "))
+        txt += (("Die Korngrössenzahl $G$ folgt aus den Gleichungen von ASTM E112" + c + "; die Konstanten stammen aus dem Modul Werkstoffe und "
+                 "sind nicht am Normtext geprüft." if de else
+                 "The grain size number $G$ follows from the equations of ASTM E112" + c + "; the constants are those of the Werkstoffe module "
+                 "and were not checked against the standard text."))
+        m.append(step_tag("korngroesse") + txt)
+        if not a.calib.calibrated:
+            m.append(step_tag("korngroesse") + ("Ohne Längenkalibrierung lässt sich keine Korngrössenzahl angeben." if de else
+                                                 "Without a length calibration no grain size number can be given."))
+    ph = a.phases
+    if ph:
+        c = f" \\cite{{{cites['e562']}}}" if "e562" in cites else ""
+        names = ", ".join(f"{tex_escape(r['name'])} ({num(r['lo'], 0, lang)}--{num(r['hi'], 0, lang)})" for r in ph["rows"])
+        if de:
+            txt = (f"Phasenanteile: Grauwertbereiche des Bildes vor der Schwelle ({names}); bei Überlappung gilt die erste Phase, Pixel ausserhalb aller "
+                   f"Bereiche bilden den Rest, die Anteile ergeben zusammen 100 \\%.")
+            if ph.get("grid"):
+                txt += (f" Zusätzlich wurde mit einem regelmässigen Raster von {ph['grid']['rows']}$\\times${ph['grid']['cols']} Punkten gezählt{c}; "
+                        f"die Streuung ist der binomische Standardfehler.")
+        else:
+            txt = (f"Phase fractions: grey-value ranges of the image before thresholding ({names}); where ranges overlap the first phase counts, pixels "
+                   f"outside all ranges form the rest, and the fractions add up to 100 \\%.")
+            if ph.get("grid"):
+                txt += (f" In addition, a regular grid of {ph['grid']['rows']}$\\times${ph['grid']['cols']} points was counted{c}; "
+                        f"the scatter given is the binomial standard error.")
+        m.append(step_tag("phasen") + txt)
+    return m
+
+
+def _gp_results(a: Analysis, lang: str, have: set, v) -> list:
+    de = lang == "de"
+    r = []
+    if a.grain:
+        parts = []
+        if "grainG" in have:
+            parts.append((f"nach dem Linienschnittverfahren eine mittlere Sehnenlänge von {v('grainLbar')} und die Korngrössenzahl $G$ = {v('grainG')}" if de else
+                          f"by the intercept method a mean lineal intercept of {v('grainLbar')} and the grain size number $G$ = {v('grainG')}"))
+        if "grainGpl" in have:
+            parts.append((f"nach der Planimetrie {v('grainNA')} und $G$ = {v('grainGpl')}" if de else
+                          f"by the planimetric method {v('grainNA')} and $G$ = {v('grainGpl')}"))
+        if parts:
+            r.append(("Für die Korngrösse ergibt sich " if de else "The grain size is ") + (" und " if de else " and ").join(parts) + ".")
+    if a.phases:
+        got = [f"{tex_escape(x['name'])} {v(f'phase{i}Frac')}" for i, x in enumerate(a.phases["rows"], 1) if f"phase{i}Frac" in have]
+        if got:
+            r.append(("Die Flächenanteile der Phasen betragen: " if de else "The area fractions of the phases are: ") + "; ".join(got)
+                     + (f"; Rest {v('phaseRest')}." if "phaseRest" in have else "."))
+    return r
+
+
 def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
     L = T[lang]
     n = tex_escape(a.name)
@@ -203,6 +521,7 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
             et = qref.pop("entry_type")
             b.add_citation(qk, et, **{k2: tex_escape(v) if k2 != "pages" else v for k2, v in qref.items()})
             cites["q"] = qk
+    cites.update(_grain_cites(b, a, inc))
     part = a.part
     rows = part["rows"] if part else []
     summ = part["summary"] if part else {}
@@ -260,6 +579,9 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
         if a.measurements:
             head = list(L["meas_head"])
             head[1] += f" [{u}²]"
+            with_frac = any(m.get("AreaFraction") is not None for m in a.measurements)
+            if with_frac:
+                head.append("Flächenant. [%]" if lang == "de" else "Area fr. [%]")
             body = []
             for m in a.measurements:
                 if m.get("Type") == "point":
@@ -268,11 +590,14 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
                 label = tex_escape(m["Label"])
                 if m.get("Length") is not None:
                     label += f" ({'Linie' if lang == 'de' else 'line'}, {num(m['Length'], 2, lang)}\\,{ue})"
-                body.append([label, num(area, _nd(area), lang) if area is not None else "--",
-                             num(m.get("Mean"), 1, lang), num(m.get("StdDev"), 1, lang), num(m.get("Min"), 0, lang),
-                             num(m.get("Max"), 0, lang)])
+                row = [label, num(area, _nd(area), lang) if area is not None else "--",
+                       num(m.get("Mean"), 1, lang), num(m.get("StdDev"), 1, lang), num(m.get("Min"), 0, lang),
+                       num(m.get("Max"), 0, lang)]
+                if with_frac:
+                    row.append(num(m["AreaFraction"], 2, lang) if m.get("AreaFraction") is not None else "--")
+                body.append(row)
             if body:
-                b.add_table("messungen", booktabs(head, body, "lrrrrr", small=True), L["tab_meas"].format(n=n), steps=[])
+                b.add_table("messungen", booktabs(head, body, "lrrrrr" + ("r" if with_frac else ""), small=True), L["tab_meas"].format(n=n), steps=[])
         if part:
             R = L["rows"]
             nd = _nd(summ.get("MeanECD"))
@@ -326,7 +651,13 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
                                r"number, Q3 by volume ($d^3$). Parameters of a laser-diffraction distribution (usually Q3) "
                                r"are not individual values and cannot be compared this way."))
 
+    if inc.get("tables", True):
+        _gp_tables(b, a, lang, n, cites)
+
     if inc.get("values", True):
+        gv, gneed = _gp_values(a, lang)
+        if gv:
+            b.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in gv], needs=gneed)
         vals = []
         if a.calib.calibrated:
             if a.calib.square:
@@ -376,6 +707,9 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
                     vals.append((f"roi{i}Area", f"{m['Label']}: " + ("Fläche" if lang == "de" else "area"), num(m["Area"], _nd(m["Area"]), lang, u + "²"), ""))
                 if m.get("Length") is not None:
                     vals.append((f"roi{i}Length", f"{m['Label']}: " + ("Länge" if lang == "de" else "length"), num(m["Length"], 2, lang, u), ""))
+                if m.get("AreaFraction") is not None:
+                    vals.append((f"roi{i}AreaFrac", f"{m['Label']}: " + ("Flächenanteil" if lang == "de" else "area fraction"),
+                                 num(m["AreaFraction"], 2, lang, "%"), f"{m['AreaFraction']:.2f} %"))
         need = {"thr": ["schwelle"], "thrMethod": ["schwelle"]}
         need.update({k: ["partikel"] for k in ("n", "areaFrac", "meanArea", "meanECD", "sdECD", "meanCirc", "meanFeret", "nCorr")})
         need.update({v[0]: ["partikel", "quantile"] for v in vals if v[0].startswith(("D10", "D50", "D90", "Dv", "cmp"))})
@@ -465,6 +799,9 @@ def _texts(b: Bundle, a: Analysis, lang: str, cites: dict, uo: dict | None = Non
             c_ws = f" \\cite{{{cites['ws']}}}" if "ws" in cites else ""
             m.append(step_tag("wasserscheide") + "Sich berührende Teilchen wurden mit einer Wasserscheide auf der euklidischen Distanzkarte getrennt "
                      f"(Marker aus den h-Maxima, Flutung nach Vincent und Soille){c_ws}.")
+        for extra in (_frames_text(a, lang), _scale_text(a, lang)):
+            if extra:
+                m.append(extra)
         if a.calib.calibrated:
             m.append("Die Pixel wurden als quadratisch behandelt" + (" (nur eine Pixelgrösse bekannt, Pixelhöhe gleich Pixelbreite angenommen)." if a.calib.square_assumed else ".")
                      if a.calib.square else
@@ -506,6 +843,9 @@ def _texts(b: Bundle, a: Analysis, lang: str, cites: dict, uo: dict | None = Non
             c_ws = f" \\cite{{{cites['ws']}}}" if "ws" in cites else ""
             m.append(step_tag("wasserscheide") + "Touching particles were separated by a watershed on the Euclidean distance map "
                      f"(markers from the h-maxima, flooding after Vincent and Soille){c_ws}.")
+        for extra in (_frames_text(a, lang), _scale_text(a, lang)):
+            if extra:
+                m.append(extra)
         if a.calib.calibrated:
             m.append("Pixels were treated as square" + (" (only one pixel size known; pixel height assumed equal to pixel width)." if a.calib.square_assumed else ".")
                      if a.calib.square else
@@ -535,6 +875,7 @@ def _texts(b: Bundle, a: Analysis, lang: str, cites: dict, uo: dict | None = Non
                      "$D_{v50}$ and $D_{v90}$ of the volume distribution (Q3, weight ECD$^3$, spheres assumed); quantiles by "
                      "the midpoint rule (for equal weights definition 5 of Hyndman and Fan"
                      + (f" \\cite{{{cites['q']}}}" if "q" in cites else "") + ").")
+    m += _gp_methods(a, lang, have, v, cites)
     if uo:
         m.append({"id": "unsicherheit", "title": "Messunsicherheit" if de else "Measurement uncertainty",
                   "text": "\n\n" + uo["latex"]})
@@ -585,37 +926,166 @@ def _texts(b: Bundle, a: Analysis, lang: str, cites: dict, uo: dict | None = Non
             if de:
                 r.append(f"In der Auswahl {lab} beträgt der mittlere Grauwert {v(f'roi{i}Mean')}"
                          + (f" bei einer Fläche von {v(f'roi{i}Area')}" if f"roi{i}Area" in have else "")
-                         + (f" über eine Länge von {v(f'roi{i}Length')}" if f"roi{i}Length" in have else "") + ".")
+                         + (f" über eine Länge von {v(f'roi{i}Length')}" if f"roi{i}Length" in have else "")
+                         + (f"; der Flächenanteil des Vordergrunds im Binärbild beträgt {v(f'roi{i}AreaFrac')}" if f"roi{i}AreaFrac" in have else "")
+                         + ".")
             else:
                 r.append(f"In selection {lab} the mean grey value is {v(f'roi{i}Mean')}"
                          + (f" over an area of {v(f'roi{i}Area')}" if f"roi{i}Area" in have else "")
-                         + (f" along a length of {v(f'roi{i}Length')}" if f"roi{i}Length" in have else "") + ".")
+                         + (f" along a length of {v(f'roi{i}Length')}" if f"roi{i}Length" in have else "")
+                         + (f"; the area fraction of the foreground in the binary image is {v(f'roi{i}AreaFrac')}" if f"roi{i}AreaFrac" in have else "")
+                         + ".")
+    r += _gp_results(a, lang, have, v)
     if uo:
         got = [f"{tex_escape(x['label'])} {v('unc-' + x['name'] + '-pm')}" for x in uo["results"].values()]
         r.append(("Mit Messunsicherheit: " if de else "With measurement uncertainty: ") + "; ".join(got) + ".")
     if r:
         b.add_text("ergebnisse", " ".join(r) + "\n", T[lang]["results"],
-                   steps=["partikel", "quantile", "schwelle", "wasserscheide", "unsicherheit"])
+                   steps=["partikel", "quantile", "schwelle", "wasserscheide", "unsicherheit"]
+                   + (["korngroesse"] if a.grain else []) + (["phasen"] if a.phases else []))
+
+
+def _multi_methods(b: Bundle, analyses: list[Analysis], lang: str, cites: dict, ref: str, factors: list):
+    """Methodentext fuer mehrere Bilder: je Bild Aufnahme, Massstab, Bearbeitung, Schwelle und Partikelfilter; es steht nur,
+    was fuer jedes Bild tatsaechlich eingestellt war."""
+    de = lang == "de"
+    m = []
+    uses_ws = False
+    for i, a in enumerate(analyses, 1):
+        st = a.orig
+        s = []
+        cal = (f", Pixelgrösse {num(a.calib.pw, 4, lang)}\\,{tex_escape(a.calib.unit)}/px" if de else
+               f", pixel size {num(a.calib.pw, 4, lang)}\\,{tex_escape(a.calib.unit)}/px") if a.calib.calibrated else \
+            (", ohne Längenkalibrierung" if de else ", without length calibration")
+        c = f" \\cite{{{cites[a.name]['data']}}}" if a.name in cites and "data" in cites[a.name] else ""
+        s.append((f"Bild {i}: {tex_escape(a.name)}{c} ({st.width}\\,$\\times$\\,{st.height} Pixel, {tex_escape(st.type_label())}{cal})."
+                  if de else
+                  f"Image {i}: {tex_escape(a.name)}{c} ({st.width}\\,$\\times$\\,{st.height} pixels, {tex_escape(st.type_label())}{cal})."))
+        for extra in (_frames_text(a, lang), _scale_text(a, lang)):
+            if extra:
+                s.append(extra)
+        if a.proc.steps:
+            s.append(("Bearbeitung: " if de else "Processing: ") + "; ".join(tex_escape(x) for x in a.proc.steps) + ".")
+        thr = a.proc.thr
+        if thr and thr.get("method"):
+            ck = cites.get(a.name, {}).get("thr")
+            s.append((f"Schwelle: {tex_escape(TH.METHODS[thr['method']][0])}" if de else
+                      f"Threshold: {tex_escape(TH.METHODS[thr['method']][0])}")
+                     + (f" \\cite{{{ck}}}" if ck else "") + f" ({num(thr['lo'], 0, lang)}--{num(thr['hi'], 0, lang)}).")
+        elif thr:
+            s.append((f"Schwelle von Hand: {num(thr['lo'], 0, lang)}--{num(thr['hi'], 0, lang)}." if de else
+                      f"Threshold set by hand: {num(thr['lo'], 0, lang)}--{num(thr['hi'], 0, lang)}."))
+        if _uses_ws(a):
+            uses_ws = True
+        if a.part is not None:
+            P = {**{"size_min": 0, "size_max": None, "circ_min": 0, "circ_max": 1}, **(a.state.get("particles") or {})}
+            unit = ("Pixel" if de else "pixels") if P.get("size_in_pixels") else tex_escape(_u(a.calib) + "²")
+            smax = "∞" if P.get("size_max") in (None, "", "inf") else num(P["size_max"], 2, lang)
+            edge = P.get("exclude_edges", True)
+            if de:
+                s.append(f"Partikel: Fläche {num(P.get('size_min') or 0, 2, lang)} bis {tex_escape(smax)}\\,{unit}, Zirkularität "
+                         f"{num(P.get('circ_min') or 0, 2, lang)} bis {num(P.get('circ_max') if P.get('circ_max') is not None else 1, 2, lang)}"
+                         + ("; Löcher zur Fläche gezählt" if P.get("include_holes") else "")
+                         + ("; Randpartikel nicht vermessen, die übrigen nach Miles und Lantuéjoul gewichtet." if edge
+                            else "; Randpartikel mit ihrem sichtbaren Teil vermessen."))
+            else:
+                s.append(f"Particles: area {num(P.get('size_min') or 0, 2, lang)} to {tex_escape(smax)}\\,{unit}, circularity "
+                         f"{num(P.get('circ_min') or 0, 2, lang)} to {num(P.get('circ_max') if P.get('circ_max') is not None else 1, 2, lang)}"
+                         + ("; holes counted as area" if P.get("include_holes") else "")
+                         + ("; border particles not measured, the others weighted after Miles and Lantuéjoul." if edge
+                            else "; border particles measured with their visible part."))
+        s += _gp_methods(a, lang, set(), lambda k: "", {})          # Korngrösse / Phasen dieses Bildes (ohne Quellen-Zitat je Bild)
+        m.append(" ".join(s))
+    if uses_ws:
+        from . import watershed as WS
+        c_ws = ",".join(WS.REFS) if "ws" in cites.get("_", {}) else ""
+        m.append(("Sich berührende Teilchen wurden mit einer Wasserscheide auf der euklidischen Distanzkarte getrennt "
+                  "(Marker aus den h-Maxima, Flutung nach Vincent und Soille)" if de else
+                  "Touching particles were separated by a watershed on the Euclidean distance map "
+                  "(markers from the h-maxima, flooding after Vincent and Soille)") + (f" \\cite{{{c_ws}}}." if c_ws else "."))
+    if len({round(f, 12) for f in factors}) > 1:
+        m.append((f"Längen und Flächen verschiedener Bilder sind in {tex_escape(ref)} umgerechnet." if de else
+                  f"Lengths and areas of the different images are converted to {tex_escape(ref)}."))
+    b.add_methods(m, T[lang]["methods"], sep="\n\n", brief=b.brief_from(m[0], evaluated=True))
+
+
+def _gp_series(b: Bundle, analyses: list[Analysis], lang: str, fac: dict, u: str, cite: bool):
+    """Mehrere Felder: Korngrösse und Phasenanteile je Bild und als Mittelwert mit 95-%-Vertrauensbereich (t·s/√n)."""
+    from . import grain as GR
+    from . import phases as PH
+    de = lang == "de"
+    gr = [a for a in analyses if a.grain]
+    if gr:
+        import labcite
+        key = labcite.to_bib(b, "astm-e112", GR.SOURCES["astm-e112"]) if cite else None
+        head = ["Bild" if de else "Image", f"$\\bar\\ell$ [{tex_escape(u)}]", "$G$ (" + ("Schnitt" if de else "intercept") + ")",
+                "$N_A$ [mm$^{-2}$]", "$G$ (" + ("Planimetrie" if de else "planimetric") + ")"]
+        rows = []
+        for a in gr:
+            it, pl = a.grain.get("intercept") or {}, a.grain.get("planimetric") or {}
+            lb = it.get("lbar")
+            rows.append([tex_escape(a.name), num(lb * fac[id(a)], _nd(lb * fac[id(a)]), lang) if lb else "--",
+                         num(it.get("G"), 2, lang) if it.get("G") is not None else "--",
+                         num(pl["NA_mm2"], 0 if pl["NA_mm2"] >= 100 else 1, lang) if pl.get("NA_mm2") is not None else "--",
+                         num(pl.get("G"), 2, lang) if pl.get("G") is not None else "--"])
+        ser = GR.series([a.grain for a in gr]) or {}
+        if ser:
+            def ci(k):
+                s = ser.get(k)
+                return f"{num(s['G_mean'], 2, lang)}\\,$\\pm$\\,{num(s['G_ci95'], 2, lang)}" if s else "--"
+            rows.append([("Mittel $\\pm$ 95\\,\\%-Bereich" if de else "Mean $\\pm$ 95\\,\\% interval"), "", ci("intercept"), "", ci("planimetric")])
+        b.add_table("korngroesse-serie", booktabs(head, rows, "lrrrr", small=True, escape_header=False),
+                    "Korngrösse der Felder." if de else "Grain size of the fields.",
+                    notes=(r"Bereich: $t\cdot s/\sqrt{n}$ aus der Streuung von $G$ zwischen den Feldern. $G$ nach den Gleichungen von ASTM E112 "
+                           r"wie im Modul Werkstoffe, nicht am Normtext geprüft." if de else
+                           r"Interval: $t\cdot s/\sqrt{n}$ from the scatter of $G$ between the fields. $G$ from the equations of ASTM E112 as in "
+                           r"the Werkstoffe module, not checked against the standard text."),
+                    cites=[key] if key else None, steps=[])
+    ph = [a for a in analyses if a.phases]
+    if ph:
+        names = [r["name"] for r in ph[0].phases["rows"]]
+        same = [a for a in ph if [r["name"] for r in a.phases["rows"]] == names]
+        head = ["Bild" if de else "Image"] + [tex_escape(n) + " [\\%]" for n in names] + ["Rest [\\%]"]
+        rows = [[tex_escape(a.name)] + [num(r["fraction"], 2, lang) for r in a.phases["rows"]] + [num(a.phases["rest"]["fraction"], 2, lang)]
+                for a in same]
+        ser = PH.series([a.phases for a in same])
+        if ser:
+            rows.append([("Mittel $\\pm$ 95\\,\\%-Bereich" if de else "Mean $\\pm$ 95\\,\\% interval")]
+                        + [f"{num(x['mean'], 2, lang)}\\,$\\pm$\\,{num(x['ci95'], 2, lang)}" for x in ser["rows"]] + [""])
+        b.add_table("phasen-serie", booktabs(head, rows, "l" + "r" * (len(names) + 1), small=True, escape_header=False),
+                    "Phasenanteile der Felder." if de else "Phase fractions of the fields.", steps=[],
+                    notes=(r"Flächenanteile; Bereich: $t\cdot s/\sqrt{n}$ aus der Streuung zwischen den Feldern." if de else
+                           r"Area fractions; interval: $t\cdot s/\sqrt{n}$ from the scatter between the fields."))
 
 
 def _multi(b: Bundle, analyses: list[Analysis], raws: list[int], lang: str, inc: dict):
     L = T[lang]
-    u = _u(analyses[0].calib)
+    u, factors = _ref_scale(analyses, lang)
+    fac = dict(zip((id(a) for a in analyses), factors))
+    fac["unit"] = u
+    cites: dict = {}
     if inc.get("citations", True):
+        seen = set()
         for a, rl in zip(analyses, raws):
             st = a.orig
-            b.add_citation(f"data-{slugify(a.name, 30)}", "misc", title=tex_escape(a.name),
+            dk = _uniq_key(seen, f"data-{slugify(a.name, 30)}")
+            b.add_citation(dk, "misc", title=tex_escape(a.name),
                            howpublished="Bilddatei" if lang == "de" else "Image file",
                            note=tex_escape(f"{st.width}×{st.height} px, {st.type_label()}"))
-            _thr_cite(b, a)
+            cites[a.name] = {"data": dk}
+            k = _thr_cite(b, a)
+            if k:
+                cites[a.name]["thr"] = k
+            if _ws_cite(b, a):
+                cites.setdefault("_", {})["ws"] = True
     with_p = [a for a in analyses if a.part]
     if inc.get("figures", True):
         if with_p:
-            series = [(a.name, [r["ECD"] for r in a.part["rows"]], [r.get("Weight", 1.0) for r in a.part["rows"]])
+            series = [(a.name, [r["ECD"] * fac[id(a)] for r in a.part["rows"]], [r.get("Weight", 1.0) for r in a.part["rows"]])
                       for a in with_p]
             b.add_figure(C.fig_compare(series, u, lang), "vergleich",
                          L["fig_cmp"].format(n=tex_escape(", ".join(a.name for a in with_p))), width="0.8", dpi=150,
-                         steps=[])              # mehrere Bilder: das Bundle hat keinen Methodentext
+                         steps=[])
         for i, a in enumerate(analyses, 1):
             base = a.intensity if a.kind == "binary" else a.img
             kind = ("gray" if base.ndim == 2 else "rgb")
@@ -631,26 +1101,37 @@ def _multi(b: Bundle, analyses: list[Analysis], raws: list[int], lang: str, inc:
         rows = []
         for a in with_p:
             s = a.part["summary"]
-            nd = _nd(s.get("MeanECD"))
+            f = fac[id(a)]
+            sc = lambda v: None if v is None else v * f          # noqa: E731
+            nd = _nd(sc(s.get("MeanECD")))
             rows.append([tex_escape(a.name), num(s["Count"], 0, lang), num(s["AreaFraction"], 2, lang),
-                         _pm(s.get("MeanECD"), s.get("SDECD"), nd, lang), num(s.get("D50"), nd, lang),
+                         _pm(sc(s.get("MeanECD")), sc(s.get("SDECD")), nd, lang), num(sc(s.get("D50")), nd, lang),
                          num(s.get("MeanCirc"), 2, lang)])
-        b.add_table("vergleich", booktabs(head, rows, "lrrrrr", small=True, escape_header=False), L["tab_cmp"], steps=[])
+        note = None
+        if len({round(f, 12) for f in factors}) > 1:
+            note = (f"Längen in {tex_escape(u)} umgerechnet." if lang == "de" else f"Lengths converted to {tex_escape(u)}.")
+        b.add_table("vergleich", booktabs(head, rows, "lrrrrr", small=True, escape_header=False), L["tab_cmp"], steps=[],
+                    **({"notes": note} if note else {}))
+    if inc.get("tables", True) and any(a.grain or a.phases for a in analyses):
+        _gp_series(b, analyses, lang, fac, u, inc.get("citations", True))
     if inc.get("values", True) and with_p:
-        vals = []
+        vals, seen = [], set()
         for a in with_p:
-            k = slugify(a.name, 24)
+            k = _uniq_key(seen, slugify(a.name, 24))
             s = a.part["summary"]
             vals.append((f"{k}-n", f"{a.name}: n", num(s["Count"], 0, lang), str(s["Count"])))
             vals.append((f"{k}-areaFrac", f"{a.name}: %", num(s["AreaFraction"], 2, lang, "%"), ""))
             if s.get("D50") is not None:
-                vals.append((f"{k}-D50", f"{a.name}: D50", num(s["D50"], _nd(s["D50"]), lang, u), ""))
+                d50 = s["D50"] * fac[id(a)]
+                vals.append((f"{k}-D50", f"{a.name}: D50", num(d50, _nd(d50), lang, u), ""))
         b.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in vals])
         if any(a.state.get("unc") for a in with_p):
-            _series_unc(b, with_p, lang)
+            _series_unc(b, with_p, lang, fac)
+    if inc.get("text", True):
+        _multi_methods(b, analyses, lang, cites, u, factors)
 
 
-def _series_unc(b: Bundle, analyses: list[Analysis], lang: str):
+def _series_unc(b: Bundle, analyses: list[Analysis], lang: str, fac: dict | None = None):
     """Mehrere Bilder (Felder): Mittelwert ± Unsicherheit von Flächenanteil, ECD und D50 (ASTM E562: t·s/√n)."""
     import labcite
     from labbundle import cite
@@ -658,7 +1139,7 @@ def _series_unc(b: Bundle, analyses: list[Analysis], lang: str):
     from labcalc import uncertainty as UN
 
     from . import uncertainty as UNC
-    ser = UNC.series(analyses, lang)
+    ser = UNC.series(analyses, lang, fac)
     if not ser:
         return
     at = b.added_mark()
@@ -688,6 +1169,10 @@ def build(items: list[tuple[Stack, bytes, dict]], request: dict, lang: str = "de
            **(include or {})}
     if inc["text"]:
         inc["values"] = inc["citations"] = True
+    items = _unique_names(items)
+    ritems = request.get("items") or []
+    if len(ritems) == len(items):                     # gleiche Dateinamen: Namen im Auftrag mitfuehren (Neuaufbau aus dem Bundle)
+        request = {**request, "items": [{**it, "name": st.name} for it, (st, _r, _s) in zip(ritems, items)]}
     analyses = [run(st, state, lang) for st, _, state in items]
     names = ", ".join(a.name for a in analyses)
     L = T[lang]
@@ -700,9 +1185,13 @@ def build(items: list[tuple[Stack, bytes, dict]], request: dict, lang: str = "de
                                       f"{a.proc.stack.width}×{a.proc.stack.height} px"))
     b = Bundle(module="mikroskopie", module_name=L["module"], title=title, lang=lang,
                slug=request.get("slug") or None, summary=" · ".join(parts))
+    b.use_device(request.get("device"), cite=inc.get("citations", True))
     if len(analyses) == 1:
         _single(b, analyses[0], len(items[0][1]), lang, inc)
     else:
         _multi(b, analyses, [len(raw) for _, raw, _ in items], lang, inc)
     b.set_source({**request, "slug": b.slug}, {st.name: raw for st, raw, _ in items})
     return b.to_dict()
+
+
+

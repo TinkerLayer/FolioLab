@@ -28,6 +28,8 @@ from labcalc import substances as S
 from labcalc import thermo as TH
 from labcalc.smiles import SmilesError
 
+from . import stereo as ST
+
 M_E = 5.485799090441e-4          # Elektronenmasse in u, CODATA 2022
 
 # Gruppe -> verwandte Verbindungen der Sammlung (erste auflösbare mit pKa-Wert wird genannt)
@@ -159,6 +161,27 @@ def candidates(hill: str) -> list[dict]:
     return out
 
 
+def rule_name(smiles: str) -> dict:
+    """Rule-based name (labcalc.naming) with CIP descriptors added. Without a name the answer says so plainly:
+    {"unavailable": True, "reason": ...}; E/Z and R/S descriptors are read from the stereo marks (elementrechner.stereo)."""
+    nm = dict(NM.name(smiles))
+    desc = ST.describe(smiles)
+    if not nm.get("en"):
+        nm["unavailable"] = True
+        nm["reason"] = nm.get("refused") or "unbekannt"
+        return nm
+    notes = [n for n in nm.get("notes") or [] if not n.startswith("ohne Stereodeskriptor")]
+    nm["notes_en"] = [n for n in notes if n.startswith("gebräuchlich: ")]
+    nm["notes_en"] = [n.replace("gebräuchlich: ", "usual name: ") for n in nm["notes_en"]]
+    if desc is not None:
+        pre = ST.prefix(desc)
+        nm["en"], nm["de"] = pre + nm["en"], pre + nm["de"]
+        notes += ST.describe_text(desc, "de")
+        nm["notes_en"] += ST.describe_text(desc, "en")
+    nm["notes"] = notes
+    return nm
+
+
 def analyze(smiles: str) -> dict:
     smiles = (smiles or "").strip()
     if not smiles:
@@ -192,7 +215,9 @@ def analyze(smiles: str) -> dict:
     groups = G.functional_groups(m)
     out["groups"] = groups
     out["hints"] = [{"group": g["de"], "text": HINTS[g["key"]]} for g in groups if g["key"] in HINTS]
-    out["name"] = NM.name(smiles)
+    out["name"] = rule_name(smiles)
+    out["stereo_cip"] = ST.describe(smiles)
+    out["stereo_text"] = {"de": ST.describe_text(out["stereo_cip"], "de"), "en": ST.describe_text(out["stereo_cip"], "en")}
     try:
         if len(m.fragments()) != 1:
             raise J.JobackError("mehrere Fragmente (Salz, Gemisch)")

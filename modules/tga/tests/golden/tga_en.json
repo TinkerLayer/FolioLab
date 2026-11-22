@@ -17,16 +17,16 @@
    "type": "csv"
   },
   "fig/tg.pdf": {
-   "size": 29658,
+   "size": 29650,
    "type": "pdf"
   },
   "fig/tg.png": {
-   "size": 75377,
+   "size": 75085,
    "type": "png"
   },
   "gleichungen.tex": {
    "lines": [
-    "\\begin{tabular}{lrr}",
+    "\\begin{tabular}{p{4.2cm}p{6.2cm}r}",
     "\\toprule",
     "Quantity & Equation & Value \\\\",
     "\\midrule",
@@ -100,18 +100,26 @@
     "  },",
     "  {",
     "   \"id\": \"s3\",",
-    "   \"title\": \"Contents were calculated from theoretical decomposition losses …\",",
+    "   \"title\": \"Tx% is the temperature at which the …\",",
     "   \"short\": false,",
     "   \"par\": 0,",
     "   \"file\": \"methods/s3.tex\",",
-    "   \"of\": \"stoechiometrie\"",
+    "   \"of\": \"stufen\"",
     "  },",
     "  {",
     "   \"id\": \"s4\",",
+    "   \"title\": \"Contents were calculated from theoretical decomposition losses …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s4.tex\",",
+    "   \"of\": \"stoechiometrie\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s5\",",
     "   \"title\": \"The following own equations were also evaluated: …\",",
     "   \"short\": false,",
     "   \"par\": 1,",
-    "   \"file\": \"methods/s4.tex\",",
+    "   \"file\": \"methods/s5.tex\",",
     "   \"of\": \"gleichungen\"",
     "  },",
     "  {",
@@ -140,17 +148,23 @@
   },
   "methods/s2.tex": {
    "lines": [
-    "The DTG was calculated with a Savitzky-Golay filter~\\cite{tga-savgol} over about 4~K. Steps were taken from the peaks of the mass loss rate; the extrapolated onset and endset are the intersections of the tangent at the inflection point of the TG curve over temperature (local slope dm/dT) with the extended baseline before and after the step."
+    "The DTG was calculated with a Savitzky-Golay filter~\\cite{tga-savgol} over about 4~K. Steps were taken from the peaks of the mass loss rate (peaks of loss and gain of at least 3~\\% of the highest peak and 5 times the DTG noise; minimum mass change 0.3~\\%; limits at the minimum of the rate between two peaks or, at the edge, where the rate falls to 5~\\% of the peak); the extrapolated onset and endset are the intersections of the tangent at the inflection point of the TG curve over temperature (local slope dm/dT) with the extended baseline before and after the step."
    ],
    "type": "tex"
   },
   "methods/s3.tex": {
    "lines": [
-    "Contents were calculated from theoretical decomposition losses (IUPAC atomic weights~\\cite{tga-ciaaw2021,tga-brown2001})."
+    "$T_{x\\%}$ is the temperature at which the mass loss reaches $x$~\\% of the reference mass (100~\\%), by linear interpolation; the residue is the median of the last three data points."
    ],
    "type": "tex"
   },
   "methods/s4.tex": {
+   "lines": [
+    "Contents were calculated from theoretical decomposition losses (IUPAC atomic weights~\\cite{tga-ciaaw2021,tga-brown2001})."
+   ],
+   "type": "tex"
+  },
+  "methods/s5.tex": {
    "lines": [
     "The following own equations were also evaluated:",
     "\\[ n = \\frac{\\frac{L_{1}}{100} \\cdot 146.11}{18.015} = 0.9851 \\] \\cite{eq-brown-2001-69f95}"
@@ -175,7 +189,7 @@
     "  title = {ISO 11358-1:2022 Plastics -- Thermogravimetry (TG) of polymers -- Part 1: General principles},",
     "  organization = {International Organization for Standardization},",
     "  year = {2022},",
-    "  type = {Norm}",
+    "  type = {Standard}",
     "}",
     "",
     "@article{tga-savgol,",
@@ -226,7 +240,7 @@
   "stoechiometrie.tex": {
    "lines": [
     "\\small",
-    "\\begin{tabular}{lrrr}",
+    "\\begin{tabular}{p{6.5cm}rrr}",
     "\\toprule",
     "Decomposition & Step & theor. loss [\\%] & Content [\\%] \\\\",
     "\\midrule",
@@ -259,7 +273,7 @@
   },
   "text-methodik.tex": {
    "lines": [
-    "Run Calciumoxalat-Monohydrat (synthetisch)~\\cite{data-tga-calciumoxalat-monohydrat-synthetisch} (sample mass 10.000~mg, heating rate 10.0~K/min, atmosphere N$_2$, crucible Al2O3) was evaluated according to ISO~11358-1~\\cite{tga-iso11358-1}. The DTG was calculated with a Savitzky-Golay filter~\\cite{tga-savgol} over about 4~K. Steps were taken from the peaks of the mass loss rate; the extrapolated onset and endset are the intersections of the tangent at the inflection point of the TG curve over temperature (local slope dm/dT) with the extended baseline before and after the step. Contents were calculated from theoretical decomposition losses (IUPAC atomic weights~\\cite{tga-ciaaw2021,tga-brown2001}).",
+    "Run Calciumoxalat-Monohydrat (synthetisch)~\\cite{data-tga-calciumoxalat-monohydrat-synthetisch} (sample mass 10.000~mg, heating rate 10.0~K/min, atmosphere N$_2$, crucible Al2O3) was evaluated according to ISO~11358-1~\\cite{tga-iso11358-1}. The DTG was calculated with a Savitzky-Golay filter~\\cite{tga-savgol} over about 4~K. Steps were taken from the peaks of the mass loss rate (peaks of loss and gain of at least 3~\\% of the highest peak and 5 times the DTG noise; minimum mass change 0.3~\\%; limits at the minimum of the rate between two peaks or, at the edge, where the rate falls to 5~\\% of the peak); the extrapolated onset and endset are the intersections of the tangent at the inflection point of the TG curve over temperature (local slope dm/dT) with the extended baseline before and after the step. $T_{x\\%}$ is the temperature at which the mass loss reaches $x$~\\% of the reference mass (100~\\%), by linear interpolation; the residue is the median of the last three data points. Contents were calculated from theoretical decomposition losses (IUPAC atomic weights~\\cite{tga-ciaaw2021,tga-brown2001}).",
     "",
     "The following own equations were also evaluated:",
     "\\[ n = \\frac{\\frac{L_{1}}{100} \\cdot 146.11}{18.015} = 0.9851 \\] \\cite{eq-brown-2001-69f95}",
@@ -501,14 +515,22 @@
     {
      "file": "methods/s3.tex",
      "id": "s3",
+     "of": "stufen",
+     "par": 0,
+     "short": false,
+     "title": "Tx% is the temperature at which the …"
+    },
+    {
+     "file": "methods/s4.tex",
+     "id": "s4",
      "of": "stoechiometrie",
      "par": 0,
      "short": false,
      "title": "Contents were calculated from theoretical decomposition losses …"
     },
     {
-     "file": "methods/s4.tex",
-     "id": "s4",
+     "file": "methods/s5.tex",
+     "id": "s5",
      "of": "gleichungen",
      "par": 1,
      "short": false,

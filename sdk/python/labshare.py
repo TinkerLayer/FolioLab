@@ -287,3 +287,16 @@ def dataset_of(env: dict, folder: Path):
     if fh and ds.header["flags_hash"] != fh:
         raise EnvError("Markierungen passen nicht zur Prüfsumme der Freigabe")
     return ds
+
+
+def open_dataset(envs, module: str, sid: str, mode: str = "live", version=None):
+    """`(dataset, envelope, latest_version)` of a shared dataset for the module `module`; `envs` is the module's
+    ModuleEnvs. mode "pin" opens the named `version`, anything else (live) the newest one. Raises EnvError when the
+    share cannot be resolved or is not a dataset. Replaces the `_ds_open` every module server carried."""
+    envs.ensure()
+    box = Sharebox(envs.suite, envs.project)
+    res = box.resolve({"id": sid, "mode": "pin" if mode == "pin" else "live", "version": version}, module)
+    if res["status"] == "failed":
+        raise EnvError(res.get("error") or "Datensatz nicht verfügbar")
+    env = res["envelope"]
+    return dataset_of(env, box.base / sid), env, res.get("latest")

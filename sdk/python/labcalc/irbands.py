@@ -97,6 +97,16 @@ TABLE = [
 ]
 
 _ID = {t[0]: t for t in TABLE}
+_BUILTIN = list(TABLE)
+
+
+def set_own(rows):
+    """Eigene Banden aus der Bibliothek anhängen. TABLE und _ID bleiben dieselben Objekte, alle Importe sehen die Änderung."""
+    rows = [r for r in rows if r]
+    TABLE[:] = _BUILTIN + rows
+    for k in [k for k in _ID if str(k).startswith("own:")]:
+        del _ID[k]
+    _ID.update({r[0]: r for r in rows})
 
 # A6: funktionelle Gruppe des Elementrechners (labcalc.molgraph.GROUP_NAMES) -> erwartete Banden (Tabellen-ids; ein
 # Tupel = eine davon genügt) und die passende Stoffklasse der FTIR-Gruppenauswertung (ftir.groups.CLASSES), falls es

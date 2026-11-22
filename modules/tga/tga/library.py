@@ -15,6 +15,7 @@ und von Hand editierbar.
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import re
@@ -25,6 +26,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import labfs
 import numpy as np
 
 GRID = np.arange(25.0, 1000.0 + 0.5, 1.0)
@@ -290,19 +292,18 @@ class Library:
         self.path.mkdir(parents=True, exist_ok=True)
         meta = {"format": "folio-tga-bibliothek/1", "id": self.id, "name": self.name, "description": self.description,
                 "created": self.created, "source": self.source, "entries": self.entries}
-        if self.raw:
-            arrays = {}
-            for eid, (T, m) in self.raw.items():
-                arrays[f"T_{eid}"] = T
-                arrays[f"m_{eid}"] = m
-            tmp = self.path / "data.tmp.npz"
-            np.savez_compressed(tmp, **arrays)
-            tmp.replace(self.path / "data.npz")
-        elif (self.path / "data.npz").exists():
-            (self.path / "data.npz").unlink()
-        tmp = self.path / "meta.tmp.json"
-        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path / "meta.json")
+        with labfs.file_lock(self.path / "meta.json"):            # Daten und Metadaten unter einer Sperre, jeweils atomar
+            if self.raw:
+                arrays = {}
+                for eid, (T, m) in self.raw.items():
+                    arrays[f"T_{eid}"] = T
+                    arrays[f"m_{eid}"] = m
+                buf = io.BytesIO()
+                np.savez_compressed(buf, **arrays)
+                labfs.atomic_write_bytes(self.path / "data.npz", buf.getvalue())
+            elif (self.path / "data.npz").exists():
+                (self.path / "data.npz").unlink()
+            labfs.atomic_write_json(self.path / "meta.json", meta, allow_nan=True)
 
     @classmethod
     def load(cls, path: Path) -> "Library":

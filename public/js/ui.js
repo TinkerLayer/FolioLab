@@ -1,7 +1,8 @@
 // Shared UI helpers: API calls, icons, modals, toasts, context menus, theme.
+import { L, lang, locale } from './i18n.js';
 
-export async function api(method, url, body, { raw = false, signal } = {}) {
-  const opts = { method, headers: { 'X-Folio': '1' } };
+export async function api(method, url, body, { raw = false, signal, headers } = {}) {
+  const opts = { method, headers: { 'X-Folio': '1', 'X-Folio-Lang': lang(), ...(headers || {}) } };
   if (signal) opts.signal = signal;
   if (body !== undefined) {
     if (body instanceof Blob || body instanceof ArrayBuffer || typeof body === 'string') opts.body = body;
@@ -13,19 +14,24 @@ export async function api(method, url, body, { raw = false, signal } = {}) {
   const r = await fetch(url, opts);
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
+    let body = null;
     try {
-      msg = (await r.json()).error || msg;
+      body = await r.json();
+      msg = body.error || msg;
     } catch {
       /* not json */
     }
-    throw new Error(msg);
+    // callers that need more than the text (a save conflict: body.conflict, body.version) read status and body
+    throw Object.assign(new Error(msg), { status: r.status, body });
   }
   if (raw) return r;
   const ct = r.headers.get('content-type') || '';
   return ct.includes('json') ? r.json() : r.text();
 }
 
-export const fileUrl = (id, path, download = false) =>
+export const ENGINE_NAMES = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' };
+
+export const fileUrl =(id, path, download = false) =>
   `/api/projects/${id}/file?path=${encodeURIComponent(path)}${download ? '&download=1' : ''}`;
 
 export function esc(s) {
@@ -138,10 +144,11 @@ let toastHost;
 /** action: {label, onClick} adds a button (e.g. Undo); clicking it closes the toast. */
 export function toast(msg, type = 'info', ms = 3200, action = null) {
   if (!toastHost) {
-    toastHost = h('<div class="toasts"></div>');
+    // one polite live region: a screen reader announces each toast that is added to it
+    toastHost = h('<div class="toasts" role="status" aria-live="polite" aria-relevant="additions"></div>');
     document.body.appendChild(toastHost);
   }
-  const t = h(`<div class="toast ${type}">${esc(msg)}</div>`);
+  const t = h(`<div class="toast ${type}"${type === 'error' ? ' role="alert"' : ''}>${esc(msg)}</div>`);
   if (action) {
     const b = h(`<button class="btn xs toast-act">${esc(action.label)}</button>`);
     b.onclick = () => {
@@ -159,10 +166,16 @@ export function toast(msg, type = 'info', ms = 3200, action = null) {
  * modal({ title, body (html or element), buttons: [{label, value, cls}], wide, onOpen(el), validate(value, el) })
  * Resolves with the clicked button's value (null on cancel/escape).
  */
+let modalSeq = 0;
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const visible = (el) => el.getClientRects().length > 0;
+
 export function modal({ title, body = '', buttons = [{ label: 'OK', value: true, cls: 'primary' }], wide = false, onOpen, validate }) {
   return new Promise((resolve) => {
-    const back = h(`<div class="modal-backdrop"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">
-      <header><h2>${esc(title)}</h2><button class="btn ghost icon sm" data-close title="Close">${icon('x')}</button></header>
+    const opener = document.activeElement; // focus returns here when the dialog closes
+    const titleId = `modal-title-${++modalSeq}`;
+    const back = h(`<div class="modal-backdrop"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
+      <header><h2 id="${titleId}">${esc(title)}</h2><button class="btn ghost icon sm" data-close title="${esc(L('Schliessen', 'Close'))}" aria-label="${esc(L('Schliessen', 'Close'))}">${icon('x')}</button></header>
       <div class="body"></div><footer></footer></div></div>`);
     const m = back.querySelector('.modal');
     const bodyEl = m.querySelector('.body');
@@ -172,6 +185,13 @@ export function modal({ title, body = '', buttons = [{ label: 'OK', value: true,
     const close = (v) => {
       document.removeEventListener('keydown', onKey, true);
       back.remove();
+      if (opener && opener.isConnected && typeof opener.focus === 'function') {
+        try {
+          opener.focus({ preventScroll: true });
+        } catch {
+          /* gone */
+        }
+      }
       resolve(v);
     };
     const attempt = async (v) => {
@@ -190,6 +210,24 @@ export function modal({ title, body = '', buttons = [{ label: 'OK', value: true,
       // a dialog opened on top of this one (e.g. Customise over the Lab dialog) handles its own keys
       const all = document.querySelectorAll('.modal-backdrop');
       if (all.length && all[all.length - 1] !== back) return;
+      if (e.key === 'Tab') {
+        // focus stays inside the dialog: Tab from the last control goes to the first and the other way round
+        const list = [...m.querySelectorAll(FOCUSABLE)].filter(visible);
+        if (!list.length) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (!m.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         e.stopPropagation();
         close(null);
@@ -230,7 +268,7 @@ function modalGrip(m, title) {
   };
   const f = all()[title];
   if (f && f.w && f.h) apply(f.w * window.innerWidth, f.h * window.innerHeight);
-  const g = h('<div class="modal-grip" title="Drag to resize; double-click resets"></div>');
+  const g = h(`<div class="modal-grip" title="${esc(L('Ziehen zum Skalieren; Doppelklick setzt zurück', 'Drag to resize; double-click resets'))}"></div>`);
   m.appendChild(g);
   g.addEventListener('dblclick', () => {
     m.classList.remove('sized');
@@ -263,7 +301,7 @@ export async function prompt(title, label, value = '', { okLabel = 'OK', hint = 
     title,
     body: `<label class="field"><span>${esc(label)}</span><input class="input" value="${esc(value)}" spellcheck="false"></label>${hint ? `<div class="hint">${esc(hint)}</div>` : ''}`,
     buttons: [
-      { label: 'Cancel', value: null },
+      { label: L('Abbrechen', 'Cancel'), value: null },
       { label: okLabel, value: 'ok', cls: 'primary' },
     ],
     onOpen: (m) => {
@@ -285,24 +323,35 @@ export function confirmBox(title, message, { okLabel = 'OK', danger = false } = 
     title,
     body: `<p style="margin:0">${message}</p>`,
     buttons: [
-      { label: 'Cancel', value: false },
+      { label: L('Abbrechen', 'Cancel'), value: false },
       { label: okLabel, value: true, cls: danger ? 'danger solid' : 'primary' },
     ],
   }).then((v) => !!v);
 }
 
+/** Message dialog with one button (replaces window.alert). message is plain text. */
+export function alertBox(title, message) {
+  return modal({ title, body: `<p style="margin:0;white-space:pre-wrap">${esc(message)}</p>`, buttons: [{ label: 'OK', value: true, cls: 'primary' }] }).then(() => undefined);
+}
+
 // ---------------------------------------------------------------- context menu
 let openMenu = null;
+let menuOpener = null;
+/** Keyboard: arrows, Home/End and type-free navigation between the items; Enter/Space activate (they are buttons);
+ *  Esc and Tab close and focus returns to where it was. The first item is focused when the menu opens. */
 export function contextMenu(x, y, items) {
   closeMenu();
+  menuOpener = document.activeElement;
   const m = h('<div class="ctx-menu" role="menu"></div>');
   for (const it of items) {
     if (it === '-') {
-      m.appendChild(document.createElement('hr'));
+      const hr = document.createElement('hr');
+      hr.setAttribute('role', 'separator');
+      m.appendChild(hr);
       continue;
     }
     if (!it) continue;
-    const b = h(`<button class="${it.danger ? 'danger' : ''}" role="menuitem">${it.icon ? icon(it.icon) : ''}<span>${esc(it.label)}</span></button>`);
+    const b = h(`<button class="${it.danger ? 'danger' : ''}" role="menuitem" tabindex="-1">${it.icon ? icon(it.icon) : ''}<span>${esc(it.label)}</span></button>`);
     b.onclick = () => {
       closeMenu();
       it.action();
@@ -311,39 +360,68 @@ export function contextMenu(x, y, items) {
   }
   document.body.appendChild(m);
   const r = m.getBoundingClientRect();
-  m.style.left = Math.min(x, window.innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.min(y, window.innerHeight - r.height - 8) + 'px';
+  m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 8)) + 'px';
+  m.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 8)) + 'px';
   openMenu = m;
+  m.querySelector('button')?.focus({ preventScroll: true });
   setTimeout(() => {
     document.addEventListener('mousedown', onDocDown, true);
     document.addEventListener('keydown', onDocKey, true);
   });
 }
 function onDocDown(e) {
-  if (openMenu && !openMenu.contains(e.target)) closeMenu();
+  if (openMenu && !openMenu.contains(e.target)) closeMenu({ restore: false });
 }
 function onDocKey(e) {
-  if (e.key === 'Escape') closeMenu();
+  if (!openMenu) return;
+  const items = [...openMenu.querySelectorAll('button')];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu();
+  } else if (e.key === 'Tab') {
+    closeMenu();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (items.length) items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (items.length) items[e.key === 'Home' ? 0 : items.length - 1].focus();
+  }
 }
-export function closeMenu() {
+export function closeMenu({ restore = true } = {}) {
+  const was = openMenu;
   if (openMenu) openMenu.remove();
   openMenu = null;
   document.removeEventListener('mousedown', onDocDown, true);
   document.removeEventListener('keydown', onDocKey, true);
+  if (was && restore && menuOpener && menuOpener.isConnected && typeof menuOpener.focus === 'function') {
+    try {
+      menuOpener.focus({ preventScroll: true });
+    } catch {
+      /* gone */
+    }
+  }
+  menuOpener = null;
 }
 
 export function relTime(iso) {
   const d = new Date(iso);
   const s = (Date.now() - d.getTime()) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
-  return d.toLocaleDateString();
+  const en = lang() === 'en';
+  if (s < 60) return en ? 'just now' : 'gerade eben';
+  if (s < 3600) return en ? `${Math.floor(s / 60)} min ago` : `vor ${Math.floor(s / 60)} Min.`;
+  if (s < 86400) return en ? `${Math.floor(s / 3600)} h ago` : `vor ${Math.floor(s / 3600)} Std.`;
+  if (s < 86400 * 7) return en ? `${Math.floor(s / 86400)} d ago` : `vor ${Math.floor(s / 86400)} Tg.`;
+  return d.toLocaleDateString(locale());
 }
 
 export function fmtSize(n) {
+  const dec = (v) => (lang() === 'en' ? v : v.replace('.', ','));
   if (n < 1024) return n + ' B';
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-  return (n / 1024 / 1024).toFixed(1) + ' MB';
+  if (n < 1024 * 1024) return dec((n / 1024).toFixed(1)) + ' KB';
+  return dec((n / 1024 / 1024).toFixed(1)) + ' MB';
 }

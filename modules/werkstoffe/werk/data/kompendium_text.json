@@ -110,7 +110,7 @@
   "weibull": {
    "_": [
     ["parameters", "Die Auswertung liefert den Weibull-Modul m und die charakteristische Festigkeit.", "The evaluation yields the Weibull modulus m and the characteristic strength.", ["weibull1951"]],
-    ["rank", "Die Regression verwendet Rangwerte nach Bernard.", "The regression uses Bernard rank values.", ["bernard1953"], "sw"],
+    ["rank", "Die Regression verwendet Rangwerte nach Benard.", "The regression uses Benard rank values.", ["bernard1953"], "sw"],
     ["mle", "Alternativ wird nach ASTM C1239 mit Maximum Likelihood geschätzt.", "Alternatively the estimate uses maximum likelihood after ASTM C1239.", ["astmc1239"], "sw"],
     ["bootstrap", "Vertrauensbereiche stammen aus dem Bootstrap.", "Confidence intervals come from the bootstrap.", ["efron1993"], "sw"],
     ["size", "Die Probengrösse skaliert die Festigkeit über das effektive Volumen.", "Specimen size scales strength through the effective volume.", ["weibull1951", "quinn2003"]]

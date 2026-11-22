@@ -1,0 +1,24 @@
+\chapter{Ergebnisse}
+\label{ch:results}
+
+\Cref{fig:model} zeigt das Modell aus \cref{eq:model} mit den Parametern aus
+\cref{tab:params}. Ein Balkendiagramm als Übersicht zeigt \cref{fig:chart}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.8\linewidth, height=6cm, xlabel={$t$ (s)}, ylabel={$y(t)$}, grid=major, domain=0:15, samples=100]
+      \addplot[thick, blue] {5*(1-exp(-x/3.2))};
+      \addplot[only marks, mark=o, mark size=1.5pt, samples=25, red] {5*(1-exp(-x/3.2)) + 0.15*sin(deg(7*x))};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Modellkurve und simulierte Messwerte.}
+  \label{fig:model}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\linewidth]{chart.png}
+  \caption{Ein Rasterbild eines Balkendiagramms.}
+  \label{fig:chart}
+\end{figure}

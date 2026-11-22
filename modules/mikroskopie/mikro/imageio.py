@@ -12,6 +12,9 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image, ImageSequence
 
+MAX_FRAMES = 2000      # mehr Ebenen werden nicht gelesen (info["truncated_frames"])
+MAX_DROPPED = 3        # so viele Ebenen anderer Groesse werden mit Meldung ausgelassen; mehr: Bild abgelehnt
+
 UNITS = {"micron": "µm", "microns": "µm", "um": "µm", "µm": "µm", "\\u00B5m": "µm", "nm": "nm", "nanometer": "nm",
          "mm": "mm", "millimeter": "mm", "cm": "cm", "m": "m", "inch": "in", "pixel": "px", "pixels": "px"}
 
@@ -137,7 +140,7 @@ def _pos(v) -> float | None:
     return f if f > 0 and f == f and f != float("inf") else None
 
 
-def _calibration(im: Image.Image) -> tuple[Calib, str]:
+def _calibration_tiff(im: Image.Image) -> tuple[Calib, str]:
     """Kalibrierung aus TIFF-Tags (XResolution 282, YResolution 283, ResolutionUnit 296, ImageDescription 270).
 
     1. ImageJ-Beschreibung mit ``unit=…``: Resolution = Pixel je dieser Einheit (ImageJ schreibt dann meist
@@ -154,58 +157,114 @@ def _calibration(im: Image.Image) -> tuple[Calib, str]:
     m = re.search(r"(?m)^unit=(.+)$", desc)
     xr, yr = _pos(tags.get(282)), _pos(tags.get(283))
     if not xr:
-        return Calib(), ""
+        return Calib(), "", {}
     sq = yr is None
     yr = yr or xr
     sq_note = "; nur XResolution vorhanden, quadratische Pixel angenommen" if sq else ""
     if m:
         unit = UNITS.get(m.group(1).strip().lower(), m.group(1).strip())
         if unit == "px":
-            return Calib(), ""
-        return Calib(1.0 / xr, 1.0 / yr, unit, sq), "Datei (TIFF, unit=…" + sq_note + ")"
+            return Calib(), "", {}
+        return (Calib(1.0 / xr, 1.0 / yr, unit, sq), "Datei (TIFF, unit=…" + sq_note + ")",
+                {"kind": "tiff-unit", "xres": xr, "yres": yr, "unit": unit, "square_assumed": sq})
     try:
         ru = int(tags.get(296)) if tags.get(296) is not None else 2
     except (TypeError, ValueError):
         ru = 1
     if ru not in RES_UNIT_UM:
-        return Calib(), ""
+        return Calib(), "", {}
     if ru == 2 and xr == yr and round(xr, 6) in PRINT_DPI:
-        return Calib(), ""                                     # Druckvorgabe (72 dpi …), kein Messmassstab
+        return Calib(), "", {}                                 # Druckvorgabe (72 dpi …), kein Messmassstab
     f = RES_UNIT_UM[ru]
     ytxt = "" if sq or yr == xr else f" × {yr:g}"
     src = (f"Datei (TIFF-Auflösung {xr:g}{ytxt} px/{'cm' if ru == 3 else 'Zoll'}"
            + ("" if tags.get(296) is not None else ", ResolutionUnit fehlt: Zoll nach TIFF 6.0")
            + sq_note
            + ("; Zoll-Auflösungen wie 72/96/300 dpi sind oft nur Druckangaben – bitte prüfen" if ru == 2 else "") + ")")
-    return Calib(f / xr, f / yr, "µm", sq), src
+    return (Calib(f / xr, f / yr, "µm", sq), src,
+            {"kind": "tiff-res", "xres": xr, "yres": yr, "per": "cm" if ru == 3 else "in", "square_assumed": sq})
+
+
+PNG_SIG = b"\x89PNG\r\n\x1a\n"
+
+
+def png_phys(data: bytes):
+    """(Pixel je Meter in x, in y, Einheit) aus dem pHYs-Chunk einer PNG-Datei; Einheit 1 = Meter, 0 = nur Seitenverhaeltnis.
+    None ohne Chunk. pHYs steht nach der PNG-Spezifikation vor dem ersten IDAT."""
+    if not data.startswith(PNG_SIG):
+        return None
+    pos, n = 8, len(data)
+    while pos + 8 <= n:
+        ln = int.from_bytes(data[pos:pos + 4], "big")
+        typ = data[pos + 4:pos + 8]
+        if typ == b"pHYs" and ln == 9 and pos + 17 <= n:
+            return (int.from_bytes(data[pos + 8:pos + 12], "big"), int.from_bytes(data[pos + 12:pos + 16], "big"), data[pos + 16])
+        if typ in (b"IDAT", b"IEND"):
+            return None
+        pos += 12 + ln
+    return None
+
+
+def _calibration_png(data: bytes) -> tuple[Calib, str, dict]:
+    """Massstab aus pHYs (Einheit Meter). Pixel je Meter ergibt die Pixelgroesse in µm. Wie bei TIFF gelten die typischen
+    Druckaufloesungen (72, 96, 300 dpi ...) in x und y nicht als Massstab."""
+    ph = png_phys(data)
+    if not ph or ph[2] != 1 or ph[0] <= 0 or ph[1] <= 0:
+        return Calib(), "", {}
+    x, y = ph[0], ph[1]
+    if x == y and any(abs(x * 0.0254 - p) <= 0.005 * p for p in PRINT_DPI):
+        return Calib(), "", {}
+    src = (f"Datei (PNG pHYs {x:g}" + (f" × {y:g}" if x != y else "") + " px/m)")
+    return Calib(1e6 / x, 1e6 / y, "µm", False), src, {"kind": "png-phys", "xres": float(x), "yres": float(y), "per": "m"}
 
 
 def load_bytes(data: bytes, name: str) -> Stack:
     try:
         im = Image.open(io.BytesIO(data))
         im.load()
+    except Image.DecompressionBombError as e:
+        raise ValueError(f"{name}: das Bild ist für die Sicherheitsgrenze von Pillow zu gross (mehr als etwa 178 Megapixel). "
+                         "Bitte verkleinern oder in Teilen öffnen.") from e
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"{name}: kein lesbares Bild (unterstützt: TIFF, PNG, JPEG, BMP, GIF)") from e
     frames, kinds, depths = [], set(), set()
+    truncated = False
     for fr in ImageSequence.Iterator(im):
+        if len(frames) >= MAX_FRAMES:
+            truncated = True
+            break
         a, k, b = _frame_array(fr)
         frames.append(a)
         kinds.add(k)
         depths.add(b)
-        if len(frames) > 2000:
-            break
     if not frames:
         raise ValueError(f"{name}: keine Bildebenen")
-    if len({f.shape for f in frames}) > 1:
-        frames = [f for f in frames if f.shape == frames[0].shape]
+    dropped = 0
+    if len({f.shape[:2] for f in frames}) > 1:
+        # Ebenen anderer Groesse passen nicht in den Stapel. Wenige werden mit Meldung ausgelassen (info["dropped_frames"],
+        # Bericht), bei mehr als der Haelfte oder mehr als MAX_DROPPED wird das Bild abgelehnt statt still gekuerzt.
+        shape0 = frames[0].shape[:2]
+        keep = [f for f in frames if f.shape[:2] == shape0]
+        dropped = len(frames) - len(keep)
+        if dropped > MAX_DROPPED or dropped * 2 > len(frames):
+            raise ValueError(f"{name}: die Ebenen haben verschiedene Grössen ({len(frames)} Ebenen, nur {len(keep)} mit "
+                             f"{shape0[1]}×{shape0[0]} px). Bitte als einzelne Bilder öffnen.")
+        frames = keep
     if "rgb" in kinds and len(kinds) > 1:
         frames = [f if f.ndim == 3 else np.repeat(f.astype(np.uint8)[..., None], 3, -1) for f in frames]
         kinds = {"rgb"}
     kind = kinds.pop()
     data_ = np.stack(frames).astype(np.uint8 if kind == "rgb" else np.float32)
     depth = 24 if kind == "rgb" else max(depths)
-    calib, src = _calibration(im)
-    info = {"format": im.format or "", "mode": im.mode, "calib_source": src, "file_size": len(data)}
+    if im.format == "PNG":
+        calib, src, meta = _calibration_png(data)
+    else:
+        calib, src, meta = _calibration_tiff(im)
+    info = {"format": im.format or "", "mode": im.mode, "calib_source": src, "calib_meta": meta, "file_size": len(data)}
+    if dropped:
+        info["dropped_frames"] = dropped
+    if truncated:
+        info["truncated_frames"] = MAX_FRAMES
     return Stack(name=name, data=data_, kind=kind, bitdepth=depth, calib=calib, info=info)
 
 
@@ -240,3 +299,4 @@ def sample_image(seed: int = 7) -> tuple[bytes, str]:
     ifd[296] = 1
     pim.save(buf, format="TIFF", tiffinfo=ifd)
     return buf.getvalue(), "Beispiel_Partikel.tif"
+

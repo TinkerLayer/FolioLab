@@ -15,6 +15,13 @@ SAMPLES = {
 }
 
 
+SAMPLES_EN = {
+    "pet": "Unknown film (ATR, %T, CSV with semicolons)",
+    "mix": "Filled plastic (absorbance, JCAMP-DX)",
+    "ps": "Cup lid (transmittance, absorbance, CSV)",
+}
+
+
 def _bands(mid):
     for m in MATERIALS:
         if m[0] == mid:

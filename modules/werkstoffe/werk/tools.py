@@ -3,31 +3,25 @@ from __future__ import annotations
 
 import logging
 import math
-import sys
-from pathlib import Path
 
 import numpy as np
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
+import labtable
 
-import labtable  # noqa: E402
-
-from . import corrcreep as CC  # noqa: E402
-from . import cryst as C  # noqa: E402
-from . import fatigue as FT  # noqa: E402
-from . import gitter as GT  # noqa: E402
-from . import hardness as HD  # noqa: E402
-from . import laminate as LM  # noqa: E402
-from . import phasediag as PD  # noqa: E402
-from . import refs as RF  # noqa: E402
-from . import reliability as RL  # noqa: E402
-from . import select as SL  # noqa: E402
-from . import steel as ST  # noqa: E402
-from . import struktur as SK  # noqa: E402
-from . import xrd as XR  # noqa: E402
-from . import xrdio as IO  # noqa: E402
+from . import corrcreep as CC
+from . import cryst as C
+from . import fatigue as FT
+from . import gitter as GT
+from . import hardness as HD
+from . import laminate as LM
+from . import phasediag as PD
+from . import refs as RF
+from . import reliability as RL
+from . import select as SL
+from . import steel as ST
+from . import struktur as SK
+from . import xrd as XR
+from . import xrdio as IO
 
 MAX_POINTS = 6000
 TOOLS = ("auswahl", "karten", "kristall", "gitter", "struktur", "xrd", "phasen", "stahl", "laminat", "ermuedung", "weibull", "bruch",
@@ -45,8 +39,9 @@ ERRORS = (ToolError, C.CrystError, IO.XrdError, XR.XrdCalcError, PD.DiagramError
 class Ctx:
     """Zugriff auf die geladenen Dateien: {iid: {"kind", "name", "obj"}}."""
 
-    def __init__(self, items: dict | None = None):
+    def __init__(self, items: dict | None = None, phases: list | None = None):
         self.items = items or {}
+        self.kept = phases or []        # Kopien eigener Phasen aus einem Bericht: Vorrang vor dem heutigen Stand
 
     def get(self, iid, kind=None):
         it = self.items.get(str(iid))
@@ -61,10 +56,12 @@ class Ctx:
         for iid, it in self.items.items():
             if it["kind"] == "cif":
                 out.append({**it["obj"], "id": "cif:" + iid, "own": True})
-        return out
+        return out + list(self.kept)
 
     def phases_all(self) -> list[dict]:
-        return C.builtin_phases() + self.cif_phases()
+        mine = self.cif_phases()
+        ids = {p["id"] for p in mine}
+        return [p for p in C.builtin_phases() if p["id"] not in ids] + mine
 
     def phase(self, pid: str) -> dict:
         return C.phase(pid, self.cif_phases())
@@ -585,6 +582,12 @@ def laminat(req: dict, ctx: Ctx) -> dict:
     if src:
         keys.update(s["key"] for s in src["src"].values() if s.get("key"))
     out["refs"] = RF.listing(sorted(keys), req.get("lang", "de"))
+    if src:                                              # an own ply of the library: its structured source is listed as well
+        import labcite
+        rec = next((v["rec"] for v in src["src"].values() if v.get("rec")), None)
+        if rec and not labcite.errors(rec):
+            out["refs"].append({"key": "own:" + str(src.get("name") or ""), "short": labcite.short(rec, req.get("lang", "de")),
+                                "text": labcite.text(rec, req.get("lang", "de")), "unchecked": False})
     return out
 
 
@@ -616,6 +619,11 @@ def ermuedung(req: dict, ctx: Ctx) -> dict:
             if v is None:
                 notes.append(f"σa = {sa:g}, σm = {sm or 0:g}: Modell {model} nicht anwendbar, Punkt ausgelassen")
             sar.append(v)
+        n_comp = sum(1 for r in rows if (r[1] or 0) < 0) if model in FT.NO_COMPRESSIVE_CREDIT else 0
+        if n_comp:
+            out["compressive"] = n_comp
+            notes.append(f"{n_comp} Versuch(e) mit Druckmittelspannung: nicht angerechnet, σar = σa" if lang == "de"
+                         else f"{n_comp} test(s) with compressive mean stress: not credited, σar = σa")
         keep = [i for i, v in enumerate(sar) if v is not None]
         fit = FT.basquin_fit([sar[i] for i in keep], [rows[i][2] for i in keep],
                              [bool(rows[i][3].get("runout")) for i in keep])

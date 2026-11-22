@@ -10,12 +10,16 @@
  */
 (function () {
   "use strict";
-  const TYPES = [["article", "Zeitschriftenartikel"], ["book", "Buch"], ["chapter", "Buchkapitel"], ["standard", "Norm"],
-    ["datasheet", "Datenblatt"], ["web", "Webseite"], ["thesis", "Abschlussarbeit"], ["report", "Bericht"],
-    ["dataset", "Datensatz"], ["misc", "Sonstiges"]];
-  const CONT = { article: "Zeitschrift", book: "Verlag", chapter: "Buch (Titel)", standard: "Normungsorganisation",
-    datasheet: "Hersteller / Herausgeber", web: "Website / Organisation", thesis: "Hochschule", report: "Institution",
-    dataset: "Repositorium / Verlag", misc: "Erschienen in / bei" };
+  const en = () => !!(window.LabUI && LabUI.lang && LabUI.lang() === "en");
+  const T = (de, e) => (en() ? e : de);
+  const TYPES = [["article", "Zeitschriftenartikel", "Journal article"], ["book", "Buch", "Book"], ["chapter", "Buchkapitel", "Book chapter"],
+    ["standard", "Norm", "Standard"], ["datasheet", "Datenblatt", "Data sheet"], ["web", "Webseite", "Website"],
+    ["thesis", "Abschlussarbeit", "Thesis"], ["report", "Bericht", "Report"], ["dataset", "Datensatz", "Dataset"], ["misc", "Sonstiges", "Other"]];
+  const CONT = { article: ["Zeitschrift", "Journal"], book: ["Verlag", "Publisher"], chapter: ["Buch (Titel)", "Book (title)"],
+    standard: ["Normungsorganisation", "Standards body"], datasheet: ["Hersteller / Herausgeber", "Manufacturer / publisher"],
+    web: ["Website / Organisation", "Website / organisation"], thesis: ["Hochschule", "University"], report: ["Institution", "Institution"],
+    dataset: ["Repositorium / Verlag", "Repository / publisher"], misc: ["Erschienen in / bei", "Published in / by"] };
+  const contLabel = (t) => { const c = CONT[t] || CONT.misc; return en() ? c[1] : c[0]; };
   const FIELDS = ["type", "authors", "title", "container", "year", "volume", "issue", "pages", "doi", "url", "accessed",
     "publisher", "edition", "note", "licence"];
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -39,18 +43,18 @@
     const o = Object.assign({ title: "Quelle" }, opts || {});
     const f = (k, label, w2, ph) => `<label class="${w2 ? "w2" : ""}">${label}<input data-lr="${k}" value="${esc(r[k])}" placeholder="${esc(ph || "")}"></label>`;
     return `<div class="lr" data-labref>
-  <label>Art<select data-lr="type">${TYPES.map(([v, l]) => `<option value="${v}"${v === r.type ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-  ${f("year", "Jahr / Ausgabe", false, "2021")}
-  ${f("authors", "Autor:innen (Nachname, V.; …) oder Organisation", true, "Müller, A.; Meier, B.")}
-  ${f("title", "Titel", true)}
-  <label class="w2"><span data-lr-cont>${esc(CONT[r.type] || CONT.misc)}</span><input data-lr="container" value="${esc(r.container)}"></label>
-  ${f("volume", "Band / Jahrgang")}${f("issue", "Heft / Nummer")}
-  ${f("pages", "Seiten / Tabelle", false, "106-115, Tab. 2")}${f("edition", "Auflage / Version")}
+  <label>${T("Art", "Type")}<select data-lr="type">${TYPES.map(([v, l, le]) => `<option value="${v}"${v === r.type ? " selected" : ""}>${en() ? le : l}</option>`).join("")}</select></label>
+  ${f("year", T("Jahr / Ausgabe", "Year / edition"), false, "2021")}
+  ${f("authors", T("Autor:innen (Nachname, V.; …) oder Organisation", "Authors (surname, I.; …) or organisation"), true, T("Müller, A.; Meier, B.", "Smith, A.; Jones, B."))}
+  ${f("title", T("Titel", "Title"), true)}
+  <label class="w2"><span data-lr-cont>${esc(contLabel(r.type))}</span><input data-lr="container" value="${esc(r.container)}"></label>
+  ${f("volume", T("Band / Jahrgang", "Volume"))}${f("issue", T("Heft / Nummer", "Issue / number"))}
+  ${f("pages", T("Seiten / Tabelle", "Pages / table"), false, T("106-115, Tab. 2", "106-115, Table 2"))}${f("edition", T("Auflage / Version", "Edition / version"))}
   ${f("doi", "DOI", false, "10.xxxx/…")}${f("url", "URL", false, "https://…")}
-  ${f("accessed", "Abgerufen am", false, new Date().toISOString().slice(0, 10))}${f("licence", "Lizenz (falls bekannt)", false, "CC BY 4.0")}
-  ${f("note", "Bemerkung (z. B. Prüfbedingungen, Seite der Tabelle)", true)}
-  <details><summary>BibTeX einfügen …</summary><textarea data-lr-bib placeholder="@article{…}"></textarea>
-    <div class="lr-hint">Eintrag aus Zotero, Google Scholar oder doi.org einfügen; die Felder werden übernommen.</div></details>
+  ${f("accessed", T("Abgerufen am", "Accessed on"), false, new Date().toISOString().slice(0, 10))}${f("licence", T("Lizenz (falls bekannt)", "Licence (if known)"), false, "CC BY 4.0")}
+  ${f("note", T("Bemerkung (z. B. Prüfbedingungen, Seite der Tabelle)", "Note (e.g. test conditions, page of the table)"), true)}
+  <details><summary>${T("BibTeX einfügen …", "Paste BibTeX …")}</summary><textarea data-lr-bib placeholder="@article{…}"></textarea>
+    <div class="lr-hint">${T("Eintrag aus Zotero, Google Scholar oder doi.org einfügen; die Felder werden übernommen.", "Paste an entry from Zotero, Google Scholar or doi.org; the fields are filled in.")}</div></details>
   <div class="lr-err" data-lr-err></div>
 </div>`;
   }
@@ -60,7 +64,7 @@
     if (box.dataset.lrWired) return;
     box.dataset.lrWired = "1";
     const sel = box.querySelector('[data-lr="type"]');
-    if (sel) sel.addEventListener("change", () => { const s = box.querySelector("[data-lr-cont]"); if (s) s.textContent = CONT[sel.value] || CONT.misc; });
+    if (sel) sel.addEventListener("change", () => { const s = box.querySelector("[data-lr-cont]"); if (s) s.textContent = contLabel(sel.value); });
     const bib = box.querySelector("[data-lr-bib]");
     if (bib) bib.addEventListener("input", () => {
       const r = parseBibtex(bib.value);
@@ -89,10 +93,10 @@
 
   function errors(r) {
     const e = [];
-    if (!r || !(r.title || r.doi || r.url)) e.push("Titel, DOI oder URL fehlt");
-    if (r && r.doi && !/^10\.\d{4,9}\/[^\s{}\\]+$/.test(r.doi)) e.push("DOI sieht nicht wie 10.xxxx/… aus");
-    if (r && r.url && !/^https?:\/\/[^\s{}\\]+$/.test(r.url)) e.push("URL muss mit http(s):// beginnen");
-    if (r && r.accessed && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(r.accessed)) e.push("Abrufdatum als JJJJ-MM-TT");
+    if (!r || !(r.title || r.doi || r.url)) e.push(T("Titel, DOI oder URL fehlt", "Title, DOI or URL missing"));
+    if (r && r.doi && !/^10\.\d{4,9}\/[^\s{}\\]+$/.test(r.doi)) e.push(T("DOI sieht nicht wie 10.xxxx/… aus", "DOI does not look like 10.xxxx/…"));
+    if (r && r.url && !/^https?:\/\/[^\s{}\\]+$/.test(r.url)) e.push(T("URL muss mit http(s):// beginnen", "URL must start with http(s)://"));
+    if (r && r.accessed && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(r.accessed)) e.push(T("Abrufdatum als JJJJ-MM-TT", "Access date as YYYY-MM-DD"));
     return e;
   }
 
@@ -107,7 +111,7 @@
   function short(r) {
     if (!r) return "";
     const au = authors(r.authors);
-    const who = au.length > 2 ? surname(au[0]) + " u. a." : au.length ? au.map(surname).join(" & ") : (r.container || (r.title || "").slice(0, 30));
+    const who = au.length > 2 ? surname(au[0]) + T(" u. a.", " et al.") : au.length ? au.map(surname).join(" & ") : (r.container || (r.title || "").slice(0, 30));
     return `${who} ${r.year || ""}`.trim();
   }
 
@@ -119,7 +123,7 @@
     if (r.title) p.push(r.title + ".");
     if (r.container) p.push(r.container + (r.volume ? " " + r.volume : "") + (r.issue ? ` (${r.issue})` : "") + (r.pages ? ", " + r.pages : "") + ".");
     if (r.doi) p.push("doi:" + r.doi);
-    if (r.url) p.push(r.url + (r.accessed ? ` (abgerufen ${r.accessed})` : ""));
+    if (r.url) p.push(r.url + (r.accessed ? ` (${T("abgerufen", "accessed")} ${r.accessed})` : ""));
     if (r.note) p.push(r.note);
     return p.join(" ");
   }

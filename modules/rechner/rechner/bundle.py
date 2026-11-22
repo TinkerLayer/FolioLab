@@ -289,15 +289,17 @@ def _plot_ctx(req, plot, runs):
     if "env" not in plot:
         return ctx
     env_id = str(plot.get("env") or "")
-    for env, n, sh, out, ok in runs:
+    full = None
+    for env, n, sh, out, ok in runs:                        # the same context the page and the graph route use
         if env_id and str(env.get("id")) == env_id:
-            ctx["quantities"] = {k["sym"]: {"si": k["si"], "kind": k["kind"]} for k in out["known"]}
-            return ctx
-    glob = S.Sheet({"values": [v for v in req.get("values") or [] if v.get("scope", "all") in (None, "all", "")],
-                    "lang": req.get("lang", "de")})
-    glob.load_values()
-    ctx["quantities"] = {kn.sym: {"si": kn.si, "kind": kn.kind} for kn in glob.user.values()}
-    return ctx
+            full = W.context_of(req, env, sh, out)
+            break
+    if full is None:
+        full = W.global_context(req)
+    full.pop("angle", None)
+    full.pop("complex", None)
+    full["vars"] = {**ctx["vars"], **full["vars"]}
+    return {**ctx, **full}
 
 
 def build(request: dict, lang="de", include=None, title=None) -> dict:
@@ -320,6 +322,7 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
     b = Bundle(module="rechner", module_name=L_["module"], title=title, lang=lang, slug=request.get("slug"),
                summary=f"{n_ok} " + ("Formeln" if lang == "de" else "equations"))
     any_content = False
+    b.use_device(request.get("device"), cite=bool(inc.get("citations", True)))   # device chosen in the header, named in the methods
 
     # Quellen: je Formel ihre Quelle, je verwendete Konstante deren Quelle (CODATA 2022, SI-Broschüre, …)
     import labcite
@@ -341,9 +344,20 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             cited[k] = labcite.to_bib(b, k, r["source"])
         return cited[k]
 
+    def cite_rec(rec):
+        """Quelle eines eigenen Eintrags der Bibliothek (Gleichung, Konstante)."""
+        k = labcite.key_for("lib", rec)
+        if k not in cited:
+            cited[k] = labcite.to_bib(b, k, rec)
+        return cited[k]
+
     def eq_cites(eq):
-        keys = [cite_src(eq.source_key)]
+        keys = [cite_src(eq.source_key)] if eq.source_key else [cite_rec(eq.source)] if eq.source else []
         for cn in dict.fromkeys(eq.consts):
+            own = (U.CUSTOM_CONSTANTS.get(cn) or {}).get("source")
+            if own:
+                keys.append(cite_rec(own))
+                continue
             ck = SRC.CONSTANT_SOURCES.get(cn, (None,))[0]
             if ck and ck != "bronstein":                       # π und e brauchen keinen Beleg im Text
                 keys.append(cite_src(ck))
@@ -378,7 +392,7 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                                                                        corr=L_["unc_corr"] if corr else "") + (L_["unc_cards"] if cards else ""))
         steps.append(step_tag("unsicherheit") + uo["latex"])
         any_content = True
-    if steps:
+    if steps or b.device:                                      # a chosen device is named even when no other method text exists
         b.add_methods(steps, L_["methods"])
         any_content = True
 
@@ -391,9 +405,10 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             if multi:
                 parts.append(r"\subsubsection*{%s}" % tex_escape(env_name[str(env.get("id"))]))
             for c, o in ok:
-                eq = L.BY_ID[o["eq"]]
+                eq = L.eq_by_id(o["eq"])
                 name = eq.de if lang == "de" else eq.en
-                parts.append(r"\noindent\textbf{%s} \cite{%s}" % (tex_escape(name), eq_cites(eq)))
+                ck = eq_cites(eq)
+                parts.append(r"\noindent\textbf{%s}%s" % (tex_escape(name), r" \cite{%s}" % ck if ck else ""))
                 parts.append(r"\[ %s \]" % o["sol_tex"])
                 parts.append(r"\[ %s \]" % o["sub_tex"])
                 parts.append("")
@@ -452,7 +467,7 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             r = o["result"]
             if (r["sym"], r["kind"]) in sh.user:
                 continue
-            eq = L.BY_ID[o["eq"]]
+            eq = L.eq_by_id(o["eq"])
             add_row(r["sym"], r["label"], r["si"], r["unit"], r["kind"],
                     L_["calc"].format(eq.de if lang == "de" else eq.en) + where, key_hint=pre + r["sym"] if multi else None,
                     cite=eq_cites(eq))
@@ -485,7 +500,8 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                 if env is None:
                     continue
                 try:
-                    cv = S.card_curve(W.env_sheet_state(req, env), cc["card"], cc["xvar"], float(cc["x0"]), float(cc["x1"]), 200)
+                    cv = W.card_curve({**req, "env": env.get("id"), "card": cc["card"], "xvar": cc["xvar"], "x0": cc["x0"],
+                                       "x1": cc["x1"], "n": 200}, runs=[(e, s_, o_) for e, _n, s_, o_, _ok in runs])   # with the page values
                     xl, yl = _axl(cv["xsym"], cv["xunit"]), _axl(cv["ysym"], cv["yunit"])
                     over = "über" if lang == "de" else "versus"
                     curves.append({"x": cv["x"], "y": cv["y"], "xl": xl, "yl": yl, "color": cc.get("color"),
@@ -621,6 +637,8 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                 a = np.asarray(E.from_json(m))
             except (TypeError, ValueError):
                 continue
+            if a.ndim == 1:                                     # a vector (b, x, eig(A)) is a column, not dropped
+                a = a.reshape(-1, 1)
             if a.ndim != 2 or a.size == 0:
                 continue
             mats.append(r"\[ %s = %s \]" % (R.sym_tex(E.norm_name(name)), CON._result_tex(a, lang)))

@@ -12,10 +12,10 @@ For how to use the page, see the [module README](../../modules/rechner/README.md
 
 State the software and the module version:
 
-> Calculated with Folio Lab 0.5.0, module Rechner 1.8.0.
+> Calculated with Folio Lab 0.6.0, module Rechner 1.11.1.
 
 - The Folio Lab version is `version` in the top-level `package.json`.
-- The module version is `version` in `modules/rechner/module.json` (`"1.6.0"`). It is identical to `__version__` in
+- The module version is `version` in `modules/rechner/module.json` (`"1.11.1"`). It is identical to `__version__` in
   `modules/rechner/rechner/__init__.py`.
 - Every report bundle writes a `bundle.json` with a `provenance` block. It records `suite_version` (Folio Lab), `module_id`, `module_version` and
   `source_sha256` (the SHA-256 hash of each source file attached to the bundle), plus a `result_id` and a `revision`.
@@ -802,8 +802,10 @@ tested as in [section 9](#9-fit-tool); if it fails, the page and the report show
 **Special points** on a clicked curve: roots by a 4000-point scan plus bisection; extrema by golden-section search (80
 iterations); intersections and the y intercept. At most 60 points.
 
-**Older plot format.** `modules/rechner/rechner/plots.py` contains an older fit (`/api/fit`) based on
-`numpy.polyfit` with log-linearisation for exp, pow and log, R² only.
+**Older plot format.** `modules/rechner/rechner/plots.py` still contains an older fit function (`fit`) based on
+`numpy.polyfit` with log-linearisation for exp, pow and log, R² only. No page or report calls it any more: the routes
+`/api/fit`, `/api/plot` and `/api/analyze` were removed, and the fit tool and the regression rows described above are
+the methods in use. The function is kept for its own unit tests only.
 
 **Reference.** No external reference; standard textbook method.
 
@@ -842,6 +844,20 @@ Code: `sdk/python/labcalc/expr.py`.
   line shows the error "Integral konvergiert numerisch nicht (Schätzwert …, geschätzter Fehler …)". Between the goal
   and that limit the value is returned with a note giving the estimated relative error.
 - A non-finite integrand value at a node is an error.
+
+**`integral(f, x)` and `integral(f)`, no limits** (`sdk/python/labcalc/antideriv.py`, SymPy).
+- The expression is translated through a fixed table of operators and functions. Text is never passed to `sympify`.
+  The calculation runs in a separate worker process that is stopped after 12 s.
+- The variable is taken from the call or, with one argument, must be the only open name. It is never guessed.
+- A denominator with an irreducible factor of degree 3 or higher is handled by exact polynomial division and Hermite
+  reduction. The remaining logarithmic part uses numerical roots and residues, and the line says that its coefficients
+  are numerical.
+- A case split on a parameter takes the generic branch and names the condition ("valid for n ≠ -1"). A split on the
+  variable becomes `if(...)`.
+- Every result is compared numerically with the integrand through its derivative. A result that fails is not shown.
+- `+ C` is display only. Later calculations use C = 0.
+- In DEG mode trigonometric functions take degrees, so results carry factors of 180/π.
+- Results that need special functions such as Si or Ei are refused with a message.
 
 **`deriv(f, x, x0[, n])`** (since 1.4.0; `deriv_est`). Orders 1 and 2.
 - Step ladder hₖ = h_max·10^(−k/2), from h_max = 0.1·max(|x0|, 1) down to 10⁻⁹·min(|x0|, 1) (relative step, also for
@@ -918,6 +934,7 @@ unit of x, sum → unit of the terms (see [section 2](#2-units-and-conversion)).
 | `sdk/python/tests/test_numerics.py::Integral::test_against_scipy` | ∫₀² x ln x, ∫₀^∞ 1/(1 + x²), ∫₀¹⁰ cos² x equal `scipy.integrate.quad` (9 places) |
 | `sdk/python/tests/test_numerics.py::Integral::test_oscillating_improper_integral_refused` | ∫₁^∞ sin x/x raises the non-convergence error; true value π/2 − Si(1) = 0.6247132564277136 (SciPy `sici`) |
 | `sdk/python/tests/test_numerics.py::Integral::test_error_estimate` | ∫₀¹ eˣ = e − 1 (13 places), converged, error estimate < 10⁻¹² |
+| `sdk/python/tests/test_antideriv.py` | textbook antiderivatives; the central difference of F returns f at test points (4 places); parameters and their conditions; degree mode; a quartic denominator against the definite integral (7 places); refusal of sin(x)/x; the check rejects a wrong result |
 | `sdk/python/tests/test_numerics.py::Derivative::test_known_derivatives` | √x at 10⁻⁴: 50; sin(1000x) at 0.001: 1000·cos 1; x + 1 at 10⁻¹⁰: 1; x³ at 2: 12 (n = 1 and 2); eˣ at 0 (n = 2): 1; sin x at 10⁶: cos 10⁶ (analytic) |
 | `sdk/python/tests/test_numerics.py::Derivative::test_one_sided_at_domain_boundary` | x^1.5 at 0: 0 (one-sided) |
 | `sdk/python/tests/test_numerics.py::Derivative::test_kink_gets_note` | \|x\| at 0 gives a note |
@@ -955,25 +972,52 @@ is on (see [section 6](#6-equations-in-calculation-lines)).
 
 | Operation | Implementation |
 |---|---|
-| `A*B`, `A'` (transpose), `A[i,j]` | numpy; indices count from 1 |
+| `A*B`, `A'`, `A^T` (transpose), `A^H` (conjugate transpose), `A[i,j]` | numpy; indices count from 1. Vectors are columns: `v^T*w` is the scalar product, `v*w^T` the outer product. `T` and `H` stay ordinary names for scalars, and a sheet value `T` keeps its meaning on a 1-D list |
 | `A/B` | A · inv(B) |
 | `A^n` | `numpy.linalg.matrix_power`, integer n only |
-| `det`, `inv`, `eig`, `eigvec`, `svd`, `pinv`, `cond`, `rank`, `norm` | numpy / LAPACK |
+| `det` | integer matrices exactly (Bareiss), otherwise numpy LU |
+| `norm` | `norm(A)`: Euclid for vectors, Frobenius for matrices; `norm(A, 2)` of a matrix: spectral norm |
+| `inv`, `eig`, `eigvec`, `svd`, `pinv`, `cond`, `rank` | numpy / LAPACK, complex matrices included |
 | `cof(A)`, `adj(A)` | cofactor matrix from the minors (numpy `det`); adjugate = transpose of the cofactors, so A·adj(A) = det(A)·E also for singular A. Results of integer matrices are rounded to integers |
-| `rref` | Gauss–Jordan elimination, tolerance 10⁻¹² |
+| `rref` | Gauss–Jordan elimination, tolerance max(m, n) · ε · max\|aᵢⱼ\| |
 | `linsolve(A, b)` | numpy linear solver |
+| 155 further operations | `sdk/python/labcalc/matops.py`, grouped and searchable in the Matrices tab, with 15 decompositions |
 
-A singular matrix in `inv` or `linsolve` is an error.
+A singular matrix in `inv` or `linsolve` is an error. The names of the further operations are not reserved: a sheet
+variable `perm = 3` keeps `perm(2)` as a product, and `perm(x) = x + 1` defines an own function.
+
+**Property detection.** `sdk/python/labcalc/matprops.py` tests 145 properties in 11 groups (shape, pattern, symmetry,
+definiteness, spectrum, and others) with a tolerance relative to the matrix. Each has a definition and a source in the
+panel.
+
+**Variables for a chosen property.** A matrix with variables stays a form until it is solved
+(`sdk/python/labcalc/matsolve.py`, SymPy). The goal is written as polynomial conditions and reduced with Gröbner bases,
+factor branching, Fourier–Motzkin elimination, Routh–Hurwitz and Hermite criteria. The result is one of:
+
+| Status | Meaning |
+|---|---|
+| `always` | every value of the variables has the property |
+| `solved` | the complete solution set |
+| `example` | at least one valid solution; there may be others |
+| `impossible` | proved that no value reaches the goal |
+| `undetermined` | neither found nor excluded within the time limit |
+
+Every reported solution is checked numerically against the definition in `matprops.check`. Each solve runs in a
+separate process with a time limit.
 
 **Storing results.** `D = adj(A)` or `A*B = C` in the Matrices tab stores the result under a free name; an existing name
 is kept until **Store** overwrites it. In a calculation line `A*B = C` is an ordinary assignment and redefines `C` from
 that line on. Scalars (`det(A)`, `rank(A)`) can be stored as named values.
 
-**Reference.** No external reference; standard textbook method.
+**Reference.** The references for operations and properties are in `matops.MATRIX_REFS` and
+`matprops.MATRIX_PROP_REFS` and are shown in the panel. They have not been compared with the originals and carry that
+mark.
 
 **Limitations.** A matrix carries one common unit (since 1.4.0 propagated through `inv`, `det`, `dot`, `linsolve` …,
-see [section 2](#2-units-and-conversion)); entries with different units give the unit `?`. `rref` uses a fixed tolerance, so the rank of badly scaled matrices can
-be misjudged; check with `rank` and `cond`.
+see [section 2](#2-units-and-conversion)); entries with different units give the unit `?`. The 155 further operations
+do not check units. Infinite values in stored results (`geig`, `condp`) are stored as empty. For some properties the
+solver returns `example` or `undetermined` instead of a complete solution. Near a threshold, detection depends on the
+floating-point tolerance; check with `rank` and `cond`.
 
 **Validation.**
 
@@ -982,6 +1026,10 @@ be misjudged; check with `rank` and `cond`.
 | `modules/rechner/tests/test_rechner.py::Expressions::test_matrices` | A·A, transpose, inv([[1,2],[3,4]]) = [[−2, 1], [1.5, −0.5]], det = −2, linsolve([[2,1],[1,3]], [3,5]) = [0.8, 1.4], rref, singular matrix is an error |
 | `modules/rechner/tests/test_rechner.py::ConsoleAndPlots::test_console` | `b = inv(A)` in a calculation line |
 | `modules/rechner/tests/test_calc_flow.py::MatrixResults` | adj([[1,2],[3,4]]) = [[4,−2],[−3,1]], A·adj(A) = det(A)·E, `A*B = C` for free and defined C, stored values in lines |
+| `sdk/python/tests/test_matsyntax.py` | `^T`, `^H`, chains, vector conventions, names that stay free |
+| `sdk/python/tests/test_matops.py` | the operations and decompositions on known results and identities |
+| `sdk/python/tests/test_matprops.py` | every property on examples and counterexamples |
+| `sdk/python/tests/test_matsolve.py` | solver statuses, including a comparison with a brute-force grid |
 
 ---
 

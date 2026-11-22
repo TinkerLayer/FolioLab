@@ -22,6 +22,7 @@ const P = require('./projects');
 const lab = require('./lab');
 const { createZip } = require('./zip');
 const T = require('./combine').tex;
+const methodsDedupe = require('./methodsdedupe');
 
 const PREFIX_RE = /^[a-z][a-z0-9-]{0,39}$/;
 // Packages that set up the whole document (fonts, page, language, links, bibliography). A host document makes these
@@ -347,6 +348,7 @@ async function exportPortable(id, opts = {}) {
   const prefix = prefixFor(meta.name, opts.prefix);
   const part = await T.loadPart(P.filesDir(id), { name: meta.name, source: 'Folio project', engine: meta.engine });
   if (part.problems.length) throw new HttpError(400, part.problems.join(' '));
+  await methodsDedupe.applyToPart(part, P.filesDir(id), meta.methodsDedupe !== false).catch(() => null); // reads like the PDF
   const report = { prefix, files: [], labels: 0, keys: 0, missingFiles: [], dynamicRefs: [], commented: [], layout: [], missingKeys: [] };
 
   // ------------------------------------------------ files the text uses
@@ -445,8 +447,9 @@ async function exportPortable(id, opts = {}) {
   for (const [rel, t] of texOut) texOut.set(rel, renameRefs(t));
   report.labels = labelMap.size;
   report.keys = keyMap.size;
-  const bibRaw = [...chosen.values()].map((e) => renameRefs(rekey(e.raw, keyMap.get(e.key))));
-  const bibtexRaw = [...chosen.values()].map((e) => toBibtex(renameRefs(e.raw), keyMap.get(e.key))).filter(Boolean);
+  // the same preparation as the project's own lab/references.bib: protected title capitals, sort key for entries without author
+  const bibRaw = [...chosen.values()].map((e) => lab.prepareBibEntry(renameRefs(rekey(e.raw, keyMap.get(e.key)))));
+  const bibtexRaw = [...chosen.values()].map((e) => toBibtex(renameRefs(e.raw), keyMap.get(e.key))).filter(Boolean).map((b) => lab.prepareBibEntry(b));
 
   // ------------------------------------------------ preamble.tex
   const statements = expandStatements(part);

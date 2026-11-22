@@ -27,13 +27,7 @@ import re
 
 import numpy as np
 
-try:
-    from labcalc import uncertainty as UN
-except ImportError:  # Modul ausserhalb von Folio Lab
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "sdk" / "python"))
-    from labcalc import uncertainty as UN
+from labcalc import uncertainty as UN
 
 from . import peaks as PK
 from . import quality as QA
@@ -72,14 +66,18 @@ L10N = {
            "base": "Grenzen/Basislinie ({w}, ±1 Punkt)", "interp": "Peak-Interpolation (Punktabstand {d} cm⁻¹)",
            "area": "Fläche {n}", "height": "Höhe {n}", "pos": "Lage {n}", "peak": "Bande {x} cm⁻¹", "ratio": "Verhältnis {n}",
            "region_bad": "Rauschbereich {hi}–{lo} cm⁻¹ hat zu wenige Punkte (mindestens 5).",
-           "bad": "{k}: {e}", "call": "{f}({a})", "deriv": "Rauschen auf einer Ableitung: Einheit der Ableitung."},
+           "bad": "{k}: {e}", "call": "{f}({a})", "deriv": "Rauschen auf einer Ableitung: Einheit der Ableitung.",
+           "rep": "{l}: Mittelwert aus n = {n} Wiederholungen", "rep_A": "Streuung der Wiederholungen (Typ A)",
+           "rep_B": "Messunsicherheit der Einzelspektren (Typ B, Mittel)"},
     "en": {"noise": "Noise", "noise_auto": "Noise (type A, automatic from the smoothing residual, σ₀ = {s})",
            "noise_reg": "Noise (type A, RMS in {hi}–{lo} cm⁻¹ after removing a line, n = {n}, σ = {s})",
            "noise_man": "Noise (stated, σ = {s})", "nu": "Wavenumber accuracy δν̃",
            "base": "Limits/baseline ({w}, ±1 point)", "interp": "Peak interpolation (point spacing {d} cm⁻¹)",
            "area": "Area {n}", "height": "Height {n}", "pos": "Position {n}", "peak": "Band {x} cm⁻¹", "ratio": "Ratio {n}",
            "region_bad": "Noise region {hi}–{lo} cm⁻¹ has too few points (at least 5).",
-           "bad": "{k}: {e}", "call": "{f}({a})", "deriv": "Noise on a derivative: unit of the derivative."},
+           "bad": "{k}: {e}", "call": "{f}({a})", "deriv": "Noise on a derivative: unit of the derivative.",
+           "rep": "{l}: mean of n = {n} replicates", "rep_A": "Scatter of the replicates (type A)",
+           "rep_B": "Uncertainty of the single spectra (type B, mean)"},
 }
 
 
@@ -597,9 +595,87 @@ def equations(a, funcs: dict, lang: str = "de"):
             row["text_pm"] = got[0]["text"]
 
 
+# ============================================================================== Wiederholungen
+def replicate_quantities(a) -> dict:
+    """Grössen eines Spektrums, die sich über Wiederholungen vergleichen lassen: Bandenflächen, -höhen, -lagen und
+    Verhältnisse, jeweils unter dem Namen der Bande bzw. des Verhältnisses. Wert: (Zahl, Art, Name, Einheit, Kennung in
+    der Unsicherheit des Einzelspektrums)."""
+    out = {}
+    for i, r in enumerate(a.bands or [], 1):
+        if r.get("area") is None:
+            continue
+        for what, unit in (("area", ""), ("height", ""), ("pos", "cm⁻¹")):
+            if r.get(what) is not None:
+                out.setdefault(f"band:{r['name']}:{what}", (float(r[what]), what, r["name"], unit, f"band{i}-{what}"))
+    for i, r in enumerate(a.ratios or [], 1):
+        if r.get("value") is not None:
+            out.setdefault(f"ratio:{r['name']}", (float(r["value"]), "ratio", r["name"], "", f"ratio{i}"))
+    return out
+
+
+def replicates(analyses, state: dict, lang: str = "de") -> dict:
+    """Mittelwert ± U aus Wiederholungen derselben Probe (Spektren, die gleich ausgewertet sind): Typ A (s/√n, n − 1
+    Freiheitsgrade) und, wo jedes Einzelspektrum ein Budget hat, Typ B als Mittel ihrer Standardunsicherheiten
+    (systematisch, durch Mittelung nicht kleiner). Verglichen werden Banden (Fläche, Höhe, Lage) und Verhältnisse gleichen
+    Namens, die in allen Spektren vorkommen."""
+    L = L10N.get(lang, L10N["de"])
+    m = method(state)
+    if len(analyses) < 2:
+        return {"results": [], "n": len(analyses), "method": m}
+    qs = [replicate_quantities(a) for a in analyses]
+    common = [k for k in qs[0] if all(k in q for q in qs[1:])]
+    per_run = [{r["id"]: r for r in ((a.unc or {}).get("results") or [])} for a in analyses]
+    out = []
+    for key in common:
+        xs = [q[key][0] for q in qs]
+        if not all(math.isfinite(x) for x in xs):
+            continue
+        _, what, name, unit, rid0 = qs[0][key]
+        label = L[what].format(n=name)
+        parts = [{"kind": "repeats", "values": xs, "label": L["rep_A"]}]
+        ub = [pr[q[key][4]]["u"] for pr, q in zip(per_run, qs) if q[key][4] in pr and pr[q[key][4]].get("u")]
+        if len(ub) == len(analyses):
+            parts.append({"kind": "u", "u": float(np.mean(ub)), "label": L["rep_B"]})
+        if np.ptp(xs) == 0 and len(parts) == 1:
+            continue
+        ins = [{"name": "x", "value": float(np.mean(xs)), "unit": unit, "label": label, "parts": parts}]
+        lab = L["rep"].format(l=label, n=len(xs))
+        try:
+            r = UN.evaluate(lambda v: v["x"], ins, m["method"], p=m["p"], k=m["k"], lang=lang, unit=unit, label=lab,
+                            name=f"rep-{rid0}")
+        except UN.UncError:
+            continue
+        out.append({"id": f"rep-{rid0}", "label": lab, "unit": unit, "value": r["value"], "u": r.get("u"), "n": len(xs),
+                    "values": xs, "typeB": len(parts) > 1, "res": r})
+    return {"results": out, "n": len(analyses), "method": m}
+
+
+def replicates_text(rep: dict, uo, cite_fn, lang: str) -> str:
+    """Methodentext zu replicates(): was gemittelt wurde und woher die Unsicherheit stammt."""
+    if not uo:
+        return ""
+    de = lang == "de"
+    n = rep.get("n")
+    name = UN.NAMES["de" if de else "en"][rep["method"]["method"]]
+    c = cite_fn(uo.get("cites") or [])
+    b = any(r.get("typeB") for r in rep.get("results") or [])
+    if de:
+        return (f"Die {n} Spektren gelten als Wiederholungen derselben Probe. Für Bandenflächen, -höhen, -lagen und "
+                "Verhältnisse wurde der Mittelwert gebildet; die Unsicherheit aus der Streuung ist $s/\\sqrt{n}$ mit "
+                f"$n-1$ Freiheitsgraden (Typ A)" + ("; dazu kommt der Mittelwert der Standardunsicherheiten der "
+                "Einzelspektren als Typ B, da er durch Mitteln nicht kleiner wird" if b else "") +
+                f". Die erweiterte Unsicherheit wurde nach dem Verfahren „{name}“{c} bestimmt.")
+    return (f"The {n} spectra are treated as replicates of the same sample. For band areas, heights, positions and "
+            "ratios the mean was formed; the uncertainty from the scatter is $s/\\sqrt{n}$ with $n-1$ degrees of "
+            "freedom (type A)" + ("; the mean of the standard uncertainties of the single spectra is added as type B "
+            "because it does not shrink by averaging" if b else "") +
+            f". The expanded uncertainty was evaluated with the method “{name}”{c}.")
+
+
 # ============================================================================== Bericht
-def report(b, unc, lang: str, prefix: str = "") -> dict | None:
-    results = [dict(r["res"], name=r["id"]) for r in ((unc or {}).get("results") or [])]
+def report(b, unc, lang: str, prefix: str = "", extra: list | None = None, table: str | None = None) -> dict | None:
+    results = [dict(r["res"], name=r["id"]) for r in ((unc or {}).get("results") or [])] + \
+        [dict(r["res"], name=r["id"]) for r in (extra or [])]
     if not results:
         return None
     from labbundle import booktabs, tex_escape
@@ -608,11 +684,15 @@ def report(b, unc, lang: str, prefix: str = "") -> dict | None:
     rows = [[tex_escape(r.get("label") or r["name"]), tex_escape(r.get("text") or ""), tex_escape(r.get("method_name") or "")]
             for r in results]
     pid = prefix.rstrip("-")
-    tid = f"unsicherheit{('-' + pid) if pid else ''}"
+    tid = table or f"unsicherheit{('-' + pid) if pid else ''}"
+    cap = ("Messunsicherheit der Banden und Verhältnisse (Budgets in den Einzeltabellen)." if de else
+           "Measurement uncertainty of bands and ratios (budgets in the individual tables).")
+    if table and extra:
+        cap = ("Mittelwerte aus Wiederholungen mit erweiterter Unsicherheit (Streuung der Wiederholungen, Typ A)." if de else
+               "Means of replicates with expanded uncertainty (scatter of the replicates, type A).")
     b.add_table(tid, booktabs(["Grösse" if de else "Quantity", "Wert ± U" if de else "Value ± U",
                                "Verfahren" if de else "Method"], rows, align="lll", small=True),
-                ("Messunsicherheit der Banden und Verhältnisse (Budgets in den Einzeltabellen)." if de else
-                 "Measurement uncertainty of bands and ratios (budgets in the individual tables)."), cites=uo["cites"] or None)
+                cap, cites=uo["cites"] or None)
     uo["tables"] = list(uo.get("tables") or []) + [tid]
     return uo
 

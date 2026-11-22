@@ -90,7 +90,7 @@ class StrainAtFracture(unittest.TestCase):
     def test_agt_and_ag(self):
         kv = self.r.kv
         im = int(np.argmax(self.sig))
-        self.assertAlmostEqual(kv["Agt_pct"], 100 * self.eps[im], places=6)
+        self.assertAlmostEqual(kv["Agt_pct"], 100 * self.eps[im], places=4)     # Weg des Datensatzes auf 1 nm gerundet
         self.assertAlmostEqual(kv["Ag_pct"], 100 * self.eps[im] - 100 * self.sig[im] / E_MPA, places=3)
 
     def test_variables(self):
@@ -146,11 +146,11 @@ class Ranking(unittest.TestCase):
         return alloys.Alloy(name=name, rp=rp, rm=rm, a_pct=10, e_gpa=70, rm_min=None, rm_max=None, source="Test")
 
     def test_relative_to_material_and_status_first(self):
-        # Messung Rm = 100, Fliessbeginn 80 -> Verhältnis 1,25.
+        # Messung Rm = 100, gemessene Rp0,2 80 -> Verhältnis 1,25 (gleichartig mit dem der Datenbank).
         al = [self.mk("nah, falsches Verhältnis", 102, 51),   # ΔRm −1,96 %, Verh. 2,0 -> zurückgestuft
               self.mk("weiter, passt", 110, 88),               # ΔRm −9,09 %, Verh. 1,25 -> Kandidat
               self.mk("weit", 200, 160)]                       # |ΔRm| 50 % -> ausgeschlossen
-        c = alloys.compare(100.0, 80.0, None, al)
+        c = alloys.compare(100.0, 80.0, None, al, rp02=80.0)
         rows = {r["name"]: r for r in c["rows"]}
         self.assertAlmostEqual(rows["weiter, passt"]["d_rm_pct"], 100 * (100 - 110) / 110, places=9)
         self.assertAlmostEqual(rows["nah, falsches Verhältnis"]["d_rm_pct"], 100 * (100 - 102) / 102, places=9)
@@ -159,6 +159,14 @@ class Ranking(unittest.TestCase):
         self.assertEqual(rows["nah, falsches Verhältnis"]["status"], "zurückgestuft (Verfestigungsverhältnis)")
         self.assertEqual(rows["nah, falsches Verhältnis"]["rank_rm"], 1)   # nach Rm allein wäre es vorn
         self.assertIn("nach Status", c["criterion"])
+
+    def test_threshold_yield_never_downgrades(self):
+        # Ohne gemessene Rp0,2 ist das Verhältnis aus der Schwelle nicht gleichartig: es wird angezeigt, stuft aber nicht zurück
+        al = [self.mk("nah, falsches Verhältnis", 102, 51), self.mk("weiter, passt", 110, 88)]
+        c = alloys.compare(100.0, 80.0, None, al)
+        self.assertEqual({r["status"] for r in c["rows"]}, {"Kandidat"})
+        self.assertFalse(c["ratio_like"])
+        self.assertAlmostEqual(c["measured_ratio"], 1.25)
 
     def test_reference_same_basis(self):
         a = self.mk("R", 200, 150)

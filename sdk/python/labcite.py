@@ -173,10 +173,11 @@ def to_bib(b, key: str, rec, extra: dict | None = None) -> str:
             f[k] = tex_escape(r[k]).replace("-", "--") if k == "pages" else tex_escape(r[k])
     if r.get("issue"):
         f["number"] = tex_escape(r["issue"])
+    en = getattr(b, "lang", "de") == "en"
     if t == "standard":
-        f["type"] = "Norm"
+        f["type"] = "Standard" if en else "Norm"
     if t == "datasheet":
-        f["type"] = "Datenblatt"
+        f["type"] = "Data sheet" if en else "Datenblatt"
     if r.get("doi") and DOI_RE.match(r["doi"]):
         f["doi"] = r["doi"]
     if r.get("url") and safe_url(r["url"]):
@@ -185,7 +186,7 @@ def to_bib(b, key: str, rec, extra: dict | None = None) -> str:
             f["urldate"] = r["accessed"]
     note = [tex_escape(r[k]) for k in ("note",) if r.get(k)]
     if r.get("licence"):
-        note.append("Lizenz: " + tex_escape(r["licence"]))
+        note.append(("Licence: " if en else "Lizenz: ") + tex_escape(r["licence"]))
     if note:
         f["note"] = ". ".join(note)
     f.update(extra or {})
@@ -240,6 +241,107 @@ def web_asset(name: str = "labref.js") -> bytes:
     if p.parent.name != "web" or "/" in name or "\\" in name or ".." in name:
         raise FileNotFoundError(name)
     return p.read_bytes()
+
+
+# ----------------------------------------------------------------------------- shared records, aliases, one citing path
+# Sources that several modules cite. Every record carries the facts the modules already stated (authors, title, journal,
+# volume, pages, DOI); none was changed. Records of labcalc.sources.REFS are found as well (see `record`).
+SHARED: dict[str, dict] = {
+    "savitzky1964": {"type": "article", "authors": "Savitzky, Abraham; Golay, Marcel J. E.", "year": "1964",
+                     "title": "Smoothing and Differentiation of Data by Simplified Least Squares Procedures",
+                     "container": "Analytical Chemistry", "volume": "36", "issue": "8", "pages": "1627-1639",
+                     "doi": "10.1021/ac60214a047"},
+    "ciaaw2021": {"type": "article",
+                  "authors": "Prohaska, Thomas; Irrgeher, Johanna; Benefield, Jacqueline; Böhlke, John K.; Chesson, "
+                             "Lesley A.; Coplen, Tyler B.; Ding, Tiping; Dunn, Philip J. H.; Gröning, Manfred; Holden, "
+                             "Norman E.; Meijer, Harro A. J.; Moossen, Heiko; Possolo, Antonio; Takahashi, Yoshio; Vogl, "
+                             "Jochen; Walczyk, Thomas; Wang, Jun; Wieser, Michael E.; Yoneda, Shigekazu; Zhu, Xiang-Kun; "
+                             "Meija, Juris",
+                  "title": "Standard atomic weights of the elements 2021 (IUPAC Technical Report)",
+                  "container": "Pure and Applied Chemistry", "year": "2022", "volume": "94", "issue": "5",
+                  "pages": "573-600", "doi": "10.1515/pac-2019-0603"},
+}
+
+# old key -> canonical key. An old key is either the name a module used inside its own source table or the full key it
+# wrote into reports (module prefix included). `ALIAS_SCOPE` names the module whose saved reports contain the full old
+# key; `cite_record` writes a bibliography entry under that old key as well (no extra citation item), so a report saved
+# before the keys were unified still resolves its `\cite{...}` on Refresh.
+ALIASES: dict[str, str] = {
+    "savgol": "savitzky1964", "tga-savgol": "savitzky1964",
+    "tga-ciaaw2021": "ciaaw2021", "er-ciaaw2021": "ciaaw2021",
+    "tga-codata2022": "codata2022", "er-codata2022": "codata2022", "rf-codata2022": "codata2022",
+}
+ALIAS_SCOPE: dict[str, str] = {
+    "tga-savgol": "tga", "tga-ciaaw2021": "tga", "er-ciaaw2021": "elementrechner",
+    "tga-codata2022": "tga", "er-codata2022": "elementrechner", "rf-codata2022": "rechner",
+}
+
+
+def canonical(key: str) -> str:
+    """The canonical key for `key` (itself when it has no alias)."""
+    return ALIASES.get(key, key)
+
+
+def record(key: str, refs: dict | None = None) -> dict | None:
+    """Source record for `key`: the shared records and `labcalc.sources.REFS` by canonical key first (they are the one
+    source of truth for a source several modules cite, even when the caller's table still holds an older copy), then
+    the caller's own table `refs`. None when unknown."""
+    c = canonical(key)
+    if c in SHARED:
+        return SHARED[c]
+    try:
+        from labcalc import sources
+        if c in sources.REFS:
+            return sources.REFS[c]
+    except ImportError:
+        pass
+    return refs.get(key) if refs else None
+
+
+def cite_record(b, key_or_record, *, prefix: str = "", name: str = "", refs: dict | None = None) -> str:
+    """The one way to put a source into a bundle's bibliography; returns the key to cite.
+
+    key_or_record  a source key (looked up by `record`: the shared records and labcalc.sources.REFS,
+                   then your `refs` table; old keys are mapped through ALIASES) or a source record dict
+                   (key = `key_for(prefix or "src", record, name)`).
+    prefix         put in front of a looked-up key (module habit like "tga-"); shared sources should be cited without one
+                   so that every module writes the same key and the editor lists the source once.
+    Old keys of this module's saved reports (ALIAS_SCOPE) are written as bibliography aliases of the canonical entry."""
+    if isinstance(key_or_record, dict):
+        return to_bib(b, key_for(prefix or "src", key_or_record, name), key_or_record)
+    key = str(key_or_record)
+    rec = record(key, refs)
+    if rec is None:
+        raise KeyError(f"unknown source {key!r}")
+    canon = canonical(key)
+    out = to_bib(b, prefix + canon, rec)
+    module = getattr(b, "module", None)
+    for old, c in ALIASES.items():
+        if c == canon and ALIAS_SCOPE.get(old) == module and old != out and hasattr(b, "add_bib_alias"):
+            b.add_bib_alias(old, out)
+    return out
+
+
+_WEB_NAME = re.compile(r"^lab[a-z0-9_]*\.js$")
+
+
+def web_assets() -> tuple[str, ...]:
+    """Names of the shared browser scripts in sdk/web (`lab*.js`), read from the folder on every call so that a
+    new script is served without touching any module."""
+    from pathlib import Path
+    d = Path(__file__).resolve().parents[1] / "web"
+    try:
+        return tuple(sorted(p.name for p in d.iterdir() if p.is_file() and _WEB_NAME.match(p.name)))
+    except OSError:
+        return ()
+
+
+def is_web_asset(path: str) -> bool:
+    """True for a request path like `/labenv.js` that names a shared script in sdk/web. Use it in a module's GET
+    routing and answer with `web_asset(path[1:])`."""
+    if not isinstance(path, str) or not path.startswith("/") or "/" in path[1:] or "\\" in path or ".." in path:
+        return False
+    return bool(_WEB_NAME.match(path[1:])) and path[1:] in web_assets()
 
 
 def is_record(v) -> bool:

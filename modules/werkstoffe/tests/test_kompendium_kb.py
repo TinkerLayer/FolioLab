@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from labcalc import materials as M  # noqa: E402
+from labcalc import source_checks as SC  # noqa: E402
 from werk import finder as F  # noqa: E402
 from werk import kompendium as KP  # noqa: E402
 from werk import refs as RF  # noqa: E402
@@ -83,20 +84,66 @@ class Statements(unittest.TestCase):
                 if re.search(r"[Bb]ainit", s["text"]) and not re.search(r"Bain(?!it)", s["text"]):
                     self.assertNotIn("bain1924", s["keys"] if s["basis"] == "statement" else [], s["id"])
 
-    def test_nothing_claims_to_be_checked(self):
-        allowed = {"unchecked", "partial", "no_record"}
+    def test_checked_only_with_a_recorded_comparison(self):
+        """„Geprüft“ steht nur, wo ein Vermerk sagt, was an welcher Seite verglichen wurde; ein Katalogabgleich reicht nicht."""
         for e, s in stmts("de"):
-            self.assertIn(s["check"], {"unchecked", "mixed", "partial", "no_record", "none"}, s["id"])
+            self.assertIn(s["check"], {"checked", "unchecked", "mixed", "partial", "no_record", "none"}, s["id"])
+            if s["check"] == "checked":
+                for k in s["keys"]:
+                    c = SC.record(k)
+                    hit = SC.seen(k, s["id"])
+                    if hit:                                      # einzeln am Original gesehen: Fundstelle und Beleg nötig
+                        self.assertEqual(hit["state"], "match", (s["id"], k))
+                        self.assertTrue(hit.get("locator") and hit.get("url") and hit.get("date"), (s["id"], k))
+                        continue
+                    self.assertIn(c["level"] if c else "", ("values", "partial"), (s["id"], k))
+                    self.assertTrue(c.get("url") and c.get("date") and c.get("compared"), (s["id"], k))
         for e in full("de"):
             for q in e["refs"]:
-                self.assertIn(q["status"], allowed, q["key"])
+                self.assertIn(q["status"], {"checked", "unchecked", "partial", "no_record"}, q["key"])
                 self.assertEqual(q["unchecked"], q["status"] == "unchecked", q["key"])
+                if q["status"] == "checked":
+                    self.assertEqual(SC.level(q["key"]), "values", q["key"])
+                if SC.level(q["key"]) in ("biblio", "none"):
+                    self.assertNotEqual(q["status"], "checked", q["key"])
+
+    def test_a_value_differing_from_its_original_is_flagged(self):
+        seen = 0
+        for e, s in stmts("de"):
+            for k in s.get("value_keys") or []:
+                if SC.prop_state(k, s["prop"]) == "differs":
+                    seen += 1
+                    self.assertIn(s["check"], ("unchecked", "mixed"), s["id"])
+        self.assertGreater(seen, 0)
 
     def test_a_record_saying_unchecked_stays_unchecked(self):
         for e in full("de"):
             for q in e["refs"]:
                 if RF.NG in q["text"]:
                     self.assertEqual(q["status"], "unchecked", q["key"])
+
+    def test_a_statement_seen_in_the_original_counts_alone(self):
+        """Eine am Original gesehene Aussage wird geprüft; die Quelle und ihre übrigen Aussagen bleiben, wie sie sind."""
+        hit = KP.statement("topic:cellulose.char", "de")
+        self.assertEqual(hit["check"], "checked")
+        self.assertEqual(hit["seen"], [{"key": "lin2009", "locator": "Abstract"}])
+        self.assertEqual(SC.level("lin2009"), "biblio")
+        part = KP.statement("topic:cellulose.levoglucosan", "de")
+        self.assertEqual(SC.statement_state("lin2009", part["id"]), "part")
+        self.assertNotEqual(part["check"], "checked")
+        self.assertNotIn("seen", part)
+        self.assertIn("einzelne Aussage", SC.summary("lin2009", "de"))
+
+    def test_seen_entries_name_their_locator(self):
+        n = 0
+        for k, c in SC.checks().items():
+            for sid, s in (c.get("seen") or {}).items():
+                n += 1
+                self.assertIn(s["state"], SC.SEEN_STATES, (k, sid))
+                self.assertTrue(s.get("locator") and s.get("url") and s.get("date"), (k, sid))
+                self.assertEqual(KP.statement(sid, "de")["id"], sid)
+                self.assertIn(k, KP.statement(sid, "de")["keys"], sid)
+        self.assertGreater(n, 0)
 
     def test_no_teaching_tone(self):
         bad = re.compile(r"was passiert|stell dir|merke:|einfach gesagt|what happens here|imagine|in simple terms|keep in mind", re.I)
@@ -118,7 +165,7 @@ class Statements(unittest.TestCase):
         b = KP.balance("de")
         self.assertEqual(b["entries"], 195)
         self.assertEqual(b["statements"], b["cited"] + b["open"] + b["software"])
-        self.assertEqual(b["sources"], b["sources_unchecked"] + b["sources_partial"] + b["sources_no_record"])
+        self.assertEqual(b["sources"], b["sources_checked"] + b["sources_unchecked"] + b["sources_partial"] + b["sources_no_record"])
 
 
 class MaterialEntries(unittest.TestCase):

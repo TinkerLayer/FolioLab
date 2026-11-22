@@ -763,7 +763,8 @@
    "container": "Acta Crystallographica B",
    "year": "1981",
    "volume": "37",
-   "pages": "433-435"
+   "pages": "433-435",
+   "doi": "10.1107/S0567740881003191"
   },
   "black1955": {
    "type": "article",
@@ -841,7 +842,7 @@
    "year": "1960",
    "volume": "44",
    "pages": "266-269",
-   "doi": "10.1002/pol.1960.1204414330"
+   "doi": "10.1002/pol.1960.1204414325"
   },
   "bunn1954": {
    "type": "article",
@@ -860,7 +861,8 @@
    "container": "Zeitschrift für Kristallographie",
    "year": "1962",
    "volume": "117",
-   "pages": "119-127"
+   "pages": "119-127",
+   "doi": "10.1524/zkri.1962.117.2-3.119"
   },
   "daubeny1954": {
    "type": "article",
@@ -890,17 +892,18 @@
    "year": "1980",
    "volume": "21",
    "pages": "577-578",
-   "doi": "10.1016/0032-3861(80)90230-0"
+   "doi": "10.1016/0032-3861(80)90228-1"
   },
   "natta1956": {
    "type": "article",
    "authors": "Natta, G.; Corradini, P.",
-   "title": "Molecular and crystal structure of polyvinyl chloride",
+   "title": "The structure of crystalline 1,2-polybutadiene and of other \"syndyotactic polymers\"",
    "container": "Journal of Polymer Science",
    "year": "1956",
    "volume": "20",
    "pages": "251-266",
-   "doi": "10.1002/pol.1956.120209502"
+   "doi": "10.1002/pol.1956.120209503",
+   "note": "Titel und DOI nach Crossref berichtigt (21.11.2026); ob die Arbeit die hier verwendeten PVC-Daten enthält, ist offen; Angaben nicht am Original geprüft"
   },
   "hoogsteen1990": {
    "type": "article",

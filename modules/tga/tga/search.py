@@ -17,6 +17,10 @@ import math
 from itertools import combinations
 
 import numpy as np
+from labnum import nnls_small as _nnls_small
+from labnum import trapezoid
+
+from .lang import pick as _pick
 
 from .library import GRID, Library
 
@@ -47,7 +51,7 @@ def steps_from_dtg(d: np.ndarray, grid: np.ndarray = GRID, rel: float = 0.05) ->
     for k, i in enumerate(pk):
         a = 0 if k == 0 else pk[k - 1] + int(np.argmin(y[pk[k - 1]:i + 1]))
         b = len(y) - 1 if k == len(pk) - 1 else i + int(np.argmin(y[i:pk[k + 1] + 1]))
-        loss = float(np.trapezoid(y[a:b + 1], grid[a:b + 1]) if hasattr(np, "trapezoid") else np.trapz(y[a:b + 1], grid[a:b + 1]))
+        loss = trapezoid(y[a:b + 1], grid[a:b + 1])
         if loss >= 0.5:
             out.append({"T_peak": float(grid[i]), "loss": loss})
     return out
@@ -106,7 +110,7 @@ def query(run, steps: list[dict], residue: float | None) -> dict:
 
 
 def search(Q: dict, libs: list[Library], mode: str = "both", shift: int = 20, n: int = 25, category: str | None = None,
-           same_atm: bool = False, w_curve: float = 0.6, n_overlay: int = 8) -> dict:
+           same_atm: bool = False, w_curve: float = 0.6, n_overlay: int = 8, lang: str = "de") -> dict:
     q = np.asarray(Q["dtg"], float)
     wq = np.isfinite(q)
     if wq.sum() < 30:
@@ -142,12 +146,12 @@ def search(Q: dict, libs: list[Library], mode: str = "both", shift: int = 20, n:
             if qatm and ratm and qatm != ratm:
                 if same_atm:
                     continue
-                warn.append(f"Atmosphäre: Referenz {e.get('atmosphere')}, Messung {Q.get('gas')}")
+                warn.append(_pick(lang, f"Atmosphäre: Referenz {e.get('atmosphere')}, Messung {Q.get('gas')}", f"Atmosphere: reference {e.get('atmosphere')}, measurement {Q.get('gas')}"))
             rr, qr = e.get("rate"), Q.get("rate")
             if rr and qr and max(rr, qr) / max(1e-9, min(rr, qr)) > 1.5:
-                warn.append(f"Heizrate: Referenz {rr:g} K/min, Messung {qr:g} K/min")
+                warn.append(_pick(lang, f"Heizrate: Referenz {rr:g} K/min, Messung {qr:g} K/min", f"Heating rate: reference {rr:g} K/min, measurement {qr:g} K/min"))
             if best_cov[i] < 0.8:
-                warn.append(f"nur {100 * best_cov[i]:.0f} % des Referenzverlustes im gemessenen Bereich")
+                warn.append(_pick(lang, f"nur {100 * best_cov[i]:.0f} % des Referenzverlustes im gemessenen Bereich", f"only {100 * best_cov[i]:.0f} % of the reference loss lies in the measured range"))
             curve = 100.0 * max(0.0, float(best[i]))
             stp = step_score(Q.get("steps"), _entry_steps(lib, e, G[i]), Q.get("residue"), e.get("residue"), float(best_s[i]))
             if mode == "curve":
@@ -182,31 +186,12 @@ def search(Q: dict, libs: list[Library], mode: str = "both", shift: int = 20, n:
 
 
 # ----------------------------------------------------------------------------- Mischung
-def _nnls_small(G: np.ndarray, b: np.ndarray):
-    k = len(b)
-    best_w, best_gain = np.zeros(k), 0.0
-    for r in range(1, k + 1):
-        for S in combinations(range(k), r):
-            S = list(S)
-            try:
-                w = np.linalg.solve(G[np.ix_(S, S)], b[S])
-            except np.linalg.LinAlgError:
-                continue
-            if np.any(w <= 0):
-                continue
-            gain = float(2 * w @ b[S] - w @ G[np.ix_(S, S)] @ w)
-            if gain > best_gain:
-                best_gain, best_w = gain, np.zeros(k)
-                best_w[S] = w
-    return best_w, best_gain
-
-
-def mixture(Q: dict, libs: list[Library], max_components: int = 3, shift: int = 20, pool: int = 14, top: int = 6) -> dict:
+def mixture(Q: dict, libs: list[Library], max_components: int = 3, shift: int = 20, pool: int = 14, top: int = 6, lang: str = "de") -> dict:
     q = np.asarray(Q["dtg"], float)
     wq = np.isfinite(q)
-    single = search(Q, libs, "curve", shift, n=pool, n_overlay=0)["hits"]
+    single = search(Q, libs, "curve", shift, n=pool, n_overlay=0, lang=lang)["hits"]
     if not single:
-        return {"combos": [], "note": "Keine Referenz gefunden."}
+        return {"combos": [], "note": _pick(lang, "Keine Referenz gefunden.", "No reference found.")}
     # Kandidaten: beste Einzeltreffer plus beste Treffer für den Rest nach Abzug des besten
     byid = {(lib.id, e["id"]): (lib, i) for lib in libs for i, e in enumerate(lib.entries)}
     cands = []
@@ -284,5 +269,5 @@ def mixture(Q: dict, libs: list[Library], max_components: int = 3, shift: int = 
             break
     note = ""
     if combos and combos[0]["sum"] > 1.15:
-        note = "Summe der Anteile > 100 %: Referenzen passen in der Verlusthöhe nicht zur Probe (andere Rezeptur?)."
+        note = _pick(lang, "Summe der Anteile > 100 %: Referenzen passen in der Verlusthöhe nicht zur Probe (andere Rezeptur?).", "Sum of fractions > 100 %: the references do not match the sample in loss height (other formulation?).")
     return {"combos": combos, "query": q.astype(np.float32), "note": note}

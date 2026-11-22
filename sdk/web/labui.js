@@ -5,6 +5,8 @@
  *    LabUI.t("key", {n: 3})                             Text in der aktiven Sprache, {n} wird ersetzt
  *    <x data-i18n="key">  <x data-i18n-title="key">     LabUI.apply() setzt Text/Titel/Platzhalter
  *    LabUI.langSwitch(el)                               DE|EN-Umschalter; LabUI.onLang(fn) für eigenes Neuzeichnen
+ *  Bibliothek (Knopf neben dem Umschalter, sobald die Seite im Hub läuft)
+ *    LabUI.library({type, isNew, name, id})             Sammelfenster über der Seite; LabUI.onLibrary(fn) nach Änderungen
  *  Aufklappen (Fortschreitende Offenlegung)
  *    <details class="lab-fold" data-fold="id">           Zustand bleibt je Seite gemerkt (LabUI.folds(prefix))
  *  Details auf Klick
@@ -23,11 +25,19 @@
  *    <dialog id="…"> und <div data-size-win="name">       rechte Kante, Unterkante oder Ecke ziehen
  *    LabUI.onResize(el, fn)                              Neuzeichnen bei Grössenänderung; Ereignis "lab-size" nach jedem Ziehen
  *    LabUI.resetSizes(prefix)                            alle gemerkten Grössen der Seite löschen
+ *  Grundstile, Farbschema, Anzeigen (alles in @layer lab-base, Seitenstile gewinnen)
+ *    LabUI.baseCss()                                    gemeinsame Farben (hell/dunkel), Knöpfe, .seg, .note, .tw, table.res
+ *    LabUI.theme(mode?) / isDark() / onTheme(fn) / themeToggle(el)   Farbschema aus „folio.theme“ (system | light | dark)
+ *    LabUI.saveChip(el, {onRetry}) → {set("saving"|"saved"|"failed")}   Speicheranzeige (zu LabEnv.onState)
+ *    LabUI.staleBanner()                                Hinweis „Modulserver veraltet“
+ *    LabUI.syncNote(meta)                               kleine Kapsel „n Bibliothekseinträge werden hier nicht verwendet“, klappt zur Liste auf
+ *                                                       (meta.library_sync, älter library_error/sync_error); LabUI.syncNoteHtml(sync, {scope, cls})
+ *    LabUI.popover(anchor, html|Element, {keepOpen, onClose, focus})
  *  Ansichtseinstellungen (Sprache, aufgeklappte Abschnitte, Grössen) liegen im localStorage; Arbeitsstand nie (A2).
  */
 (function (g) {
   "use strict";
-  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* gesperrt */ } },
@@ -52,7 +62,7 @@
 .lab-actions button{font-size:11.5px;padding:1px 7px;border-radius:6px;border:1px solid var(--line,#ccc);background:transparent;cursor:pointer;color:inherit}
 .lab-lang{display:inline-flex;border:1px solid var(--line,#ccc);border-radius:6px;overflow:hidden}
 .lab-lang button{border:0;background:transparent;padding:2px 8px;cursor:pointer;font:inherit;font-size:12px;color:inherit}
-.lab-lang button[aria-pressed="true"]{background:var(--accent,#2a6fdb);color:#fff}
+.lab-lang button[aria-pressed="true"]{background:var(--accent,#2a6fdb);color:var(--accent-ink,#fff)}
 .lab-cgrip{position:absolute;width:8px;margin-left:-4px;cursor:col-resize;z-index:30;touch-action:none;background:transparent}
 .lab-hgrip{position:relative;height:8px;margin:-4px 0;cursor:row-resize;z-index:5;touch-action:none;background:transparent}
 .lab-cgrip::after,.lab-hgrip::after{content:"";position:absolute;border-radius:2px;background:var(--accent,#2a6fdb);opacity:0;transition:opacity .12s}
@@ -66,6 +76,27 @@ body.lab-dragging iframe,body.lab-dragging canvas{pointer-events:none}
 .lab-rs[open]{display:flex;flex-direction:column}
 .lab-rs>form{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .lab-rs>.body,.lab-rs>form>.body{flex:1 1 auto;min-height:0;max-height:none!important;overflow:auto}
+.lab-libbtn{font:inherit;font-size:12.5px;padding:2px 9px;border-radius:6px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;cursor:pointer}
+.lab-libbtn:hover{border-color:var(--accent,#2a6fdb)}.lab-libbtn[hidden]{display:none}
+.lab-devbtn{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-devlist{display:flex;flex-direction:column;gap:2px;min-width:220px;max-height:50vh;overflow:auto}
+.lab-devrow{display:block;width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;padding:4px 7px;border-radius:6px;cursor:pointer}
+.lab-devrow:hover,.lab-devrow[aria-pressed="true"]{background:var(--soft,#eee)}.lab-devrow small{display:block;opacity:.7}.lab-devwarn{color:#b42318}
+.lab-libwrap{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.34);display:flex;padding:3vh 3vw}
+.lab-libwrap iframe{flex:1;min-width:0;border:1px solid var(--line,#ccc);border-radius:10px;background:var(--panel,#fff);box-shadow:0 18px 50px rgba(0,0,0,.35)}
+@media (max-width:720px){.lab-libwrap{padding:0}.lab-libwrap iframe{border-radius:0;border:0}}
+.lab-sync{--ls-bg:#fff6dc;--ls-ink:#5a4000;--ls-line:#d9a441;position:fixed;right:12px;bottom:34px;z-index:40;box-sizing:border-box;
+  max-width:min(440px,calc(100vw - 24px));max-height:60vh;overflow:auto;padding:3px 10px;font-size:12.5px;line-height:1.4;
+  border:1px solid var(--ls-line);border-radius:999px;background:var(--ls-bg);color:var(--ls-ink);box-shadow:0 2px 8px rgba(0,0,0,.16)}
+.lab-sync[open]{border-radius:10px;padding:6px 10px}
+.lab-sync>summary{cursor:pointer;list-style:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab-sync>summary::-webkit-details-marker{display:none}
+.lab-sync>summary::before{content:"\\26A0\\FE0E";margin-right:6px}
+.lab-sync[open]>summary{white-space:normal}
+.lab-sync>div,.lab-sync>ul{margin:4px 0 0}.lab-sync>ul{padding-left:18px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lab-sync{--ls-bg:#3a2f12;--ls-ink:#f3d27a;--ls-line:#8a6a22}}
+:root[data-theme="dark"] .lab-sync{--ls-bg:#3a2f12;--ls-ink:#f3d27a;--ls-line:#8a6a22}
+@media print{.lab-sync{display:none}}
 @media (prefers-color-scheme:dark){.lab-chip.ok{background:#1d3b24;color:#9be0aa}.lab-chip.warn{background:#43360f;color:#f3d27a}
   .lab-chip.err{background:#4a1d1d;color:#f3a3a3}.lab-chip.info{background:#1c2c4a;color:#a8c4f5}.lab-chip.live{background:#2f1f4a;color:#cdb2f5}}`;
   function ensureCss() {
@@ -108,7 +139,130 @@ body.lab-dragging iframe,body.lab-dragging canvas{pointer-events:none}
     el.setAttribute("aria-label", "Sprache / Language");
     el.innerHTML = ["de", "en"].map((l) => `<button type="button" data-lang="${l}" aria-pressed="${l === lang}">${l.toUpperCase()}</button>`).join("");
     el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+    libraryButton(el);
     return el;
+  }
+
+  // ------------------------------------------------------------------ Bibliothek (Sammelfenster über der Seite)
+  const MODULE = (location.pathname.match(/\/m\/([^/]+)\//) || [])[1] || "";
+  const LIB_URL = MODULE ? location.pathname.replace(/\/m\/[^/]+\/.*$/, "/m/bibliothek/") : "";
+  let libOverlay = null, libAvailable = null;
+  const libText = () => (lang === "en" ? "Library" : "Bibliothek");
+  function hasLibrary() {
+    if (!LIB_URL || MODULE === "bibliothek") return Promise.resolve(false);
+    if (libAvailable === null) {
+      libAvailable = fetch(location.pathname.replace(/\/m\/[^/]+\/.*$/, "/api/modules"))
+        .then((r) => (r.ok ? r.json() : [])).then((l) => Array.isArray(l) && l.some((m) => m.id === "bibliothek" && m.url))
+        .catch(() => false);
+    }
+    return libAvailable;
+  }
+  function closeLibrary() {
+    if (!libOverlay) return;
+    libOverlay.remove();
+    libOverlay = null;
+    window.removeEventListener("message", onLibMessage);
+    document.removeEventListener("keydown", onLibKey);
+    if (libReturn && libReturn.focus) libReturn.focus();
+  }
+  let libReturn = null, libOpts = null;
+  function onLibKey(e) { if (e.key === "Escape") closeLibrary(); }
+  function onLibMessage(e) {
+    const f = libOverlay && libOverlay.querySelector("iframe");
+    if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || e.data.lab !== "library") return;
+    if (e.data.kind === "changed") {
+      const detail = { type: e.data.type, id: e.data.id, name: e.data.name };
+      window.dispatchEvent(new CustomEvent("lab-library", { detail }));
+      if (libOpts && libOpts.onChange) libOpts.onChange(detail);
+    } else if (e.data.kind === "close") closeLibrary();
+  }
+  /** Sammelfenster öffnen. o: {type, isNew, name, id, onChange}. Änderungen melden sich als Ereignis "lab-library". */
+  function library(o = {}) {
+    if (!LIB_URL) return false;
+    closeLibrary();
+    ensureCss();
+    libOpts = o;
+    libReturn = document.activeElement;
+    const q = new URLSearchParams({ embed: "1", from: MODULE });
+    if (o.type) q.set("type", o.type);
+    if (o.isNew) q.set("new", "1");
+    if (o.name) q.set("name", o.name);
+    if (o.id) q.set("id", o.id);
+    libOverlay = document.createElement("div");
+    libOverlay.className = "lab-libwrap";
+    libOverlay.innerHTML = `<iframe title="${esc(libText())}" src="${esc(LIB_URL + "?" + q)}"></iframe>`;
+    libOverlay.addEventListener("mousedown", (e) => { if (e.target === libOverlay) closeLibrary(); });
+    document.body.appendChild(libOverlay);
+    window.addEventListener("message", onLibMessage);
+    document.addEventListener("keydown", onLibKey);
+    libOverlay.querySelector("iframe").focus();
+    return true;
+  }
+  // ------------------------------------------------------------------ Messgerät der Umgebung (Kopfzeile)
+  let devCur = null, devBtn = null, devCat = "";
+  const devListeners = [];
+  const devLabel = () => (lang === "en" ? "Device" : "Gerät") + ": " + (devCur ? devCur.name : "–");
+  const drawDev = () => { if (devBtn) { devBtn.textContent = devLabel(); devBtn.title = devCur ? devCur.name : ""; } };
+  function setDevice(d, quiet) {
+    devCur = d && d.name ? d : null;
+    drawDev();
+    if (!quiet) devListeners.forEach((fn) => { try { fn(devCur); } catch (e) { console.warn(e); } });
+  }
+  async function devicePop() {
+    const en = lang === "en";
+    let items = [];
+    try {
+      const r = await fetch("api/unc/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ category: devCat }) });
+      items = (await r.json()).items || [];
+    } catch (e) { /* ohne Server: nur die Knöpfe */ }
+    const canAdd = await hasLibrary();
+    const row = (x) => `<button type="button" class="lab-devrow" data-dev="${esc(x.id)}" aria-pressed="${!!(devCur && devCur.id === x.id)}">${esc(x.name)}<small>${esc([x.manufacturer, x.model].filter(Boolean).join(" "))}${x.cal && x.cal.expired ? ` · <span class="lab-devwarn">${en ? "calibration expired" : "Kalibrierung abgelaufen"}</span>` : ""}</small></button>`;
+    popover(devBtn, `<div class="lab-devlist">${items.map(row).join("") || `<div style="opacity:.7;padding:2px 4px">${en ? "No own devices yet." : "Noch keine eigenen Geräte."}</div>`}
+      ${devCur ? `<button type="button" class="lab-devrow" data-dev="">${en ? "No device" : "Kein Gerät angeben"}</button>` : ""}
+      ${canAdd ? `<button type="button" class="lab-devrow" data-devnew>+ ${en ? "New device" : "Neues Gerät"}</button>` : ""}</div>`);
+    const box = document.querySelector(".lab-devlist");
+    if (!box) return;
+    box.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      closePop();
+      if ("devnew" in b.dataset) {
+        library({ type: "device", isNew: true, onChange: async (d) => {
+          if (!d || !d.id) return;
+          const r = await fetch("api/unc/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((x) => x.json()).catch(() => ({}));
+          const hit = (r.items || []).find((x) => x.id === d.id);
+          if (hit) setDevice(hit.copy);
+        } });
+        return;
+      }
+      const hit = items.find((x) => x.id === b.dataset.dev);
+      setDevice(hit ? hit.copy : null);
+    });
+  }
+  /** Knopf „Gerät“ in der Kopfzeile. Die Wahl gilt für die Umgebung und geht als Kopie in den Bericht. */
+  function deviceSlot(o = {}) {
+    devCat = o.category || "";
+    const sw = document.querySelector(".lab-lang");
+    if (!sw || !sw.parentNode || devBtn) return;
+    ensureCss();
+    devBtn = document.createElement("button");
+    devBtn.type = "button";
+    devBtn.className = "lab-libbtn lab-devbtn";
+    devBtn.addEventListener("click", (e) => { e.stopPropagation(); if (openPop) closePop(); else devicePop(); });
+    sw.parentNode.insertBefore(devBtn, sw.parentNode.querySelector(".lab-libbtn") || sw);
+    listeners.push(drawDev);
+    drawDev();
+  }
+  function libraryButton(el) {
+    if (!LIB_URL || MODULE === "bibliothek" || !el.parentNode || el.parentNode.querySelector(".lab-libbtn")) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "lab-libbtn";
+    b.hidden = true;
+    b.textContent = libText();
+    b.addEventListener("click", () => library());
+    el.parentNode.insertBefore(b, el);
+    listeners.push(() => { b.textContent = libText(); });
+    hasLibrary().then((ok) => { b.hidden = !ok; });
   }
 
   // ------------------------------------------------------------------ Aufklappen mit Gedächtnis
@@ -126,16 +280,25 @@ body.lab-dragging iframe,body.lab-dragging canvas{pointer-events:none}
   }
 
   // ------------------------------------------------------------------ Popover
-  let openPop = null;
-  function closePop() { if (openPop) { openPop.remove(); openPop = null; } }
-  function popover(anchor, html) {
+  let openPop = null, popOpts = null;
+  function closePop() {
+    if (!openPop) return;
+    const p = openPop, o = popOpts;
+    openPop = null; popOpts = null;
+    p.remove();
+    if (o && o.onClose) { try { o.onClose(); } catch (e) { console.warn(e); } }
+  }
+  /** Kleines Fenster am Anker. html: HTML-Text oder Element. opts: {keepOpen: Klick daneben schliesst nicht, onClose, focus: Fokus hinein} */
+  function popover(anchor, html, opts) {
     ensureCss();
     closePop();
+    opts = opts || {};
     const p = document.createElement("div");
     p.className = "lab-pop";
     p.setAttribute("role", "dialog");
-    p.innerHTML = html;
+    if (html instanceof Node) p.appendChild(html); else p.innerHTML = html;
     document.body.appendChild(p);
+    popOpts = opts;
     // UI-14: im Sichtfenster platzieren (fixed): unten, wenn Platz ist; sonst nach oben, wenn dort mehr Platz ist;
     // die Höhe wird auf den verfügbaren Platz begrenzt und der Inhalt rollt. Nichts wird am Rand abgeschnitten.
     const r = anchor.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight, M = 8, G = 6;
@@ -153,10 +316,14 @@ body.lab-dragging iframe,body.lab-dragging canvas{pointer-events:none}
     p.style.overflow = "auto";
     p.style.overscrollBehavior = "contain";
     openPop = p;
-    setTimeout(() => {
-      const off = (ev) => { if (!p.contains(ev.target) && ev.target !== anchor) { closePop(); document.removeEventListener("mousedown", off); } };
+    if (!opts.keepOpen) setTimeout(() => {
+      const off = (ev) => {
+        if (openPop !== p) { document.removeEventListener("mousedown", off); return; }
+        if (!p.contains(ev.target) && ev.target !== anchor) { closePop(); document.removeEventListener("mousedown", off); }
+      };
       document.addEventListener("mousedown", off);
     }, 0);
+    if (opts.focus) { const f = p.querySelector("button,input,select,textarea,a[href],[tabindex]"); if (f) f.focus(); }
     return p;
   }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePop(); });
@@ -191,6 +358,7 @@ body.lab-dragging iframe,body.lab-dragging canvas{pointer-events:none}
     d.setAttribute("role", "separator");
     d.setAttribute("aria-orientation", orient);
     d.title = t("ui.drag");
+    d.setAttribute("data-i18n-title", "ui.drag");        // apply() setzt den Titel nach einem Sprachwechsel neu
     return d;
   }
   // Ziehen mit Zeiger: onMove(dx, dy), onEnd()
@@ -456,11 +624,165 @@ body.lab-dragging iframe,body.lab-dragging canvas{pointer-events:none}
     return el;
   }
 
+  // ------------------------------------------------------------------ Gemeinsame Grundstile, Farbschema, Speicheranzeige, Hinweis „Server veraltet“
+  // Alles liegt in @layer lab-base: Regeln der Seite ohne Layer gewinnen immer, eine Seite verändert sich also erst, wenn sie
+  // ihre eigenen Regeln löscht. Jedes Modul setzt danach nur noch --accent und --accent-soft.
+  const BASE_CSS = `
+:root{--bg:#f6f7f8;--panel:#fff;--ink:#1b2024;--muted:#5d6770;--line:#d6dbe0;--soft:#eef1f3;--accent:#2a6fdb;--accent-ink:#fff;--accent-soft:#e3edfc;
+  --err-bg:#fde4e4;--err-ink:#9b1c1c;--ok-bg:#e3f4e6;--ok-ink:#1d6b2c;--warn-bg:#fff3d6;--warn-ink:#7a5200}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181b;--panel:#1d2126;--ink:#e6e9ec;--muted:#9aa4ad;--line:#343b42;--soft:#272c32;
+  --accent-ink:#0d1114;--accent-soft:#22324a;--err-bg:#4a1d1d;--err-ink:#f3a3a3;--ok-bg:#1d3b24;--ok-ink:#9be0aa;--warn-bg:#43360f;--warn-ink:#f3d27a}}
+:root[data-theme="dark"]{--bg:#15181b;--panel:#1d2126;--ink:#e6e9ec;--muted:#9aa4ad;--line:#343b42;--soft:#272c32;--accent-ink:#0d1114;--accent-soft:#22324a;
+  --err-bg:#4a1d1d;--err-ink:#f3a3a3;--ok-bg:#1d3b24;--ok-ink:#9be0aa;--warn-bg:#43360f;--warn-ink:#f3d27a}
+button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 7px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent}.seg button[aria-pressed="true"],.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.note{padding:6px 10px;border-radius:6px;background:var(--soft);font-size:12.5px}.note.err{background:var(--err-bg);color:var(--err-ink)}
+.note.ok{background:var(--ok-bg);color:var(--ok-ink)}.note.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.small{font-size:12px;color:var(--muted)}
+.tw{overflow:auto;border:1px solid var(--line);border-radius:6px}
+table.res{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;width:100%}
+table.res th,table.res td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
+table.res td.l,table.res th.l{text-align:left}
+.lab-save{font-size:12px;padding:1px 8px;border-radius:999px;color:var(--muted)}.lab-save[hidden]{display:none}
+.lab-save.failed{background:var(--err-bg);color:var(--err-ink);cursor:pointer}
+.lab-stale{position:fixed;left:0;right:0;top:0;z-index:9800;display:flex;gap:10px;align-items:center;padding:8px 14px;background:var(--warn-bg,#fff3d6);color:var(--warn-ink,#7a5200);border-bottom:1px solid var(--line,#ccc);font-size:13px}
+.lab-stale button{margin-left:auto}
+.lab-themebtn{min-width:2.2em}`;
+  function baseCss() { if (g.LabCore) g.LabCore.layerCss("lab-base-css", BASE_CSS); else if (!document.getElementById("lab-base-css")) { const s = document.createElement("style"); s.id = "lab-base-css"; s.textContent = `@layer lab-base{${BASE_CSS}}`; document.head.appendChild(s); } }
+
+  const THEME_KEY = "folio.theme";
+  const themeListeners = [];
+  const themeMode = () => {
+    const v = store.get(THEME_KEY, null);
+    if (v === "light" || v === "dark") return v;
+    if (v === "system") return "system";
+    let old = null;                                         // zugversuch speicherte „flps-theme“; einmal übernehmen, nicht überschreiben
+    try { old = localStorage.getItem("flps-theme"); } catch (e) { /* gesperrt */ }
+    return old === "light" || old === "dark" ? old : "system";
+  };
+  const isDark = () => {
+    const a = document.documentElement.getAttribute("data-theme");
+    if (a) return a === "dark";
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  };
+  function applyTheme() {
+    const m = themeMode();
+    if (m === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", m);
+    themeListeners.forEach((fn) => { try { fn(isDark()); } catch (e) { console.warn(e); } });
+  }
+  /** Farbschema der Seite aus dem Hub-Schlüssel „folio.theme“ (system | light | dark) übernehmen; setzt data-theme.
+   *  theme("dark") setzt und merkt es (gilt dann auch im Hub). Gibt den gewählten Modus zurück. */
+  function theme(mode) {
+    if (mode === "light" || mode === "dark" || mode === "system") { store.set(THEME_KEY, mode); window.dispatchEvent(new CustomEvent("folio-theme")); }
+    applyTheme();
+    return themeMode();
+  }
+  window.addEventListener("storage", (e) => { if (e.key === THEME_KEY) applyTheme(); });
+  if (window.matchMedia) { try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (themeMode() === "system") applyTheme(); }); } catch (e) { /* alter Browser */ } }
+  /** Knopf ☀/☾, der zwischen hell und dunkel umschaltet (und für den Hub merkt). */
+  function themeToggle(el) {
+    ensureCss(); baseCss();
+    const b = el || document.createElement("button");
+    b.type = "button";
+    b.classList.add("lab-themebtn");
+    const draw = () => { b.textContent = isDark() ? "☾" : "☀"; const tt = isDark() ? t("ui.theme_light") : t("ui.theme_dark"); b.title = tt; b.setAttribute("aria-label", tt); };
+    b.addEventListener("click", () => { theme(isDark() ? "light" : "dark"); draw(); });
+    themeListeners.push(draw); listeners.push(draw);
+    draw();
+    return b;
+  }
+  /** Meldung für den Fall, dass der Modulserver älter ist als die Seite (neue lab*.js werden dann nicht ausgeliefert). */
+  function staleBanner() {
+    if (document.getElementById("lab-stale")) return;
+    ensureCss(); baseCss();
+    const d = document.createElement("div");
+    d.id = "lab-stale"; d.className = "lab-stale"; d.setAttribute("role", "alert");
+    d.innerHTML = `<span>${esc(t("ui.stale"))}</span><button type="button">${esc(t("ui.close"))}</button>`;
+    d.querySelector("button").addEventListener("click", () => d.remove());
+    document.body.appendChild(d);
+  }
+  /** Anzeige „Speichert … / Gespeichert / Nicht gespeichert“ in el. Gibt {set(state)} zurück: state = "saving" | "saved" | "failed".
+   *  opts.onRetry: Klick auf „Nicht gespeichert“. Passt zu LabEnv: ENVS.onState(LabUI.saveChip(el, {onRetry}).set) */
+  function saveChip(el, opts) {
+    ensureCss(); baseCss();
+    opts = opts || {};
+    el.classList.add("lab-save");
+    el.hidden = true;
+    el.setAttribute("aria-live", "polite");
+    let timer = 0, state = "";
+    const draw = () => {
+      el.classList.toggle("failed", state === "failed");
+      el.hidden = !state;
+      el.textContent = state ? t("ui.save_" + state) : "";
+      if (state === "failed") { el.setAttribute("role", "button"); el.tabIndex = 0; el.title = t("ui.save_retry"); } else { el.removeAttribute("role"); el.removeAttribute("tabindex"); el.title = ""; }
+    };
+    const set = (s) => {
+      clearTimeout(timer);
+      state = s === "saving" || s === "saved" || s === "failed" ? s : "";
+      draw();
+      if (state === "saved") timer = setTimeout(() => { state = ""; draw(); }, 2500);
+    };
+    const retry = () => { if (state === "failed" && opts.onRetry) opts.onRetry(); };
+    el.addEventListener("click", retry);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(); } });
+    listeners.push(draw);
+    return { set, get: () => state };
+  }
+
+  // ------------------------------------------------------------------ Hinweis „Bibliothekseintrag wird nicht verwendet“
+  /** Folded details element (HTML) for a sync_status dict or a module's meta; "" when nothing is wrong.
+   *  opts.cls: classes of the <details>; opts.scope: "here" (default) | "modules"; opts.open. */
+  function syncNoteHtml(src, opts) {
+    opts = opts || {};
+    const M = g.LabCore && g.LabCore.syncModel ? g.LabCore.syncModel(src, opts.scope) : null;
+    if (!M) return "";
+    const en = lang === "en", pick = (o) => (en ? o.en : o.de);
+    const list = M.n
+      ? `<div>${esc(pick(M.body))}</div><ul>${M.items.map((i) => `<li>${esc((i.name ? i.name + ": " : "") + pick(i))}</li>`).join("")}</ul>`
+      : `<div>${esc(pick(M.flat))}</div>`;
+    return `<details class="${esc(opts.cls || "lab-sync")}"${opts.open ? " open" : ""}><summary>${esc(pick(M.head))}</summary>${list}</details>`;
+  }
+  let syncSrc = null;
+  /** The one library sync note of a module page: a small quiet pill (fixed, never a row of the page grid) that unfolds to the
+   *  list. Reads meta.library_sync (older: library_error, sync_error). Call again with a fresh meta to update it (with nothing
+   *  wrong the pill is removed); follows language switches. */
+  function syncNote(meta) {
+    if (arguments.length) syncSrc = meta || null;
+    ensureCss();
+    const old = document.getElementById("labSync");
+    const html = syncNoteHtml(syncSrc);
+    if (!html) { if (old) old.remove(); return null; }
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    const el = tmp.firstElementChild;
+    el.id = "labSync";
+    if (old) { el.open = old.open; old.replaceWith(el); } else (document.body || document.documentElement).appendChild(el);
+    return el;
+  }
+  listeners.push(() => { if (syncSrc) syncNote(); });
+
   strings({ de: { "ui.source": "Quelle", "ui.method": "Methode", "ui.history": "Herkunft",
-                  "ui.drag": "Ziehen ändert die Grösse; Doppelklick setzt zurück", "ui.resetSizes": "Fenstergrössen zurücksetzen" },
+                  "ui.drag": "Ziehen ändert die Grösse; Doppelklick setzt zurück", "ui.resetSizes": "Fenstergrössen zurücksetzen",
+                  "ui.theme_light": "Helles Farbschema", "ui.theme_dark": "Dunkles Farbschema", "ui.close": "Schliessen",
+                  "ui.stale": "Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen einzelne Funktionen.",
+                  "ui.save_saving": "Speichert …", "ui.save_saved": "Gespeichert", "ui.save_failed": "Nicht gespeichert", "ui.save_retry": "Erneut speichern" },
             en: { "ui.source": "Source", "ui.method": "Method", "ui.history": "History",
-                  "ui.drag": "Drag to resize; double-click resets", "ui.resetSizes": "Reset window sizes" } });
+                  "ui.drag": "Drag to resize; double-click resets", "ui.resetSizes": "Reset window sizes",
+                  "ui.theme_light": "Light colour scheme", "ui.theme_dark": "Dark colour scheme", "ui.close": "Close",
+                  "ui.stale": "The running module server is older than this page. Please restart the module or the hub; until then some functions are missing.",
+                  "ui.save_saving": "Saving …", "ui.save_saved": "Saved", "ui.save_failed": "Not saved", "ui.save_retry": "Save again" } });
 
   g.LabUI = { strings, t, apply, setLang, lang: () => lang, onLang: (fn) => listeners.push(fn), langSwitch, folds, popover,
-              closePop, tasks, chip, actions, esc, sizes, resetSizes, onResize };
+              closePop, tasks, chip, actions, esc, sizes, resetSizes, onResize, library, closeLibrary, hasLibrary,
+              onLibrary: (fn) => window.addEventListener("lab-library", (e) => fn(e.detail)),
+              deviceSlot, device: () => devCur, setDevice, onDevice: (fn) => devListeners.push(fn),
+              deviceBody: () => (devCur ? { device: devCur } : {}),
+              baseCss, theme, isDark, themeToggle, onTheme: (fn) => themeListeners.push(fn), staleBanner, saveChip, syncNote, syncNoteHtml };
 })(window);

@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 import labcite
-from labbundle import Bundle, booktabs, slugify
+from labbundle import Bundle, booktabs
 from labproject import EnvError, Environments, _read, _write
 
 from . import bundle as B
@@ -88,7 +88,7 @@ def _sources(keys, eid: str = "") -> dict:
         rec = KP._rec(k) or local.get(k)
         if not rec:
             continue
-        out[k] = {"rec": labcite.clean(rec), "status": KP.status_of(rec),
+        out[k] = {"rec": labcite.clean(rec), "status": KP.status_of(rec, k),
                   "text": {lg: KP.ref_text(rec, lg) for lg in LANGS}, "short": {lg: labcite.short(rec, lg) for lg in LANGS}}
     return out
 
@@ -212,7 +212,7 @@ def _figure(spec: dict, lang: str) -> dict:
         keys = list(dict.fromkeys(q for p in shown for q in p.get("q") or []))
         if res.get("rank"):
             keys = ["ashby"] + keys
-        states = [KP.status_of(KP._rec(k)) for k in keys if KP._rec(k)]
+        states = [KP.status_of(KP._rec(k), k) for k in keys if KP._rec(k)]
         if any(p.get("unchecked") for p in shown):
             states.append("unchecked")
         x, y = res["x"], res["y"]
@@ -227,7 +227,7 @@ def _figure(spec: dict, lang: str) -> dict:
 
 
 def _stat(keys) -> str:
-    return KP._check([KP.status_of(KP._rec(k)) for k in keys if KP._rec(k)])
+    return KP._check([KP.status_of(KP._rec(k), k) for k in keys if KP._rec(k)])
 
 
 def _chart_shown(res: dict, view: dict, lim) -> list[dict]:

@@ -8,14 +8,14 @@
 
 // ---------------------------------------------------------------- placement in the document
 export const PLACE_POS = [
-  ['htbp', 'where it fits (here, top, bottom, page)'],
-  ['t', 'top of a page'],
-  ['b', 'bottom of a page'],
-  ['p', 'page of floats'],
-  ['h', 'here if possible'],
-  ['H', 'exactly here (float package)'],
+  ['htbp', 'where it fits (here, top, bottom, page)', 'wo es passt (hier, oben, unten, Seite)'],
+  ['t', 'top of a page', 'Seitenanfang'],
+  ['b', 'bottom of a page', 'Seitenende'],
+  ['p', 'page of floats', 'Gleitobjektseite'],
+  ['h', 'here if possible', 'wenn möglich hier'],
+  ['H', 'exactly here (float package)', 'genau hier (Paket float)'],
 ];
-export const PLACE_ALIGN = [['center', 'centred'], ['left', 'left'], ['right', 'right']];
+export const PLACE_ALIGN = [['center', 'centred', 'zentriert'], ['left', 'left', 'linksbündig'], ['right', 'right', 'rechtsbündig']];
 const ALIGN_CMD = { center: '\\centering', left: '\\raggedright', right: '\\raggedleft' };
 
 /** Placement reduced to known values: {width: 0.1..1 | 'full', pos, align}; empty keys are left out. */
@@ -44,7 +44,8 @@ export function placeFloat(seg, place) {
   const m = /^(\s*)\\begin\{(figure\*?)\}(\[[^\]]*\])?/.exec(seg);
   if (!m || !Object.keys(p).length) return seg;
   const env = p.width === 'full' ? 'figure*' : p.width !== undefined && m[2] === 'figure*' ? 'figure' : m[2];
-  const opt = p.pos ? `[${p.pos}]` : m[3] || '';
+  let opt = p.pos ? `[${p.pos}]` : m[3] || '';
+  if (env === 'figure*' && opt === '[H]') opt = '[htbp]';   // a float across both columns cannot be pinned
   let body = seg.slice(m[0].length);
   const endTag = `\\end{${m[2]}}`;
   const e = body.lastIndexOf(endTag);
@@ -60,13 +61,52 @@ export function placeFloat(seg, place) {
   return `${m[1]}\\begin{${env}}${opt}${body}\\end{${env}}${tail}`;
 }
 
-/** The float for inserting a figure (path without extension). */
+/** The float for inserting a figure (path without extension). It stays where it is inserted ([H]) unless the
+ *  placement says otherwise; settleFloats takes that back in documents that cannot load the float package. */
 export function figureFloat({ path, caption, label, width, place }) {
   const p = cleanPlace(place);
   const w = p.width !== undefined ? p.width : width || '0.9';
   const env = p.width === 'full' ? 'figure*' : 'figure';
-  return `\\begin{${env}}[${p.pos || 'htbp'}]\n\t${ALIGN_CMD[p.align || 'center']}\n\t\\includegraphics[width=${widthOf(w)}]{${path}}\n\t\\caption{${caption}}\n\t\\label{${label}}\n\\end{${env}}\n`;
+  const pos = env === 'figure*' && (!p.pos || p.pos === 'H') ? 'htbp' : p.pos || 'H';
+  return `\\begin{${env}}[${pos}]\n\t${ALIGN_CMD[p.align || 'center']}\n\t\\includegraphics[width=${widthOf(w)}]{${path}}\n\t\\caption{${caption}}\n\t\\label{${label}}\n\\end{${env}}\n`;
 }
+
+// ---------------------------------------------------------------- new figures stay under their heading
+const noComments = (s) => String(s || '').replace(/(^|[^\\])%.*$/gm, '$1');
+/** The preamble of a main file without comments; null without a \begin{document} on its own line. */
+function preambleOf(main) {
+  const text = noComments(main);
+  const i = text.search(/^[ \t]*\\begin\{document\}/m);
+  return i < 0 ? null : text.slice(0, i);
+}
+
+/** Files the preamble reads with \input (they can load packages too); lab/ files are looked at by the caller. */
+export function preambleInputs(main) {
+  return [...(preambleOf(main) || '').matchAll(/\\(?:input|include|InputIfFileExists)\s*\{([^{}]+)\}/g)]
+    .map((m) => m[1].trim()).filter((p) => !p.startsWith('lab/'));
+}
+
+const FLOAT_GUARDED = '\\makeatletter\\@ifpackageloaded{floatrow}{}{\\usepackage{float}}\\makeatother';
+const PLAIN_CLASS = /^(article|report|book|scrartcl|scrreprt|scrbook)$/;
+
+/** Whether a document can pin figures with [H], and the preamble line that needs (load, '' when none).
+ *  Not with beamer (it ignores placement), floatrow (it refuses the float package), memoir without float, or a main
+ *  file with no preamble to add to. `inputs`: the text of further preamble files. */
+export function floatPlan(main, inputs = '') {
+  const no = { keep: false, load: '' };
+  const own = preambleOf(main);
+  const cls = own && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/.exec(own)?.[1].trim();
+  if (!cls || cls === 'beamer') return no;
+  const head = `${own}\n${noComments(inputs)}`;
+  const loads = (p) => new RegExp(`\\\\(?:usepackage|RequirePackage)\\s*(?:\\[[^\\]]*\\])?\\s*\\{[^}]*\\b${p}\\b[^}]*\\}`).test(head);
+  if (loads('floatrow')) return no;
+  if (loads('float')) return { keep: true, load: '' };
+  if (cls === 'memoir') return no;
+  return { keep: true, load: PLAIN_CLASS.test(cls) ? '\\usepackage{float}' : FLOAT_GUARDED };
+}
+
+/** Text to insert: where [H] cannot work, its figures go back to LaTeX's default placement. */
+export const settleFloats = (tex, plan) => (plan.keep ? tex : tex.replace(/\\begin\{figure\}\[H\]/g, '\\begin{figure}[htbp]'));
 
 const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -129,7 +169,7 @@ export function zoomFromBox(axes, x0, y0, x1, y1) {
 const CITE_RE = /\\(cite|citep|citet|citealp|citealt|parencite|textcite|autocite|footcite|smartcite|supercite|fullcite|citeauthor|citeyear|nocite|Cite|Parencite|Textcite|Autocite|Smartcite)\*?((?:\s*\[[^\]]*\]){0,2})\s*\{([^{}]*)\}/g;
 const REF_RE = /\\(ref|cref|Cref|autoref|Autoref|pageref|eqref|nameref|vref|Vref|cpageref|Cpageref|labelcref)\*?\s*\{([^{}]*)\}/g;
 const LABVAL_RE = /\\labval\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
-const FLOAT_RE = /\\begin\{(figure\*?|table\*?|wrapfigure|wraptable|sidewaysfigure|sidewaystable)\}/g;
+const FLOAT_RE = /\\begin\{(figure\*?|table\*?|wrapfigure|wraptable|sidewaysfigure|sidewaystable|tikzpicture)\}/g;
 const INPUT_RE = /\\(input|include|InputIfFileExists|includegraphics|subfile)\*?(\[[^\]]*\])?\s*\{([^{}]*)\}/g;
 const NAMES = {
   de: { fig: 'Abb.', tab: 'Tab.', eq: 'Gl.', sec: 'Abschnitt' },
@@ -157,6 +197,52 @@ function wholeLines(t, a, b) {
 }
 export const plainTex = (s) => String(s || '').replace(/~?\\cite\{[^}]*\}/g, '').replace(/\\[,;: ]/g, ' ').replace(/\\%/g, '%').replace(/\\[a-zA-Z]+\*?\{([^{}]*)\}/g, '$1').replace(/\\[a-zA-Z]+/g, '').replace(/[{}$~\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
+const MATH_ENV_RE = /\\(begin|end)\{(equation|align|alignat|gather|multline|flalign|eqnarray|displaymath|math)\*?\}/g;
+const NAME_BEFORE = /(?:Abbildung|Abb\.|Figure|Fig\.|Tabelle|Tab\.|Table|Gleichung|Gl\.|Equation|Eq\.|Abschnitt|Section|Kapitel|Chapter)(?:~|\\,|\s)$/;
+
+function inMathEnv(text, i) {
+  const head = text.slice(0, i);
+  let depth = 0;
+  for (const m of head.matchAll(MATH_ENV_RE)) depth += m[1] === 'begin' ? 1 : -1;
+  if (depth > 0) return true;
+  let open = -1;
+  let close = -1;
+  for (const m of head.matchAll(/(?<!\\)\\([[\]])/g)) {
+    if (m[1] === '[') open = m.index;
+    else close = m.index;
+  }
+  return open > close;
+}
+
+/** What to cut to take a value or reference out of a sentence: with the word naming it ("Abb.~") and parentheses
+ *  around it. Null where cutting could break the document (in math, inside a command's argument): it is frozen there. */
+function removalRange(text, start, end) {
+  const par = Math.max(text.lastIndexOf('\n\n', start), 0);
+  const head = text.slice(par, start);
+  let a = start;
+  let b = end;
+  if ((head.match(/(?<!\\)\$/g) || []).length % 2) {
+    if (text[start - 1] !== '$' || text[end] !== '$') return null;
+    a = start - 1;
+    b = end + 1;
+  }
+  let depth = 0;
+  for (let i = 0; i < head.length; i++) {
+    if (head[i] === '\\') i++;
+    else if (head[i] === '{') depth++;
+    else if (head[i] === '}') depth = Math.max(0, depth - 1);
+  }
+  if (depth > 0 || inMathEnv(text, start)) return null;
+  const w = NAME_BEFORE.exec(text.slice(Math.max(0, a - 16), a));
+  if (w) a -= w[0].length;
+  if (text[a - 1] === '(' && text[b] === ')') {
+    a--;
+    b++;
+    if (text[a - 1] === ' ') a--;
+  } else if (text[a - 1] === ' ' && /[\s.,;:!?)]/.test(text[b] || ' ')) a--;
+  return [a, b];
+}
+
 /**
  * Every place of the .tex files that uses result `info.slug`.
  * files: {path: text} (lab/ and the result's own section file are skipped); info: from the hub's uses-info route
@@ -167,13 +253,23 @@ export const plainTex = (s) => String(s || '').replace(/~?\\cite\{[^}]*\}/g, '')
  *                               other labels only loses ours (drop)
  *   cite                     -> drop our keys from the list; a \cite left empty goes, with the tie before it
  * Commented-out text is left alone.
+ * info.only {paths (without extension), values}: only these files and values of the result count (one deleted piece).
+ * info.removeOwn: values and references are cut from the sentence where that is safe, otherwise frozen; with the key
+ * present (true or false) those uses carry check: true, a sentence for the user to read again.
  */
 export function findUses(files, info) {
   const slug = info.slug;
   const labels = new Set(info.labels || []);
   const keys = new Set(info.keys || []);
   const names = NAMES[info.lang === 'en' ? 'en' : 'de'];
-  const ours = new RegExp(`(^|[{,\\s])lab/${reEsc(slug)}/`);
+  const only = info.only || null;
+  const onlyPaths = new Set((only && only.paths) || []);
+  const onlyValues = new Set((only && only.values) || []);
+  const noExt = (s) => s.replace(/\.[A-Za-z0-9]+$/, '');
+  const ours = only
+    ? new RegExp(`(^|[{,\\s])(?:${[...onlyPaths].map(reEsc).join('|') || '(?!)'})(?:\\.[A-Za-z0-9]+)?\\s*(?=[},\\s]|$)`)
+    : new RegExp(`(^|[{,\\s])lab/${reEsc(slug)}/`);
+  const flag = 'removeOwn' in info ? { check: true } : {};
   const sectionBase = info.section ? info.section.replace(/\.tex$/i, '') : null;
   const out = [];
   for (const [file, text] of Object.entries(files)) {
@@ -188,7 +284,9 @@ export function findUses(files, info) {
       const e = text.indexOf(tag, m.index);
       if (e < 0) break;
       const seg = text.slice(m.index, e + tag.length);
-      if (!commented(text, m.index) && ours.test(seg)) {
+      // one piece of a float with further content (subfigures): only that piece's line goes, below
+      const shared = only && [...seg.matchAll(INPUT_RE)].some((x) => !onlyPaths.has(noExt(x[3].trim())));
+      if (!shared && !commented(text, m.index) && ours.test(seg)) {
         const [a, b] = wholeLines(text, m.index, e + tag.length);
         taken.push([a, b]);
         const cap = /\\caption(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(seg);
@@ -201,7 +299,8 @@ export function findUses(files, info) {
       if (inside(m.index) || commented(text, m.index)) continue;
       const target = m[3].trim().replace(/\.tex$/i, '');
       const sec = sectionBase && target === sectionBase;
-      if (!sec && !target.startsWith(`lab/${slug}/`)) continue;
+      const hit = only ? onlyPaths.has(noExt(m[3].trim())) : target.startsWith(`lab/${slug}/`);
+      if (!sec && !hit) continue;
       const [a, b] = wholeLines(text, m.index, m.index + m[0].length);
       taken.push([a, b]);
       add({ start: a, end: b, kind: sec ? 'section' : 'input', action: 'remove', what: sec ? `results section ${info.section}` : `\\${m[1]}{${m[3].trim()}}`, replace: '' });
@@ -209,8 +308,12 @@ export function findUses(files, info) {
     LABVAL_RE.lastIndex = 0;
     while ((m = LABVAL_RE.exec(text))) {
       if (inside(m.index) || commented(text, m.index) || m[1].trim() !== slug) continue;
+      if (only && !onlyValues.has(m[2].trim())) continue;
       const v = (info.values || {})[m[2].trim()];
-      add({ start: m.index, end: m.index + m[0].length, kind: 'value', action: 'freeze', what: `\\labval{${slug}}{${m[2].trim()}}`, value: v ?? null, replace: `\\labstale[${slug}]{${v ?? '??'}}` });
+      const what = `\\labval{${slug}}{${m[2].trim()}}`;
+      const cut = info.removeOwn ? removalRange(text, m.index, m.index + m[0].length) : null;
+      if (cut) add({ start: cut[0], end: cut[1], kind: 'value', action: 'remove', what, value: v ?? null, replace: '', ...flag });
+      else add({ start: m.index, end: m.index + m[0].length, kind: 'value', action: 'freeze', what, value: v ?? null, replace: `\\labstale[${slug}]{${v ?? '??'}}`, ...flag });
     }
     REF_RE.lastIndex = 0;
     while ((m = REF_RE.exec(text))) {
@@ -232,7 +335,9 @@ export function findUses(files, info) {
       const name = names[mine[0].split(':')[0]];
       if (/^(cref|Cref|autoref|Autoref|vref|Vref)$/.test(m[1]) && name) val = `${name}~${val}`;
       if (m[1] === 'eqref') val = `(${val})`;
-      add({ start, end, kind: 'ref', action: 'freeze', what: m[0], value: val, replace: `\\labstale[${slug}]{${val}}` });
+      const cut = info.removeOwn ? removalRange(text, start, end) : null;
+      if (cut) add({ start: cut[0], end: cut[1], kind: 'ref', action: 'remove', what: m[0], value: val, replace: '', ...flag });
+      else add({ start, end, kind: 'ref', action: 'freeze', what: m[0], value: val, replace: `\\labstale[${slug}]{${val}}`, ...flag });
     }
     CITE_RE.lastIndex = 0;
     while ((m = CITE_RE.exec(text))) {
@@ -249,7 +354,18 @@ export function findUses(files, info) {
       } else add({ start, end, kind: 'cite', action: 'drop', what: `${mine.join(', ')} from \\${m[1]}`, replace: `\\${m[1]}${m[2]}{${rest.join(',')}}` });
     }
   }
-  return out.sort((a, b) => a.file.localeCompare(b.file) || a.start - b.start);
+  out.sort((a, b) => a.file.localeCompare(b.file) || a.start - b.start);
+  // a cut widened over the word before it never reaches into the place before
+  const clean = [];
+  for (const u of out) {
+    const prev = clean[clean.length - 1];
+    if (prev && prev.file === u.file && u.start < prev.end) {
+      if (u.replace !== '' || u.end <= prev.end) continue;
+      u.start = prev.end;
+    }
+    clean.push(u);
+  }
+  return clean;
 }
 
 /** The text with the uses of that file (from findUses) applied. */

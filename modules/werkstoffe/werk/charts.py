@@ -172,23 +172,6 @@ def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = 
     return fig
 
 
-def fig_rank(rank: dict, label: str, lang: str = "de", top: int = 15):
-    rows = rank["ranked"][:top]
-    fig, ax = plt.subplots(figsize=(6.2, 0.28 * max(len(rows), 3) + 0.9))
-    y = np.arange(len(rows))[::-1]
-    ax.barh(y, [r["M"] for r in rows], color=[CLASS_COLORS.get(r["klasse"], MUTED) for r in rows],
-            hatch=None, alpha=0.9)
-    for yi, r in zip(y, rows):
-        if r.get("mp"):
-            ax.text(r["M"], yi, " DFT", va="center", fontsize=6.5, color=MUTED)
-    ax.set_yticks(y)
-    ax.set_yticklabels([f"{r['rank']}. {r['name']}" for r in rows], fontsize=7)
-    _ax(ax, label)
-    ax.grid(axis="y", visible=False)
-    fig.tight_layout()
-    return fig
-
-
 # ----------------------------------------------------------------------------- Kristall
 def fig_lines(info: dict, lang: str = "de", label_min: float = 4.0):
     fig, ax = plt.subplots(figsize=(6.6, 3.2))
@@ -617,7 +600,7 @@ def fig_weibull(res: dict, lang: str = "de"):
     L = res["lsq"]
     best = res[res["method"]]
     fig, ax = plt.subplots(figsize=(5.2, 3.8))
-    ax.plot(L["X"], L["Y"], "o", color=COLORS[0], ms=4, label=("Messwerte (Bernard-Rang)" if _de(lang) else "Data (Bernard rank)"))
+    ax.plot(L["X"], L["Y"], "o", color=COLORS[0], ms=4, label=("Messwerte (Benard-Rang)" if _de(lang) else "Data (Benard rank)"))
     xs = np.linspace(min(L["X"]) - 0.05, max(L["X"]) + 0.05, 20)
     for k, (m, s0, lab) in enumerate(((L["m"], L["sigma0"], "KQ" if _de(lang) else "LSQ"),
                                       (res["mle"]["m"], res["mle"]["sigma0"], "ML"))):

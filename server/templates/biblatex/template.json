@@ -1,6 +1,8 @@
 {
   "name": "Paper with bibliography (biblatex)",
   "description": "Citations with biblatex + Biber, a .bib database and an automatic reference list.",
+  "name_de": "Arbeit mit Literaturverzeichnis (biblatex)",
+  "description_de": "Zitate mit biblatex und Biber, eine .bib-Datenbank und ein automatisches Literaturverzeichnis.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 3,

@@ -250,7 +250,7 @@ class SearchMixTest(unittest.TestCase):
         for _ in range(20):
             A = rng.normal(0, 1, (60, 4))
             b = A @ np.array([1.0, -0.5, 0.3, 0.0]) + rng.normal(0, 0.1, 60)
-            w, _gain = search._nnls_small(A.T @ A, A.T @ b)
+            w, _gain = search.nnls_small(A.T @ A, A.T @ b)
             w_ref, _ = nnls(A, b)
             np.testing.assert_allclose(w, w_ref, atol=1e-8)
 
@@ -272,6 +272,11 @@ class SnrTest(unittest.TestCase):
         q = quality.assess(X, y, "A")
         self.assertAlmostEqual(q["snr"], 98.0, delta=8)
         self.assertAlmostEqual(q["signal"], 0.98, delta=0.02)
+
+    def test_noise_free_spectrum_has_no_snr(self):
+        # a synthetic spectrum without any noise gave "S/N about 3e17" (rounding residue / 1e-17); no S/N is stated
+        q = quality.assess(X, gauss(X, 1700, 1.0, 40) + 0.05, "A")
+        self.assertIsNone(q["snr"])
 
 
 # ----------------------------------------------------------------------------- 10 Einheiten beim Einlesen

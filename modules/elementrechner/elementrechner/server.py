@@ -9,64 +9,62 @@ Start:  python -m elementrechner.server  [--port 8769] [--out Ausgaben] [--no-br
 from __future__ import annotations
 
 import argparse
-import json
 import math
-import re
 import sys
-import threading
-import traceback
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
+import labcite
+import labserve
+from labcalc import chem as C
+from labcalc import expr as _E  # noqa: F401 - meldet M(), pKa() … und den Namensauflöser an
+from labcalc import substances as S
+import labentry as LE
+import lablib
 
-import labcite  # noqa: E402
-from labcalc import chem as C  # noqa: E402
-from labcalc import expr as _E  # noqa: E402,F401 - meldet M(), pKa() … und den Namensauflöser an
-from labcalc import substances as S  # noqa: E402
-from labuser import JsonStore  # noqa: E402
-
-from . import __version__  # noqa: E402
-from . import analysis as AN  # noqa: E402
-from . import ptable as PT  # noqa: E402
-from .refs import REFS  # noqa: E402
+from . import __version__
+from . import analysis as AN
+from . import ptable as PT
+from .refs import REFS
 
 STATIC = Path(__file__).resolve().parent / "static"
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 MAX_BODY = 20 * 1024 * 1024
-MIME = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
-        ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8"}
 
 
 class State:
     def __init__(self, out_root: Path):
         self.out_root = out_root
-        self.own = JsonStore(out_root / "eigene_stoffe.json", kind="folio-stoffe/1")
+        self.own = lablib.view(out_root, "substance", "elementrechner", out_root / "eigene_stoffe.json", "folio-stoffe/1")
+        self._rows, self._rows_at, self._seen = {}, object(), object()
         S.set_user_store(self.own_records)
         from labproject import ModuleEnvs
         self.envs = ModuleEnvs(out_root, "elementrechner")   # A2: Arbeitsstand je Umgebung, keine Dateien
 
     def own_records(self) -> dict:
-        """Eigene Stoffe im Format der Sammlung, Schlüssel „own:<id>“."""
-        out = {}
-        for it in self.own.items():
-            out["own:" + it["id"]] = {
-                "own": True, "id": it["id"], "name": it.get("name"), "en": it.get("name_en") or it.get("name"),
-                "de": it.get("name"), "formula": it.get("formula") or None, "smiles": it.get("smiles") or None,
-                "cas": it.get("cas") or None, "kind": it.get("kind") or ("molecule" if it.get("smiles") else "mixture"),
-                "classes": ["Eigene Stoffe | Own substances"] + [c for c in it.get("classes", []) if c],
-                "syn_de": [s for s in it.get("synonyms", []) if s], "note": it.get("note", ""),
-                "source": it.get("source"), "values": it.get("values") or {}, "changed": it.get("changed"),
-                "ref": it.get("ref") or None}
-        return out
+        """Eigene Stoffe im Format der Sammlung, Schlüssel „own:<id>“. Die Sammlung fragt oft: nur nach Änderungen neu lesen."""
+        self.own._ready()
+        self.own.lib._read()
+        if self._rows_at == self.own.lib._stamp:
+            return dict(self._rows)
+        out = lablib.substance_records(self.own.lib)          # the same records lablib.sync_calc registers for every module
+        self._rows, self._rows_at = out, self.own.lib._stamp
+        return dict(out)
+
+    def refresh(self):
+        """Änderungen aus dem Sammelfenster (anderer Prozess) übernehmen: Namensindex, Einheiten, Konstanten."""
+        try:
+            lablib.sync(self.out_root)
+            self.own._ready()
+            self.own.lib._read()
+        except lablib.LibraryError:
+            return
+        if self._seen != self.own.lib._stamp:
+            self._seen = self.own.lib._stamp
+            S.set_user_store(self.own_records)
 
 
 THERMO_KEYS = ("dfH", "dfG", "S0", "Cp")   # kJ/mol, kJ/mol, J/(mol·K), J/(mol·K) bei 298,15 K
+VALUE_KEYS = frozenset(S.PROPS) | {"pka", *THERMO_KEYS}
 OWN_KEYS = {"id", "name", "name_en", "formula", "smiles", "molfile", "cas", "kind", "classes", "synonyms", "note",
             "source", "values", "ref"}
 
@@ -111,6 +109,12 @@ def own_clean(item: dict) -> dict:
 STATE: State | None = None
 
 
+def own_put(it: dict) -> dict:
+    """Speichern, ohne die Angaben zu verlieren, die nur das Sammelfenster kennt (Beschreibung, Links, Ka, Antoine …)."""
+    old = STATE.own.get(str(it["id"])) if it.get("id") else None
+    return STATE.own.put(LE.merge_substance(old, it, VALUE_KEYS))
+
+
 def clean(o):
     if isinstance(o, dict):
         return {str(k): clean(v) for k, v in o.items() if not str(k).startswith("_")}
@@ -134,7 +138,8 @@ def meta_payload() -> dict:
         els.append({**d, "Ar": w.get("value"), "Ar_text": w.get("text"), "mass_number": w.get("mass_number")})
     return {"version": __version__, "elements": els, "refs": {k: {"short": v.get("short") or labcite.short(v), "text": labcite.text(v)}
                                                                for k, v in REFS.items()},
-            "atomic_weights_source": aw.get("_source"), "data_missing": aw.get("_missing")}
+            "atomic_weights_source": aw.get("_source"), "data_missing": aw.get("_missing"),
+            "library_sync": lablib.sync_status(STATE.out_root) if STATE is not None else None}
 
 
 def unit_fit(a: str, b: str) -> dict:
@@ -149,81 +154,42 @@ def unit_fit(a: str, b: str) -> dict:
     return {"known": True, "compatible": fits, "same": fits and math.isclose(fa, fb, rel_tol=1e-12) and oa == ob}
 
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "FolioElementrechner/0.1"
+class Handler(labserve.ModuleHandler):
+    server_version = "FolioElementrechner/1.0"
+    module_id = "elementrechner"
+    static_dir = STATIC
+    drop_private = True                      # keys starting with "_" are internal fields
+    max_json = MAX_BODY
 
-    def log_message(self, fmt, *args):
-        pass
+    def before(self, method, path, query):
+        if method == "POST":
+            STATE.refresh()
 
-    def _send(self, code: int, body: bytes, ctype: str):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _json(self, obj, code: int = 200):
-        self._send(code, json.dumps(clean(obj), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"),
-                   "application/json; charset=utf-8")
-
-    def _req(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
-            raise ValueError("Anfrage zu gross")
-        return json.loads(self.rfile.read(n) or b"{}") if n else {}
-
-    def do_GET(self):
-        url = urlparse(self.path)
-        p = url.path
-        if p in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if p in ("/labref.js", "/labenv.js", "/labindex.js", "/labui.js", "/labboard.js", "/labimport.js",   # I-02
-                 "/labunc.js"):                                                                         # Runde U
-            return self._send(200, labcite.web_asset(p[1:]), "text/javascript; charset=utf-8")
-        if p.startswith("/static/"):
-            f = (STATIC / p[len("/static/"):]).resolve()
-            if STATIC.resolve() in f.parents and f.is_file():
-                return self._send(200, f.read_bytes(), MIME.get(f.suffix, "application/octet-stream"))
+    def get(self, p, query):
         if p == "/api/meta":
-            return self._json(meta_payload())
-        self._send(404, b"nicht gefunden", "text/plain")
+            return meta_payload()
+        return None
 
-    def do_POST(self):
-        url = urlparse(self.path)
-        origin = self.headers.get("Origin")
-        if origin and not ORIGIN_OK.match(origin):
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 1 << 20:
-                self.rfile.read(n)                       # read the small body so the answer arrives cleanly
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)
-        try:
-            return self._route(url.path)
-        except (C.ChemError, ValueError) as e:
-            return self._json({"error": str(e)}, 400)
-        except LookupError as e:
-            return self._json({"error": str(e).strip("'\"")}, 404)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+    def post(self, p, query):
+        return self._route(p)
 
     def _route(self, p):
         if p.startswith("/api/env/"):
-            return self._json(STATE.envs.route(p.rsplit("/", 1)[1], self._req(), list))
+            return STATE.envs.route(p.rsplit("/", 1)[1], self.json(), list)
         if p.startswith("/api/unc/"):                  # Runde U: Messmittel, ±-Vorschau, Verfahren (labunc)
             import labunc
-            return self._json(labunc.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
+            return (labunc.route(STATE.envs, p.rsplit("/", 1)[1], self.json()))
         if p == "/api/uncer":                          # Runde U: „Verfahren vergleichen“ für ein Ergebnis des Moduls
             import labunc
             from labcalc import uncertainty as UNC
             from . import uncert as UC
-            r = self._req()
+            r = self.json()
             labunc.load_own(STATE.envs)
             try:
-                return self._json(UC.compare(str(r.get("where") or ""), r.get("req") or {}, str(r.get("name") or ""),
+                return (UC.compare(str(r.get("where") or ""), r.get("req") or {}, str(r.get("name") or ""),
                                              r.get("lang") if r.get("lang") in ("de", "en") else "de"))
             except UNC.UncError as e:
-                return self._json({"error": str(e)}, 400)
+                raise labserve.HttpError(400, str(e)) from None
         if p == "/api/run" or p.startswith("/api/prep/") or p in ("/api/species", "/api/ph"):
             try:                                        # eigene Messmittel der Suite für ±-Angaben mit Messmittel
                 import labunc
@@ -231,49 +197,49 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 – ohne Projekt: nur eingebaute Messmittel
                 pass
         if p == "/api/unit_fit":                       # Indexwert in ein Eingabefeld: gleiche Einheit? (nie still umrechnen)
-            r = self._req()
-            return self._json(unit_fit(str(r.get("a") or ""), str(r.get("b") or "")))
+            r = self.json()
+            return (unit_fit(str(r.get("a") or ""), str(r.get("b") or "")))
         if p.startswith("/api/index/"):                # A7: Projektindex
             import labindex
-            return self._json(labindex.route(STATE.envs, "elementrechner", __version__, p.rsplit("/", 1)[1], self._req()))
+            return (labindex.route(STATE.envs, "elementrechner", __version__, p.rsplit("/", 1)[1], self.json()))
         if p.startswith("/api/prov/"):                 # A8: Herkunftskette, Abhängigkeiten
             import labprov
-            return self._json(labprov.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
+            return (labprov.route(STATE.envs, p.rsplit("/", 1)[1], self.json()))
         if p.startswith("/api/share/"):                # A3: geteilte TGA-Stufen (nur lesen; Kopie liegt im Seitenzustand)
             from . import shared as SH
-            req, act = self._req(), p.rsplit("/", 1)[1]
+            req, act = self.json(), p.rsplit("/", 1)[1]
             if act == "list":
-                return self._json({"shares": SH.list_shares(STATE.envs, req.get("kind") or SH.KIND)})
+                return ({"shares": SH.list_shares(STATE.envs, req.get("kind") or SH.KIND)})
             if act == "board":                         # UI-11: Kästen der Übersicht
-                return self._json(SH.board_shares(STATE.envs))
+                return (SH.board_shares(STATE.envs))
             if act == "ir":                            # A6: Struktur gegen geteilte FTIR-Banden
                 env = req.get("envelope") or SH.get_share(STATE.envs, req.get("id") or "", req.get("version"))
-                return self._json(SH.compare_ir(env, req.get("smiles") or ""))
+                return (SH.compare_ir(env, req.get("smiles") or ""))
             if act == "get":
-                return self._json(SH.get_share(STATE.envs, req.get("id") or "", req.get("version")))
+                return (SH.get_share(STATE.envs, req.get("id") or "", req.get("version")))
             if act == "values":
-                return self._json(SH.publish_values(STATE.envs, req.get("items") or [], __version__))
+                return (SH.publish_values(STATE.envs, req.get("items") or [], __version__))
             if act == "envvalues":                     # UI-15: Werte an andere Umgebungen
-                return self._json(SH.publish_env_values(STATE.envs, str(req.get("env") or ""), req.get("items") or [], __version__))
+                return (SH.publish_env_values(STATE.envs, str(req.get("env") or ""), req.get("items") or [], __version__))
             if act == "resolve":
-                return self._json(SH.resolve(STATE.envs, req.get("binding") or {}))
+                return (SH.resolve(STATE.envs, req.get("binding") or {}))
             if act == "compare":
                 env = req.get("envelope") or SH.get_share(STATE.envs, req.get("id") or "", req.get("version"))
-                return self._json({"rows": SH.compare(env, req.get("rows") or [])})
+                return ({"rows": SH.compare(env, req.get("rows") or [])})
             if act == "theory":
-                return self._json(SH.theoretical_loss(req.get("equation") or "", req.get("basis") or ""))
-            return self._json({"error": "unbekannt"}, 404)
+                return (SH.theoretical_loss(req.get("equation") or "", req.get("basis") or ""))
+            raise labserve.HttpError(404, "unbekannt")
         if p == "/api/dataset":                        # DP-12: Messreihen aus einem Datensatz der Datenaufbereitung
             from . import datasets as DSET
-            return self._json(DSET.route(STATE.envs, self._req()))
+            return (DSET.route(STATE.envs, self.json()))
         if p == "/api/run":
-            return self._json(AN.run(self._req().get("state") or {}))
+            return (AN.run(self.json().get("state") or {}))
         if p == "/api/chain":                          # UI-12: Reaktionskette einer Umgebung
             from . import chain as CH
-            r = self._req()
-            return self._json(CH.analyse(r.get("steps") or [], r.get("feeds") or {}, r.get("target") or None))
+            r = self.json()
+            return (CH.analyse(r.get("steps") or [], r.get("feeds") or {}, r.get("target") or None))
         if p == "/api/species":
-            r = self._req()
+            r = self.json()
             card = AN.species_card(r.get("formula") or "")
             if isinstance(r.get("unc"), dict) and card.get("molar_mass"):   # Runde U: M ± U (Possolo et al. 2018)
                 from . import uncert as UC
@@ -281,28 +247,28 @@ class Handler(BaseHTTPRequestHandler):
                     card["M_unc"] = UC.molar_mass(r.get("formula") or "", r["unc"], r.get("lang") or "de")
                 except (C.ChemError, ValueError) as e:
                     card["M_unc"] = {"error": str(e)}
-            return self._json(card)
+            return (card)
         if p == "/api/element":
-            info = C.element_info(self._req().get("symbol") or "")
+            info = C.element_info(self.json().get("symbol") or "")
             if info.get("Z"):                                             # ER-X02: alle Ionisierungsenergien (NIST ASD)
                 from labcalc import ionization as IO
                 info["ie_series"] = IO.series(info["Z"])
                 from labcalc import radii as RA
                 info["radii"] = RA.for_element(info.get("symbol") or "")
-            return self._json(info)
+            return (info)
         if p in ("/api/bundle", "/api/bundle/rebuild"):
             from . import bundle as B
-            req = self._req()
+            req = self.json()
             if p.endswith("rebuild"):
                 src = (req.get("source") or {}).get("request") or {}
                 req = {**src, **{k: v for k, v in req.items() if k != "source"}}
-            return self._json(B.build(req, lang=req.get("lang") or "de"))
+            return (B.build(req, lang=req.get("lang") or "de"))
         if p == "/api/search":
-            r = self._req()
-            return self._json({"hits": S.find(str(r.get("q") or ""), int(r.get("limit") or 60), r.get("cls") or None),
+            r = self.json()
+            return ({"hits": S.find(str(r.get("q") or ""), int(r.get("limit") or 60), r.get("cls") or None),
                                "classes": S.collection().get("classes", []) + ["Eigene Stoffe | Own substances"]})
         if p == "/api/substance":
-            r = self._req()
+            r = self.json()
             key = r.get("key") or S.resolve(str(r.get("q") or ""))
             m = S.get(key) if key else None
             if not m:
@@ -313,37 +279,37 @@ class Handler(BaseHTTPRequestHandler):
                     out["ksp"] = S.ksp_values(m["formula"])["values"]
                 except C.ChemError:
                     out["ksp"] = []
-            return self._json(out)
+            return (out)
         if p == "/api/lookup":
-            return self._json(lookup(self._req()))
+            return (lookup(self.json()))
         if p.startswith("/api/own/"):
             return self._own(p[len("/api/own/"):])
         if p == "/api/equilibrium":
-            return self._json(AN.equilibrium_call(self._req()))
+            return (AN.equilibrium_call(self.json()))
         if p == "/api/vapor":
-            return self._json(AN.vapor_call(self._req()))
+            return (AN.vapor_call(self.json()))
         if p == "/api/saturation":
-            return self._json(AN.saturation_call(self._req()))
+            return (AN.saturation_call(self.json()))
         if p == "/api/speciation":
-            return self._json(AN.speciation_call(self._req()))
+            return (AN.speciation_call(self.json()))
         if p.startswith("/api/kinetics/") and p[len("/api/kinetics/"):] in AN.KIN_KINDS:
-            return self._json(AN.kinetics_call(p[len("/api/kinetics/"):], self._req()))
+            return (AN.kinetics_call(p[len("/api/kinetics/"):], self.json()))
         if p.startswith("/api/nuclear/") and p[len("/api/nuclear/"):] in AN.NUC_KINDS:
-            return self._json(AN.nuclear_call(p[len("/api/nuclear/"):], self._req()))
+            return (AN.nuclear_call(p[len("/api/nuclear/"):], self.json()))
         if p.startswith("/api/prep/") and p[len("/api/prep/"):] in AN.PREP_KINDS:
-            return self._json(AN.prep_call(p[len("/api/prep/"):], self._req()))
+            return (AN.prep_call(p[len("/api/prep/"):], self.json()))
         if p == "/api/constants":                      # UI-13: Konstanten mit Quelle (CODATA 2022, SI-Broschüre)
             from labcalc import units as UN
-            return self._json({"constants": UN.constants_list()})
+            return ({"constants": UN.constants_list()})
         if p == "/api/indicators":
             from labcalc import acidbase as AB
-            r = self._req()
+            r = self.json()
             pH = r.get("pH")
-            return self._json({"indicators": AB.indicators(), "meta": AB._indicator_data()["_meta"],
+            return ({"indicators": AB.indicators(), "meta": AB._indicator_data()["_meta"],
                                "colours": AB.indicator_colours(float(pH)) if pH is not None else None})
         if p in ("/api/ph", "/api/titration", "/api/buffer", "/api/buffers"):
             from labcalc import acidbase as AB
-            r = self._req()
+            r = self.json()
             T = float(r.get("T") or 25)
             act = r.get("activity") if r.get("activity") in ("davies", "edh") else None   # ER-S01, aus per Vorgabe
             if p == "/api/ph":
@@ -357,9 +323,9 @@ class Handler(BaseHTTPRequestHandler):
                         out["unc"] = UC.ph(str(r.get("mixture") or ""), T, r["unc"], r.get("lang") or "de")
                     except (C.ChemError, ValueError) as e:
                         out["unc"] = {"error": str(e)}
-                return self._json(out)
+                return (out)
             if p == "/api/titration":
-                return self._json(AB.titration(str(r.get("analyte") or ""), float(r.get("V0") or 25),
+                return (AB.titration(str(r.get("analyte") or ""), float(r.get("V0") or 25),
                                                str(r.get("titrant") or ""), float(r.get("c") or 0.1),
                                                float(r.get("Vmax") or 50), T_C=T))
             if p == "/api/buffer":
@@ -367,30 +333,30 @@ class Handler(BaseHTTPRequestHandler):
                 if act:
                     from labcalc import activity as ACT
                     out["activity"] = ACT.buffer_corrected(out, act)
-                return self._json(out)
-            return self._json({"hits": AB.buffer_suggestions(float(r.get("pH") or 7))})
+                return (out)
+            return ({"hits": AB.buffer_suggestions(float(r.get("pH") or 7))})
         if p == "/api/design/analyze":
             from . import design as D
-            return self._json(D.analyze(str(self._req().get("smiles") or "")))
+            return (D.analyze(str(self.json().get("smiles") or "")))
         if p == "/api/design/pubchem":                 # Netz nur auf Knopfdruck; gesendet wird nur die Struktur
             from . import design as D
-            return self._json(D.pubchem(str(self._req().get("smiles") or "")))
-        return self._send(404, b"nicht gefunden", "text/plain")
+            return (D.pubchem(str(self.json().get("smiles") or "")))
+        return None
 
     def _own(self, op):
-        r = self._req()
+        r = self.json()
         if op == "list":
-            return self._json({"items": STATE.own.items()})
+            return ({"items": [{**x, "note": x.get("description") or x.get("note") or ""} for x in STATE.own.items()]})
         if op == "save":
-            it = STATE.own.put(own_clean(r.get("item") or {}))
+            it = own_put(own_clean(r.get("item") or {}))
             S.set_user_store(STATE.own_records)
-            return self._json({"item": it, "key": "own:" + it["id"]})
+            return ({"item": it, "key": "own:" + it["id"]})
         if op == "delete":
             ok = STATE.own.delete(str(r.get("id") or ""))
             S.set_user_store(STATE.own_records)
-            return self._json({"deleted": ok})
+            return ({"deleted": ok})
         if op == "export":
-            return self._json(STATE.own.export())
+            return (STATE.own.export())
         if op == "table":                                              # ER-X04: CSV/JSON-Tabelle mit Quellenpflicht
             from . import tables as TB
             rows, tsrc = TB.parse(str(r.get("text") or ""), str(r.get("format") or ""))
@@ -405,19 +371,19 @@ class Handler(BaseHTTPRequestHandler):
             n_vals = sum(1 for x in rows if (x.get("name") or "").strip() not in bad) - len([e for e in errors if e["row"]])
             if not r.get("dry"):
                 for it in ok:
-                    STATE.own.put(it)
+                    own_put(it)
                 S.set_user_store(STATE.own_records)
-            return self._json({"rows": len(rows), "substances": [it["name"] for it in ok], "values": n_vals,
+            return ({"rows": len(rows), "substances": [it["name"] for it in ok], "values": n_vals,
                                "rejected": errors, "table_source": tsrc, "saved": not r.get("dry")})
         if op == "table_export":
             from . import tables as TB
-            return self._json({"csv": TB.export_csv(STATE.own.items())})
+            return ({"csv": TB.export_csv(STATE.own.items())})
         if op == "import":
             items = (r.get("data") or {}).get("items") if isinstance(r.get("data"), dict) else r.get("data")
             n = STATE.own.import_([own_clean(x) for x in (items or [])], replace=bool(r.get("replace")))
             S.set_user_store(STATE.own_records)
-            return self._json({"imported": n})
-        return self._send(404, b"nicht gefunden", "text/plain")
+            return ({"imported": n})
+        return None
 
 
 def lookup(r: dict) -> dict:
@@ -461,22 +427,11 @@ def env_bundle(_stored, report: dict, lang: str) -> dict:
 def main(argv=None):
     global STATE
     ap = argparse.ArgumentParser(description="Elementrechner, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8769)
-    ap.add_argument("--out", default=str(ROOT / "Ausgaben"), help="Ordner für eigene Stoffe")
-    ap.add_argument("--no-browser", action="store_true")
+    labserve.add_cli(ap, default_port=8769, default_out=str(ROOT / "Ausgaben"))
     a = ap.parse_args(argv)
     STATE = State(Path(a.out).resolve())
     STATE.envs.env_bundle = env_bundle
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"Elementrechner läuft auf {url}  (Beenden mit Strg+C)")
-    if not a.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    return labserve.serve(Handler, port=a.port, name="Elementrechner", open_browser=not a.no_browser)
 
 
 if __name__ == "__main__":

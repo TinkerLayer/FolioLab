@@ -187,6 +187,9 @@
     b.setAttribute("aria-label", b.title);
   }
 
+  // Fehlermeldung ohne natives alert(): gemeinsamer Dialog, sonst Meldung, sonst alert (Seite ohne labdialog.js)
+  const warn = (msg) => (g.LabDialog ? g.LabDialog.alert(msg) : g.LabCore ? g.LabCore.toast(msg, "err") : alert(msg));
+
   // ------------------------------------------------------------------ Schwebefenster
   let openPop = null;
   function closePop() { if (openPop) { const p = openPop; openPop = null; p.remove(); if (p._done) p._done(undefined); } }
@@ -194,22 +197,27 @@
     ensureCss(); closePop();
     const p = document.createElement("div");
     p.className = "lu-pop"; p.setAttribute("role", "dialog"); p.innerHTML = html;
-    document.body.appendChild(p);
+    // A modal <dialog> sits in the top layer above everything in <body>: inside one, the popup joins the dialog and
+    // uses viewport coordinates, otherwise it would open hidden behind it.
+    const host = anchor.closest ? anchor.closest("dialog[open]") : null;
+    (host || document.body).appendChild(p);
+    const sx = host ? 0 : window.scrollX, sy = host ? 0 : window.scrollY;
+    if (host) p.style.position = "fixed";
     const r = anchor.getBoundingClientRect(), vw = document.documentElement.clientWidth;
     const w = p.offsetWidth, h = p.offsetHeight;
-    let left = Math.min(Math.max(8, r.left + window.scrollX), window.scrollX + vw - w - 8);
-    let top = r.bottom + window.scrollY + 6;
-    if (r.bottom + h + 12 > window.innerHeight && r.top > h + 12) top = r.top + window.scrollY - h - 6;
+    let left = Math.min(Math.max(8, r.left + sx), sx + vw - w - 8);
+    let top = r.bottom + sy + 6;
+    if (r.bottom + h + 12 > window.innerHeight && r.top > h + 12) top = r.top + sy - h - 6;
     p.style.left = left + "px"; p.style.top = top + "px";
     // wächst der Inhalt (Beitrag, Messmittelliste), im Fenster halten
     const fit = () => {
       const b = p.getBoundingClientRect();
-      if (b.bottom > window.innerHeight - 8) p.style.top = Math.max(window.scrollY + 8, window.scrollY + window.innerHeight - b.height - 8) + "px";
+      if (b.bottom > window.innerHeight - 8) p.style.top = Math.max(sy + 8, sy + window.innerHeight - b.height - 8) + "px";
     };
     new MutationObserver(fit).observe(p, { childList: true, subtree: true });
     const off = (ev) => { if (openPop === p && !p.contains(ev.target) && !anchor.contains(ev.target) && !ev.target.closest(".lu-pop")) { document.removeEventListener("mousedown", off, true); closePop(); } };
     setTimeout(() => document.addEventListener("mousedown", off, true), 0);
-    p.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closePop(); anchor.focus && anchor.focus(); } });
+    p.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closePop(); anchor.focus && anchor.focus(); } });
     openPop = p;
     return p;
   }
@@ -294,7 +302,7 @@
         } else { read(); preview(); }
       });
       async function pickInstrument(btn, i) {
-        let L; try { L = await instrumentsList(); } catch (e) { UI() && UI().chip ? alert(e.message) : alert(e.message); return; }
+        let L; try { L = await instrumentsList(); } catch (e) { warn(e.message); return; }
         const box = document.createElement("div");
         box.innerHTML = `<input type="search" placeholder="${esc(t("search"))}" style="width:100%"><div class="lu-ilist"></div>`;
         btn.closest(".lu-part").appendChild(box);
@@ -302,24 +310,32 @@
         const draw = () => {
           const s = q.value.trim().toLowerCase(), by = {};
           for (const it of L.items) if (!s || (it.name + " " + it.id).toLowerCase().includes(s)) (by[it.group || ""] = by[it.group || ""] || []).push(it);
-          list.innerHTML = L.groups.filter((gr) => by[gr.id]).map((gr) => `<div class="g">${esc(gr.name)}</div>` + by[gr.id].map((it) =>
-            `<button type="button" data-id="${esc(it.id)}">${esc(it.name)}<small style="opacity:.65"> · ${esc(it.unit || "")}${it.ref && it.ref.title ? " · " + esc(String(it.ref.title).split(" ")[0] + " " + (String(it.ref.title).split(" ")[1] || "")) : ""}</small></button>`).join("")).join("");
+          const row = (it) => `<button type="button" data-id="${esc(it.id)}">${esc(it.name)}<small style="opacity:.65"> · ${esc(it.unit || "")}${it.ref && it.ref.title ? " · " + esc(String(it.ref.title).split(" ")[0] + " " + (String(it.ref.title).split(" ")[1] || "")) : ""}</small></button>`;
+          // the device chosen in the page header (shared device button) comes first
+          const hd = g.LabUI && g.LabUI.device ? g.LabUI.device() : null;
+          const mine = hd ? L.items.filter((it) => it.own && (it.id === hd.id || it.id === "own:" + hd.id) && (!s || (it.name + " " + it.id).toLowerCase().includes(s))) : [];
+          const head = mine.length ? `<div class="g">${esc(lang() === "en" ? "Device of this environment" : "Gerät dieser Umgebung")}</div>` + mine.map(row).join("") : "";
+          list.innerHTML = head + L.groups.filter((gr) => by[gr.id]).map((gr) => `<div class="g">${esc(gr.name)}</div>` + by[gr.id].map(row).join("")).join("");
         };
         draw(); q.focus();
         q.addEventListener("input", (e) => { e.stopPropagation(); draw(); });
         list.addEventListener("click", (e) => {
           const b = e.target.closest("[data-id]"); if (!b) return;
           const it = L.items.find((x) => x.id === b.dataset.id); read();
-          st.parts[i] = { kind: "instrument", id: it.id, name: it.name, paramDefs: it.params || [], params: Object.fromEntries((it.params || []).map((d) => [d.name, d.default])) };
+          st.parts[i] = { kind: "instrument", id: it.id, name: it.name, paramDefs: it.params || [], params: Object.fromEntries((it.params || []).map((d) => [d.name, d.default])), ...(it.instr ? { instr: it.instr } : {}) };
           render();
         });
       }
-      p.addEventListener("click", (e) => {
+      p.addEventListener("click", async (e) => {
         const d = e.target.closest("[data-del]"); if (d) { read(); st.parts.splice(+d.dataset.del, 1); render(); return; }
         const pi = e.target.closest("[data-pickinst]"); if (pi) { read(); pickInstrument(pi, +pi.dataset.pickinst); return; }
         if (e.target.closest("[data-cancel]")) return finish(undefined);
         if (e.target.closest("[data-rm]")) return finish(null);
-        if (e.target.closest("[data-own]")) { instrumentsDialog().then(() => { INSTR = null; }); return; }
+        if (e.target.closest("[data-own]")) {
+          const lib = UI() && UI().hasLibrary ? await UI().hasLibrary() : false;
+          if (lib) { INSTR = null; UI().library({ type: "device", onChange: () => { INSTR = null; } }); return; }
+          instrumentsDialog().then(() => { INSTR = null; }); return;
+        }
         if (e.target.closest("[data-ok]")) {
           read();
           const rep = st.parts.find((x) => x.kind === "repeats" && x.useMean);
@@ -331,7 +347,7 @@
       // Instrument-Parameter beim Wiederöffnen: Definitionen nachladen
       (async () => {
         if (!st.parts.some((x) => x.kind === "instrument")) return;
-        try { const L = await instrumentsList(); st.parts.forEach((x) => { if (x.kind !== "instrument") return; const it = L.items.find((y) => y.id === x.id); if (it) { x.name = it.name; x.paramDefs = it.params || []; } }); render(); } catch (e) { /* offline */ }
+        try { const L = await instrumentsList(); st.parts.forEach((x) => { if (x.kind !== "instrument") return; const it = L.items.find((y) => y.id === x.id); if (it) { x.name = it.name; x.paramDefs = it.params || []; if (it.instr) x.instr = it.instr; } }); render(); } catch (e) { /* offline */ }
       })();
       render();
       const f = p.querySelector("[data-f], [data-addkind]"); if (f) f.focus();
@@ -444,7 +460,7 @@
             ${(cur.parts || [{}]).map((q, i) => `<div class="lu-row" data-pi="${i}">${fld("plabel", "", q.label || "", "n")}${fld("pa", t("lim"), q.a || "", "")} ${sel("pdist", DISTS, q.dist || "rect")}</div>`).join("")}
             <div class="lu-row"><button type="button" class="lu-add" data-addp>+ ${esc(t("lim"))}</button></div>
             <label style="font-size:12px">${esc(t("note"))}<textarea data-f="note">${esc(cur.note || "")}</textarea></label>
-            <div class="lu-row">${fld("calibrated", "Kalibriert am", cur.calibrated || "", "n")}</div>
+            <div class="lu-row">${fld("calibrated", lang() === "en" ? "Calibrated on" : "Kalibriert am", cur.calibrated || "", "n")}</div>
             <div class="lu-foot">${cur.id ? `<button type="button" data-delI>${esc(t("del"))}</button>` : ""}<button type="button" class="pri" data-save>${esc(t("save"))}</button></div><div data-msg></div></div>` : ""}
           <div class="lu-foot"><button type="button" data-close>${esc(t("cancel"))}</button></div>`;
       };
@@ -477,9 +493,14 @@
       d.addEventListener("change", async (e) => {
         if (!e.target.matches("[data-imp]")) return;
         const f = e.target.files && e.target.files[0]; if (!f) return;
-        try { const data = JSON.parse(await f.text()); await api("own_import", { data }); L = await instrumentsList(true); draw(); } catch (err) { alert(err.message); }
+        try { const data = JSON.parse(await f.text()); await api("own_import", { data }); L = await instrumentsList(true); draw(); } catch (err) { warn(err.message); }
       });
-      d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+      // Esc während des Bearbeitens eines Messmittels fragt nach, statt die Eingaben stillschweigend zu verwerfen
+      d.addEventListener("cancel", async (e) => {
+        e.preventDefault();
+        if (cur && g.LabDialog && !(await g.LabDialog.confirm(lang() === "en" ? "The entries for this instrument will be lost." : "Die Eingaben zu diesem Messmittel gehen verloren.", { title: lang() === "en" ? "Discard changes?" : "Änderungen verwerfen?", okLabel: lang() === "en" ? "Discard" : "Verwerfen", cancelLabel: lang() === "en" ? "Keep editing" : "Weiter bearbeiten", danger: true }))) return;
+        close();
+      });
       instrumentsList(true).then((x) => { L = x; draw(); }).catch((e) => { d.innerHTML = `<div class="lu-err">${esc(e.message)}</div><div class="lu-foot"><button type="button" data-close>×</button></div>`; });
       draw();
       d.showModal();

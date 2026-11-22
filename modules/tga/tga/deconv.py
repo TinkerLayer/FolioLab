@@ -8,11 +8,12 @@ die Startwerte sind Vorschläge und werden angepasst.
 from __future__ import annotations
 
 import numpy as np
+from labnum import trapezoid
 
 from .library import fs_peak
 
 PRESETS = {
-    "biomass": {"label": "Biomasse: Hemicellulose, Cellulose, Lignin (Startwerte)", "ref": "yang2007",
+    "biomass": {"label": "Biomasse: Hemicellulose, Cellulose, Lignin (Startwerte)", "label_en": "Biomass: hemicellulose, cellulose, lignin (start values)", "ref": "yang2007",
                 "peaks": [{"name": "Hemicellulose", "x0": 290, "hwl": 35, "hwr": 25},
                           {"name": "Cellulose", "x0": 350, "hwl": 22, "hwr": 15},
                           {"name": "Lignin", "x0": 380, "hwl": 120, "hwr": 120}]},
@@ -34,7 +35,7 @@ def fit(x: np.ndarray, y: np.ndarray, peaks: list[dict], fix_pos: bool = False, 
     x, y = x[ok], y[ok]
     if len(x) < 20 or not peaks:
         raise ValueError("Für die Trennung einen Bereich mit DTG-Daten und mindestens eine Spitze angeben.")
-    tot = float(np.trapezoid(y, x) if hasattr(np, "trapezoid") else np.trapz(y, x))
+    tot = trapezoid(y, x)
     p = []
     for pk in peaks:
         area = pk.get("area")

@@ -6,6 +6,7 @@ dort auf der in Absorbanz (bzw. log(1/R)) umgerechneten Kurve bestimmt, Lage und
 from __future__ import annotations
 
 import numpy as np
+from labnum import trapezoid as _trap
 
 # Prominenz/Schwelle in % des Bereichs; snr: Prominenz mindestens snr x Rauschen (0 = aus; 10 entspricht der üblichen
 # Bestimmungsgrenze). Das Rauschen ist sigma0 bzw. dort, wo es das Signal überwiegt, das lokale Rauschen (quality.py).
@@ -13,10 +14,6 @@ import numpy as np
 DEFAULT = {"prominence": 2.0, "distance": 8.0, "threshold": 0.0, "max": 60, "snr": 10.0}
 
 STRENGTH = [(0.75, "vs"), (0.4, "s"), (0.15, "m"), (0.0, "w")]
-
-
-def _trap(y, x):
-    return float(np.trapezoid(y, x)) if hasattr(np, "trapezoid") else float(np.trapz(y, x))
 
 
 def _local_maxima(y: np.ndarray) -> np.ndarray:

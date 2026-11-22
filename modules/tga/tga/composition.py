@@ -14,6 +14,7 @@ import re
 
 import numpy as np
 
+from .lang import pick as _pick
 from .readers import Run
 
 # Gekürzte Standard-Atomgewichte (Prohaska u. a. 2022, IUPAC CIAAW 2021; Zr nach CIAAW-Änderung 2024)
@@ -85,12 +86,15 @@ REACTIONS = [
 ]
 
 
+REACTION_EN = {'caco3': 'Calcium carbonate → CaO + CO₂', 'mgco3': 'Magnesium carbonate → MgO + CO₂', 'dolomit': 'Dolomite → CaO + MgO + 2 CO₂', 'caoh2': 'Calcium hydroxide → CaO + H₂O', 'mgoh2': 'Magnesium hydroxide (MDH) → MgO + H₂O', 'ath': 'Aluminium hydroxide (ATH) → ½ Al₂O₃ + 1½ H₂O', 'boehmit': 'Boehmite → ½ Al₂O₃ + ½ H₂O', 'gips': 'Gypsum → CaSO₄ + 2 H₂O', 'gips_halb': 'Gypsum → hemihydrate + 1½ H₂O', 'kaolinit': 'Kaolinite → metakaolin + 2 H₂O', 'talk': 'Talc → 3 MgSiO₃ + SiO₂ + H₂O', 'hydromagnesit': 'Hydromagnesite → 5 MgO + 4 CO₂ + 5 H₂O', 'nahco3': 'Sodium bicarbonate → ½ Na₂CO₃ + ½ H₂O + ½ CO₂', 'cuso4': 'Copper sulfate pentahydrate → CuSO₄ + 5 H₂O', 'pvc': 'PVC → HCl (dehydrochlorination)', 'oxalat1': 'Ca oxalate monohydrate → CaC₂O₄ + H₂O', 'oxalat2': 'Ca oxalate → CaCO₃ + CO', 'oxalat3': 'from Ca oxalate monohydrate: CaCO₃ → CaO + CO₂'}
+
+
 def reactions(lang: str = "de") -> list[dict]:
     out = []
     for key, label, start, gases, rest, _ in REACTIONS:
         M = formula_mass(start)
         Mg = sum(k * formula_mass(g) for k, g in gases)
-        out.append({"key": key, "label": label, "formula": start, "gases": [[k, g] for k, g in gases], "rest": rest,
+        out.append({"key": key, "label": label, "label_en": REACTION_EN.get(key, label), "formula": start, "gases": [[k, g] for k, g in gases], "rest": rest,
                     "M": round(M, 3), "loss": 100.0 * Mg / M, "source": ["ciaaw2021", "brown2001"]})
     return out
 
@@ -104,11 +108,17 @@ def content_from_loss(loss_pct: float, key: str) -> dict:
 
 # ----------------------------------------------------------------------------- Vorlagen
 PRESETS = {
-    "e1131": {"de": "Zusammensetzung nach ASTM E1131 (N₂ → Luft)", "ref": "astm-e1131",
+    "e1131": {"de": "Zusammensetzung nach ASTM E1131 (N₂ → Luft)", "en": "Composition after ASTM E1131 (N₂ → air)", "ref": "astm-e1131",
+              "sent": {"de": "Die Zusammensetzung wurde nach ASTM E1131 bestimmt (N₂ → Luft)",
+                       "en": "The composition was determined according to ASTM E1131 (N₂ → air)"},
               "params": {"T1": 200.0, "T2": 600.0}},
-    "d7582": {"de": "Kurzanalyse nach ASTM D7582 (Feuchte, Flüchtige, Asche, fixer C)", "ref": "astm-d7582",
+    "d7582": {"de": "Kurzanalyse nach ASTM D7582 (Feuchte, Flüchtige, Asche, fixer C)", "en": "Proximate analysis after ASTM D7582 (moisture, volatiles, ash, fixed C)", "ref": "astm-d7582",
+              "sent": {"de": "Die Zusammensetzung wurde als Kurzanalyse nach ASTM D7582 bestimmt (Feuchte, Flüchtige, Asche, fixer C)",
+                       "en": "The composition was determined as a proximate analysis according to ASTM D7582 (moisture, volatiles, ash, fixed C)"},
               "params": {"T1": 107.0, "T2": 950.0}},
-    "free": {"de": "Freie Temperaturgrenzen", "ref": None, "params": {"bounds": [200.0, 400.0, 600.0]}},
+    "free": {"de": "Freie Temperaturgrenzen", "en": "Free temperature limits", "ref": None, "params": {"bounds": [200.0, 400.0, 600.0]},
+             "sent": {"de": "Die Zusammensetzung wurde zwischen frei gewählten Temperaturgrenzen bestimmt",
+                      "en": "The composition was determined between freely chosen temperature limits"}},
 }
 
 
@@ -121,7 +131,37 @@ def _m_at_T(run: Run, m, T, stop=None):
     return float(m[j]), j
 
 
-def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch: int | None = None) -> dict:
+HOLD_TOL = 15.0      # K: ein isothermer Abschnitt gilt als Haltestufe bei T, wenn seine Temperatur so nah an T liegt
+HOLD_MIN = 1.0       # min: kürzere isotherme Abschnitte sind keine Haltestufe
+
+
+def _m_after_hold(run: Run, m, T, stop=None):
+    """Masse am Ende der isothermen Haltestufe bei T (ASTM D7582: Feuchte bei etwa 107 °C bzw. flüchtige Anteile bei etwa
+    950 °C werden bis zur Massenkonstanz gehalten und erst danach abgelesen).
+
+    Gibt (Masse in %, Index, True) zurück, wenn der Lauf bei T (± HOLD_TOL) mindestens HOLD_MIN lang isotherm war; die
+    Masse ist der Median der letzten drei Punkte der Haltestufe. Sonst (m, Index, False) beim ersten Erreichen von T."""
+    from .process import segments
+    if run.has_T:
+        for s in segments(run):
+            if stop is not None and s["i0"] >= stop:
+                break
+            if s["kind"] != "iso" or s.get("T0") is None or abs(s["T0"] - T) > HOLD_TOL:
+                continue
+            if s["t1"] - s["t0"] < HOLD_MIN or s["i1"] - s["i0"] < 5:
+                continue
+            i1 = s["i1"] if stop is None else min(s["i1"], stop)
+            Ts = run.T[s["i0"]:i1]
+            near = np.nonzero(np.abs(Ts - np.nanmedian(Ts)) <= 1.0)[0]     # Ende der Haltestufe ohne den Anfang der folgenden Rampe
+            if not len(near):
+                continue
+            j = s["i0"] + int(near[-1])
+            return float(np.median(m[max(s["i0"], j - 2):j + 1])), int(j), True
+    mm, j = _m_at_T(run, m, T, stop)
+    return mm, j, False
+
+
+def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch: int | None = None, lang: str = "de") -> dict:
     """Anteile in % der Bezugsmasse (Einwaage oder Bezugsmasse aus dem Protokoll)."""
     from .process import gas_switch
     p = {**PRESETS.get(preset, PRESETS["e1131"])["params"], **(params or {})}
@@ -131,6 +171,9 @@ def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch:
     start = float(np.median(m[:3]))
     warn = []
     basis = None
+
+    def tt(de, en):
+        return _pick(lang, de, en)
     if switch is None:
         switch = gas_switch(run)
         if p.get("t_switch") not in (None, ""):
@@ -145,45 +188,59 @@ def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch:
     def row(name, a_m, b_m, frm, to, note=""):
         v = a_m - b_m
         rows.append({"name": name, "from": frm, "to": to, "pct": float(v),
-                     "mg": float(v / 100.0 * (run.meta.get("ref_mg") or run.m0)) if (run.m0 or run.meta.get("ref_mg")) else None,
+                     "mg": float(v / 100.0 * run.ref_mass()) if run.ref_mass() else None,
                      "note": note})
 
     if preset in ("e1131", "d7582"):
         T1, T2 = float(p["T1"]), float(p["T2"])
         stop = switch if switch else None
-        m1, j1 = _m_at_T(run, m, T1, stop)
+        # Mit isothermer Haltestufe bei T1 bzw. T2 wird am Ende der Haltestufe abgelesen (Massenkonstanz), sonst beim
+        # ersten Erreichen der Temperatur.
+        m1, j1, hold1 = _m_after_hold(run, m, T1, stop)
         if m1 is None:
-            raise ValueError(f"{T1:g} °C wird im Lauf nicht erreicht")
+            raise ValueError(tt(f"{T1:g} °C wird im Lauf nicht erreicht", f"{T1:g} °C is not reached in the run"))
+        hold2 = False
         if switch:
             m2, j2 = float(m[switch]), switch
-            to2 = f"Gaswechsel ({run.T[switch]:.0f} °C)" if run.has_T else "Gaswechsel"
+            to2 = (tt(f"Gaswechsel ({run.T[switch]:.0f} °C)", f"gas switch ({run.T[switch]:.0f} °C)") if run.has_T else tt("Gaswechsel", "gas switch"))
         else:
-            m2, j2 = _m_at_T(run, m, T2)
+            m2, j2, hold2 = _m_after_hold(run, m, T2)
             if m2 is None:
                 m2, j2 = float(m[-1]), n - 1
-                warn.append(f"{T2:g} °C nicht erreicht; Ende des Laufs verwendet")
+                warn.append(tt(f"{T2:g} °C nicht erreicht; Ende des Laufs verwendet", f"{T2:g} °C not reached; end of the run used"))
             to2 = f"{T2:g} °C"
+        if preset == "d7582":
+            if not hold1:
+                warn.append(tt(f"Kein isothermer Abschnitt bei {T1:g} °C: Feuchte beim ersten Erreichen der Temperatur abgelesen, "
+                               "nicht nach der Haltestufe (ASTM D7582 hält bis zur Massenkonstanz).",
+                               f"No isothermal segment at {T1:g} °C: moisture read on first reaching the temperature, "
+                               "not after the hold (ASTM D7582 holds until constant mass)."))
+            if not switch and not hold2:
+                warn.append(tt(f"Kein isothermer Abschnitt bei {T2:g} °C: flüchtige Anteile beim ersten Erreichen der Temperatur "
+                               "abgelesen, nicht nach der Haltestufe.",
+                               f"No isothermal segment at {T2:g} °C: volatile matter read on first reaching the temperature, "
+                               "not after the hold."))
         end = float(np.median(m[-3:]))
         read["M1"] = {"pct": m1, "T": T1, "i": j1}
         read["M2"] = {"pct": m2, "T": (T2 if (not switch and j2 != n - 1) else None), "i": j2}
         read["E"] = {"pct": end, "T": None, "i": None}
         if preset == "e1131":
-            row("Feuchte / leichtflüchtige Anteile", start, m1, "Start", f"{T1:g} °C")
+            row(tt("Feuchte / leichtflüchtige Anteile", "Moisture / light volatiles"), start, m1, tt("Start", "start"), f"{T1:g} °C")
             terms("S", "M1")
-            row("Mittelflüchtige Anteile (Polymer)", m1, m2, f"{T1:g} °C", to2)
+            row(tt("Mittelflüchtige Anteile (Polymer)", "Medium volatiles (polymer)"), m1, m2, f"{T1:g} °C", to2)
             terms("M1", "M2")
             if switch:
-                row("Brennbares (Russ / Kohlenstoff)", m2, end, to2, "Ende")
+                row(tt("Brennbares (Russ / Kohlenstoff)", "Combustibles (soot / carbon)"), m2, end, to2, tt("Ende", "end"))
                 terms("M2", "E")
-                rows.append({"name": "Asche / Füllstoff (Rückstand)", "from": "Ende", "to": "", "pct": end,
-                             "mg": float(end / 100 * run.m0) if run.m0 else None, "note": ""})
+                rows.append({"name": tt("Asche / Füllstoff (Rückstand)", "Ash / filler (residue)"), "from": tt("Ende", "end"), "to": "", "pct": end,
+                             "mg": float(end / 100 * run.ref_mass()) if run.ref_mass() else None, "note": ""})
                 terms("E")
             else:
-                rows.append({"name": "Rückstand (Füllstoff, Asche, Russ)", "from": to2, "to": "", "pct": m2,
-                             "mg": float(m2 / 100 * run.m0) if run.m0 else None,
-                             "note": "ohne Gaswechsel nicht getrennt"})
+                rows.append({"name": tt("Rückstand (Füllstoff, Asche, Russ)", "Residue (filler, ash, soot)"), "from": to2, "to": "", "pct": m2,
+                             "mg": float(m2 / 100 * run.ref_mass()) if run.ref_mass() else None,
+                             "note": tt("ohne Gaswechsel nicht getrennt", "not separated without a gas switch")})
                 terms("M2")
-                warn.append("Kein Gaswechsel erkannt: Russ und Asche lassen sich nicht trennen (Zeit des Wechsels von Hand angeben).")
+                warn.append(tt("Kein Gaswechsel erkannt: Russ und Asche lassen sich nicht trennen (Zeit des Wechsels von Hand angeben).", "No gas switch found: soot and ash cannot be separated (enter the switch time by hand)."))
         else:
             # ASTM D7582: alle Werte auf die Analysenprobe wie eingewogen ("as-determined"): Bezug = Masse am Start
             # (m_start). Fixer Kohlenstoff = 100 − (Feuchte + Flüchtige + Asche), alle auf dieser Basis; die
@@ -191,11 +248,13 @@ def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch:
             # Bezugsmasse (z. B. Bezugsmasse bei 120 °C), werden die Werte auf m_start umgerechnet, damit die Basen
             # nicht gemischt werden.
             s = 100.0 / start if start > 0 else 1.0
-            ref_mg = run.meta.get("ref_mg") or run.m0
+            ref_mg = run.ref_mass()
             mg_start = start / 100.0 * ref_mg if ref_mg else None
             if abs(start - 100.0) > 0.05:
-                warn.append(f"Masse am Start = {start:.2f} % der Bezugsmasse; die Kurzanalyse ist auf die Masse am Start "
-                            "(Analysenprobe wie eingewogen) umgerechnet.")
+                warn.append(tt(f"Masse am Start = {start:.2f} % der Bezugsmasse; die Kurzanalyse ist auf die Masse am Start "
+                               "(Analysenprobe wie eingewogen) umgerechnet.",
+                               f"Mass at the start = {start:.2f} % of the reference mass; the proximate analysis is converted to the "
+                               "mass at the start (analysis sample as weighed)."))
 
             def prow(name, v, frm, to, note=""):
                 rows.append({"name": name, "from": frm, "to": to, "pct": float(v),
@@ -203,22 +262,23 @@ def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch:
 
             moist = (start - m1) * s
             vol = (m1 - m2) * s
-            prow("Feuchte", moist, "Start", f"{T1:g} °C")
+            N_moist = tt("Feuchte", "Moisture")
+            prow(N_moist, moist, tt("Start", "start"), f"{T1:g} °C")
             terms("S", "M1", "S")
-            prow("Flüchtige Bestandteile", vol, f"{T1:g} °C", to2)
+            prow(tt("Flüchtige Bestandteile", "Volatile matter"), vol, f"{T1:g} °C", to2)
             terms("M1", "M2", "S")
             ash = end * s if switch else None
             if ash is None:
-                warn.append("Asche braucht den Wechsel auf Luft/O₂; ohne Wechsel kein fixer Kohlenstoff.")
+                warn.append(tt("Asche braucht den Wechsel auf Luft/O₂; ohne Wechsel kein fixer Kohlenstoff.", "Ash needs the switch to air/O₂; without it there is no fixed carbon."))
             else:
                 fixed = 100.0 - moist - vol - ash
-                prow("Fixer Kohlenstoff (Differenz)", fixed, "", "", "100 − Feuchte − Flüchtige − Asche")
+                prow(tt("Fixer Kohlenstoff (Differenz)", "Fixed carbon (difference)"), fixed, "", "", tt("100 − Feuchte − Flüchtige − Asche", "100 − moisture − volatiles − ash"))
                 terms("M2", "E", "S")                    # 100 − Feuchte − Flüchtige − Asche = (m₂ − m_E)/m_S
-                prow("Asche", ash, "Ende", "")
+                prow(tt("Asche", "Ash"), ash, tt("Ende", "end"), "")
                 terms("E", None, "S")
             dry = 100.0 - moist
             for r in rows:
-                if r["name"] != "Feuchte" and dry > 0:
+                if r["name"] != N_moist and dry > 0:
                     r["dry"] = float(r["pct"] / dry * 100.0)
             basis = {"de": "Werte wie bestimmt (bezogen auf die Analysenprobe am Start); Spalte „trocken“ = wasserfrei, "
                            "X·100/(100 − Feuchte)",
@@ -226,11 +286,11 @@ def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch:
                            "X·100/(100 − moisture)"}
     else:
         bounds = sorted(float(b) for b in p.get("bounds") or [])
-        prev_m, prev_lab, prev_key = start, "Start", "S"
+        prev_m, prev_lab, prev_key = start, tt("Start", "start"), "S"
         for k, b in enumerate(bounds, 1):
             mb, jb = _m_at_T(run, m, b)
             if mb is None:
-                warn.append(f"{b:g} °C nicht erreicht")
+                warn.append(tt(f"{b:g} °C nicht erreicht", f"{b:g} °C not reached"))
                 break
             read[f"B{k}"] = {"pct": mb, "T": b, "i": jb}
             row(f"{prev_lab} – {b:g} °C", prev_m, mb, prev_lab, f"{b:g} °C")
@@ -238,12 +298,14 @@ def compose(run: Run, preset: str = "e1131", params: dict | None = None, switch:
             prev_m, prev_lab, prev_key = mb, f"{b:g} °C", f"B{k}"
         end = float(np.median(m[-3:]))
         read["E"] = {"pct": end, "T": None, "i": None}
-        row(f"{prev_lab} – Ende", prev_m, end, prev_lab, "Ende")
+        row(f"{prev_lab} – {tt('Ende', 'end')}", prev_m, end, prev_lab, tt("Ende", "end"))
         terms(prev_key, "E")
-        rows.append({"name": "Rückstand", "from": "Ende", "to": "", "pct": end,
-                     "mg": float(end / 100 * run.m0) if run.m0 else None, "note": ""})
+        rows.append({"name": tt("Rückstand", "Residue"), "from": tt("Ende", "end"), "to": "", "pct": end,
+                     "mg": float(end / 100 * run.ref_mass()) if run.ref_mass() else None, "note": ""})
         terms("E")
-    return {"preset": preset, "label": PRESETS.get(preset, {}).get("de", preset), "rows": rows, "warnings": warn,
+    hold = {"T1": hold1, "T2": hold2} if preset in ("e1131", "d7582") else None
+    return {"preset": preset, "label": PRESETS.get(preset, {}).get("en" if lang == "en" else "de", preset), "rows": rows, "warnings": warn, "hold": hold,
+            "sentence": (PRESETS.get(preset, {}).get("sent") or {}).get("en" if lang == "en" else "de"),   # opening of the methods sentence
             "switch": switch, "switch_T": float(run.T[switch]) if switch and run.has_T else None,
             "ref": PRESETS.get(preset, {}).get("ref"), "params": p, "basis": basis, "_read": read}
 

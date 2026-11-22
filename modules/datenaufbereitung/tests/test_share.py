@@ -190,7 +190,7 @@ class BundleTest(unittest.TestCase):
         d0 = sample_ds()
         ds = D.derive(d0, [{"op": "outliers", "method": "grubbs", "col": "T"},
                            {"op": "smooth", "col": "c", "window": 3, "order": 1}], "Kinetik A bereinigt")
-        b = B.build(ds, {"share": "abc123", "version": 4}, {"lang": "de"}, lambda s: str(s.get("op")))
+        b = B.build(ds, {"share": "abc123", "version": 4}, {"lang": "de"}, lambda s, lang="de": str(s.get("op")))
         kinds = {i["kind"] for i in b["items"]}
         self.assertTrue({"figure", "table", "data", "values", "text", "citation"} <= kinds)
         files = {k: base64.b64decode(v) for k, v in b["files"].items()}

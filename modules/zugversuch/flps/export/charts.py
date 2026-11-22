@@ -147,7 +147,7 @@ def chart2_fit(r: Result, ax, title: str | None = None, full: bool = False):
     ax.plot(t[sl], y[sl], ".", ms=3.5, color="#3c78b4", label="Messpunkte")
     tt = np.array([r.t0, t[end]])
     ax.plot(tt, r.fit.k * tt + r.fit.q, "--", color="#c5221f", lw=1.4,
-            label=f"Gerade aus dem Fitfenster, {_sym(r)} = {fmt(r.fit.k, 3)}·t − {fmt(-r.fit.q, 2)}")
+            label=f"Gerade aus dem Fitfenster, {_sym(r)} = {fmt(r.fit.k, 3)}·t {'−' if r.fit.q < 0 else '+'} {fmt(abs(r.fit.q), 2)}")
     if r.yield_idx is not None:
         i = r.yield_idx
         ax.plot(t[i], y[i], "o", ms=8, color=MARK["yield"], zorder=5)
@@ -482,6 +482,15 @@ def phase_timeline(r: Result, ax):
     ax.xaxis.set_major_formatter(FuncFormatter(_cf))
 
 
+def sketch_known(r: Result) -> bool:
+    """False when the geometry needed for the sketch is not known (free geometry without width or diameter): the report
+    leaves the figure out instead of printing a placeholder."""
+    c = r.config
+    if c.section in ("rund", "rohr"):
+        return bool(c.diameter_mm if c.section == "rund" else c.outer_d_mm)
+    return bool(c.width_mm)
+
+
 def specimen_sketch(r: Result, ax):
     """Massstaebliche Skizze der Probe mit Bemassung (Normprobe) bzw. Querschnitt (manuell)."""
     from ..analyse import SHAPES
@@ -516,7 +525,7 @@ def specimen_sketch(r: Result, ax):
         return
     b = c.width_mm
     if not b:
-        ax.text(0.5, 0.5, "Stegbreite fehlt", ha="center", va="center", transform=ax.transAxes, color="#5f6368")
+        ax.text(0.5, 0.5, "b = ?", ha="center", va="center", transform=ax.transAxes, color="#5f6368")
         return
     L0 = r.l0 or b * 5
     l1 = sh.get("l1")

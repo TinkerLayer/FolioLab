@@ -43,6 +43,8 @@ def clean_defs(defs) -> list[dict]:
                "source": d.get("source") if isinstance(d.get("source"), dict) else None}
         if d.get("id"):
             row["id"] = str(d["id"])[:40]
+        if d.get("anywhere"):
+            row["anywhere"] = True
         out.append(row)
         seen.add(sym)
     return out
@@ -101,6 +103,13 @@ def evaluate(defs, variables: dict, functions: dict | None = None, lang: str = "
     reserved = set(variables or {}) | set(funcs)
     out = []
     for d in clean_defs(defs):
+        if d.get("anywhere"):       # gilt für alle Module: still überspringen, wo ihre Grössen fehlen
+            try:
+                free = R.names_in(E.parse(d["expr"], callables))
+            except (E.CalcError, SyntaxError, ValueError):
+                continue
+            if check_name(d["sym"], reserved) or any(n not in names and n not in U.CONSTANTS for n in free):
+                continue
         row = {**d, "value": None, "text": "", "error": None, "tex": "", "html": "", "tex_value": ""}
         err = check_name(d["sym"], reserved)
         if err is None and d["sym"] in [r["sym"] for r in out]:
@@ -232,7 +241,7 @@ def merge_ext(variables: dict, ext, reserved=()) -> dict:
         src = str(x.get("from_name") or "").strip()[:60]
         label = str(x.get("label") or key).strip()[:100]
         variables[name] = {"value": val, "unit": str(x.get("unit") or "")[:30],
-                           "label": f"{label} (aus {src})" if src else label, "ext": True, "from": src, "key": key}
+                           "label": f"{label} ({src})" if src else label, "ext": True, "from": src, "key": key}   # no word in either language: the label reaches both reports
         try:                                              # Unsicherheit reist mit (Standardunsicherheit u)
             u = float(str(x.get("u")).replace(",", "."))
             if u > 0 and math.isfinite(u):
@@ -274,6 +283,8 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "", cite_p
 
     import labcite as C
 
+    from . import uncertainty as UN
+
     ok = [r for r in results if r.get("value") is not None]
     if not ok:
         return {"values": [], "cites": [], "latex": ""}
@@ -281,7 +292,7 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "", cite_p
     vals, rows, cites, maths = [], [], [], []
     for r in ok:
         key = f"{prefix}eq-{_key(r['sym'])}"
-        label = r.get("label") or r["sym"]
+        label = UN.report_label(r.get("label") or r["sym"], lang)
         latex = R.num_tex(r["value"], lang, r["digits"]) + (r"\," + R.unit_tex(r["unit"]) if r["unit"] else "")
         vals.append((key, tex_escape(label), f"${latex}$", r["text"] + (" " + r["unit"] if r["unit"] else "")))  # \labval steht im Text
         ck = []
@@ -289,19 +300,17 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "", cite_p
             ck = [C.to_bib(b, C.key_for(cite_prefix, r["source"], r["sym"]), r["source"])]
             cites += ck
         if isinstance(r.get("unc"), dict) and r["unc"].get("method") in ("gum", "gauss"):
-            from . import uncertainty as UN
             ys, us, _ = UN.round_pm(r["unc"]["value"], r["unc"]["U"])
             loc = (lambda t: t.replace(".", "{,}")) if lang == "de" else (lambda t: t)
             latex = f"({loc(ys)} \\pm {loc(us)})" + (r"\," + R.unit_tex(r["unit"]) if r["unit"] else "")
-        rows.append([f"${R.sym_tex(r['sym'])}$" + (" " + tex_escape(r["label"]) if r.get("label") else ""),
+        rows.append([f"${R.sym_tex(r['sym'])}$" + (" " + tex_escape(label) if r.get("label") else ""),
                      f"${r['tex']}$" + (cite(ck) if ck else ""), f"${latex}$"])
         maths.append(r"\[ " + r["tex"] + " = " + latex + r" \]" + (cite(ck, sep=" ") if ck else ""))
     b.add_values(vals)
-    b.add_table(f"{prefix}gleichungen", booktabs(L["h"], rows, escape_header=True), caption=L["tab"] + ".", steps=[])
+    b.add_table(f"{prefix}gleichungen", booktabs(L["h"], rows, align="p{4.2cm}p{6.2cm}r", escape_header=True), caption=L["tab"] + ".", steps=[])
     text = L["intro"] + ":\n" + "\n".join(maths) + "\n"
     ur = [dict(r["unc"], name=f"{prefix}eq-{_key(r['sym'])}") for r in ok if isinstance(r.get("unc"), dict)]
     if ur:                                              # Messunsicherheit: Wert ± U, Budget, Methodentext
-        from . import uncertainty as UN
         uo = UN.to_report(b, ur, lang)
         cites += uo["cites"]
         text += uo["latex"] + "\n"

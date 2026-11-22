@@ -210,12 +210,12 @@
   },
   "domininghaus2012": {
    "type": "book",
-   "authors": "Domininghaus, H.; Elsner, P.; Eyerer, P.; Hirth, T.",
+   "authors": "Domininghaus, H.",
    "title": "Kunststoffe – Eigenschaften und Anwendungen",
    "container": "Springer",
    "year": "2012",
    "edition": "8. Auflage",
-   "note": "Angaben nicht am Original geprüft"
+   "note": "Hrsg. P. Elsner, P. Eyerer, T. Hirth; Angaben nicht am Original geprüft"
   },
   "roethemeyer2013": {
    "type": "book",
@@ -255,7 +255,7 @@
   },
   "bunsell2018": {
    "type": "book",
-   "authors": "Bunsell, A. R.",
+   "authors": "Bunsell, A. R. (Hrsg.)",
    "title": "Handbook of Properties of Textile and Technical Fibres",
    "container": "Woodhead Publishing",
    "year": "2018",

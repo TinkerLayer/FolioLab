@@ -5,33 +5,36 @@
 // original on Refresh) or a snapshot (frozen). The original stays untouched.
 import { api, fileUrl, esc, h, icon, modal, toast } from '../ui.js';
 import { PLACE_POS, PLACE_ALIGN, cleanPlace, zoomFromBox } from './labuses.mjs';
+import { L, locale } from '../i18n.js';
 import { GROUPS, buildSpec, stateFrom, effective, rangeKeys, labelTargets, countMatches, replaceAll, dashFor, plainText, partRows, setPart } from './cusedit.mjs';
 
 const PRESETS = [
-  ['standard', 'Module default'],
-  ['elsevier-1', 'Elsevier, single column (90 mm)'],
-  ['elsevier-2', 'Elsevier, double column (190 mm)'],
-  ['springer-1', 'Springer, single column (84 mm)'],
-  ['springer-2', 'Springer, double column (174 mm)'],
-  ['ieee-1', 'IEEE, single column (88 mm)'],
-  ['ieee-2', 'IEEE, double column (181 mm)'],
-  ['acs-1', 'ACS, single column (82.5 mm)'],
-  ['nature-1', 'Nature, single column (89 mm)'],
-  ['nature-2', 'Nature, double column (183 mm)'],
-  ['thesis', 'Thesis (150 mm, 10 pt)'],
-  ['slides', 'Slides (large)'],
+  ['standard', L('Modulstandard', 'Module default')],
+  ['elsevier-1', L('Elsevier, einspaltig (90 mm)', 'Elsevier, single column (90 mm)')],
+  ['elsevier-2', L('Elsevier, zweispaltig (190 mm)', 'Elsevier, double column (190 mm)')],
+  ['springer-1', L('Springer, einspaltig (84 mm)', 'Springer, single column (84 mm)')],
+  ['springer-2', L('Springer, zweispaltig (174 mm)', 'Springer, double column (174 mm)')],
+  ['ieee-1', L('IEEE, einspaltig (88 mm)', 'IEEE, single column (88 mm)')],
+  ['ieee-2', L('IEEE, zweispaltig (181 mm)', 'IEEE, double column (181 mm)')],
+  ['acs-1', L('ACS, einspaltig (82,5 mm)', 'ACS, single column (82.5 mm)')],
+  ['nature-1', L('Nature, einspaltig (89 mm)', 'Nature, single column (89 mm)')],
+  ['nature-2', L('Nature, zweispaltig (183 mm)', 'Nature, double column (183 mm)')],
+  ['thesis', L('Abschlussarbeit (150 mm, 10 pt)', 'Thesis (150 mm, 10 pt)')],
+  ['slides', L('Folien (gross)', 'Slides (large)')],
 ];
 const PALETTES = [
-  ['', 'Module colours'],
-  ['okabe-ito', 'Okabe–Ito (colour-blind safe)'],
-  ['tol-bright', 'Tol bright (colour-blind safe)'],
-  ['grey', 'Greys (print)'],
+  ['', L('Modulfarben', 'Module colours')],
+  ['okabe-ito', L('Okabe–Ito (farbenblindsicher)', 'Okabe–Ito (colour-blind safe)')],
+  ['tol-bright', L('Tol hell (farbenblindsicher)', 'Tol bright (colour-blind safe)')],
+  ['grey', L('Grautöne (Druck)', 'Greys (print)')],
 ];
-const FONTS = [['', 'as preset'], ['sans', 'Sans serif (DejaVu Sans)'], ['serif', 'Serif (DejaVu Serif)'], ['cm', 'Computer Modern (as LaTeX)']];
-const LINESTYLES = [['', '—'], ['-', 'solid'], ['--', 'dashed'], [':', 'dotted'], ['-.', 'dash-dot']];
+const FONTS = [['', L('wie Voreinstellung', 'as preset')], ['sans', L('Serifenlos (DejaVu Sans)', 'Sans serif (DejaVu Sans)')], ['serif', L('Serifen (DejaVu Serif)', 'Serif (DejaVu Serif)')], ['cm', L('Computer Modern (wie LaTeX)', 'Computer Modern (as LaTeX)')]];
+const LINESTYLES = [['', '—'], ['-', L('durchgezogen', 'solid')], ['--', L('gestrichelt', 'dashed')], [':', L('gepunktet', 'dotted')], ['-.', L('strichpunktiert', 'dash-dot')]];
 const LOCS = ['best', 'upper right', 'upper left', 'lower left', 'lower right', 'center right', 'outside'];
-const FRAME_COLORS = [['background', 'Background'], ['plot', 'Plot area'], ['axes', 'Axis lines'], ['ticks', 'Ticks'], ['grid', 'Grid'], ['text', 'Labels and titles']];
-const KIND = { line: 'Line', lines: 'Lines', markers: 'Markers', area: 'Area', bars: 'Bars', label: 'Value label', text: 'Text', collection: 'Shapes' };
+const LOC_DE = { best: 'automatisch', 'upper right': 'oben rechts', 'upper left': 'oben links', 'lower left': 'unten links', 'lower right': 'unten rechts', 'center right': 'rechts Mitte', outside: 'ausserhalb' };
+const GROUP_DE = { axis_labels: 'Achsenbeschriftungen', tick_labels: 'Skalenbeschriftungen', series_names: 'Legendeneinträge', annotations: 'Texte im Diagramm', lines: 'Linien', markers: 'Marker', areas: 'Flächen und Balken' };
+const FRAME_COLORS = [['background', L('Hintergrund', 'Background')], ['plot', L('Diagrammfläche', 'Plot area')], ['axes', L('Achsenlinien', 'Axis lines')], ['ticks', L('Skalenstriche', 'Ticks')], ['grid', L('Gitter', 'Grid')], ['text', L('Beschriftungen und Titel', 'Labels and titles')]];
+const KIND = { line: L('Linie', 'Line'), lines: L('Linien', 'Lines'), markers: L('Marker', 'Markers'), area: L('Fläche', 'Area'), bars: L('Balken', 'Bars'), label: L('Wertbeschriftung', 'Value label'), text: L('Text', 'Text'), collection: L('Formen', 'Shapes') };
 const LINEISH = new Set(['line', 'lines', 'area', 'bars', 'markers', 'collection']);
 
 const plain = (s) => String(s || '').replace(/~?\\cite\{[^}]*\}/g, '').replace(/\\textdegree(\{\})?/g, '°').replace(/\\[,;:! ]/g, ' ').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').replace(/[{}$\\~]/g, '').replace(/\s+/g, ' ').trim();
@@ -57,7 +60,7 @@ export function tableColumns(tex) {
     cur += c;
   }
   cells.push(cur);
-  return cells.map((c) => plain(c.replace(/\\multicolumn\{\d+\}\{[^}]*\}/g, '')) || '(empty)');
+  return cells.map((c) => plain(c.replace(/\\multicolumn\{\d+\}\{[^}]*\}/g, '')) || L('(leer)', '(empty)'));
 }
 
 /** The SVG of a preview, safe to put in the page: no scripts, event handlers, outside links or style sheets (the
@@ -108,13 +111,13 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   const base = `/api/projects/${projectId}/lab`;
   const all = await api('GET', base);
   const man = all.find((b) => b.slug === slug);
-  if (!man) throw new Error(`No result “${slug}” in this report`);
+  if (!man) throw new Error(L(`Kein Ergebnis «${slug}» in diesem Bericht`, `No result “${slug}” in this report`));
   const isFork = !!man.fork;
   const origSlug = isFork ? man.fork.of : slug;
   const orig = all.find((b) => b.slug === origSlug) || man;
   const itemId = item || (man.fork && man.fork.item);
   const it = (orig.items || []).find((i) => i.id === itemId && ['figure', 'table', 'text'].includes(i.kind));
-  if (!it) throw new Error('Choose a figure, table or text block of this result');
+  if (!it) throw new Error(L('Wähle eine Abbildung, Tabelle oder einen Textbaustein dieses Ergebnisses', 'Choose a figure, table or text block of this result'));
   const kind = it.kind;
   const prev = isFork ? man.fork : null;
   const canStyle = kind === 'figure' && orig.source && orig.module !== 'import';
@@ -168,7 +171,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       img.draggable = false;
       img.src = `data:image/png;base64,${r.png}`;
       mountStage(img);
-    } else pv.innerHTML = '<div class="hint">No preview image.</div>';
+    } else pv.innerHTML = `<div class="hint">${L('Kein Vorschaubild.', 'No preview image.')}</div>`;
   }
   function mountStage(pic) {
     const stage = h(`<div class="cus-stage${canStyle ? ' can-drag' : ''}${cropMode ? ' cropping' : ''}${pic.tagName === 'IMG' ? '' : ' is-svg'}"><div class="cus-box" hidden></div>${cropMode ? '<div class="cus-crop"><i data-h="w"></i><i data-h="e"></i><i data-h="n"></i><i data-h="s"></i></div>' : ''}</div>`);
@@ -308,7 +311,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
         if (Math.abs(x - sx) < 0.015 || Math.abs(y - sy) < 0.015) return;
         const z = zoomFromBox(nowAxes, sx, sy, x, y);
         if (!z.length) {
-          toast('Start the box inside a plot', 'info', 3000);
+          toast(L('Beginne den Rahmen innerhalb eines Diagramms', 'Start the box inside a plot'), 'info', 3000);
           return;
         }
         for (const { i, ...lim } of z) {
@@ -378,7 +381,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     let r = cache.get(key);
     if (!r) {
       ctrl = new AbortController();
-      stateEl.innerHTML = `${icon('loader')} The module redraws the figure…`;
+      stateEl.innerHTML = `${icon('loader')} ${L('Das Modul zeichnet die Abbildung neu…', 'The module redraws the figure…')}`;
       try {
         r = await api('POST', `${base}/${slug}/preview`, { item: itemId, style }, { signal: ctrl.signal });
       } catch (e) {
@@ -401,7 +404,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     const now = (r.describe && r.describe.now) || {};
     const d = now.width_mm ? now : (r.describe || {});
     const notes = (now.notes || []).join(' ');
-    stateEl.textContent = [d.width_mm ? `${d.width_mm} mm wide · height ${Math.round(d.width_mm * d.aspect)} mm` : '', cropMode ? 'drag the edges or a new box to crop' : canStyle ? 'drag a box on the plot to zoom, click an element to select it' : '', notes].filter(Boolean).join(' · ');
+    stateEl.textContent = [d.width_mm ? L(`${d.width_mm} mm breit · Höhe ${Math.round(d.width_mm * d.aspect)} mm`, `${d.width_mm} mm wide · height ${Math.round(d.width_mm * d.aspect)} mm`) : '', cropMode ? L('Ränder oder einen neuen Rahmen zum Zuschneiden ziehen', 'drag the edges or a new box to crop') : canStyle ? L('Rahmen im Diagramm zum Zoomen ziehen, Element zum Auswählen anklicken', 'drag a box on the plot to zoom, click an element to select it') : '', notes].filter(Boolean).join(' · ');
   }
   const schedule = () => {
     liveApply();
@@ -419,19 +422,19 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   function fontOptions() {
     const fonts = (describe && describe.fonts) || [];
     const extra = st.font && !FONTS.some(([v]) => v === st.font) && !fonts.includes(st.font) ? [st.font] : [];
-    return `${opt(FONTS, st.font)}${fonts.length || extra.length ? `<optgroup label="Installed fonts">${opt([...extra, ...fonts].map((f) => [f, f]), st.font)}</optgroup>` : ''}`;
+    return `${opt(FONTS, st.font)}${fonts.length || extra.length ? `<optgroup label="${esc(L('Installierte Schriften', 'Installed fonts'))}">${opt([...extra, ...fonts].map((f) => [f, f]), st.font)}</optgroup>` : ''}`;
   }
   function seriesRows() {
     // older variants styled series by legend name; keep editing them
     const list = Object.keys(st.series).map((label) => ({ label }));
     if (!list.length) return '';
-    return `<div class="hint">Series settings of this variant (by legend name)</div>${list.map((s) => {
+    return `<div class="hint">${L('Serieneinstellungen dieser Variante (nach Legendenname)', 'Series settings of this variant (by legend name)')}</div>${list.map((s) => {
       const d = st.series[s.label] || {};
       return `<div class="cus-ser" data-ser="${esc(s.label)}">
-        <input type="color" value="${esc(d.color || '#000000')}" data-k="color" title="Colour">
-        <input class="input sm cus-el-name" data-k="label" value="${esc(d.label ?? '')}" placeholder="${esc(s.label)}" title="Name in the legend">
-        <select class="input sm" data-k="ls" title="Line style">${opt(LINESTYLES, d.ls || '')}</select>
-        <label class="hint" title="Leave this series out"><input type="checkbox" data-k="hidden" ${d.hidden ? 'checked' : ''}> hide</label></div>`;
+        <input type="color" value="${esc(d.color || '#000000')}" data-k="color" title="${esc(L('Farbe', 'Colour'))}">
+        <input class="input sm cus-el-name" data-k="label" value="${esc(d.label ?? '')}" placeholder="${esc(s.label)}" title="${esc(L('Name in der Legende', 'Name in the legend'))}">
+        <select class="input sm" data-k="ls" title="${esc(L('Linienart', 'Line style'))}">${opt(LINESTYLES, d.ls || '')}</select>
+        <label class="hint" title="${esc(L('Diese Serie weglassen', 'Leave this series out'))}"><input type="checkbox" data-k="hidden" ${d.hidden ? 'checked' : ''}> ${L('ausblenden', 'hide')}</label></div>`;
     }).join('')}`;
   }
   function elementRow(e) {
@@ -440,24 +443,24 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     const lines = String(d.text || e.raw || '').includes('\n');   // a one-line field would drop the line break
     const name = isText
       ? lines
-        ? `<textarea class="input sm cus-el-name" rows="2" data-k="text" placeholder="${esc(e.raw || e.text)}" title="Text">${esc(d.text ?? '')}</textarea>`
-        : `<input class="input sm cus-el-name" data-k="text" value="${esc(d.text ?? '')}" placeholder="${esc(e.text)}" title="Text">`
+        ? `<textarea class="input sm cus-el-name" rows="2" data-k="text" placeholder="${esc(e.raw || e.text)}" title="${esc(L('Text', 'Text'))}">${esc(d.text ?? '')}</textarea>`
+        : `<input class="input sm cus-el-name" data-k="text" value="${esc(d.text ?? '')}" placeholder="${esc(e.text)}" title="${esc(L('Text', 'Text'))}">`
       : e.named
-        ? `<input class="input sm cus-el-name" data-k="label" value="${esc(d.label ?? '')}" placeholder="${esc(e.text)}" title="Name in the legend">`
+        ? `<input class="input sm cus-el-name" data-k="label" value="${esc(d.label ?? '')}" placeholder="${esc(e.text)}" title="${esc(L('Name in der Legende', 'Name in the legend'))}">`
         : `<span class="cus-el-name" title="${esc(e.key)}">${esc(e.text)}</span>`;
     const ctl = [
-      e.kind === 'line' || e.kind === 'lines' ? `<select class="input sm" data-k="ls" title="Line style">${opt(LINESTYLES, d.ls || '')}</select>` : '',
-      LINEISH.has(e.kind) && e.kind !== 'markers' ? `<input class="input sm num" data-k="lw" value="${esc(d.lw ?? '')}" placeholder="width" title="Line width (pt)">` : '',
-      isText || e.kind === 'markers' || e.kind === 'line' ? `<input class="input sm num" data-k="size" value="${esc(d.size ?? '')}" placeholder="${isText ? 'pt' : 'mark'}" title="${isText ? 'Font size (pt)' : 'Marker size'}">` : '',
+      e.kind === 'line' || e.kind === 'lines' ? `<select class="input sm" data-k="ls" title="${esc(L('Linienart', 'Line style'))}">${opt(LINESTYLES, d.ls || '')}</select>` : '',
+      LINEISH.has(e.kind) && e.kind !== 'markers' ? `<input class="input sm num" data-k="lw" value="${esc(d.lw ?? '')}" placeholder="${esc(L('Breite', 'width'))}" title="${esc(L('Linienbreite (pt)', 'Line width (pt)'))}">` : '',
+      isText || e.kind === 'markers' || e.kind === 'line' ? `<input class="input sm num" data-k="size" value="${esc(d.size ?? '')}" placeholder="${isText ? 'pt' : L('Marker', 'mark')}" title="${esc(isText ? L('Schriftgrösse (pt)', 'Font size (pt)') : L('Markergrösse', 'Marker size'))}">` : '',
     ].join('');
     const changed = Object.keys(d).length;
     const eff = effective(st, e);
     const gc = (st.groups[e.group] || {}).color;
-    return `<div class="cus-el${eff.hidden ? ' off' : ''}${sel.has(e.key) ? ' sel' : ''}" data-el="${esc(e.key)}" title="Click to select; Ctrl adds, Shift selects a range">
-      <input type="checkbox" data-k="show" ${eff.hidden ? '' : 'checked'} title="Show">
-      <input type="color" value="${esc(d.color || gc || e.color || '#000000')}" data-k="color" title="Colour">
+    return `<div class="cus-el${eff.hidden ? ' off' : ''}${sel.has(e.key) ? ' sel' : ''}" data-el="${esc(e.key)}" title="${esc(L('Zum Auswählen klicken; Strg fügt hinzu, Umschalt wählt einen Bereich', 'Click to select; Ctrl adds, Shift selects a range'))}">
+      <input type="checkbox" data-k="show" ${eff.hidden ? '' : 'checked'} title="${esc(L('Anzeigen', 'Show'))}" aria-label="${esc(L('Anzeigen', 'Show'))}">
+      <input type="color" value="${esc(d.color || gc || e.color || '#000000')}" data-k="color" title="${esc(L('Farbe', 'Colour'))}" aria-label="${esc(L('Farbe', 'Colour'))}">
       <span class="cus-el-kind">${esc(KIND[e.kind] || e.kind)}</span>${name}<span class="cus-el-ctl">${ctl}</span>
-      <button class="btn xs ghost" data-k="reset" title="As the module draws it" ${changed ? '' : 'hidden'}>${icon('x')}</button></div>`;
+      <button class="btn xs ghost" data-k="reset" title="${esc(L('Wie das Modul es zeichnet', 'As the module draws it'))}" aria-label="${esc(L('Wie das Modul es zeichnet', 'As the module draws it'))}" ${changed ? '' : 'hidden'}>${icon('x')}</button></div>`;
   }
   /** One row per kind of element: a change applies to all of them; an element's own setting still wins. */
   function groupRows() {
@@ -466,46 +469,47 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     const textCol = (describe && describe.colors && describe.colors.text) || '#000000';
     const list = GROUPS.filter(([g]) => counts[g]);
     if (!list.length) return '';
-    return `<div class="hint">All of a kind: one change for every one of them.</div><div class="cus-els cus-grps">${list.map(([g, label, props]) => {
+    return `<div class="hint">${L('Alle einer Art: eine Änderung für alle.', 'All of a kind: one change for every one of them.')}</div><div class="cus-els cus-grps">${list.map(([g, label, props]) => {
       const d = st.groups[g] || {};
       const rep = d.color || (els.find((e) => e.group === g && e.color) || {}).color || textCol;
       const ctl = [
-        props.includes('size') ? `<input class="input sm num" data-k="size" value="${esc(d.size ?? '')}" placeholder="${g === 'markers' ? 'mark' : 'pt'}" title="${g === 'markers' ? 'Marker size' : 'Font size (pt)'}">` : '',
-        props.includes('lw') ? `<input class="input sm num" data-k="lw" value="${esc(d.lw ?? '')}" placeholder="width" title="Line width (pt)">` : '',
-        props.includes('ls') ? `<select class="input sm" data-k="ls" title="Line style">${opt(LINESTYLES, d.ls || '')}</select>` : '',
-        props.includes('alpha') ? `<input class="input sm num" data-k="alpha" value="${esc(d.alpha ?? '')}" placeholder="opacity" title="Opacity, 0 to 1">` : '',
-        props.includes('bold') ? `<select class="input sm" data-k="bold" title="Weight">${opt([['', 'weight'], ['1', 'bold'], ['0', 'normal']], d.bold === undefined ? '' : d.bold ? '1' : '0')}</select>` : '',
+        props.includes('size') ? `<input class="input sm num" data-k="size" value="${esc(d.size ?? '')}" placeholder="${g === 'markers' ? L('Marker', 'mark') : 'pt'}" title="${esc(g === 'markers' ? L('Markergrösse', 'Marker size') : L('Schriftgrösse (pt)', 'Font size (pt)'))}">` : '',
+        props.includes('lw') ? `<input class="input sm num" data-k="lw" value="${esc(d.lw ?? '')}" placeholder="${esc(L('Breite', 'width'))}" title="${esc(L('Linienbreite (pt)', 'Line width (pt)'))}">` : '',
+        props.includes('ls') ? `<select class="input sm" data-k="ls" title="${esc(L('Linienart', 'Line style'))}">${opt(LINESTYLES, d.ls || '')}</select>` : '',
+        props.includes('alpha') ? `<input class="input sm num" data-k="alpha" value="${esc(d.alpha ?? '')}" placeholder="${esc(L('Deckkraft', 'opacity'))}" title="${esc(L('Deckkraft, 0 bis 1', 'Opacity, 0 to 1'))}">` : '',
+        props.includes('bold') ? `<select class="input sm" data-k="bold" title="${esc(L('Schnitt', 'Weight'))}">${opt([['', L('Schnitt', 'weight')], ['1', L('fett', 'bold')], ['0', L('normal', 'normal')]], d.bold === undefined ? '' : d.bold ? '1' : '0')}</select>` : '',
       ].join('');
       return `<div class="cus-el cus-grp${d.hidden ? ' off' : ''}" data-grp="${g}">
-        ${props.includes('hidden') ? `<input type="checkbox" data-k="show" ${d.hidden ? '' : 'checked'} title="Show all">` : '<span class="cus-nochk"></span>'}
-        <input type="color" value="${esc(rep)}" data-k="color" title="Colour of all">
-        <span class="cus-el-name"><b>${esc(label)}</b> <span class="hint">${counts[g]}</span></span><span class="cus-el-ctl">${ctl}</span>
-        <button class="btn xs ghost" data-k="reset" title="As the module draws them" ${Object.keys(d).length ? '' : 'hidden'}>${icon('x')}</button></div>`;
+        ${props.includes('hidden') ? `<input type="checkbox" data-k="show" ${d.hidden ? '' : 'checked'} title="${esc(L('Alle anzeigen', 'Show all'))}" aria-label="${esc(L('Alle anzeigen', 'Show all'))}">` : '<span class="cus-nochk"></span>'}
+        <input type="color" value="${esc(rep)}" data-k="color" title="${esc(L('Farbe aller', 'Colour of all'))}" aria-label="${esc(L('Farbe aller', 'Colour of all'))}">
+        <span class="cus-el-name"><b>${esc(L(GROUP_DE[g] || label, label))}</b> <span class="hint">${counts[g]}</span></span><span class="cus-el-ctl">${ctl}</span>
+        <button class="btn xs ghost" data-k="reset" title="${esc(L('Wie das Modul sie zeichnet', 'As the module draws them'))}" aria-label="${esc(L('Wie das Modul sie zeichnet', 'As the module draws them'))}" ${Object.keys(d).length ? '' : 'hidden'}>${icon('x')}</button></div>`;
     }).join('')}</div>`;
   }
   /** What can be done to all selected elements at once. */
   function selBar() {
-    if (!sel.size) return '<div class="hint cus-selhint">Click rows or elements in the preview to select them; Ctrl adds one, Shift a range.</div>';
-    return `<div class="cus-selbar"><b>${sel.size} selected</b>
-      <button class="btn xs" data-sa="show">Show</button><button class="btn xs" data-sa="hide">Hide</button>
-      <input type="color" data-sa="color" title="Colour of the selected">
-      <input class="input sm num" data-sa="lw" placeholder="width" title="Line width (pt)">
-      <select class="input sm" data-sa="ls" title="Line style">${opt(LINESTYLES, '')}</select>
-      <input class="input sm num" data-sa="size" placeholder="size" title="Font or marker size">
-      <input class="input sm num" data-sa="alpha" placeholder="opacity" title="Opacity, 0 to 1">
-      <button class="btn xs ghost" data-sa="reset" title="As the module draws them">As drawn</button>
-      <button class="btn xs ghost" data-sa="none">Clear selection</button></div>`;
+    if (!sel.size) return `<div class="hint cus-selhint">${L('Zeilen oder Elemente in der Vorschau anklicken, um sie auszuwählen; Strg fügt eines hinzu, Umschalt einen Bereich.', 'Click rows or elements in the preview to select them; Ctrl adds one, Shift a range.')}</div>`;
+    return `<div class="cus-selbar"><b>${sel.size} ${L('ausgewählt', 'selected')}</b>
+      <button class="btn xs" data-sa="show">${L('Anzeigen', 'Show')}</button><button class="btn xs" data-sa="hide">${L('Ausblenden', 'Hide')}</button>
+      <input type="color" data-sa="color" title="${esc(L('Farbe der Auswahl', 'Colour of the selected'))}" aria-label="${esc(L('Farbe der Auswahl', 'Colour of the selected'))}">
+      <input class="input sm num" data-sa="lw" placeholder="${esc(L('Breite', 'width'))}" title="${esc(L('Linienbreite (pt)', 'Line width (pt)'))}">
+      <select class="input sm" data-sa="ls" title="${esc(L('Linienart', 'Line style'))}">${opt(LINESTYLES, '')}</select>
+      <input class="input sm num" data-sa="size" placeholder="${esc(L('Grösse', 'size'))}" title="${esc(L('Schrift- oder Markergrösse', 'Font or marker size'))}">
+      <input class="input sm num" data-sa="alpha" placeholder="${esc(L('Deckkraft', 'opacity'))}" title="${esc(L('Deckkraft, 0 bis 1', 'Opacity, 0 to 1'))}">
+      <button class="btn xs ghost" data-sa="reset" title="${esc(L('Wie das Modul sie zeichnet', 'As the module draws them'))}">${L('Wie gezeichnet', 'As drawn')}</button>
+      <button class="btn xs ghost" data-sa="none">${L('Auswahl aufheben', 'Clear selection')}</button></div>`;
   }
+  const matchText = (c) => L(`${c.matches} ${c.matches === 1 ? 'Treffer' : 'Treffer'} in ${c.labels} ${c.labels === 1 ? 'Beschriftung' : 'Beschriftungen'}`, `${c.matches} match${c.matches === 1 ? '' : 'es'} in ${c.labels} label${c.labels === 1 ? '' : 's'}`);
   function findRows() {
     const c = countMatches(labelTargets(describe, st), find.q, find.cs);
     return `<div class="cus-find">
-      <input class="input sm" data-f="q" value="${esc(find.q)}" placeholder="Find">
-      <input class="input sm" data-f="r" value="${esc(find.r)}" placeholder="Replace with">
-      <label class="hint"><input type="checkbox" data-f="cs" ${find.cs ? 'checked' : ''}> match case</label></div>
-      <div class="row"><span class="hint" data-f="count">${find.q ? `${c.matches} match${c.matches === 1 ? '' : 'es'} in ${c.labels} label${c.labels === 1 ? '' : 's'}` : ''}</span>
-      <button class="btn sm" data-act="replace" ${c.matches ? '' : 'disabled'}>Replace all</button>
-      <button class="btn sm ghost" data-act="unreplace" ${undoReplace ? '' : 'hidden'}>Undo replace</button></div>
-      <div class="hint">Searches texts in the plot, legend names, axis labels and the title, LaTeX as written.</div>`;
+      <input class="input sm" data-f="q" value="${esc(find.q)}" placeholder="${esc(L('Suchen', 'Find'))}" aria-label="${esc(L('Suchen', 'Find'))}">
+      <input class="input sm" data-f="r" value="${esc(find.r)}" placeholder="${esc(L('Ersetzen durch', 'Replace with'))}" aria-label="${esc(L('Ersetzen durch', 'Replace with'))}">
+      <label class="hint"><input type="checkbox" data-f="cs" ${find.cs ? 'checked' : ''}> ${L('Gross-/Kleinschreibung', 'match case')}</label></div>
+      <div class="row"><span class="hint" data-f="count">${find.q ? matchText(c) : ''}</span>
+      <button class="btn sm" data-act="replace" ${c.matches ? '' : 'disabled'}>${L('Alle ersetzen', 'Replace all')}</button>
+      <button class="btn sm ghost" data-act="unreplace" ${undoReplace ? '' : 'hidden'}>${L('Ersetzen rückgängig', 'Undo replace')}</button></div>
+      <div class="hint">${L('Durchsucht Texte im Diagramm, Legendennamen, Achsenbeschriftungen und den Titel, LaTeX wie geschrieben.', 'Searches texts in the plot, legend names, axis labels and the title, LaTeX as written.')}</div>`;
   }
   /** The parts the module says the figure shows (envelope, reference curve, field …): switching one off hides its
    *  elements and drops its words and sources from the caption and its sentences from the methods text. */
@@ -513,13 +517,13 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     const rows = partRows(it, st, describe);
     if (!rows.length) return '';
     const on = rows.filter((r) => r.shown).length;
-    return `<details data-sec="parts"><summary>What the figure shows <span class="hint">${on} of ${rows.length}</span></summary>
-      <div class="cus-parts">${rows.map((r) => `<label class="imp-step ${r.shown ? 'on' : ''}" title="${esc(r.cites.length ? `Cites ${r.cites.join(', ')}` : 'No own sources')}"><input type="checkbox" data-part="${esc(r.id)}" ${r.shown ? 'checked' : ''}><span>${esc(r.label)}</span>${r.cites.length ? `<i class="hint">${r.cites.length} source${r.cites.length === 1 ? '' : 's'}</i>` : ''}</label>`).join('')}</div>
-      <div class="hint">Off: the part is not drawn, the caption no longer names it, and its sources and methods sentences leave the report.</div></details>`;
+    return `<details data-sec="parts"><summary>${L('Was die Abbildung zeigt', 'What the figure shows')} <span class="hint">${on} ${L('von', 'of')} ${rows.length}</span></summary>
+      <div class="cus-parts">${rows.map((r) => `<label class="imp-step ${r.shown ? 'on' : ''}" title="${esc(r.cites.length ? `${L('Zitiert', 'Cites')} ${r.cites.join(', ')}` : L('Keine eigenen Quellen', 'No own sources'))}"><input type="checkbox" data-part="${esc(r.id)}" ${r.shown ? 'checked' : ''}><span>${esc(r.label)}</span>${r.cites.length ? `<i class="hint">${r.cites.length} ${L(r.cites.length === 1 ? 'Quelle' : 'Quellen', r.cites.length === 1 ? 'source' : 'sources')}</i>` : ''}</label>`).join('')}</div>
+      <div class="hint">${L('Aus: der Teil wird nicht gezeichnet, die Legende nennt ihn nicht mehr, und seine Quellen und Methodensätze verlassen den Bericht.', 'Off: the part is not drawn, the caption no longer names it, and its sources and methods sentences leave the report.')}</div></details>`;
   }
   function elementRows() {
     const els = (describe && describe.elements) || [];
-    if (!els.length) return `<div class="hint">${describe ? 'Nothing drawn that can be styled one by one.' : 'The elements appear after the first preview.'}</div>`;
+    if (!els.length) return `<div class="hint">${describe ? L('Nichts gezeichnet, das einzeln gestaltet werden kann.', 'Nothing drawn that can be styled one by one.') : L('Die Elemente erscheinen nach der ersten Vorschau.', 'The elements appear after the first preview.')}</div>`;
     const groups = new Map();
     for (const e of els) {
       const g = e.ax === null || e.ax === undefined ? 'f' : e.ax;
@@ -531,35 +535,35 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       const rows = list.map(elementRow).join('');
       if (!multi) return rows;
       const hidden = list.filter((e) => effective(st, e).hidden).length;
-      return `<details class="cus-elgrp" data-sec="el-${g}"><summary>${g === 'f' ? 'Figure texts' : `Plot ${+g + 1}`} <span class="hint">${list.length} element${list.length === 1 ? '' : 's'}${hidden ? `, ${hidden} hidden` : ''}</span></summary>${rows}</details>`;
+      return `<details class="cus-elgrp" data-sec="el-${g}"><summary>${g === 'f' ? L('Abbildungstexte', 'Figure texts') : `${L('Diagramm', 'Plot')} ${+g + 1}`} <span class="hint">${list.length} ${L(list.length === 1 ? 'Element' : 'Elemente', list.length === 1 ? 'element' : 'elements')}${hidden ? L(`, ${hidden} ausgeblendet`, `, ${hidden} hidden`) : ''}</span></summary>${rows}</details>`;
     }).join('');
   }
   function colorRows() {
     const now = (describe && describe.colors) || {};
-    return FRAME_COLORS.map(([k, l]) => `<label class="cus-col"><input type="color" data-fcol="${k}" value="${esc(st.colors[k] || now[k] || '#000000')}"> ${esc(l)}${st.colors[k] ? ' <span class="hint">changed</span>' : ''}</label>`).join('');
+    return FRAME_COLORS.map(([k, l]) => `<label class="cus-col"><input type="color" data-fcol="${k}" value="${esc(st.colors[k] || now[k] || '#000000')}"> ${esc(l)}${st.colors[k] ? ` <span class="hint">${L('geändert', 'changed')}</span>` : ''}</label>`).join('');
   }
   function axesRows() {
     const ax = ((describe && describe.axes) || []).map((a, i) => ({ a, i })).filter(({ a }) => Object.keys(a).length);
-    if (!ax.length) return '<div class="hint">The axes appear after the first preview.</div>';
+    if (!ax.length) return `<div class="hint">${L('Die Achsen erscheinen nach der ersten Vorschau.', 'The axes appear after the first preview.')}</div>`;
     return ax.map(({ a, i }) => {
       const s = st.axes[i] || {};
       const lim = (v) => (v === undefined || v === null ? '' : sig(v));
-      return `<div class="cus-ax" data-ax="${i}">${ax.length > 1 ? `<div class="hint">Plot ${i + 1}</div>` : ''}
-        <label>x label <input class="input sm" data-k="xlabel" value="${esc(s.xlabel || '')}" placeholder="${esc(plain(a.xlabel))}"></label>
-        <label>y label <input class="input sm" data-k="ylabel" value="${esc(s.ylabel || '')}" placeholder="${esc(plain(a.ylabel))}"></label>
-        <label>x from <input class="input sm num" data-k="xmin" value="${esc(s.xmin ?? '')}" placeholder="${lim(a.xlim && a.xlim[0])}"> to <input class="input sm num" data-k="xmax" value="${esc(s.xmax ?? '')}" placeholder="${lim(a.xlim && a.xlim[1])}"></label>
-        <label>y from <input class="input sm num" data-k="ymin" value="${esc(s.ymin ?? '')}" placeholder="${lim(a.ylim && a.ylim[0])}"> to <input class="input sm num" data-k="ymax" value="${esc(s.ymax ?? '')}" placeholder="${lim(a.ylim && a.ylim[1])}"></label>
-        <span class="cus-checks"><label><input type="checkbox" data-k="xlog" ${s.xlog ? 'checked' : ''}> x log</label>
-        <label><input type="checkbox" data-k="ylog" ${s.ylog ? 'checked' : ''}> y log</label>
-        <label><input type="checkbox" data-k="grid" ${s.grid === false ? '' : s.grid || (s.grid === undefined && a.grid) ? 'checked' : ''}> grid</label></span></div>`;
+      return `<div class="cus-ax" data-ax="${i}">${ax.length > 1 ? `<div class="hint">${L('Diagramm', 'Plot')} ${i + 1}</div>` : ''}
+        <label>${L('x-Beschriftung', 'x label')} <input class="input sm" data-k="xlabel" value="${esc(s.xlabel || '')}" placeholder="${esc(plain(a.xlabel))}"></label>
+        <label>${L('y-Beschriftung', 'y label')} <input class="input sm" data-k="ylabel" value="${esc(s.ylabel || '')}" placeholder="${esc(plain(a.ylabel))}"></label>
+        <label>${L('x von', 'x from')} <input class="input sm num" data-k="xmin" value="${esc(s.xmin ?? '')}" placeholder="${lim(a.xlim && a.xlim[0])}"> ${L('bis', 'to')} <input class="input sm num" data-k="xmax" value="${esc(s.xmax ?? '')}" placeholder="${lim(a.xlim && a.xlim[1])}"></label>
+        <label>${L('y von', 'y from')} <input class="input sm num" data-k="ymin" value="${esc(s.ymin ?? '')}" placeholder="${lim(a.ylim && a.ylim[0])}"> ${L('bis', 'to')} <input class="input sm num" data-k="ymax" value="${esc(s.ymax ?? '')}" placeholder="${lim(a.ylim && a.ylim[1])}"></label>
+        <span class="cus-checks"><label><input type="checkbox" data-k="xlog" ${s.xlog ? 'checked' : ''}> ${L('x logarithmisch', 'x log')}</label>
+        <label><input type="checkbox" data-k="ylog" ${s.ylog ? 'checked' : ''}> ${L('y logarithmisch', 'y log')}</label>
+        <label><input type="checkbox" data-k="grid" ${s.grid === false ? '' : s.grid || (s.grid === undefined && a.grid) ? 'checked' : ''}> ${L('Gitter', 'grid')}</label></span></div>`;
     }).join('');
   }
   const pct = (v) => Math.round((v || 0) * 1000) / 10;
   function cropRows() {
     const c = st.crop || [0, 0, 0, 0];
-    return `<div class="cus-grid">${['left', 'top', 'right', 'bottom'].map((s, k) => `<label>Cut ${s} (%) <input class="input sm num" data-crop="${k}" value="${pct(c[k]) || ''}" placeholder="0"></label>`).join('')}</div>
-      <div class="row"><button class="btn sm" data-act="crop">${cropMode ? 'Done cropping' : 'Crop on the preview'}</button>
-      <button class="btn sm ghost" data-act="uncrop" ${st.crop ? '' : 'disabled'}>No crop</button></div>`;
+    return `<div class="cus-grid">${[L('links', 'left'), L('oben', 'top'), L('rechts', 'right'), L('unten', 'bottom')].map((s, k) => `<label>${L('Zuschnitt', 'Cut')} ${s} (%) <input class="input sm num" data-crop="${k}" value="${pct(c[k]) || ''}" placeholder="0"></label>`).join('')}</div>
+      <div class="row"><button class="btn sm" data-act="crop">${cropMode ? L('Zuschneiden beenden', 'Done cropping') : L('In der Vorschau zuschneiden', 'Crop on the preview')}</button>
+      <button class="btn sm ghost" data-act="uncrop" ${st.crop ? '' : 'disabled'}>${L('Kein Zuschnitt', 'No crop')}</button></div>`;
   }
   function syncCropInputs() {
     const c = st.crop || [0, 0, 0, 0];
@@ -568,61 +572,61 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   function placeRows() {
     const w = place.width === 'full' ? 100 : place.width ? Math.round(place.width * 100) : Math.round((+it.width || 0.9) * 100);
     return `<div class="cus-grid">
-      <label class="cus-span">Width <span class="row cus-plw"><input type="range" min="10" max="100" step="5" data-pl="width" value="${w}" ${place.width === 'full' ? 'disabled' : ''}> <span class="hint" data-plw>${place.width === 'full' ? 'page' : `${w} %${place.width ? '' : ' (as inserted)'}`}</span></span></label>
-      <label class="cus-span cus-check"><input type="checkbox" data-pl="full" ${place.width === 'full' ? 'checked' : ''}> across both columns (figure*)</label>
-      <label>Position <select class="input sm" data-pl="pos">${opt([['', 'as inserted (htbp)'], ...PLACE_POS], place.pos)}</select></label>
-      <label>Alignment <select class="input sm" data-pl="align">${opt([['', 'as inserted (centred)'], ...PLACE_ALIGN], place.align)}</select></label></div>
-      <div class="hint">Applied where this variant is in your text when you save, and used when you insert it. To change a figure already in the text, right-click it there and choose Customise.</div>`;
+      <label class="cus-span">${L('Breite', 'Width')} <span class="row cus-plw"><input type="range" min="10" max="100" step="5" data-pl="width" value="${w}" ${place.width === 'full' ? 'disabled' : ''}> <span class="hint" data-plw>${place.width === 'full' ? L('Seite', 'page') : `${w} %${place.width ? '' : L(' (wie eingefügt)', ' (as inserted)')}`}</span></span></label>
+      <label class="cus-span cus-check"><input type="checkbox" data-pl="full" ${place.width === 'full' ? 'checked' : ''}> ${L('über beide Spalten (figure*)', 'across both columns (figure*)')}</label>
+      <label>${L('Position', 'Position')} <select class="input sm" data-pl="pos">${opt([['', L('wie eingefügt', 'as inserted')], ...PLACE_POS.map(([v, en, de]) => [v, L(de, en)])], place.pos)}</select></label>
+      <label>${L('Ausrichtung', 'Alignment')} <select class="input sm" data-pl="align">${opt([['', L('wie eingefügt (zentriert)', 'as inserted (centred)')], ...PLACE_ALIGN.map(([v, en, de]) => [v, L(de, en)])], place.align)}</select></label></div>
+      <div class="hint">${L('Wird beim Speichern dort angewendet, wo diese Variante in deinem Text steht, und beim Einfügen verwendet. Um eine Abbildung zu ändern, die schon im Text steht, klicke dort mit der rechten Maustaste und wähle «Anpassen».', 'Applied where this variant is in your text when you save, and used when you insert it. To change a figure already in the text, right-click it there and choose Customise.')}</div>`;
   }
 
   function render() {
     const open = new Set([...form.querySelectorAll('details[open]')].map((d) => d.dataset.sec));
-    const capRow = kind === 'text' ? '' : `<label class="cus-cap">Caption <span class="hint">LaTeX; keep <code>\\cite{…}</code> for the sources</span>
+    const capRow = kind === 'text' ? '' : `<label class="cus-cap">${L('Legende', 'Caption')} <span class="hint">${L('LaTeX; <code>\\cite{…}</code> für die Quellen beibehalten', 'LaTeX; keep <code>\\cite{…}</code> for the sources')}</span>
       <textarea class="input" rows="3" data-cap>${esc(caption)}</textarea></label>`;
     let parts = '';
     if (kind === 'figure') {
       parts = canStyle ? `
-        <label>Journal or layout <select class="input sm" data-st="preset">${opt(PRESETS, st.preset)}</select></label>
+        <label>${L('Zeitschrift oder Layout', 'Journal or layout')} <select class="input sm" data-st="preset">${opt(PRESETS, st.preset)}</select></label>
         ${partsBlock()}
-        <details data-sec="size"><summary>Size and font</summary><div class="cus-grid">
-          <label>Width (mm) <input class="input sm num" data-st="width_mm" value="${esc(st.width_mm)}" placeholder="${describe ? describe.width_mm : ''}"></label>
-          <label>Height/width <input class="input sm num" data-st="aspect" value="${esc(st.aspect)}" placeholder="${describe ? describe.aspect : ''}"></label>
-          <label>Font <select class="input sm" data-st="font">${fontOptions()}</select></label>
-          <label>Font size (pt) <input class="input sm num" data-st="font_size" value="${esc(st.font_size)}"></label>
-          <label>Line width (pt) <input class="input sm num" data-st="line_width" value="${esc(st.line_width)}"></label></div></details>
-        <details data-sec="elements"><summary>Lines, labels and areas</summary>
-          <label>Palette for named series <select class="input sm" data-st="palette">${opt(PALETTES, st.palette)}</select></label>
+        <details data-sec="size"><summary>${L('Grösse und Schrift', 'Size and font')}</summary><div class="cus-grid">
+          <label>${L('Breite (mm)', 'Width (mm)')} <input class="input sm num" data-st="width_mm" value="${esc(st.width_mm)}" placeholder="${describe ? describe.width_mm : ''}"></label>
+          <label>${L('Höhe/Breite', 'Height/width')} <input class="input sm num" data-st="aspect" value="${esc(st.aspect)}" placeholder="${describe ? describe.aspect : ''}"></label>
+          <label>${L('Schrift', 'Font')} <select class="input sm" data-st="font">${fontOptions()}</select></label>
+          <label>${L('Schriftgrösse (pt)', 'Font size (pt)')} <input class="input sm num" data-st="font_size" value="${esc(st.font_size)}"></label>
+          <label>${L('Linienbreite (pt)', 'Line width (pt)')} <input class="input sm num" data-st="line_width" value="${esc(st.line_width)}"></label></div></details>
+        <details data-sec="elements"><summary>${L('Linien, Beschriftungen und Flächen', 'Lines, labels and areas')}</summary>
+          <label>${L('Palette für benannte Serien', 'Palette for named series')} <select class="input sm" data-st="palette">${opt(PALETTES, st.palette)}</select></label>
           ${groupRows()}
-          <div class="hint">One by one: tick to show, pick a colour, rename or change the text.</div>
+          <div class="hint">${L('Einzeln: ankreuzen zum Anzeigen, Farbe wählen, umbenennen oder Text ändern.', 'One by one: tick to show, pick a colour, rename or change the text.')}</div>
           ${selBar()}
           <div class="cus-els">${elementRows()}</div>${seriesRows()}</details>
-        <details data-sec="find"><summary>Find and replace in labels</summary>${findRows()}</details>
-        <details data-sec="colour"><summary>Frame colours</summary><div class="cus-fcols">${colorRows()}</div>
-          <button class="btn sm ghost" data-act="nocolors" ${Object.keys(st.colors).length ? '' : 'disabled'}>Module colours</button></details>
-        <details data-sec="axes"><summary>Axes, zoom, legend and title</summary>
-          <div class="hint">Drag a box on the preview to show only that area; the limits below change with it.</div>
-          <button class="btn sm ghost" data-act="unzoom">Reset zoom</button>
+        <details data-sec="find"><summary>${L('Suchen und Ersetzen in Beschriftungen', 'Find and replace in labels')}</summary>${findRows()}</details>
+        <details data-sec="colour"><summary>${L('Rahmenfarben', 'Frame colours')}</summary><div class="cus-fcols">${colorRows()}</div>
+          <button class="btn sm ghost" data-act="nocolors" ${Object.keys(st.colors).length ? '' : 'disabled'}>${L('Modulfarben', 'Module colours')}</button></details>
+        <details data-sec="axes"><summary>${L('Achsen, Zoom, Legende und Titel', 'Axes, zoom, legend and title')}</summary>
+          <div class="hint">${L('Ziehe einen Rahmen auf der Vorschau, um nur diesen Bereich zu zeigen; die Grenzen unten ändern sich mit.', 'Drag a box on the preview to show only that area; the limits below change with it.')}</div>
+          <button class="btn sm ghost" data-act="unzoom">${L('Zoom zurücksetzen', 'Reset zoom')}</button>
           <div class="cus-axes">${axesRows()}</div>
           <div class="cus-grid">
-            <label>Legend <select class="input sm" data-lg="show">${opt([['', 'as drawn'], ['1', 'show'], ['0', 'hide']], st.legend.show === undefined ? '' : st.legend.show ? '1' : '0')}</select></label>
-            <label>Position <select class="input sm" data-lg="loc">${opt([['', 'as drawn'], ...LOCS.map((l) => [l, l])], st.legend.loc || '')}</select></label>
-            <label><input type="checkbox" data-lg="frame" ${st.legend.frame ? 'checked' : ''}> frame</label>
-            <label>Title <input class="input sm" data-st="title" value="${esc(st.title)}" placeholder="${esc(describe ? plain(describe.title) : '')}" ${st.noTitle ? 'disabled' : ''}></label>
-            <label><input type="checkbox" data-st="noTitle" ${st.noTitle ? 'checked' : ''}> no title</label></div></details>
-        <details data-sec="crop"><summary>Crop</summary>${cropRows()}</details>`
-        : '<div class="hint">This result has no stored measurement, so the module cannot redraw the figure. You can still change the caption and the placement.</div>';
-      parts += `<details data-sec="place"><summary>Place in the document</summary>${placeRows()}</details>`;
+            <label>${L('Legende', 'Legend')} <select class="input sm" data-lg="show">${opt([['', L('wie gezeichnet', 'as drawn')], ['1', L('anzeigen', 'show')], ['0', L('ausblenden', 'hide')]], st.legend.show === undefined ? '' : st.legend.show ? '1' : '0')}</select></label>
+            <label>${L('Position', 'Position')} <select class="input sm" data-lg="loc">${opt([['', L('wie gezeichnet', 'as drawn')], ...LOCS.map((l) => [l, L(LOC_DE[l] || l, l)])], st.legend.loc || '')}</select></label>
+            <label><input type="checkbox" data-lg="frame" ${st.legend.frame ? 'checked' : ''}> ${L('Rahmen', 'frame')}</label>
+            <label>${L('Titel', 'Title')} <input class="input sm" data-st="title" value="${esc(st.title)}" placeholder="${esc(describe ? plain(describe.title) : '')}" ${st.noTitle ? 'disabled' : ''}></label>
+            <label><input type="checkbox" data-st="noTitle" ${st.noTitle ? 'checked' : ''}> ${L('kein Titel', 'no title')}</label></div></details>
+        <details data-sec="crop"><summary>${L('Zuschneiden', 'Crop')}</summary>${cropRows()}</details>`
+        : `<div class="hint">${L('Dieses Ergebnis hat keine gespeicherte Messung, daher kann das Modul die Abbildung nicht neu zeichnen. Legende und Platzierung kannst du weiterhin ändern.', 'This result has no stored measurement, so the module cannot redraw the figure. You can still change the caption and the placement.')}</div>`;
+      parts += `<details data-sec="place"><summary>${L('Platzierung im Dokument', 'Place in the document')}</summary>${placeRows()}</details>`;
     } else if (kind === 'table') {
-      parts = `<div class="cus-cols"><div class="hint">Columns to keep</div><div class="cus-collist">${icon('loader')}</div></div>
-        <label>Decimals of plain numbers <input class="input sm num" data-digits value="${esc(table.digits)}" placeholder="as computed"></label>`;
+      parts = `<div class="cus-cols"><div class="hint">${L('Beizubehaltende Spalten', 'Columns to keep')}</div><div class="cus-collist">${icon('loader')}</div></div>
+        <label>${L('Dezimalstellen einfacher Zahlen', 'Decimals of plain numbers')} <input class="input sm num" data-digits value="${esc(table.digits)}" placeholder="${esc(L('wie berechnet', 'as computed'))}"></label>`;
     } else {
-      parts = `<label class="cus-text">Text <span class="hint">LaTeX; this variant keeps your wording when the original is refreshed</span>
+      parts = `<label class="cus-text">${L('Text', 'Text')} <span class="hint">${L('LaTeX; diese Variante behält deine Formulierung, wenn das Original aktualisiert wird', 'LaTeX; this variant keeps your wording when the original is refreshed')}</span>
         <textarea class="input mono" rows="16" data-text>${esc(text ?? '')}</textarea></label>`;
     }
     form.innerHTML = `${capRow}${parts}
-      <fieldset class="cus-mode"><legend>Keep the variant</legend>
-        <label title="Refresh of the original redraws this variant with the new data"><input type="radio" name="cus-mode" value="live" ${mode === 'live' ? 'checked' : ''}> live: follows the original</label>
-        <label title="Frozen as it is now; refresh it on its own when you want"><input type="radio" name="cus-mode" value="snapshot" ${mode === 'snapshot' ? 'checked' : ''}> snapshot: stays as it is</label></fieldset>`;
+      <fieldset class="cus-mode"><legend>${L('Variante behalten', 'Keep the variant')}</legend>
+        <label title="${esc(L('Aktualisieren des Originals zeichnet diese Variante mit den neuen Daten neu', 'Refresh of the original redraws this variant with the new data'))}"><input type="radio" name="cus-mode" value="live" ${mode === 'live' ? 'checked' : ''}> ${L('live: folgt dem Original', 'live: follows the original')}</label>
+        <label title="${esc(L('Eingefroren wie jetzt; aktualisiere sie einzeln, wenn du möchtest', 'Frozen as it is now; refresh it on its own when you want'))}"><input type="radio" name="cus-mode" value="snapshot" ${mode === 'snapshot' ? 'checked' : ''}> ${L('Momentaufnahme: bleibt wie sie ist', 'snapshot: stays as it is')}</label></fieldset>`;
     form.querySelectorAll('details').forEach((d) => { if (open.has(d.dataset.sec)) d.open = true; });
     wire();
   }
@@ -768,7 +772,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       el.oninput = () => {
         find[k] = el.type === 'checkbox' ? el.checked : el.value;
         const c = countMatches(labelTargets(describe, st), find.q, find.cs);
-        form.querySelector('[data-f=count]').textContent = find.q ? `${c.matches} match${c.matches === 1 ? '' : 'es'} in ${c.labels} label${c.labels === 1 ? '' : 's'}` : '';
+        form.querySelector('[data-f=count]').textContent = find.q ? matchText(c) : '';
         form.querySelector('[data-act=replace]').disabled = !c.matches;
       };
     });
@@ -814,7 +818,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     act('replace', () => {
       undoReplace = JSON.stringify({ elements: st.elements, axes: st.axes, title: st.title });
       const n = replaceAll(st, labelTargets(describe, st), find.q, find.r, find.cs);
-      toast(`Replaced in ${n} label${n === 1 ? '' : 's'}`, 'ok', 3000);
+      toast(L(`In ${n} ${n === 1 ? 'Beschriftung' : 'Beschriftungen'} ersetzt`, `Replaced in ${n} label${n === 1 ? '' : 's'}`), 'ok', 3000);
       render();
       schedule();
     });
@@ -859,7 +863,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       const cols = tableColumns(tex);
       box.innerHTML = cols.length
         ? cols.map((c, i) => `<label class="imp-step ${table.hide.has(i) ? '' : 'on'}"><input type="checkbox" data-col="${i}" ${table.hide.has(i) ? '' : 'checked'}><span>${esc(c)}</span></label>`).join('')
-        : '<div class="hint">The columns of this table cannot be read; only the decimals can change.</div>';
+        : `<div class="hint">${L('Die Spalten dieser Tabelle können nicht gelesen werden; nur die Dezimalstellen lassen sich ändern.', 'The columns of this table cannot be read; only the decimals can change.')}</div>`;
       box.querySelectorAll('[data-col]').forEach((c) => (c.onchange = () => {
         if (c.checked) table.hide.delete(+c.dataset.col);
         else table.hide.add(+c.dataset.col);
@@ -882,11 +886,11 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   }
   render();
   if (kind === 'table') fillTable();
-  if (kind === 'text') pv.innerHTML = '<div class="hint">Edit the text on the right. The original text stays in its result.</div>';
+  if (kind === 'text') pv.innerHTML = `<div class="hint">${L('Bearbeite den Text rechts. Der Originaltext bleibt in seinem Ergebnis.', 'Edit the text on the right. The original text stays in its result.')}</div>`;
   if (kind === 'figure') {
     // first the figure as the module draws it (element keys, axes), then with the stored style if any
     pv.innerHTML = `<img alt="" src="${esc(fileUrl(projectId, `lab/${slug}/${(isFork ? (man.items.find((i) => i.id === itemId) || it) : it).preview || it.file}`))}&v=${encodeURIComponent(man.updated)}">`;
-    if (canStyle) stateEl.innerHTML = `${icon('loader')} Reading the figure…`;
+    if (canStyle) stateEl.innerHTML = `${icon('loader')} ${L('Abbildung wird gelesen…', 'Reading the figure…')}`;
     if (canStyle) api('POST', `${base}/${origSlug}/preview`, { item: itemId, style: {} })
       .then((r) => {
         describe = r.describe;
@@ -895,7 +899,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
         if (Object.keys(buildSpec(st)).length) runPreview();
         else if (r.png || r.svg) {
           showResult(r);
-          stateEl.textContent = r.svg ? 'Drag a box on the plot to zoom, click an element to select it' : 'Drag a box on the plot to zoom';
+          stateEl.textContent = r.svg ? L('Rahmen im Diagramm zum Zoomen ziehen, Element zum Auswählen anklicken', 'Drag a box on the plot to zoom, click an element to select it') : L('Rahmen im Diagramm zum Zoomen ziehen', 'Drag a box on the plot to zoom');
         }
       })
       .catch((e) => (stateEl.textContent = e.message));
@@ -911,16 +915,16 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     if (isFork && !asNew) payload.target = slug;
     const out = await api('POST', `${base}/${origSlug}/fork`, payload);
     if (reloadFromDisk) await reloadFromDisk(`lab/${out.slug}/`).catch(() => {});
-    toast(`${isFork && !asNew ? 'Variant updated' : 'Variant saved'}: ${plain(out.title)}`, 'ok', 4000);
+    toast(`${isFork && !asNew ? L('Variante aktualisiert', 'Variant updated') : L('Variante gespeichert', 'Variant saved')}: ${plain(out.title)}`, 'ok', 4000);
     return { slug: out.slug, item: itemId, bundle: out };
   }
 
   let result = null;
-  const buttons = [{ label: 'Cancel', value: null }];
-  if (isFork) buttons.push({ label: 'Save as new variant', value: 'new' });
-  buttons.push({ label: isFork ? 'Save changes' : 'Save as variant', value: 'save', cls: 'primary' });
+  const buttons = [{ label: L('Abbrechen', 'Cancel'), value: null }];
+  if (isFork) buttons.push({ label: L('Als neue Variante speichern', 'Save as new variant'), value: 'new' });
+  buttons.push({ label: isFork ? L('Änderungen speichern', 'Save changes') : L('Als Variante speichern', 'Save as variant'), value: 'save', cls: 'primary' });
   await modal({
-    title: `Customise ${kind === 'figure' ? 'figure' : kind === 'table' ? 'table' : 'text'}: ${plain(it.caption || it.title || it.id).slice(0, 60)}`,
+    title: `${kind === 'figure' ? L('Abbildung anpassen', 'Customise figure') : kind === 'table' ? L('Tabelle anpassen', 'Customise table') : L('Text anpassen', 'Customise text')}: ${plain(it.caption || it.title || it.id).slice(0, 60)}`,
     body,
     wide: true,
     buttons,

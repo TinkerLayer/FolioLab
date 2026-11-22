@@ -9,8 +9,8 @@
   "color": "#d93025",
   "status": "ready",
   "order": 10,
-  "version": "1.5.0",
-  "accepts": [".flps"],
+  "version": "1.7.1",
+  "accepts": [".flps", ".csv", ".tsv", ".txt"],
   "produces": ["figure", "table", "values", "data", "citation", "text"],
   "runtime": {
     "type": "python",

@@ -31,7 +31,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+body > * { min-width: 0; }
 button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -73,6 +74,8 @@ h4:first-child { margin-top: 0; }
 .f.big { font-size: 19px; }
 .f i { font-style: italic; }
 .f sup, .f sub { font-size: 70%; line-height: 0; }
+.f sup, .tplpan sup { margin-left: .16em; }              /* Abstand zum kursiven Buchstaben davor */
+.f .bigop sup, .tplpan .bigop sup { margin-left: 0; }
 .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 2px; }
 .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 3px 1px; }
 .frac > span:last-child { padding: 1px 3px 0; }
@@ -189,6 +192,9 @@ main { min-height: 0; display: grid; }
 .line.hasdisp:not(.editing) .disp { display: block; }
 .line.hasdisp:not(.editing) .lsrc { display: none; }
 .line .lres { text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 46vw; overflow-x: auto; }
+.line.wideres .lmain { grid-column: 2 / 4; }
+.line.wideres .lres { grid-column: 2 / 4; grid-row: 2; text-align: left; white-space: normal; max-width: none; padding: 0 6px 2px; overflow-wrap: anywhere; }
+.line.wideres .lres .f { white-space: normal; }
 .line .lres .u { color: var(--muted); font-size: 13px; margin-left: 3px; }
 .line .lerr { grid-column: 2 / 6; }
 .line .lerr:empty { display: none; }
@@ -289,6 +295,7 @@ table.vars td.src { font-size: 11.5px; color: var(--muted); width: 110px; }
 table.vars td.l { min-width: 80px; }
 table.vars tr.tgt td { background: var(--accent-soft); }
 table.vars tr.miss td.src { color: var(--err-ink); }
+table.vars tr.refu select.unit { visibility: hidden; }
 .res { margin-top: 6px; padding: 7px 10px; border-radius: 8px; background: var(--soft); overflow-x: auto; }
 .res .line2 { margin: 3px 0; }
 .res .val { font-size: 17px; font-weight: 650; }
@@ -422,6 +429,9 @@ table.xt th.tadd, table.xt td:last-child { border: 0; background: transparent; }
 .gctl .zg button:last-child { border-radius: 0 0 6px 6px; }
 .gpop { position: absolute; right: 60px; top: 12px; width: 300px; max-height: calc(100% - 24px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 26px rgba(0,0,0,.2); padding: 12px; z-index: 6; }
 .gpop label { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.gpop details { margin: 2px 0; }
+.gpop details > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin: 6px 0 4px; color: var(--muted); }
+.gpop details[open] > summary { color: var(--ink); }
 .gpop .vg { display: grid; grid-template-columns: 1fr auto 1fr; gap: 5px; align-items: center; font-family: "Cambria Math", serif; }
 .gpop .vg input { width: 100%; text-align: center; }
 .gpop input.full, .gpop select.full { width: 100%; margin-top: 4px; }
@@ -522,7 +532,7 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
     Rechner
   </div>
   <span id="crumbs"></span>
-  <nav class="tabs" aria-label="Bereiche" data-lov-detail>
+  <nav class="tabs" aria-label="Bereiche" data-i18n-label="rc.areas" data-lov-detail>
     <button data-tab="work" class="sel" data-i18n="rc.tab_work">Rechnen</button>
     <button data-tab="plot" data-i18n="rc.tab_plot">Grafik</button>
     <button data-tab="mat" data-i18n="rc.tab_mat">Matrizen</button>
@@ -540,9 +550,10 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
       <button id="envBtn" data-i18n="rc.envs" data-i18n-title="rc.envs_t" title="Umgebungen des Projekts umbenennen, löschen oder wechseln">Umgebungen verwalten …</button>
       <button id="saveBtn" data-i18n="rc.save" data-i18n-title="rc.save_t" title="Arbeitsstand als JSON-Datei speichern (Strg+S)">Als Datei speichern</button>
       <button id="loadBtn" data-i18n="rc.load" data-i18n-title="rc.load_t" title="Arbeitsstand aus einer JSON-Datei laden">Aus Datei laden …</button>
+      <button id="csvBtn" data-i18n="rc.csv" data-i18n-title="rc.csv_t" title="Alle Ergebnisse der Rechenzeilen und Grössen als CSV-Datei (Listen und Matrizen: eine Zeile je Eintrag)">Ergebnisse als CSV</button>
+      <button id="pngBtn" data-i18n="rc.png" data-i18n-title="rc.png_t" title="Das Diagramm, wie es gerade auf dem Reiter Grafik steht, als PNG-Bild">Grafik als Bild (PNG)</button>
     </div>
   </details>
-  <input type="file" id="loadFile" accept=".json,application/json" hidden>
   <span id="langSw"></span>
   <button id="labBtn" class="primary" hidden data-lov-detail data-i18n="rc.lab" data-i18n-title="rc.lab_t" title="Rechenweg, Variablen, Diagramme und Rechenzeilen in einen Folio Lab Bericht übernehmen">Zum Bericht …</button>
 </header>
@@ -554,9 +565,7 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
       <button class="vrail" id="varRail" type="button" data-i18n-title="rc.var_open_t" title="Variablen einblenden"></button>
       <div class="vh">
         <div class="row" style="margin:0"><button class="ghost" id="varFold" type="button" data-i18n-title="rc.var_fold_t" title="Variablen einklappen">◂</button><b data-i18n="rc.vars">Variablen</b><span class="grow"></span><button class="primary" id="varAdd" data-i18n="rc.var_add">+ Variable</button></div>
-        <div class="small" style="margin-top:4px">Name frei wählen (<i>v</i>, Geschwindigkeit, Dicke Blech …), Wert und Einheit
-          eintragen: Die Rolle in den Formeln wird aus Name und Einheit erkannt und lässt sich unter <b>ändern</b> anpassen.
-          Unter <b>gilt in</b> wählen Sie die Blätter, auf denen die Variable eingesetzt wird.</div>
+        <div class="small" style="margin-top:4px" data-i18n-html="rc.var_help"></div>
       </div>
       <div id="varList"></div>
       <div class="vmats" id="vMats"></div>
@@ -574,19 +583,19 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
 
     <aside id="lib" data-size-col="lib" data-size-edge="left">
       <div class="libhead">
-        <nav class="minitabs"><button data-lt="eq" class="sel">Formeln</button><button data-lt="fn">Funktionen</button><button data-lt="mat" data-i18n="rc.lt_mat" data-i18n-title="rc.lt_mat_t" title="Werkstoffdatenbank: Kennwerte mit Quelle">Werkstoffe</button></nav>
-        <span class="grow"></span><button class="ghost" id="libClose" title="Schliessen">✕</button>
+        <nav class="minitabs"><button data-lt="eq" class="sel" data-i18n="rc.lt_eq">Formeln</button><button data-lt="fn" data-i18n="rc.lt_fn">Funktionen</button><button data-lt="mat" data-i18n="rc.lt_mat" data-i18n-title="rc.lt_mat_t" title="Werkstoffdatenbank: Kennwerte mit Quelle">Werkstoffe</button></nav>
+        <span class="grow"></span><button class="ghost" id="libClose" data-i18n-title="rc.close" title="Schliessen">✕</button>
       </div>
       <div class="libtarget small" id="libTarget"></div>
       <div id="libEq">
-        <div class="top"><input id="libSearch" placeholder="Formel suchen: Spannung, Reynolds, K_I, Abbe …">
-          <div class="small" style="margin-top:5px">Klick legt die Formel als Karte auf dem markierten Blatt an. <b>auto</b> = wird zum Ableiten benutzt.</div></div>
+        <div class="top"><input id="libSearch" data-i18n-placeholder="rc.lib_search" placeholder="Formel suchen: Spannung, Reynolds, K_I, Abbe …">
+          <div class="small" style="margin-top:5px"><span data-i18n-html="rc.lib_hint"></span> <a href="#" id="libNewEq" hidden data-i18n="rc.lib_neweq">Eigene Gleichung …</a></div></div>
         <div id="libTree"></div>
       </div>
       <div id="libFn" hidden>
-        <div class="small">Klick fügt in die zuletzt benutzte Eingabezeile ein.</div>
-        <h4 style="margin-top:10px">Konstanten</h4><div class="chips" id="constChips"></div>
-        <h4>Funktionen</h4><div id="funcRef"></div>
+        <div class="small" data-i18n="rc.libfn_hint">Klick fügt in die zuletzt benutzte Eingabezeile ein.</div>
+        <h4 style="margin-top:10px" data-i18n="rc.consts">Konstanten</h4><div class="chips" id="constChips"></div>
+        <h4 data-i18n="rc.funcs">Funktionen</h4><div id="funcRef"></div>
       </div>
       <div id="libMat" hidden>
         <div class="top"><input id="wkSearch" data-i18n-placeholder="rc.wk_ph" placeholder="Werkstoff suchen: 1.4301, PE-HD, Al2O3, Kupfer …" autocomplete="off" spellcheck="false">
@@ -601,14 +610,14 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
   <section class="pane" id="p-plot">
     <div class="xl" data-symscope=".xnew" data-size-col="xl">
       <div class="xtools">
-        <button class="ghost big" id="xAdd" title="Hinzufügen: Ausdruck, Tabelle, Formelkurve">+</button>
+        <button class="ghost big" id="xAdd" data-i18n-title="rc.x_add_t" title="Hinzufügen: Ausdruck, Tabelle, Formelkurve">+</button>
         <span class="grow"></span>
         <button class="ghost symbtn" data-i18n-title="rc.sym_t">∫Σπ</button>
-        <button class="ghost" id="xHelpBtn" title="Schreibweisen">?</button>
-        <button class="ghost" id="xClear" title="Alle Zeilen entfernen">Leeren</button>
+        <button class="ghost" id="xHelpBtn" data-i18n-title="rc.x_help_t" title="Schreibweisen">?</button>
+        <button class="ghost" id="xClear" data-i18n="rc.x_clear" data-i18n-title="rc.x_clear_t" title="Alle Zeilen entfernen">Leeren</button>
       </div>
       <div class="menu" id="xAddMenu" hidden style="left:6px; top:42px">
-        <button data-xadd="expr">Ausdruck</button><button data-xadd="table">Tabelle</button><button data-xadd="dataset" data-i18n="rc.ds_add">Tabelle aus Datensatz …</button><button data-xadd="curve">Formelkurve (aus einer Formelkarte)</button>
+        <button data-xadd="expr" data-i18n="rc.x_expr">Ausdruck</button><button data-xadd="table" data-i18n="rc.x_table">Tabelle</button><button data-xadd="dataset" data-i18n="rc.ds_add">Tabelle aus Datensatz …</button><button data-xadd="curve" data-i18n="rc.x_curve">Formelkurve (aus einer Formelkarte)</button>
       </div>
       <div class="menu xhelp" id="xHelp" hidden style="left:6px; top:42px; right:6px"></div>
       <div class="menu" id="colorPop" hidden></div>
@@ -616,31 +625,31 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
     </div>
     <div class="stage" id="stage">
       <canvas id="gcv"></canvas>
-      <div id="gHint" hidden>Links einen Ausdruck eingeben, z. B. <b>y = x^2</b></div>
+      <div id="gHint" hidden data-i18n-html="rc.g_hint"></div>
       <div class="gctl">
-        <button id="gSet" title="Diagramm-Einstellungen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></button>
-        <div class="zg"><button id="gIn" title="Vergrössern">+</button><button id="gOut" title="Verkleinern">−</button></div>
-        <button id="gHome" title="Standardansicht"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
-        <button id="gSnap" title="Diagramm für den Bericht merken"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2.5h6L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+        <button id="gSet" data-i18n-title="rc.g_set_t" title="Diagramm-Einstellungen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></button>
+        <div class="zg"><button id="gIn" data-i18n-title="rc.g_in" title="Vergrössern">+</button><button id="gOut" data-i18n-title="rc.g_out" title="Verkleinern">−</button></div>
+        <button id="gHome" data-i18n-title="rc.g_home" title="Standardansicht"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
+        <button id="gSnap" data-i18n-title="rc.g_snap_t" title="Diagramm für den Bericht merken"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2.5h6L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
       </div>
       <div class="gpop" id="gSetPop" hidden>
-        <h4>Darstellung</h4>
-        <label><input type="checkbox" id="sGrid"> Gitter</label>
-        <label><input type="checkbox" id="sNums"> Achsenzahlen</label>
-        <label><input type="checkbox" id="sSquare"> gleiche Skalierung von x und y</label>
-        <h4>Ausschnitt</h4>
-        <div class="vg"><input id="vx0"><span>≤ <i>x</i> ≤</span><input id="vx1"><input id="vy0"><span>≤ <i>y</i> ≤</span><input id="vy1"></div>
-        <h4>Variablen im Diagramm</h4>
-        <select id="sEnv" class="full"></select>
-        <div class="small" style="margin-top:4px">Ihre Variablen stehen in den Ausdrücken in SI-Einheiten zur Verfügung (z. B. <i>y</i> = <i>v</i>·<i>x</i>).</div>
-        <h4>Beschriftung für den Bericht</h4>
-        <input id="pTitle" class="full" placeholder="Titel">
-        <input id="pXl" class="full" placeholder="x-Achse">
-        <input id="pYl" class="full" placeholder="y-Achse">
-        <h4>Für den Bericht</h4>
-        <div class="small">Ohne gemerkte Diagramme wird die aktuelle Ansicht übernommen.</div>
-        <div class="row"><button id="snapBtn">Aktuelle Ansicht merken</button></div>
-        <div id="snapList" class="chips" style="margin-top:6px"></div>
+        <details class="lab-fold" data-fold="gp-view" open><summary data-i18n="rc.gp_view">Darstellung</summary>
+          <label><input type="checkbox" id="sGrid"> <span data-i18n="rc.gp_grid">Gitter</span></label>
+          <label><input type="checkbox" id="sNums"> <span data-i18n="rc.gp_nums">Achsenzahlen</span></label>
+          <label><input type="checkbox" id="sSquare"> <span data-i18n="rc.gp_square">gleiche Skalierung von x und y</span></label></details>
+        <details class="lab-fold" data-fold="gp-range"><summary data-i18n="rc.gp_range">Ausschnitt</summary>
+          <div class="vg"><input id="vx0"><span>≤ <i>x</i> ≤</span><input id="vx1"><input id="vy0"><span>≤ <i>y</i> ≤</span><input id="vy1"></div></details>
+        <details class="lab-fold" data-fold="gp-vars"><summary data-i18n="rc.gp_vars">Variablen im Diagramm</summary>
+          <select id="sEnv" class="full"></select>
+          <div class="small" style="margin-top:4px" data-i18n-html="rc.gp_vars_hint"></div></details>
+        <details class="lab-fold" data-fold="gp-label"><summary data-i18n="rc.gp_label">Beschriftung für den Bericht</summary>
+          <input id="pTitle" class="full" data-i18n-placeholder="rc.gp_title" placeholder="Titel">
+          <input id="pXl" class="full" data-i18n-placeholder="rc.gp_xl" placeholder="x-Achse">
+          <input id="pYl" class="full" data-i18n-placeholder="rc.gp_yl" placeholder="y-Achse"></details>
+        <details class="lab-fold" data-fold="gp-report"><summary data-i18n="rc.gp_report">Für den Bericht</summary>
+          <div class="small" data-i18n="rc.gp_report_hint">Ohne gemerkte Diagramme wird die aktuelle Ansicht übernommen.</div>
+          <div class="row"><button id="snapBtn" data-i18n="rc.gp_keep">Aktuelle Ansicht merken</button></div>
+          <div id="snapList" class="chips" style="margin-top:6px"></div></details>
       </div>
     </div>
   </section>
@@ -648,50 +657,62 @@ footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; backg
   <!-- ================= Matrizen -->
   <section class="pane" id="p-mat">
     <div class="mside" data-size-col="mside">
-      <h4>Matrizen und Vektoren</h4>
+      <h4 data-i18n="rc.m_h">Matrizen und Vektoren</h4>
       <div class="mlist" id="matList"></div>
-      <div class="row"><button id="matNew">+ Neue Matrix</button></div>
-      <p class="small">Matrizen gelten überall: in den Rechenzeilen aller Blätter und in der Grafik, z. B. <code>inv(A)*b</code>.</p>
+      <div class="row"><button id="matNew" data-i18n="rc.m_new">+ Neue Matrix</button></div>
+      <p class="small" data-i18n-html="rc.m_hint"></p>
     </div>
     <div class="mmain">
       <div id="matEdit"></div>
-      <h4>Rechnen</h4>
-      <div class="row">Operand 1 <select id="opA"></select> Operand 2 <select id="opB"></select></div>
+      <div id="matInfo"></div>
+      <h4 data-i18n="rc.m_calc">Rechnen</h4>
+      <div class="row"><span data-i18n="rc.m_op1">Operand 1</span> <select id="opA"></select> <span data-i18n="rc.m_op2">Operand 2</span> <select id="opB"></select></div>
       <div class="opbtns row" id="opBtns"></div>
-      <div class="row" data-symscope="#matExpr"><input id="matExpr" class="grow" placeholder="Ausdruck, z. B. A*B - 2*eye(2)" style="font-family:ui-monospace,Consolas,monospace">
+      <div id="mpOpsHost"></div>
+      <div class="row" data-symscope="#matExpr"><input id="matExpr" class="grow" data-i18n-placeholder="rc.m_expr" placeholder="Ausdruck, z. B. A*B - 2*eye(2)" style="font-family:ui-monospace,Consolas,monospace">
         <button class="ghost symbtn" data-i18n-title="rc.sym_t">∫Σπ</button>
-        <button class="primary" id="matGo">Berechnen</button></div>
+        <button class="primary" id="matGo" data-i18n="rc.m_go">Berechnen</button></div>
       <div class="mres" id="matRes" hidden></div>
       <details class="msys" id="sysBox" data-symscope="#sysSrc"></details>
     </div>
   </section>
 </main>
 
-<footer><span id="status">Bereit</span><span id="busy" hidden>rechnet …</span><span class="hsp"></span><span id="ver"></span></footer>
+<footer><span id="status" data-i18n="rc.ready">Bereit</span><span id="busy" hidden data-i18n="rc.busy">rechnet …</span><span class="hsp"></span><span id="ver"></span></footer>
 <div id="toasts"></div>
 <datalist id="symList"></datalist>
 
 <script src="/lab/sdk.js"></script>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
+<script src="labplot.js"></script>
 <script src="labenv.js"></script>
 <script src="labindex.js"></script>
-<script src="labui.js"></script>
 <script src="labboard.js"></script>
 <script src="laboverview.js"></script>
 <script src="labimport.js"></script>
 <script src="labunc.js"></script>
+<script src="matpanel.js"></script>
 <script>/* Rückfall: Modulserver älter als die Seite (vor einer Aktualisierung gestartet) liefert labenv.js/labindex.js nicht.
    Die Seite arbeitet dann ohne Umgebungen und Projektindex weiter und meldet, dass ein Neustart nötig ist. */
 (function (g) {
-  const msg = "Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.";
+  if (!g.LabCore && g.LabUI && g.LabUI.staleBanner) g.LabUI.staleBanner();         // server older than the page: one shared message
+  let en = false; try { en = JSON.parse(localStorage.getItem("folio.lang")) === "en"; } catch (e) { en = localStorage.getItem("folio.lang") === "en"; }
+  const msg = en ? "The running module server is older than this page. Please restart the module or the hub; until then environments and the project index are missing."
+                 : "Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.";
   if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg, true) }) };
   const no = (a, t) => { t(msg, true); return Promise.resolve(null); };
   if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
 })(window);</script>
 <script>
 "use strict";
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Shared foundation (sdk/web/labcore.js): the same helpers as every other module. Text of a toast is plain text.
+const { $, $$, esc, debounce, L } = LabCore;
+const toast = LabCore.toast;
 const uid = () => Math.random().toString(36).slice(2, 9);
 // UI-04: Kopf und neue Teile DE/EN über labui.js (der übrige Seitentext bleibt vorerst deutsch)
 const RC_T = {
@@ -755,11 +776,28 @@ const RC_T = {
         "rc.sys_first": "Mehrere Lösungen – die erste wird gespeichert (Klick auf eine Lösung wählt sie).",
         "rc.sys_stored": "Als {n} gespeichert.", "rc.sys_toenv": "→ Rechenzeile in {e}", "rc.sys_toenv_done": "Als Rechenzeile in „{e}“ übernommen.",
         "rc.sym_t": "Symbole und Vorlagen: Σ, ∫, √, π, griechische Buchstaben, Einheiten …",
+        "rc.areas": "Bereiche", "rc.lt_eq": "Formeln", "rc.lt_fn": "Funktionen", "rc.close": "Schliessen", "rc.lib_search": "Formel suchen: Spannung, Reynolds, K_I, Abbe …",
+        "rc.var_help": "Name frei wählen (<i>v</i>, Geschwindigkeit, Dicke Blech …), Wert und Einheit eintragen: Die Rolle in den Formeln wird aus Name und Einheit erkannt und lässt sich unter <b>ändern</b> anpassen. Unter <b>gilt in</b> wählen Sie die Blätter, auf denen die Variable eingesetzt wird.",
+        "rc.lib_hint": "Klick legt die Formel als Karte auf dem markierten Blatt an. <b>auto</b> = wird zum Ableiten benutzt.", "rc.lib_neweq": "Eigene Gleichung …",
+        "rc.libfn_hint": "Klick fügt in die zuletzt benutzte Eingabezeile ein.", "rc.consts": "Konstanten", "rc.funcs": "Funktionen",
+        "rc.x_add_t": "Hinzufügen: Ausdruck, Tabelle, Formelkurve", "rc.x_help_t": "Schreibweisen", "rc.x_clear": "Leeren", "rc.x_clear_t": "Alle Zeilen entfernen",
+        "rc.x_expr": "Ausdruck", "rc.x_table": "Tabelle", "rc.x_curve": "Formelkurve (aus einer Formelkarte)",
+        "rc.g_hint": "Links einen Ausdruck eingeben, z. B. <b>y = x^2</b>", "rc.g_set_t": "Diagramm-Einstellungen", "rc.g_in": "Vergrössern", "rc.g_out": "Verkleinern",
+        "rc.g_home": "Standardansicht", "rc.g_snap_t": "Diagramm für den Bericht merken",
+        "rc.gp_view": "Darstellung", "rc.gp_grid": "Gitter", "rc.gp_nums": "Achsenzahlen", "rc.gp_square": "gleiche Skalierung von x und y", "rc.gp_range": "Ausschnitt",
+        "rc.gp_vars": "Variablen im Diagramm", "rc.gp_vars_hint": "Ihre Variablen stehen in den Ausdrücken in SI-Einheiten zur Verfügung (z. B. <i>y</i> = <i>v</i>·<i>x</i>).",
+        "rc.gp_label": "Beschriftung für den Bericht", "rc.gp_title": "Titel", "rc.gp_xl": "x-Achse", "rc.gp_yl": "y-Achse", "rc.gp_report": "Für den Bericht",
+        "rc.gp_report_hint": "Ohne gemerkte Diagramme wird die aktuelle Ansicht übernommen.", "rc.gp_keep": "Aktuelle Ansicht merken",
+        "rc.m_h": "Matrizen und Vektoren", "rc.m_new": "+ Neue Matrix", "rc.m_hint": "Matrizen gelten überall: in den Rechenzeilen aller Blätter und in der Grafik, z. B. <code>inv(A)*b</code>.",
+        "rc.m_calc": "Rechnen", "rc.m_op1": "Operand 1", "rc.m_op2": "Operand 2", "rc.m_expr": "Ausdruck, z. B. A*B - 2*eye(2)", "rc.m_go": "Berechnen", "rc.ready": "Bereit", "rc.busy": "rechnet …",
+        "rc.csv": "Ergebnisse als CSV", "rc.csv_t": "Alle Ergebnisse der Rechenzeilen und Grössen als CSV-Datei (Listen und Matrizen: eine Zeile je Eintrag)",
+        "rc.png": "Grafik als Bild (PNG)", "rc.png_t": "Das Diagramm, wie es gerade auf dem Reiter Grafik steht, als PNG-Bild",
+        "rc.png_tab": "Zuerst den Reiter Grafik öffnen und ein Diagramm zeichnen.", "rc.csv_done": "CSV gespeichert: {n}",
         "rc.sym_ops": "Rechnen", "rc.sym_calc": "Σ ∫ Gleichungen", "rc.sym_mat": "Matrizen", "rc.sym_greek": "Griechisch", "rc.sym_rel": "Vergleiche", "rc.sym_unit": "Einheiten",
         "rc.sym_hint": "Vorlagen: Felder anklicken und ausfüllen, Tab wechselt das Feld, Enter schliesst.",
         "rc.symt_root": "n-te Wurzel: root(x, n)", "rc.symt_e": "Eulersche Zahl", "rc.symt_i": "imaginäre Einheit (Einstellung „komplex“)",
         "rc.symt_log": "Logarithmus zur Basis a", "rc.symt_sum": "Summe: Ausdruck, Laufvariable, von, bis",
-        "rc.symt_prod": "Produkt: Ausdruck, Laufvariable, von, bis", "rc.symt_int": "bestimmtes Integral: Ausdruck, Variable, untere, obere Grenze",
+        "rc.symt_prod": "Produkt: Ausdruck, Laufvariable, von, bis", "rc.symt_int": "Integral: Ausdruck, Variable, Grenzen (ohne Grenzen: Stammfunktion)",
         "rc.symt_d1": "Ableitung: Ausdruck, Variable", "rc.symt_d2": "zweite Ableitung: Ausdruck, Variable",
         "rc.symt_eq": "Gleichung – wird nach der Unbekannten gelöst", "rc.symt_sys": "Gleichungssystem – eine Gleichung je Zeile",
         "rc.symt_cond": "Bedingung für die Lösungen, z. B. x > 0", "rc.symt_ns": "numerisch lösen ab einem Startwert",
@@ -785,13 +823,13 @@ const RC_T = {
         "rc.mat_cplx_sys": "Für komplexe Matrizen A*X = B als Rechenzeile schreiben.",
         "rc.tpl_row": "Zeile hinzufügen", "rc.tpl_col": "Spalte hinzufügen",
         "rc.card_tgt": "Diese Grösse berechnen", "rc.card_tgt_off": "Wird berechnet – nochmals klicken: wieder automatisch",
-        "rc.card_pick": "Klicken Sie auf die gesuchte Grösse.", "rc.src_line": "aus Zeile: {n}", "rc.bind_line": "aus Zeile: {n}",
+        "rc.val_ph": "Wert oder Name", "rc.card_pick": "Klicken Sie auf die gesuchte Grösse.", "rc.src_line": "aus Zeile: {n}", "rc.bind_line": "aus Zeile: {n}",
         "rc.card_shr_t": "Ergebnis weitergeben: an die anderen Blätter oder an eine andere Umgebung",
         "rc.card_shr_h": "Das Ergebnis dieser Karte steht in den Rechenzeilen dieses Blatts.",
         "rc.val_store": "Als Wert speichern (dann auf allen Blättern verwendbar)", "rc.val_btn": "→ Wert",
         "rc.mat_store": "Speichern als", "rc.mat_save": "Speichern", "rc.mat_saved": "Gespeichert als {n}.",
         "rc.mat_exists": "{n} gibt es schon und bleibt unverändert; „Speichern“ überschreibt.", "rc.mat_val": "Wert",
-        "rc.mat_over": "„{n}“ gibt es schon. Überschreiben?" },
+        "rc.mat_over": "„{n}“ gibt es schon. Überschreiben?", "rc.mat_form_tag": "mit Variablen" },
   en: { "rc.tab_work": "Calculate", "rc.tab_plot": "Graph", "rc.tab_mat": "Matrices", "rc.angle": "Angle", "rc.cplx": "complex",
         "rc.lt_mat": "Materials", "rc.lt_mat_t": "Materials database: properties with sources",
         "rc.wk_ph": "Search material: 1.4301, HDPE, Al2O3, copper …",
@@ -852,11 +890,28 @@ const RC_T = {
         "rc.sys_first": "Several solutions – the first one is stored (click a solution to choose it).",
         "rc.sys_stored": "Stored as {n}.", "rc.sys_toenv": "→ Calculation line in {e}", "rc.sys_toenv_done": "Added as a calculation line in “{e}”.",
         "rc.sym_t": "Symbols and templates: Σ, ∫, √, π, Greek letters, units …",
+        "rc.areas": "Areas", "rc.lt_eq": "Formulas", "rc.lt_fn": "Functions", "rc.close": "Close", "rc.lib_search": "Search formula: stress, Reynolds, K_I, Abbe …",
+        "rc.var_help": "Choose any name (<i>v</i>, speed, sheet thickness …) and enter value and unit: the role in the formulas is recognised from name and unit and can be changed under <b>change</b>. Under <b>applies in</b> choose the sheets on which the variable is used.",
+        "rc.lib_hint": "A click adds the formula as a card on the marked sheet. <b>auto</b> = used for deriving values.", "rc.lib_neweq": "Own equation …",
+        "rc.libfn_hint": "A click inserts into the input line used last.", "rc.consts": "Constants", "rc.funcs": "Functions",
+        "rc.x_add_t": "Add: expression, table, formula curve", "rc.x_help_t": "Notation", "rc.x_clear": "Clear", "rc.x_clear_t": "Remove all rows",
+        "rc.x_expr": "Expression", "rc.x_table": "Table", "rc.x_curve": "Formula curve (from a formula card)",
+        "rc.g_hint": "Enter an expression on the left, e.g. <b>y = x^2</b>", "rc.g_set_t": "Plot settings", "rc.g_in": "Zoom in", "rc.g_out": "Zoom out",
+        "rc.g_home": "Default view", "rc.g_snap_t": "Keep the plot for the report",
+        "rc.gp_view": "Appearance", "rc.gp_grid": "Grid", "rc.gp_nums": "Axis numbers", "rc.gp_square": "equal scaling of x and y", "rc.gp_range": "Range",
+        "rc.gp_vars": "Variables in the plot", "rc.gp_vars_hint": "Your variables are available in the expressions in SI units (e.g. <i>y</i> = <i>v</i>·<i>x</i>).",
+        "rc.gp_label": "Labels for the report", "rc.gp_title": "Title", "rc.gp_xl": "x axis", "rc.gp_yl": "y axis", "rc.gp_report": "For the report",
+        "rc.gp_report_hint": "Without kept plots the current view is used.", "rc.gp_keep": "Keep current view",
+        "rc.m_h": "Matrices and vectors", "rc.m_new": "+ New matrix", "rc.m_hint": "Matrices are valid everywhere: in the calculation lines of all sheets and in the plot, e.g. <code>inv(A)*b</code>.",
+        "rc.m_calc": "Calculate", "rc.m_op1": "Operand 1", "rc.m_op2": "Operand 2", "rc.m_expr": "Expression, e.g. A*B - 2*eye(2)", "rc.m_go": "Calculate", "rc.ready": "Ready", "rc.busy": "calculating …",
+        "rc.csv": "Results as CSV", "rc.csv_t": "All results of the calculation lines and quantities as a CSV file (lists and matrices: one row per entry)",
+        "rc.png": "Graph as image (PNG)", "rc.png_t": "The plot as it stands on the Graph tab, as a PNG image",
+        "rc.png_tab": "Open the Graph tab and draw a plot first.", "rc.csv_done": "CSV saved: {n}",
         "rc.sym_ops": "Arithmetic", "rc.sym_calc": "Σ ∫ equations", "rc.sym_mat": "Matrices", "rc.sym_greek": "Greek", "rc.sym_rel": "Relations", "rc.sym_unit": "Units",
         "rc.sym_hint": "Templates: click a box and fill it in, Tab moves between boxes, Enter closes.",
         "rc.symt_root": "n-th root: root(x, n)", "rc.symt_e": "Euler's number", "rc.symt_i": "imaginary unit (setting “complex”)",
         "rc.symt_log": "logarithm to base a", "rc.symt_sum": "sum: expression, index, from, to",
-        "rc.symt_prod": "product: expression, index, from, to", "rc.symt_int": "definite integral: expression, variable, lower, upper limit",
+        "rc.symt_prod": "product: expression, index, from, to", "rc.symt_int": "integral: expression, variable, limits (no limits: antiderivative)",
         "rc.symt_d1": "derivative: expression, variable", "rc.symt_d2": "second derivative: expression, variable",
         "rc.symt_eq": "equation – solved for the unknown", "rc.symt_sys": "system of equations – one equation per row",
         "rc.symt_cond": "condition for the solutions, e.g. x > 0", "rc.symt_ns": "solve numerically from a start value",
@@ -882,13 +937,13 @@ const RC_T = {
         "rc.mat_cplx_sys": "For complex matrices, write A*X = B as a calculation line.",
         "rc.tpl_row": "Add a row", "rc.tpl_col": "Add a column",
         "rc.card_tgt": "Calculate this quantity", "rc.card_tgt_off": "Being calculated – click again: automatic",
-        "rc.card_pick": "Click the quantity you are looking for.", "rc.src_line": "from line: {n}", "rc.bind_line": "from line: {n}",
+        "rc.val_ph": "Value or name", "rc.card_pick": "Click the quantity you are looking for.", "rc.src_line": "from line: {n}", "rc.bind_line": "from line: {n}",
         "rc.card_shr_t": "Pass the result on: to the other sheets or to another environment",
         "rc.card_shr_h": "This card's result is available in the calculation lines of this sheet.",
         "rc.val_store": "Store as a value (then usable on all sheets)", "rc.val_btn": "→ Value",
         "rc.mat_store": "Store as", "rc.mat_save": "Store", "rc.mat_saved": "Stored as {n}.",
         "rc.mat_exists": "{n} already exists and stays unchanged; “Store” overwrites it.", "rc.mat_val": "value",
-        "rc.mat_over": "“{n}” already exists. Overwrite?" },
+        "rc.mat_over": "“{n}” already exists. Overwrite?", "rc.mat_form_tag": "with variables" },
 };
 if (window.LabUI) LabUI.strings(RC_T);
 const tr = (k, v) => (window.LabUI ? LabUI.t(k, v) : (RC_T.de[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v && v[x] !== undefined ? v[x] : m)));
@@ -897,6 +952,9 @@ const LS = "folio.rechner.v2", LS_OLD = "folio.rechner.v1";
 const COLORS = ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000", "#00796b", "#ad1457"];
 const ENV_COLORS = ["#00796b", "#2d70b3", "#fa7e19", "#6042a6", "#c74440", "#388c46", "#ad1457", "#795548"];
 let META = null, KIND = {}, EQ = {};
+const NM = (o) => (window.LabUI && LabUI.lang() === "en" ? (o.en || o.de) : o.de);                   // name of a kind or variable in the page language
+const SUBEN = (cat, sub) => { const c = META && (META.categories || []).find(k => k.name === cat), s = c && c.subs.find(x => x.name === sub); return L(sub, (s && s.en) || sub); };
+const CATEN = (c) => { const x = META && (META.categories || []).find(k => k.name === c); return L(c, (x && x.en) || c); };
 
 const S = {
   tab: "work", angle: "deg", complex: false, digits: 10,
@@ -910,44 +968,16 @@ const S = {
 };
 
 // ---------------------------------------------------------------- Hilfen
-let busyN = 0;
-async function api(path, body, quiet = false) {
-  const opt = { method: body === undefined ? "GET" : "POST" };
-  if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers = { "Content-Type": "application/json" }; }
-  if (!quiet) { busyN++; $("#busy").hidden = false; }
-  try {
-    const r = await fetch(path, opt);
-    const j = await r.json().catch(() => ({ error: "Antwort unlesbar" }));
-    j._status = r.status;
-    return j;
-  } catch (e) {
-    return { error: "Keine Verbindung zum Rechner (" + e.message + ")", _status: 0 };
-  } finally {
-    if (!quiet && --busyN <= 0) { busyN = 0; $("#busy").hidden = true; }
-  }
-}
-function toast(msg, err = false, ms = 4200) {
-  const t = document.createElement("div");
-  t.className = "toast" + (err ? " err" : "");
-  t.innerHTML = msg;
-  $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), ms);
-}
-function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
-const NF = {};
-function fmt(v, nd = 4) {
-  if (v === null || v === undefined || !isFinite(v)) return "–";
-  if (v !== 0 && (Math.abs(v) >= 1e7 || Math.abs(v) < 1e-4)) return v.toExponential(Math.max(0, nd - 1)).replace(".", ",").replace(/e\+?/, "·10^");
-  NF[nd] = NF[nd] || new Intl.NumberFormat("de-DE", { maximumSignificantDigits: nd, useGrouping: false });
-  return NF[nd].format(v);
-}
+// third argument true = quiet (no busy indicator), as before
+const api = (path, body, quiet = false) => LabCore.api(path, body, { quiet: !!quiet });
+// nd significant digits, decimal comma in German and point in English, exponent as 1,5·10^-5
+const fmt = (v, nd = 4) => LabCore.num.fmt(v, { sig: nd, expStyle: "caret" });
 function setStatus(s) { $("#status").innerHTML = s; }
+// elements with data-i18n-html get their (trusted, dictionary) text as HTML: sentences that contain <b>, <i>, <code>
+function applyHtmlI18n() { $$("[data-i18n-html]").forEach(el => { el.innerHTML = tr(el.dataset.i18nHtml); }); }
 function insertAtCaret(input, text) {
-  const a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? input.value.length;
-  input.value = input.value.slice(0, a) + text + input.value.slice(b);
-  let pos = a + text.length;
-  if (text.endsWith("()")) pos -= 1;
-  input.focus(); input.setSelectionRange(pos, pos);
+  LabCore.caret.insert(input, text);
+  if (text.endsWith("()")) { const p = input.selectionStart - 1; input.setSelectionRange(p, p); }       // f(): caret between the brackets
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
@@ -968,14 +998,14 @@ function resultHtml(r, unit) {
     const rows = r.type === "matrix" ? r.cells : [r.cells];
     return `<table class="m">${rows.map(row => `<tr>${row.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>${u}`;
   }
-  return esc(r.text) + u;
+  return esc(isEN() ? String(r.text).replace(/nicht definiert/g, "not defined") : r.text) + u;       // the engine writes the text of a NaN in German
 }
 
 // ---------------------------------------------------------------- Speichern und Laden
 function snapshot() {
   return { v: 2, angle: S.angle, complex: S.complex, digits: S.digits, values: S.values, envs: S.envs, active: S.active,
     vars: S.vars, libOpen: S.libOpen, varOpen: S.varOpen, plot: S.plot, snaps: S.snaps, dsvars: S.dsvars, thumb: S.thumb || null,
-    sysSrc: S.sysSrc || "" };
+    sysSrc: S.sysSrc || "", matForms: S.matForms || {} };
 }
 // A2: der Arbeitsstand liegt in der Umgebung des Projekts; localStorage nur noch, wenn der Server keine Umgebung hat
 function save() {
@@ -983,7 +1013,7 @@ function save() {
   try { localStorage.setItem(LS, JSON.stringify(snapshot())); } catch (e) { /* Speicher voll oder gesperrt */ }
 }
 function blankState() {
-  S.values = []; S.envs = []; S.active = null; S.vars = {}; S.snaps = []; S.varOpen = null; S.dsvars = []; S.thumb = null;
+  S.values = []; S.envs = []; S.active = null; S.vars = {}; S.matForms = {}; S.snaps = []; S.varOpen = null; S.dsvars = []; S.thumb = null;
   S.plot = { ...S.plot, rows: [] };
 }
 const saveSoon = debounce(save, 400);
@@ -994,11 +1024,16 @@ function restore(o) {
   S.dsvars = Array.isArray(o.dsvars) ? o.dsvars.filter(b => b && typeof b.share === "string") : [];
   S.thumb = Array.isArray(o.thumb) ? o.thumb : null;            // UI-18: zuletzt gezeichneter Graph für die Übersicht
   S.sysSrc = typeof o.sysSrc === "string" ? o.sysSrc : "";        // S-02: Gleichungssystem im Matrixfenster
+  S.matForms = o.matForms && typeof o.matForms === "object" ? o.matForms : {};   // Matrizen mit Variablen in den Zellen
   S.varOpen = typeof o.varOpen === "boolean" ? o.varOpen : null;
   if (!("varOpen" in o)) S.libOpen = false;      // Stand vor UI-04: „offen“ war nur die alte Voreinstellung
   if (o.plot) S.plot = { ...S.plot, ...o.plot, view: { ...S.plot.view, ...(o.plot.view || {}) } };
   S.plot.rows = S.plot.rows || [];
   for (const e of S.envs) e.items = e.items || [];
+  for (const v of S.values) {                     // früher automatisch vergeben: v_0 belegte das Symbol v
+    const n = String(v.sym || "").trim().replace(/\s+/g, "_");
+    if (!v._kindSet && v.as && n.includes("_") && n.replace(/_/g, "") !== v.as) v.as = null;
+  }
 }
 const FIT_TPL = { lin: "{y} ~ m{n} {x} + b{n}", prop: "{y} ~ m{n} {x}", poly2: "{y} ~ a{n} {x}^2 + b{n} {x} + c{n}",
   poly3: "{y} ~ a{n} {x}^3 + b{n} {x}^2 + c{n} {x} + d{n}", exp: "{y} ~ a{n} exp(b{n} {x})", pow: "{y} ~ a{n} {x}^b{n}", log: "{y} ~ a{n} + b{n} ln({x})" };
@@ -1032,7 +1067,7 @@ function migrateFns(fns, envId) {
   return rows;
 }
 function migrate(o) {
-  const env = { id: uid(), name: "Blatt 1", color: ENV_COLORS[0], derive: o.derive !== false, items: [] };
+  const env = { id: uid(), name: L("Blatt 1", "Sheet 1"), color: ENV_COLORS[0], derive: o.derive !== false, items: [] };
   for (const [k, v] of Object.entries(o.vars || {})) if (k !== "ans" && typeof v === "number") env.items.push({ id: uid(), type: "calc", src: `${k} = ${v}`, report: false });
   for (const [k, f] of Object.entries(o.funcs || {})) env.items.push({ id: uid(), type: "calc", src: `${k}(${(f.args || []).join(", ")}) = ${f.body}`, report: false });
   for (const c of o.cards || []) env.items.push({ ...c, type: "card" });
@@ -1043,25 +1078,30 @@ function migrate(o) {
   return { angle: o.angle, complex: o.complex, digits: o.digits, values: (o.values || []).map(v => ({ ...v, scope: "all" })),
     envs: [env], active: env.id, vars, plot: o.plot ? conv(o.plot) : undefined, snaps: (o.snaps || []).map(conv) };
 }
-function downloadState() {
-  const blob = new Blob([JSON.stringify(snapshot(), null, 1)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "rechner-arbeitsstand.json";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+function downloadState() { LabCore.download("rechner-arbeitsstand.json", JSON.stringify(snapshot(), null, 1), { type: "application/json" }); }
+// Results as CSV (server-side, from the whole workspace) and the graph as a PNG (the canvas as drawn, on a white ground)
+async function exportCsv() {
+  const r = await api("api/export/csv", { ...wsState(), lang: isEN() ? "en" : "de" });
+  if (r.error) return toast(r.error, true);
+  LabCore.download(r.filename, r.csv, { bom: false });                    // the server text already starts with a byte-order mark
+  toast(tr("rc.csv_done", { n: r.filename }), "ok");
+}
+function exportGraph() {
+  const cv = $("#gcv");
+  if (S.tab !== "plot" || !cv || !cv.width || !S.plot.rows.length) return toast(tr("rc.png_tab"), true);
+  LabPlot.exportPng(cv, "rechner-grafik.png", { background: "#ffffff" });
 }
 async function loadStateFile(file) {
   try {
     restore(JSON.parse(await file.text()));
     ensureEnv(); renderAll(); await recompute(); if (S.tab === "plot") { refreshCurves(); regraph(); }
-    toast("Arbeitsstand geladen: " + esc(file.name));
-  } catch (e) { toast("Datei nicht lesbar: " + esc(e.message), true); }
+    toast(L("Arbeitsstand geladen: ", "Working state loaded: ") + file.name, "ok");
+  } catch (e) { toast(L("Datei nicht lesbar: ", "File not readable: ") + e.message, true); }
 }
 
 // ---------------------------------------------------------------- Zustand für den Server
 function applies(v, envId) { return v.scope === "all" || v.scope == null || (Array.isArray(v.scope) && v.scope.includes(envId)); }
-function envSheet(e) { return { values: S.values.filter(v => applies(v, e.id)), cards: e.items.filter(i => i.type === "card"), derive: e.derive !== false, lang: "de" }; }
+function envSheet(e) { return { values: S.values.filter(v => applies(v, e.id)), cards: e.items.filter(i => i.type === "card"), derive: e.derive !== false, lang: "de", ui_lang: uncLang() }; }
 function wsState() {
   return { values: S.values, envs: S.envs.map(e => ({ id: e.id, name: e.name, items: e.items, derive: e.derive !== false, ...(e.unc ? { unc: e.unc } : {}) })), vars: S.vars,
     dsvars: S.dsvars, angle: S.angle, complex: S.complex, digits: S.digits, lang: "de", unc_lang: uncLang() };
@@ -1071,20 +1111,29 @@ function activeEnv() { return envById(S.active) || S.envs[0] || null; }
 function envRes(e) { return S.ws && S.ws.envs ? S.ws.envs[e.id] : null; }
 function quantMap(list) { const q = {}; for (const k of list || []) q[k.sym] = { si: k.si, kind: k.kind }; return q; }
 function globalQuantities() { return quantMap(S.ws && S.ws.global); }
+// Every feature that evaluates something on a sheet (graph, matrix window, equation system, matrix cells, report figure) sends
+// the WHOLE workspace plus the sheet it is about; the server builds the one sheet context from it (workspace.sheet_context),
+// so line variables, imports, datasets and card results are visible everywhere. Never send a reduced copy (S.vars,
+// globalQuantities) to an evaluating route.
+function sheetBody(envId, extra) {
+  return { ...wsState(), env: envId === undefined ? ((activeEnv() || {}).id || "") : (envId || ""), ...extra };
+}
 function plotCtx(p = S.plot) {
   const e = p.env ? envById(p.env) : null;
   const q = e && envRes(e) ? quantMap(envRes(e).known) : globalQuantities();
   return { angle: S.angle, complex: S.complex, vars: S.vars, quantities: q };
 }
 function ensureEnv() {
-  if (!S.envs.length) S.envs.push({ id: uid(), name: "Blatt 1", color: ENV_COLORS[0], derive: true, items: [] });
+  if (!S.envs.length) S.envs.push({ id: uid(), name: L("Blatt 1", "Sheet 1"), color: ENV_COLORS[0], derive: true, items: [] });
   if (!envById(S.active)) S.active = S.envs[0].id;
 }
 
 // ---------------------------------------------------------------- Kopf
-function setTab(t) {
+// Reiter: LabTabs (Pfeiltasten, aria); tabShow zeichnet die Fläche
+let TABS = null;
+function setTab(t) { if (TABS) TABS.set(t); else tabShow(t); }
+function tabShow(t) {
   S.tab = t;
-  $$("nav.tabs button").forEach(b => b.classList.toggle("sel", b.dataset.tab === t));
   $$(".pane").forEach(p => p.classList.toggle("sel", p.id === "p-" + t));
   if (t === "plot") { renderXList(); sizeGraph(); refreshCurves(); regraph(); renderSettings(); }
   if (t === "mat") renderMatrices();
@@ -1096,9 +1145,9 @@ function renderAngle() {
 
 // ================================================================ Variablen
 function kindOptions(sel, any = false) {
-  const ks = META.kinds.slice().sort((a, b) => a.de.localeCompare(b.de, "de"));
-  return (any ? `<option value="">– beliebige Art –</option>` : "") +
-    ks.map(k => `<option value="${k.key}"${k.key === sel ? " selected" : ""}>${esc(k.de)}${k.dims ? " [" + esc(k.dims) + "]" : ""}</option>`).join("");
+  const ks = META.kinds.slice().sort((a, b) => NM(a).localeCompare(NM(b), isEN() ? "en" : "de"));
+  return (any ? `<option value="">${L("– beliebige Art –", "– any kind –")}</option>` : "") +
+    ks.map(k => `<option value="${k.key}"${k.key === sel ? " selected" : ""}>${esc(NM(k))}${k.dims ? " [" + esc(k.dims) + "]" : ""}</option>`).join("");
 }
 function kindInfo(key) {
   if (KIND[key]) return KIND[key];
@@ -1118,7 +1167,8 @@ const normName = (s) => String(s || "").trim().replace(/[\s-]+/g, "_");
 const effSym = (v) => v.as || normName(v.sym);
 function roleLabel(sym, kind) {
   const s = META.symbols.find(x => x.sym === sym && x.kind === kind);
-  return s ? s.de : kindInfo(kind).de;
+  const o = s || kindInfo(kind);
+  return (uncLang() === "en" && o.en) || o.de;
 }
 function scopesOverlap(a, b) {
   const all = (v) => v.scope === "all" || v.scope == null;
@@ -1130,10 +1180,10 @@ function roleTakenBy(v, sym, kind) {
 function scopeChips(v) {
   const all = v.scope === "all" || v.scope == null;
   const none = !all && (!v.scope || !v.scope.length);
-  return `<span class="small">gilt in</span><span class="sc${all ? " on" : ""}" data-sc="all" title="Auf allen Blättern, auch auf neuen">alle</span>` +
+  return `<span class="small">${L("gilt in", "applies in")}</span><span class="sc${all ? " on" : ""}" data-sc="all" title="${esc(L("Auf allen Blättern, auch auf neuen", "On all sheets, including new ones"))}">${L("alle", "all")}</span>` +
     S.envs.map(e => {
       const on = all || v.scope.includes(e.id);
-      return `<span class="sc env${on ? " on" : ""}${all ? " implicit" : ""}" data-sc="${e.id}" style="--ec:${e.color}" title="${all ? "Nur auf diesem Blatt verwenden" : "Auf diesem Blatt verwenden ein/aus"}"><i></i>${esc(e.name || "Blatt")}</span>`;
+      return `<span class="sc env${on ? " on" : ""}${all ? " implicit" : ""}" data-sc="${e.id}" style="--ec:${e.color}" title="${esc(all ? L("Nur auf diesem Blatt verwenden", "Use on this sheet only") : L("Auf diesem Blatt verwenden ein/aus", "Use on this sheet on/off"))}"><i></i>${esc(e.name || L("Blatt", "Sheet"))}</span>`;
     }).join("") + (none ? `<span class="warn-t">gilt nirgends</span>` : "");
 }
 function unitList(v) {
@@ -1143,41 +1193,44 @@ function unitList(v) {
 function roleHtml(v) {
   const k = kindInfo(v.kind), name = normName(v.sym);
   const r = S.rec[v.id];
+  const en = uncLang() === "en", T = (de, eng) => en ? eng : de;
+  const kindName = (en && k.en) || k.de;
   let h;
-  if (!v.sym.trim()) h = `<span>Name eingeben, z. B. <i>v</i>, Geschwindigkeit, Dicke Blech – oder zuerst die Einheit</span>`;
-  else if (v.as) h = `<span>steht für</span><span class="as" title="In Formeln wird dieser Wert als ${esc(v.as)} (${esc(roleLabel(v.as, v.kind))}) eingesetzt"><span class="f">${symHtml(v.as)}</span> ${esc(roleLabel(v.as, v.kind))}</span>`;
+  if (!v.sym.trim()) h = `<span>${T("Name eingeben, z. B. <i>v</i>, Geschwindigkeit, Dicke Blech – oder zuerst die Einheit", "Enter a name, e.g. <i>v</i>, velocity, sheet thickness, or the unit first")}</span>`;
+  else if (v.as) h = `<span>${T("steht für", "stands for")}</span><span class="as" title="${esc(T(`In Formeln wird dieser Wert als ${v.as} (${roleLabel(v.as, v.kind)}) eingesetzt`, `Used in formulas as ${v.as} (${roleLabel(v.as, v.kind)})`))}"><span class="f">${symHtml(v.as)}</span> ${esc(roleLabel(v.as, v.kind))}</span>`;
   else if (META.symbols.some(s => s.sym === name && s.kind === v.kind)) h = `<span class="as"><span class="f">${symHtml(name)}</span> ${esc(roleLabel(name, v.kind))}</span>`;
-  else h = `<span>${k.own ? "eigene Grösse" : "eigene Grösse"} · ${esc(k.de)}</span>`;
-  const taken = v._taken ? `<span class="warn-t">${symHtml(v._taken.sym)} ist schon durch „${esc(v._taken.by)}“ belegt</span>` : "";
+  else if (name.includes("_") && !k.own && v.kind !== "number") h = `<span class="as" title="${esc(T("Eigene Grösse: der Teil hinter dem Unterstrich unterscheidet sie von anderen derselben Art", "Separate quantity: the part after the underscore tells it apart from others of the same kind"))}"><span class="f">${symHtml(name)}</span> ${esc(kindName)}</span>`;
+  else h = `<span>${T("eigene Grösse", "own quantity")} · ${esc(kindName)}</span>`;
+  const taken = v._taken ? `<span class="warn-t">${symHtml(v._taken.sym)} ${T(`ist schon durch „${esc(v._taken.by)}“ belegt`, `is already used by “${esc(v._taken.by)}”`)}</span>` : "";
   const maybe = r && !r.confident && !v.as && v.sym.trim() && !S.sugOpen[v.id]
-    ? r.cands.filter(c => !c.own && c.unit_fits !== false).slice(0, 3).map((c, i) => `<button class="mini sgq" data-sg="${r.cands.indexOf(c)}" title="${esc(c.label)} (${esc(c.kind_label)}) übernehmen">${c.html} ${esc(c.label)}</button>`).join("") : "";
-  return h + taken + (maybe ? `<span>Meinten Sie</span>${maybe}` : "") +
-    `<button class="ghost mini rch" title="Rolle und Grössenart wählen">${S.sugOpen[v.id] ? "schliessen" : "ändern"}</button>`;
+    ? r.cands.filter(c => !c.own && c.unit_fits !== false).slice(0, 3).map((c, i) => `<button class="mini sgq" data-sg="${r.cands.indexOf(c)}" title="${esc(c.label)} (${esc(c.kind_label)}) ${T("übernehmen", "use")}">${c.html} ${esc(c.label)}</button>`).join("") : "";
+  return h + taken + (maybe ? `<span>${T("Meinten Sie", "Did you mean")}</span>${maybe}` : "") +
+    `<button class="ghost mini rch" title="${T("Rolle und Grössenart wählen", "Choose role and kind of quantity")}">${S.sugOpen[v.id] ? T("schliessen", "close") : T("ändern", "change")}</button>`;
 }
 function suggHtml(v) {
   const r = S.rec[v.id];
   const cands = r ? r.cands : [];
   const hl = S.sugHl[v.id] || 0;
   const rows = cands.map((c, i) => `<button class="sg${i === hl ? " hl" : ""}${c.unit_fits === false ? " off" : ""}" data-sg="${i}">
-      <span class="f">${c.own ? "–" : c.html}</span><span>${esc(c.own ? "eigene Grösse" : c.label)}</span>
-      <span class="k">${esc(c.kind_label)}${c.unit_fits === false ? " · Einheit passt nicht" : ""} · ${esc(c.units[0] || "")}</span></button>`).join("");
-  return `${rows || `<div class="small" style="padding:4px 6px">${r ? "Kein Vorschlag – Einheit eingeben oder die Art unten wählen." : "sucht …"}</div>`}
-    ${v.as ? `<button class="sg" data-norole="1"><span class="f">–</span><span>keine Rolle: nur als „${esc(normName(v.sym))}“ verwenden</span></button>` : ""}
+      <span class="f">${c.own ? "–" : c.html}</span><span>${esc(c.own ? L("eigene Grösse", "own quantity") : c.label)}</span>
+      <span class="k">${esc(c.kind_label)}${c.unit_fits === false ? " · " + L("Einheit passt nicht", "unit does not fit") : ""} · ${esc(c.units[0] || "")}</span></button>`).join("");
+  return `${rows || `<div class="small" style="padding:4px 6px">${r ? L("Kein Vorschlag – Einheit eingeben oder die Art unten wählen.", "No suggestion – enter a unit or choose the kind below.") : L("sucht …", "searching …")}</div>`}
+    ${v.as ? `<button class="sg" data-norole="1"><span class="f">–</span><span>${esc(L(`keine Rolle: nur als „${normName(v.sym)}“ verwenden`, `no role: use only as “${normName(v.sym)}”`))}</span></button>` : ""}
     <div class="row" style="margin:4px 6px 2px"><span class="small">Art von Hand</span>
-      <select class="kind grow" title="Grössenart: bestimmt, in welche Formeln die Variable passt">${kindInfo(v.kind).own ? `<option value="${esc(v.kind)}" selected>${esc(kindInfo(v.kind).de)}</option>` : ""}${kindOptions(v.kind)}</select></div>`;
+      <select class="kind grow" title="${esc(L("Grössenart: bestimmt, in welche Formeln die Variable passt", "Kind of quantity: decides which formulas the variable fits"))}">${kindInfo(v.kind).own ? `<option value="${esc(v.kind)}" selected>${esc(NM(kindInfo(v.kind)))}</option>` : ""}${kindOptions(v.kind)}</select></div>`;
 }
 function varHtml(v) {
   const nm = normName(v.sym);
   return `<div class="var" data-id="${v.id}">
     <div class="vr1"><input class="sym" value="${esc(v.sym)}" placeholder="Name" title="Beliebiger Name: v, Geschwindigkeit, Dicke Blech …" autocomplete="off" spellcheck="false">
-      <span class="eqs">=</span><input class="val" value="${esc(v.value)}" placeholder="Wert" title="Zahl oder Ausdruck (2*3, 1e-3, auch andere Variablen)">
+      <span class="eqs">=</span><input class="val" value="${esc(v.value)}" placeholder="${esc(L("Wert", "Value"))}" title="${esc(L("Zahl oder Ausdruck (2*3, 1e-3, auch andere Variablen)", "Number or expression (2*3, 1e-3, also other variables)"))}">
       ${varUncHtml(v)}
-      <input class="unit" value="${esc(v.unit || "")}" list="ul-${v.id}" placeholder="Einheit" title="Einheit, z. B. m/s, km/h, N/mm^2, kg/m" autocomplete="off" spellcheck="false">
+      <input class="unit" value="${esc(v.unit || "")}" list="ul-${v.id}" placeholder="${esc(L("Einheit", "Unit"))}" title="${esc(L("Einheit, z. B. m/s, km/h, N/mm^2, kg/m", "Unit, e.g. m/s, km/h, N/mm^2, kg/m"))}" autocomplete="off" spellcheck="false">
       <button class="ghost x" title="Entfernen">✕</button></div>
     ${unitList(v)}
     <div class="role">${roleHtml(v)}</div>
     <div class="sugg"${S.sugOpen[v.id] ? "" : " hidden"}>${S.sugOpen[v.id] ? suggHtml(v) : ""}</div>
-    <div class="callas small"${v.as && nm && nm !== v.as ? "" : " hidden"}>in Rechnungen: <code>${esc(nm)}</code> oder <code>${esc(v.as || "")}</code></div>
+    <div class="callas small"${v.as && nm && nm !== v.as ? "" : " hidden"}>${L("in Rechnungen", "in calculations")}: <code>${esc(nm)}</code> ${L("oder", "or")} <code>${esc(v.as || "")}</code></div>
     ${originHtml(v)}
     <div class="scope">${scopeChips(v)}</div>
     <div class="qerr err-t"></div>
@@ -1191,7 +1244,7 @@ function takeIndex(e) {
   if (+e.quantity.u > 0) { v.u = +e.quantity.u; v.u_m = (e.conditions || {}).unc || ""; }   // Standardunsicherheit des Indexeintrags
   v.origin = { index: e.id, module_name: "Projektindex", from: [p.module, p.env_name || p.env, p.item_name].filter(Boolean).join(" · "), label: e.label || e.key };
   renderVarsPanel(); saveSoon(); recomputeSoon();
-  setStatus(`${esc(sym)} aus dem Projektindex (${esc(e.id)}) übernommen.`);
+  setStatus(esc(L(`${sym} aus dem Projektindex (${e.id}) übernommen.`, `${sym} taken from the project index (${e.id}).`)));
 }
 // A5: Herkunft einer übernommenen Grösse (Modul, Umgebung, Freigabe und Version); nach eigener Änderung „geändert“
 function originHtml(v) {
@@ -1200,16 +1253,16 @@ function originHtml(v) {
   const hist = (o.index || o.share) ? ` · <a href="#" data-hist>Herkunft</a>` : "";   // A8
   if (o.link) {                                                   // Verbindung aus einer anderen Umgebung
     const m = o.mode === "copy" ? tr("rc.ev_copy", { v: o.version }) : tr("rc.ev_live");
-    return `<div class="small origin" title="${esc(o.label || "")} · ${esc(o.share || "")} v${esc(o.version)}">${esc(tr("rc.ev_link", { e: o.env_name || o.env, m }))}${o.detached ? ` · <i>${esc(tr("rc.ev_gone"))}</i>` : ""}${o.edited ? " · <i>hier geändert</i>" : ""}${hist}</div>`;
+    return `<div class="small origin" title="${esc(o.label || "")} · ${esc(o.share || "")} v${esc(o.version)}">${esc(tr("rc.ev_link", { e: o.env_name || o.env, m }))}${o.detached ? ` · <i>${esc(tr("rc.ev_gone"))}</i>` : ""}${o.edited ? " · <i>" + L("hier geändert", "changed here") + "</i>" : ""}${hist}</div>`;
   }
-  if (o.index) return `<div class="small origin" title="${esc(o.label || "")}">↳ Projektindex ${esc(o.index)}${o.from ? ` (${esc(o.from)})` : ""}${o.edited ? " · <i>hier geändert</i>" : ""}${hist}</div>`;
+  if (o.index) return `<div class="small origin" title="${esc(o.label || "")}">↳ ${L("Projektindex", "Project index")} ${esc(o.index)}${o.from ? ` (${esc(o.from)})` : ""}${o.edited ? " · <i>" + L("hier geändert", "changed here") + "</i>" : ""}${hist}</div>`;
   const where = [o.module_name || o.module, o.env_name || o.env].filter(Boolean).map(esc).join(" · ");
   const ver = o.share ? ` · Freigabe ${esc(o.share)} v${esc(o.version)}` : "";
-  return `<div class="small origin" title="${esc(o.label || "")}">↳ aus ${where}${ver}${o.edited ? " · <i>hier geändert</i>" : ""}${hist}</div>`;
+  return `<div class="small origin" title="${esc(o.label || "")}">↳ ${L("aus", "from")} ${where}${ver}${o.edited ? " · <i>" + L("hier geändert", "changed here") + "</i>" : ""}${hist}</div>`;
 }
 function renderVarsPanel() {
   $("#varList").innerHTML = S.values.map(varHtml).join("") ||
-    `<div class="note">Noch keine Variablen. Der Name ist frei: <i>v</i> = 72 km/h oder „Geschwindigkeit“ = 20 m/s – beide werden als <i>v</i> (Geschwindigkeit) erkannt und in passende Formeln eingesetzt.</div>`;
+    `<div class="note">${L("Noch keine Variablen. Der Name ist frei: <i>v</i> = 72 km/h oder „Geschwindigkeit“ = 20 m/s – beide werden als <i>v</i> (Geschwindigkeit) erkannt und in passende Formeln eingesetzt.", "No variables yet. The name is free: <i>v</i> = 72 km/h or “speed” = 20 m/s – both are recognised as <i>v</i> (velocity) and inserted into matching formulas.")}</div>`;
   showVarErrors(); renderMatSummary(); renderDsVars(); renderVarFold();
 }
 // UI-04: Variablenleiste einklappen; ohne eigene Wahl offen, sobald es Variablen gibt
@@ -1227,7 +1280,7 @@ function refreshVar(v, opts = {}) {
   sg.innerHTML = S.sugOpen[v.id] ? suggHtml(v) : "";
   const nm = normName(v.sym), ca = $(".callas", row);
   ca.hidden = !(v.as && nm && nm !== v.as);
-  if (!ca.hidden) ca.innerHTML = `in Rechnungen: <code>${esc(nm)}</code> oder <code>${esc(v.as)}</code>`;
+  if (!ca.hidden) ca.innerHTML = `${L("in Rechnungen", "in calculations")}: <code>${esc(nm)}</code> ${L("oder", "or")} <code>${esc(v.as)}</code>`;
   const dl = $(`#ul-${v.id}`, row); if (dl) dl.outerHTML = unitList(v);
   if (opts.unit && document.activeElement !== $(".unit", row)) $(".unit", row).value = v.unit || "";
 }
@@ -1257,13 +1310,13 @@ function setRole(v, sym, kind, unitHint) {
   if (!keep) v.unit = unitHint || kindInfo(kind).units[0] || "";
 }
 function autoApply(v, r) {
-  if (r.confident && r.best) setRole(v, r.best.sym, r.best.kind, r.best.units[0]);
+  if (r.confident && r.best) setRole(v, r.best.spec ? null : r.best.sym, r.best.kind, r.best.units[0]);
   else if (r.kind_guess) { v.as = null; v._taken = null; v.kind = r.kind_guess; }
   else if (v.as) { v.as = null; }
 }
 function pickSuggestion(v, i) {
   const r = S.rec[v.id]; const c = r && r.cands[i]; if (!c) return;
-  setRole(v, c.own ? null : c.sym, c.kind, c.units[0]);
+  setRole(v, c.own || c.spec ? null : c.sym, c.kind, c.units[0]);
   v._kindSet = true; S.sugOpen[v.id] = false;
   refreshVar(v, { unit: true }); updateEnvHeads(); saveSoon(); recompute();
 }
@@ -1274,7 +1327,7 @@ function showVarErrors() {
 }
 function renderMatSummary() {
   const n = matNames();
-  $("#vMats").innerHTML = n.length ? `<span class="small">Matrizen (überall gültig):</span> ${n.map(m => `<span class="chip" data-gomat="${esc(m)}">${esc(m)}</span>`).join(" ")}` : "";
+  $("#vMats").innerHTML = n.length ? `<span class="small">${L("Matrizen (überall gültig)", "Matrices (valid everywhere)")}:</span> ${n.map(m => `<span class="chip" data-gomat="${esc(m)}">${esc(m)}</span>`).join(" ")}` : "";
   $("#vMats").hidden = !n.length;
   updateEnvMats();
 }
@@ -1318,7 +1371,7 @@ function dsvSync() {
 async function dsvPick(i = -1, pick = null) {
   const cur = i >= 0 ? S.dsvars[i] : null;
   if (!cur && !pick && rcImpOk()) {                    // I-03: neue Bindung – Datensatz im Import-Fenster wählen
-    pick = await LabImport.open({ api: (p, b) => api(p, b, true), toast: (m, e) => toast(esc(m), e), module: "rechner", check: rcImpCheck,
+    pick = await LabImport.open({ api: (p, b) => api(p, b, true), toast: (m, e) => toast(m, e), module: "rechner", check: rcImpCheck,
       actions: [RC_IMP_ACTS[1]] });
     if (!pick) return;
   }
@@ -1326,14 +1379,13 @@ async function dsvPick(i = -1, pick = null) {
   if (pick) list = [{ id: pick.id, title: pick.title, latest: pick.latest, columns: pick.columns || [], _mode: pick.mode, _ver: pick.version }];
   else {
     const j = await api("api/dataset", { list: true });
-    if (j.error) return toast(esc(j.error), true);
+    if (j.error) return toast(j.error, true);
     list = j.datasets || [];
   }
-  let d = $("#dsvPick");
-  if (!d) { d = document.createElement("dialog"); d.id = "dsvPick"; d.style.cssText = "max-width:620px;width:94vw;border:1px solid var(--line);border-radius:10px;background:var(--panel, #fff);color:var(--ink);padding:16px"; document.body.appendChild(d); }
+  let d = null;                                   // body of the LabDialog; showList / showCols draw into it
   const lab = (c) => esc(c.name) + (c.unit ? ` [${esc(c.unit)}]` : "");
   const showList = () => {
-    d.innerHTML = `<b>${esc(tr("rc.dsv_h"))}</b><div class="small">${esc(tr("rc.dsv_t"))}</div>
+    d.innerHTML = `<div class="small">${esc(tr("rc.dsv_t"))}</div>
       ${list.length ? `<ul style="list-style:none;padding:0;margin:8px 0;max-height:60vh;overflow:auto">${list.map(x => `<li style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)">
         <div><b>${esc(x.title)}</b> <span class="small">v${x.latest} · ${x.rows} × ${x.columns.length}${x.derived ? " · " + esc(tr("rc.ds_derived")) : ""}</span>
           <div class="small">${esc(x.columns.map(c => c.name + (c.unit ? ` [${c.unit}]` : "")).join(", "))}</div>
@@ -1369,8 +1421,8 @@ async function dsvPick(i = -1, pick = null) {
     };
   };
   const x0 = pick ? list[0] : cur && list.find(y => y.id === cur.share);
-  if (x0) showCols(x0); else showList();
-  d.showModal();
+  await LabDialog.open({ title: tr("rc.dsv_h"), body: "<div></div>", ok: null, cancel: null, dirty: false,
+    onOpen: (b, ctl) => { d = b; d.close = () => ctl.close(null); if (x0) showCols(x0); else showList(); } });
 }
 function addVariable(sym = "", kind = null, scope = "all", focusVal = false, value = "", unit = null) {
   const k = kind || (sym && defaultKindFor(sym)) || "number";
@@ -1442,24 +1494,24 @@ function envHtml(e) {
       <input class="ename" value="${esc(e.name)}" title="Name des Blatts">
       <div class="evars"></div>
       <span class="grow"></span>
-      <label class="small" title="Aus den Variablen mit allgemeinen Formeln weitere Werte berechnen (z. B. v und t → a)"><input type="checkbox" class="ederive"${e.derive !== false ? " checked" : ""}> ableiten</label>
+      <label class="small" title="${esc(L("Aus den Variablen mit allgemeinen Formeln weitere Werte berechnen (z. B. v und t → a)", "Derive further values from the variables with general formulas (e.g. v and t → a)"))}"><input type="checkbox" class="ederive"${e.derive !== false ? " checked" : ""}> ${L("ableiten", "derive")}</label>
       <button class="ghost ecoll" title="Ein-/Ausklappen">${e.collapsed ? "▸" : "▾"}</button>
-      <button class="ghost edup" title="Blatt duplizieren">⧉</button>
-      <button class="ghost edel" title="Blatt entfernen">✕</button>
+      <button class="ghost edup" title="${esc(L("Blatt duplizieren", "Duplicate sheet"))}">⧉</button>
+      <button class="ghost edel" title="${esc(L("Blatt entfernen", "Remove sheet"))}">✕</button>
     </div>
     <div class="eb">
       <div class="emats">${envMatChips()}</div>
       <div class="euncm" hidden></div>
       <div class="items">${e.items.map((it, k) => it.type === "card" ? cardHtml(e, it) : lineHtml(it, k)).join("")}</div>
       <div class="eadd">
-        <input class="newline" placeholder="Rechnung eingeben: v/t,  k = 2*a,  E_kin -> kJ,  x^2 + x = 3 …" spellcheck="false" autocomplete="off">
+        <input class="newline" placeholder="${esc(L("Rechnung eingeben: v/t,  k = 2*a,  E_kin -> kJ,  x^2 + x = 3 …", "Enter a calculation: v/t,  k = 2*a,  E_kin -> kJ,  x^2 + x = 3 …"))}" spellcheck="false" autocomplete="off">
         <button class="ghost symbtn" title="${esc(tr("rc.sym_t"))}">∫Σπ</button>
-        <button class="addcard" title="Formel aus der Sammlung auf dieses Blatt">＋ Formel</button>
-        <button class="addgoal" title="Welche Formeln liefern eine gesuchte Grösse, und was fehlt dafür?">Gesucht …</button>
+        <button class="addcard" title="${esc(L("Formel aus der Sammlung auf dieses Blatt", "Add a formula from the collection to this sheet"))}">＋ ${L("Formel", "Formula")}</button>
+        <button class="addgoal" title="${esc(L("Welche Formeln liefern eine gesuchte Grösse, und was fehlt dafür?", "Which formulas give a wanted quantity, and what is missing?"))}">${L("Gesucht …", "Wanted …")}</button>
       </div>
       <div class="goalbox goal"${S.goals[e.id] && S.goals[e.id].open ? "" : " hidden"}>
-        <div class="row" style="margin:0"><b class="small">Gesucht:</b><input class="gsym" list="symList" placeholder="Symbol" style="width:80px" value="${esc(S.goals[e.id]?.sym || "")}">
-          <select class="gkind grow">${kindOptions(S.goals[e.id]?.kind || "", true)}</select><button class="primary ggo">Suchen</button><button class="ghost gclose" title="Schliessen">✕</button></div>
+        <div class="row" style="margin:0"><b class="small">${L("Gesucht:", "Wanted:")}</b><input class="gsym" list="symList" placeholder="${esc(L("Symbol", "Symbol"))}" style="width:80px" value="${esc(S.goals[e.id]?.sym || "")}">
+          <select class="gkind grow">${kindOptions(S.goals[e.id]?.kind || "", true)}</select><button class="primary ggo">${L("Suchen", "Search")}</button><button class="ghost gclose" title="${esc(L("Schliessen", "Close"))}">✕</button></div>
         <div class="gout"></div>
       </div>
       <details class="der"><summary></summary><div class="derlist"></div></details>
@@ -1468,11 +1520,11 @@ function envHtml(e) {
 }
 function lineHtml(it, k) {
   return `<div class="it line" data-it="${it.id}">
-    <span class="ln" draggable="true"><span class="lno">${k + 1}</span><span class="lmv"><button class="ghost lup" title="Zeile nach oben (Alt+↑)" aria-label="Zeile nach oben">▴</button><button class="ghost ldn" title="Zeile nach unten (Alt+↓)" aria-label="Zeile nach unten">▾</button></span></span>
+    <span class="ln" draggable="true"><span class="lno">${k + 1}</span><span class="lmv"><button class="ghost lup" title="${esc(L("Zeile nach oben (Alt+↑)", "Move line up (Alt+↑)"))}" aria-label="${esc(L("Zeile nach oben", "Move line up"))}">▴</button><button class="ghost ldn" title="${esc(L("Zeile nach unten (Alt+↓)", "Move line down (Alt+↓)"))}" aria-label="${esc(L("Zeile nach unten", "Move line down"))}">▾</button></span></span>
     <div class="lmain"><div class="disp f"></div><input class="lsrc" value="${esc(it.src || "")}" spellcheck="false" autocomplete="off"></div>
     <div class="lres"></div>
-    <button class="ghost rep${it.report !== false ? " on" : ""}" title="Im Bericht als Rechenzeile zeigen">${it.report !== false ? "★" : "☆"}</button>
-    <button class="ghost ldel" title="Zeile entfernen">✕</button>
+    <button class="ghost rep${it.report !== false ? " on" : ""}" title="${esc(L("Im Bericht als Rechenzeile zeigen", "Show as a calculation line in the report"))}">${it.report !== false ? "★" : "☆"}</button>
+    <button class="ghost ldel" title="${esc(L("Zeile entfernen", "Remove line"))}">✕</button>
     <div class="lerr err-t"></div>
     <div class="lsol"></div>
     <div class="lrng"></div>
@@ -1503,32 +1555,32 @@ function solveParts(o) {
 }
 function cardHtml(e, c) {
   const eq = EQ[c.eq];
-  if (!eq) return `<div class="it card" data-it="${c.id}"><div class="note err">Formel ${esc(c.eq)} nicht gefunden</div><button class="del">Entfernen</button></div>`;
+  if (!eq) return `<div class="it card" data-it="${c.id}"><div class="note err">${L("Formel", "Formula")} ${esc(c.eq)} ${L("nicht gefunden", "not found")}</div><button class="del">${L("Entfernen", "Remove")}</button></div>`;
   const rows = eq.vars.map(v => {
     const sv = (c.vars || {})[v.sym] || {};
     const t = c.target === v.sym;
     return `<tr data-sym="${esc(v.sym)}"${t ? ' class="tgt"' : ""}>
-      <td class="s f"><button type="button" class="vbtn f" data-tgt="${esc(v.sym)}" aria-pressed="${t}" title="${esc(tr(t ? "rc.card_tgt_off" : "rc.card_tgt"))}">${v.html}</button></td><td class="l">${esc(v.de)}</td>
-      <td><input class="val" value="${esc(sv.value || "")}"${t ? " disabled" : ""}></td>
+      <td class="s f"><button type="button" class="vbtn f" data-tgt="${esc(v.sym)}" aria-pressed="${t}" title="${esc(tr(t ? "rc.card_tgt_off" : "rc.card_tgt"))}">${v.html}</button></td><td class="l">${esc(NM(v))}</td>
+      <td><input class="val" value="${esc(sv.value || "")}" spellcheck="false" autocomplete="off"${t ? " disabled" : ""}></td>
       <td><select class="unit"${t ? " disabled" : ""}>${unitOptions(v.kind, sv.unit || KIND[v.kind].units[0])}</select></td>
-      <td><select class="bind" title="Woher der Wert kommt"${t ? " disabled" : ""}></select></td>
+      <td><select class="bind" title="${esc(L("Woher der Wert kommt", "Where the value comes from"))}"${t ? " disabled" : ""}></select></td>
       <td class="src"></td></tr>`;
   }).join("");
   return `<div class="it card" data-it="${c.id}">
-    <div class="ch"><span class="num">K${cardNo(e, c.id)}</span><b>${esc(eq.de)}</b><span class="cat">${esc(eq.cat)} · ${esc(eq.sub)}</span><span class="grow"></span>
+    <div class="ch"><span class="num">K${cardNo(e, c.id)}</span><b>${esc(NM(eq))}</b><span class="cat">${esc(CATEN(eq.cat))} · ${esc(SUBEN(eq.cat, eq.sub))}</span><span class="grow"></span>
       <button class="ghost up" title="Nach oben">↑</button><button class="ghost dn" title="Nach unten">↓</button><button class="ghost del" title="Entfernen">✕</button></div>
     <div class="eqline f big">${eq.html}</div>
     ${eq.note ? `<div class="small">${esc(eq.note)}</div>` : ""}
-    ${eq.source_short ? `<div class="small eqsrc" title="${esc(eq.source_text)}">Quelle: ${esc(eq.source_short)}${constSrcNote(eq)}</div>` : ""}
+    ${eq.source_short ? `<div class="small eqsrc" title="${esc(eq.source_text)}">${L("Quelle", "Source")}: ${esc(eq.source_short)}${constSrcNote(eq)}</div>` : ""}
     <table class="vars">${rows}</table>
     <div class="res"></div>
-    <div class="curvebar">Verlauf von <span class="f cy"></span> über <select class="cx">${eq.vars.map(v => `<option value="${esc(v.sym)}">${esc(v.sym.replace(/_$/, ""))}</option>`).join("")}</select>
-      von <input class="c0" type="number" step="any"> bis <input class="c1" type="number" step="any"><button class="cgo">In der Grafik zeigen</button></div>
+    <div class="curvebar">${L("Verlauf von", "Curve of")} <span class="f cy"></span> ${L("über", "over")} <select class="cx">${eq.vars.map(v => `<option value="${esc(v.sym)}">${esc(v.sym.replace(/_$/, ""))}</option>`).join("")}</select>
+      ${L("von", "from")} <input class="c0" type="number" step="any"> ${L("bis", "to")} <input class="c1" type="number" step="any"><button class="cgo">${L("In der Grafik zeigen", "Show in the graph")}</button></div>
   </div>`;
 }
 function renderEnvs() {
   $("#envs").innerHTML = S.envs.map(envHtml).join("");
-  $("#workInfo").textContent = `${S.envs.length} ${S.envs.length === 1 ? "Blatt" : "Blätter"}`;
+  $("#workInfo").textContent = `${S.envs.length} ${S.envs.length === 1 ? L("Blatt", "sheet") : L("Blätter", "sheets")}`;
   updateEnvs(); renderLibTarget();
 }
 function renderEnv(e, focusSel) {
@@ -1545,9 +1597,9 @@ function envVarChips(e) {
   const impHtml = imp.map(([n, from]) => { const src = S.envs.find(x => x.id === from), ex = S.ws && S.ws.exports && S.ws.exports[n];
     const ln = src && ex ? src.items.filter(i => i.type === "calc").findIndex(i => i.id === ex.line) + 1 : "?";
     return `<span class="vchip imp" title="${esc(tr("rc.lv_from", { b: src ? src.name : from, n: ln }))}">${symHtml(n)} <span class="small">← ${esc(src ? src.name : from)}</span></span>`; }).join("");
-  return (vs.length ? vs.map(v => `<span class="vchip" data-vid="${v.id}" title="${esc(kindInfo(v.kind).de)}${v.as ? " (als " + esc(v.as) + ")" : ""}: ${esc(v.value)} ${esc(v.unit)} – Klick: auf diesem Blatt nicht verwenden">${symHtml(normName(v.sym))}${v.as ? ` <span class="small">→ ${symHtml(v.as)}</span>` : ""}</span>`).join("")
-    : imp.length ? "" : `<span class="small">keine Variablen</span>`) + impHtml +
-    (others.length ? `<select class="vadd" title="Weitere Variable auf diesem Blatt verwenden"><option value="">＋</option>${others.map(v => `<option value="${v.id}">${esc(v.sym)}</option>`).join("")}</select>` : "");
+  return (vs.length ? vs.map(v => `<span class="vchip" data-vid="${v.id}" title="${esc(NM(kindInfo(v.kind)))}${v.as ? " (" + L("als", "as") + " " + esc(v.as) + ")" : ""}: ${esc(v.value)} ${esc(v.unit)} – ${esc(L("Klick: auf diesem Blatt nicht verwenden", "click: do not use on this sheet"))}">${symHtml(normName(v.sym))}${v.as ? ` <span class="small">→ ${symHtml(v.as)}</span>` : ""}</span>`).join("")
+    : imp.length ? "" : `<span class="small">${L("keine Variablen", "no variables")}</span>`) + impHtml +
+    (others.length ? `<select class="vadd" title="${esc(L("Weitere Variable auf diesem Blatt verwenden", "Use another variable of this sheet"))}"><option value="">＋</option>${others.map(v => `<option value="${v.id}">${esc(v.sym)}</option>`).join("")}</select>` : "");
 }
 function updateEnvHeads() { for (const e of S.envs) { const el = $(`.env[data-env="${e.id}"] .evars`); if (el) el.innerHTML = envVarChips(e); } }
 function updateEnvs() { for (const e of S.envs) updateEnv(e); }
@@ -1560,13 +1612,33 @@ function updateEnv(e) {
   updateCards(e, r);
   renderDerived(e, r);
 }
+// Ein Ergebnis, das neben der Rechnung keinen Platz hat, rückt in eine eigene Zeile darunter und bricht um
+const lineWidths = typeof ResizeObserver === "function" ? new ResizeObserver((rows) => {
+  for (const { target, contentRect } of rows) {
+    if (Math.abs((target._fitW || 0) - contentRect.width) > 1) fitLine(target);
+  }
+}) : null;
+function fitLine(el) {
+  const res = $(".lres", el), main = $(".lmain", el);
+  if (!res || !main) return;
+  if (lineWidths && !el._fitSeen) { el._fitSeen = true; lineWidths.observe(el); }
+  el._fitW = el.clientWidth;
+  el.classList.remove("wideres");
+  if (!el.clientWidth || !res.childNodes.length) return;
+  if (res.scrollWidth > res.clientWidth + 1 || main.scrollWidth > main.clientWidth + 1) el.classList.add("wideres");
+}
 function updateLine(e, it, r) {
+  fillLine(e, it, r);
+  const el = $(`.it[data-it="${it.id}"]`);
+  if (el) fitLine(el);
+}
+function fillLine(e, it, r) {
   const el = $(`.it[data-it="${it.id}"]`); if (!el) return;
   const o = r && r.lines ? r.lines[it.id] : null;
   const ord = (r && r.order) || [], pi = e.items.filter(x => x.type === "calc").indexOf(it), oi = ord.indexOf(it.id);
   const lnEl = $(".ln", el);                      // RC-02: wird diese Zeile später/früher gerechnet als sie steht?
   lnEl.classList.toggle("reord", oi >= 0 && oi !== pi);
-  lnEl.title = oi >= 0 && oi !== pi ? `wird als ${oi + 1}. Zeile gerechnet (erst definieren, dann nutzen)` : "";
+  lnEl.title = oi >= 0 && oi !== pi ? L(`wird als ${oi + 1}. Zeile gerechnet (erst definieren, dann nutzen)`, `is calculated as line ${oi + 1} (define first, then use)`) : "";
   rangeExtras(e, it, o, el);
   uncBox(e, it, o, el);
   const disp = $(".disp", el), res = $(".lres", el), err = $(".lerr", el), sol = $(".lsol", el);
@@ -1580,7 +1652,7 @@ function updateLine(e, it, r) {
     res.innerHTML = p.short;
     if (sol) sol.innerHTML = p.row;
     if (o.kind === "system" && o.store != null && o.result && o.result.type === "vector")
-      res.insertAdjacentHTML("beforeend", ` <button class="ghost tomat" title="Lösungsvektor im Matrixfenster speichern">→ Matrix</button>`);
+      res.insertAdjacentHTML("beforeend", ` <button class="ghost tomat" title="${esc(L("Lösungsvektor im Matrixfenster speichern", "Store the solution vector in the matrix window"))}">→ ${L("Matrix", "Matrix")}</button>`);
     if ((o.kind === "solve" || o.kind === "system") && (o.sets || []).length)
       res.insertAdjacentHTML("beforeend", ` <button class="ghost lshr${it.export ? " on" : ""}" title="${esc(tr("rc.lv_shr_t"))}" aria-label="${esc(tr("rc.lv_shr_t"))}">⇄</button>`);
     return;
@@ -1588,7 +1660,7 @@ function updateLine(e, it, r) {
   if (o.error) {
     const m = o.error.match(/Unbekannter Name „(.+?)“/);
     const v = m && S.values.find(x => (normName(x.sym) === m[1] || x.as === m[1]) && !applies(x, e.id));
-    err.textContent = v ? `${o.error} – die Variable ${v.sym} gilt auf diesem Blatt nicht (links unter „gilt in“ zuschalten)` : o.error;
+    err.textContent = v ? L(`${o.error} – die Variable ${v.sym} gilt auf diesem Blatt nicht (links unter „gilt in“ zuschalten)`, `${o.error} – the variable ${v.sym} does not apply on this sheet (switch it on at the left under “applies in”)`) : o.error;
     res.innerHTML = ""; disp.innerHTML = ""; el.classList.remove("hasdisp"); return;
   }
   err.textContent = "";
@@ -1598,10 +1670,10 @@ function updateLine(e, it, r) {
     res.innerHTML = `${o.same ? "" : `= <span class="f lsym">${o.partial_html}</span> `}<span class="small lnote">${esc([o.text, ...(o.notes || [])].filter(Boolean).join(" · "))}</span>`;
     return;
   }
-  res.innerHTML = o.kind === "func" ? `<span class="small">Funktion</span>`
+  res.innerHTML = o.kind === "func" ? `<span class="small">${L("Funktion", "Function")}</span>`
     : o.parts ? o.parts.map(p => `<span class="small">${esc(p.name === "R2" ? "R²" : p.name)} =</span> <span class="lp">${esc(p.text)}${p.unit ? `<span class="u">${esc(p.unit)}</span>` : ""}</span>`).join("; ")   // DP-11: linreg mit Einheiten
     : (o.range_var || o.range) && o.result && Array.isArray(o.result.value) && o.result.value.length > 6
-      ? `<span class="small">${o.result.value.length} Werte${o.unit ? " in " + esc(o.unit) : ""}</span>`     // RC-04: Liste steht darunter
+      ? `<span class="small">${o.result.value.length} ${L("Werte", "values")}${o.unit ? " " + L("in", "in") + " " + esc(o.unit) : ""}</span>`     // RC-04: Liste steht darunter
     : o.unc && !o.unc.error && window.LabUnc ? "= " + uncPmHtml(o)                                         // Wert ± U nach dem Verfahren des Blatts
     : "= " + resultHtml(o.result, o.unit);
   if ((o.notes || []).length) res.insertAdjacentHTML("beforeend", ` <span class="small lnote">${esc(o.notes.join(" · "))}</span>`);
@@ -1613,7 +1685,7 @@ function updateLine(e, it, r) {
     res.insertAdjacentHTML("beforeend", ` <button class="ghost lshr${it.export ? " on" : ""}${dup ? " dup" : ""}" title="${esc(t)}" aria-label="${esc(t)}">⇄</button>`);
   }
   if (Array.isArray(o.store) && o.result && (o.result.type === "matrix" || o.result.type === "vector"))   // auch komplex ({re, im})
-    res.insertAdjacentHTML("beforeend", ` <button class="ghost tomat" title="Ergebnis im Matrixfenster speichern (dann auf allen Blättern verwendbar)">→ Matrix</button>`);
+    res.insertAdjacentHTML("beforeend", ` <button class="ghost tomat" title="${esc(L("Ergebnis im Matrixfenster speichern (dann auf allen Blättern verwendbar)", "Store the result in the matrix window (then usable on all sheets)"))}">→ Matrix</button>`);
   else if ((typeof o.store === "number" || isCplx(o.store)) && o.kind !== "func" && lineUsesMatrix(it.src))       // det(A), rank(A) …
     res.insertAdjacentHTML("beforeend", ` <button class="ghost tomat" title="${esc(tr("rc.val_store"))}">${esc(tr("rc.val_btn"))}</button>`);
 }
@@ -1629,7 +1701,7 @@ function rangeExtras(e, it, o, el) {
     const s = o.slider, lo = Math.min(s.lo, s.hi), hi = Math.max(s.lo, s.hi);
     const sig = `sl|${lo}|${hi}|${s.step}|${s.text}`;
     if (box.dataset.sig !== sig) {
-      box.innerHTML = `<div class="lslrow"><input type="range" class="lsl" min="${lo}" max="${hi}" step="${s.step ? Math.abs(s.step) : "any"}" value="${s.cur}" aria-label="${esc(o.name || "Wert")}"><span class="small">${s.text || ""}${s.unit ? " " + esc(s.unit) : ""}</span></div>`;
+      box.innerHTML = `<div class="lslrow"><input type="range" class="lsl" min="${lo}" max="${hi}" step="${s.step ? Math.abs(s.step) : "any"}" value="${s.cur}" aria-label="${esc(o.name || L("Wert", "Value"))}"><span class="small">${s.text || ""}${s.unit ? " " + esc(s.unit) : ""}</span></div>`;
       box.dataset.sig = sig;
     }
     const rg = $(".lsl", box); if (rg && document.activeElement !== rg) rg.value = s.cur;
@@ -1642,11 +1714,12 @@ function rangeExtras(e, it, o, el) {
   const cell = (v) => v == null || !isFinite(v) ? "–" : esc(fmtNum(v));
   const rows = d.x.slice(0, MAX).map((x, i) => `<tr><td>${cell(x)}</td><td>${cell(d.y[i])}</td></tr>`).join("");
   box.innerHTML = `<div class="lrv">${miniCurve(d)}
-      <details${open ? " open" : ""}><summary class="small">${d.cur != null ? `Verlauf über ${esc(d.xname)} (Schieberegler) · ` : ""}Tabelle (${n} Werte)</summary>
+      <details${open ? " open" : ""}><summary class="small">${d.cur != null ? L(`Verlauf über ${esc(d.xname)} (Schieberegler) · `, `Course over ${esc(d.xname)} (slider) · `) : ""}${L(`Tabelle (${n} Werte)`, `Table (${n} values)`)}</summary>
         <div class="lrtw"><table class="lrt"><thead><tr><th>${symHtml(d.xname)}${d.xunit ? ` <span class="u">${esc(d.xunit)}</span>` : ""}</th><th>${symHtml(d.yname)}${d.unit ? ` <span class="u">${esc(d.unit)}</span>` : ""}</th></tr></thead><tbody>${rows}</tbody></table>
-        ${n > MAX ? `<div class="small">… ${n - MAX} weitere (vollständig in der Grafik und im Bericht)</div>` : ""}</div></details>
-      <button class="ghost l2g" title="Als Kurve in die Grafik (bleibt mit der Zeile verbunden)">→ Grafik</button></div>`;
+        ${n > MAX ? `<div class="small">… ${L(`${n - MAX} weitere (vollständig in der Grafik und im Bericht)`, `${n - MAX} more (complete in the plot and the report)`)}</div>` : ""}</div></details>
+      <button class="ghost l2g" title="${esc(L("Als Kurve in die Grafik (bleibt mit der Zeile verbunden)", "As a curve in the plot (stays connected to the line)"))}">→ ${L("Grafik", "Plot")}</button></div>`;
   box.dataset.sig = "rv";
+  const lt = $("table.lrt", box); if (lt && window.LabTable) LabTable.enhance(lt, { sort: true, tool: true, csv: "rechner-liste.csv" });   // sort, copy, CSV
 }
 function miniCurve(d) {
   const W = 180, H = 42, P = 3, pts = [];
@@ -1663,7 +1736,7 @@ function miniCurve(d) {
     let k = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i][0] - d.cur) < Math.abs(pts[k][0] - d.cur)) k = i;
     mark = `<line x1="${sx(pts[k][0]).toFixed(1)}" x2="${sx(pts[k][0]).toFixed(1)}" y1="${P}" y2="${H - P}" stroke="var(--muted)" stroke-dasharray="2 2"/><circle cx="${sx(pts[k][0]).toFixed(1)}" cy="${sy(pts[k][1]).toFixed(1)}" r="3" fill="var(--ink)"/>`;
   }
-  return `<svg class="mini" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Verlauf von ${esc(d.yname)} über ${esc(d.xname)}">${shape}${mark}</svg>`;
+  return `<svg class="mini" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(L(`Verlauf von ${d.yname} über ${d.xname}`, `Course of ${d.yname} over ${d.xname}`))}">${shape}${mark}</svg>`;
 }
 function lineToGraph(e, it) {
   if (!S.plot.rows.some(r => r.kind === "wline" && r.env === e.id && r.line === it.id))
@@ -1688,21 +1761,21 @@ function constSrcNote(eq) {
 }
 function envMatChips() {
   const n = matNames(), w = valNames();
-  return n.length || w.length ? `<span class="small">Matrizen:</span> ${n.map(m => { const v = S.vars[m]; const d = Array.isArray(v[0]) ? `${v.length}×${v[0].length}` : `Vektor ${v.length}`;
-    return `<span class="chip" data-insm="${esc(m)}" title="${esc(m)} (${d}) an der Schreibmarke einfügen">${esc(m)} <span class="small">${d}</span></span>`; }).join(" ")}
+  return n.length || w.length ? `<span class="small">Matrizen:</span> ${n.map(m => { const v = S.vars[m]; const d = Array.isArray(v[0]) ? `${v.length}×${v[0].length}` : L(`Vektor ${v.length}`, `Vector ${v.length}`);
+    return `<span class="chip" data-insm="${esc(m)}" title="${esc(m)} (${d}) ${esc(L("an der Schreibmarke einfügen", "insert at the caret"))}">${esc(m)} <span class="small">${d}</span></span>`; }).join(" ")}
     ${w.map(m => `<span class="chip" data-insm="${esc(m)}" title="${esc(m)} = ${esc(cellText(S.vars[m]))}">${esc(m)} <span class="small">${esc(cellText(S.vars[m]))}</span></span>`).join(" ")}` : "";
 }
 function updateEnvMats() { $$(".env .emats").forEach(el => { el.innerHTML = envMatChips(); }); }
-function lineToMatrix(e, it) {
+async function lineToMatrix(e, it) {
   const o = S.ws && S.ws.envs && S.ws.envs[e.id] && S.ws.envs[e.id].lines ? S.ws.envs[e.id].lines[it.id] : null;
   if (!o || o.store == null) return;
   const def = o.kind === "assign" && o.name && !(o.name in S.vars) ? o.name : nextMatName();
-  const n = (prompt(typeof o.store === "number" || isCplx(o.store) ? tr("rc.val_store") : "Name der Matrix im Matrixfenster", def) || "").trim();
+  const n = ((await LabDialog.prompt(L("In Matrixfenster speichern", "Store in the matrix window"), typeof o.store === "number" || isCplx(o.store) ? tr("rc.val_store") : L("Name der Matrix im Matrixfenster", "Name of the matrix in the matrix window"), def)) || "").trim();
   if (!n) return;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return toast("Name: Buchstaben, Ziffern, _", true);
-  if (n in S.vars && !confirm(`„${n}“ gibt es schon. Überschreiben?`)) return;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return toast(L("Name: Buchstaben, Ziffern, _", "Name: letters, digits, _"), true);
+  if (n in S.vars && !(await LabDialog.confirm(L(`„${n}“ gibt es schon. Überschreiben?`, `“${n}” exists. Overwrite?`)))) return;
   matKeep(n, o.store);
-  toast(`Als Matrix ${n} gespeichert.`);
+  toast(L(`Als Matrix ${n} gespeichert.`, `Stored as matrix ${n}.`), "ok");
 }
 
 // ---- Messunsicherheit (labunc.js): x = 5,0 ± 0,1 mm, ±-Knopf an Wertzeilen und Variablen, Verfahren je Blatt
@@ -1829,13 +1902,17 @@ const AC = { el: null, input: null, items: [], sel: -1, start: 0 };
 function acCandidates(input) {
   const out = [], seen = new Set();
   const add = (name, info, kind, ins) => { if (name && !seen.has(name)) { seen.add(name); out.push({ name, info, kind, ins: ins || name }); } };
-  for (const m of matNames()) { const v = S.vars[m]; add(m, Array.isArray(v[0]) ? `Matrix ${v.length}×${v[0].length}` : `Vektor ${v.length}`, "mat"); }
+  for (const m of matNames()) { const v = S.vars[m]; add(m, Array.isArray(v[0]) ? `Matrix ${v.length}×${v[0].length}` : L(`Vektor ${v.length}`, `Vector ${v.length}`), "mat"); }
   for (const d of (S.ws && S.ws.datasets) || []) for (const v of d.vars || []) add(v.name, `${tr("rc.dsv_ac")}${v.unit ? " · " + v.unit : ""}`, "var");
   const envEl = input.closest(".env"), env = envEl ? envById(envEl.dataset.env) : null;
-  for (const v of S.values) if (v.sym && (!env || applies(v, env.id))) add(normName(v.sym), `Variable · ${kindInfo(v.kind).de}`, "var");
+  for (const v of S.values) if (v.sym && (!env || applies(v, env.id))) add(normName(v.sym), `${L("Variable", "Variable")} · ${NM(kindInfo(v.kind))}`, "var");
   const loc = env && S.ws && S.ws.envs && S.ws.envs[env.id] ? S.ws.envs[env.id].locals || [] : [];
-  for (const n of loc) add(n, "auf diesem Blatt berechnet", "var");
-  for (const c of META.constants || []) add(c.name, `Konstante · ${c.de}`, "const");
+  for (const n of loc) add(n, L("auf diesem Blatt berechnet", "calculated on this sheet"), "var");
+  if (input.matches("table.vars input.val")) {     // Feld einer Formelkarte: nur Namen des Blatts, mit ihrem Wert
+    const page = new Set(loc);
+    return out.filter(c => c.kind === "var" && (page.has(c.name) || S.values.some(v => v.sym && normName(v.sym) === c.name)));
+  }
+  for (const c of META.constants || []) add(c.name, `${L("Konstante", "Constant")} · ${NM(c)}`, "const");
   for (const [, list] of META.functions || []) for (const f of list) { const m = /^([A-Za-z_][A-Za-z0-9_]*)\(/.exec(f); if (m) add(m[1], f, "fn", m[1] + "()"); }
   return out;
 }
@@ -1888,7 +1965,7 @@ function acShow(input, hits, start) {
   if (!AC.el) { AC.el = document.createElement("div"); AC.el.className = "acpop"; AC.el.setAttribute("role", "listbox"); document.body.appendChild(AC.el);
     AC.el.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-ac]"); if (d) { ev.preventDefault(); acAccept(+d.dataset.ac); } }); }
   AC.el.innerHTML = hits.map((c, i) => `<div class="aci ${c.kind}" data-ac="${i}" role="option"><b>${esc(c.name)}</b><span>${esc(c.info)}</span></div>`).join("") +
-    `<div class="achint">Tab übernimmt · ↑↓ wählen · Esc schliesst</div>`;
+    `<div class="achint">${L("Tab übernimmt · ↑↓ wählen · Esc schliesst", "Tab accepts · ↑↓ choose · Esc closes")}</div>`;
   const r = input.getBoundingClientRect();
   AC.el.style.left = Math.max(4, Math.min(r.left, innerWidth - 300)) + "px";
   AC.el.style.top = (r.bottom + 2) + "px";
@@ -1908,22 +1985,22 @@ function renderDerived(e, r) {
   const el = $(`.env[data-env="${e.id}"] .der`); if (!el) return;
   const der = (r && r.derived) || [];
   el.hidden = !der.length;
-  $("summary", el).textContent = `Daraus berechenbar: ${der.length} Wert${der.length === 1 ? "" : "e"} (stehen in Rechenzeilen und Formeln zur Verfügung)`;
+  $("summary", el).textContent = L(`Daraus berechenbar: ${der.length} Wert${der.length === 1 ? "" : "e"} (stehen in Rechenzeilen und Formeln zur Verfügung)`, `Can be derived: ${der.length} value${der.length === 1 ? "" : "s"} (available in calculation lines and formulas)`);
   $(".derlist", el).innerHTML = der.map((d, i) => `
     <div class="d"><div class="top"><span class="f">${d.html}</span><span class="small">${esc(d.label)}</span>
-      <span class="vv">${d.text}</span><button class="ghost" data-pin="${i}" title="Als Variable dieses Blatts übernehmen">⇣</button></div>
-      <div class="pv">${esc(d.prov.name)} aus ${d.prov.from.map(f => f.html).join(", ")}</div></div>`).join("");
+      <span class="vv">${d.text}</span><button class="ghost" data-pin="${i}" title="${esc(L("Als Variable dieses Blatts übernehmen", "Take as a variable of this sheet"))}">⇣</button></div>
+      <div class="pv">${esc(d.prov.name)} ${L("aus", "from")} ${d.prov.from.map(f => f.html).join(", ")}</div></div>`).join("");
 }
 const SRC_LABEL = (s, e) => {
   if (!s) return "";
-  if (s === "target") return "wird berechnet";
-  if (s === "manual") return "eingegeben";
-  if (s === "missing") return "fehlt";
-  if (s === "der") return "abgeleitet";
-  if (s.startsWith("kind:")) return "Variable " + (userSym(s.slice(5)) || "") + " (gleiche Art)";
-  if (s.startsWith("user:")) return "Variable " + (userSym(s) || "");
-  if (s.startsWith("der:")) return "abgeleitet";
-  if (s.startsWith("card:")) return "Karte K" + cardNo(e, s.slice(5));
+  if (s === "target") return L("wird berechnet", "is calculated");
+  if (s === "manual") return L("eingegeben", "entered");
+  if (s === "missing") return L("fehlt", "missing");
+  if (s === "der") return L("abgeleitet", "derived");
+  if (s.startsWith("kind:")) return L("Variable ", "Variable ") + (userSym(s.slice(5)) || "") + L(" (gleiche Art)", " (same kind)");
+  if (s.startsWith("user:")) return L("Variable ", "Variable ") + (userSym(s) || "");
+  if (s.startsWith("der:")) return L("abgeleitet", "derived");
+  if (s.startsWith("card:")) return L("Karte K", "Card K") + cardNo(e, s.slice(5));
   if (s.startsWith("line:")) return tr("rc.src_line", { n: s.slice(5).replace(/_$/, "") });
   return s;
 };
@@ -1931,17 +2008,17 @@ function userSym(src) { const v = S.values.find(x => "user:" + x.id === src); re
 function bindOptions(e, card, v, r) {
   const sv = (card.vars || {})[v.sym] || {};
   const cur = sv.bind || "auto";
-  const opts = [["auto", "automatisch"], ["none", "frei lassen"]];
-  for (const q of (r && r.values) || []) if (q.kind === v.kind) opts.push(["user:" + q.id, `Variable ${(q.name || q.sym).replace(/_$/, "")} = ${txt(q.text)}`]);
+  const opts = [["auto", L("automatisch", "automatic")], ["none", L("frei lassen", "leave open")]];
+  for (const q of (r && r.values) || []) if (q.kind === v.kind) opts.push(["user:" + q.id, `${L("Variable", "Variable")} ${(q.name || q.sym).replace(/_$/, "")} = ${txt(q.text)}`]);
   for (const q of (r && r.card_values) || []) if (q.kind === v.kind && q.card !== card.id) opts.push(["card:" + q.card, `K${cardNo(e, q.card)}: ${q.sym.replace(/_$/, "")} = ${txt(q.text)}`]);
-  for (const q of (r && r.derived) || []) if (q.kind === v.kind) opts.push([`der:${q.sym}|${q.kind}`, `abgeleitet ${q.sym.replace(/_$/, "")} = ${txt(q.text)}`]);
+  for (const q of (r && r.derived) || []) if (q.kind === v.kind) opts.push([`der:${q.sym}|${q.kind}`, `${L("abgeleitet", "derived")} ${q.sym.replace(/_$/, "")} = ${txt(q.text)}`]);
   const co = ((r && r.cards) || []).find(x => x.id === card.id), ov = co && co.vars ? co.vars.find(x => x.sym === v.sym) : null;
   for (const n of (ov && ov.page) || []) opts.push(["line:" + n, tr("rc.bind_line", { n: n.replace(/_$/, "") })]);
-  if (!opts.some(o => o[0] === cur)) opts.push([cur, cur + " (nicht verfügbar)"]);
+  if (!opts.some(o => o[0] === cur)) opts.push([cur, cur + L(" (nicht verfügbar)", " (not available)")]);
   return opts.map(([k, l]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
 }
 function updateCards(e, r) {
-  const outs = {};
+  const outs = {}, valPh = tr("rc.val_ph");
   for (const o of (r && r.cards) || []) outs[o.id] = o;
   for (const c of e.items) {
     if (c.type !== "card") continue;
@@ -1955,9 +2032,13 @@ function updateCards(e, r) {
       tr.classList.toggle("tgt", !!isT);
       const src = ov ? ov.src : "";
       tr.classList.toggle("miss", src === "missing");
-      $(".src", tr).textContent = SRC_LABEL(src, e);
+      tr.classList.toggle("refu", !!(ov && ov.ref_unit && !isT));   // Wert aus dem Blatt bringt seine Einheit mit
+      const srcEl = $(".src", tr), isRef = !!(ov && ov.ref && ov.text && !isT);
+      srcEl.textContent = ov && ov.msg ? ov.msg : isRef ? "= " + txt(ov.text) : SRC_LABEL(src, e);
+      srcEl.title = isRef ? SRC_LABEL(src, e) : "";
+      if (ov && ov.choices && !isT) srcEl.innerHTML = ov.choices.map(n => `<button class="mini fchoice" data-name="${esc(n)}" title="${esc(n)} hier einsetzen">${symHtml(n)}</button>`).join(" ");
       const inp = $(".val", tr);
-      inp.placeholder = isT ? "wird berechnet" : ov && ov.text && src !== "manual" ? txt(ov.text) : "Wert";
+      inp.placeholder = isT ? L("wird berechnet", "is calculated") : ov && ov.text && src !== "manual" ? txt(ov.text) : valPh;
       const bs = $(".bind", tr);
       if (document.activeElement !== bs) bs.innerHTML = bindOptions(e, c, v, r);
     }
@@ -1975,43 +2056,43 @@ function updateCards(e, r) {
     const solved = o && o.sol_html && o.target && o.target !== eq.target && !o.numeric ? o.sol_html : null;
     eqEl.innerHTML = solved || eq.html;
     eqEl.classList.toggle("solved", !!solved);
-    eqEl.title = solved ? `Umgestellt nach ${o.target.replace(/_$/, "")}; Originalform: ${txt(eq.html)}` : "";
+    eqEl.title = solved ? L(`Umgestellt nach ${o.target.replace(/_$/, "")}; Originalform: ${txt(eq.html)}`, `Solved for ${o.target.replace(/_$/, "")}; original form: ${txt(eq.html)}`) : "";
     $(".res", el).innerHTML = resultBox(c, o, !!solved);
   }
 }
 function resultBox(c, o, inHead = false) {
-  if (!o) return `<span class="small">rechnet …</span>`;
+  if (!o) return `<span class="small">${L("rechnet …", "calculating …")}</span>`;
   if (o.status === "error") return `<div class="err-t">${esc(o.error)}</div>`;
   if (o.cycle) return `<div class="note warn">${esc((o.notes || []).join(" "))}</div>` + resultBox(c, { ...o, cycle: null });
   if (o.status === "check") {
-    const tol = o.check && o.check.tol != null ? `, Toleranz aus der Rundung der Eingaben ${fmt(o.check.tol * 100, 2)} %` : "";
-    return o.check && o.check.ok ? `<div class="note ok">Alle Werte gegeben – die Gleichung ist erfüllt (Abweichung ${o.check.rel != null ? fmt(o.check.rel * 100, 3) + " %" : "?"}${tol}).</div>`
-      : `<div class="note warn">Alle Werte gegeben – die Gleichung ist nicht erfüllt (Abweichung ${o.check && o.check.rel != null ? fmt(o.check.rel * 100, 3) + " %" : "?"}${tol}). ${esc(tr("rc.card_pick"))}</div>`;
+    const tol = o.check && o.check.tol != null ? L(`, Toleranz aus der Rundung der Eingaben ${fmt(o.check.tol * 100, 2)} %`, `, tolerance from the rounding of the inputs ${fmt(o.check.tol * 100, 2)} %`) : "";
+    return o.check && o.check.ok ? `<div class="note ok">${L("Alle Werte gegeben – die Gleichung ist erfüllt (Abweichung", "All values given – the equation holds (deviation")} ${o.check.rel != null ? fmt(o.check.rel * 100, 3) + " %" : "?"}${tol}).</div>`
+      : `<div class="note warn">${L("Alle Werte gegeben – die Gleichung ist nicht erfüllt (Abweichung", "All values given – the equation does not hold (deviation")} ${o.check && o.check.rel != null ? fmt(o.check.rel * 100, 3) + " %" : "?"}${tol}). ${esc(tr("rc.card_pick"))}</div>`;
   }
   if (o.status === "missing") {
     const t = EQ[c.eq].vars.find(v => v.sym === o.target);
     const show = o.partial_html || (inHead ? "" : o.sol_html);
     return `${show ? `<div class="line2 f${o.partial_html ? " part" : ""}">${show}</div>` : ""}
-      <div class="line2">Für <span class="f">${t ? t.html : esc(o.target)}</span> fehlen noch:
-      ${o.missing.map(m => `<span class="chip" data-addq="${esc(m.sym)}|${esc(m.kind)}" title="Als Variable dieses Blatts anlegen">${m.html}&nbsp;${esc(m.de)} ＋</span>`).join(" ")}</div>
-      <div class="small">Wert direkt in der Zeile eintragen oder als Variable anlegen (dann steht er allen Formeln des Blatts zur Verfügung).</div>`;
+      <div class="line2">${L("Für", "For")} <span class="f">${t ? t.html : esc(o.target)}</span> ${L("fehlen noch", "still missing")}:
+      ${o.missing.map(m => `<span class="chip" data-addq="${esc(m.sym)}|${esc(m.kind)}" title="${esc(L("Als Variable dieses Blatts anlegen", "Add as a variable of this sheet"))}">${m.html}&nbsp;${esc(NM(m))} ＋</span>`).join(" ")}</div>
+      <div class="small">${L("Wert direkt in der Zeile eintragen oder als Variable anlegen (dann steht er allen Formeln des Blatts zur Verfügung).", "Enter the value in the line, or add it as a variable (then every formula of the sheet can use it).")}</div>`;
   }
   const r = o.result;
   const units = (r.units || []).includes(r.unit) ? r.units : [r.unit, ...(r.units || [])];
   return `${inHead ? "" : `<div class="line2 f">${o.sol_html}</div>`}
     <div class="line2 f">${o.sub_html}</div>
-    <div class="row"><span class="small">${esc(r.label)}</span><span class="val">${r.text}</span>
-      <select class="outu" title="Einheit des Ergebnisses">${units.map(u => `<option${u === r.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
-      <span class="small">· in Rechenzeilen als <span class="f">${symHtml(r.sym)}</span></span>
+    <div class="row"><span class="small">${esc(gVar(c.eq, r))}</span><span class="val">${r.text}</span>
+      <select class="outu" title="${esc(L("Einheit des Ergebnisses", "Unit of the result"))}">${units.map(u => `<option${u === r.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
+      <span class="small">· ${L("in Rechenzeilen als", "in calculation lines as")} <span class="f">${symHtml(r.sym)}</span></span>
       <button type="button" class="ghost cshr lshr${c.export ? " on" : ""}" title="${esc(tr("rc.card_shr_t"))}" aria-label="${esc(tr("rc.card_shr_t"))}">⇄</button></div>
-    ${o.roots && o.roots.length > 1 ? `<div class="row small">Mehrere Lösungen: ${o.roots.map((x, i) => `<span class="chip${Math.abs(x.si - r.si) <= 1e-12 * Math.max(1, Math.abs(r.si)) ? " on" : ""}" data-root="${i}">${x.text}</span>`).join(" ")}</div>` : ""}
-    ${o.numeric ? `<div class="small">Numerisch gelöst.</div>` : ""}`;
+    ${o.roots && o.roots.length > 1 ? `<div class="row small">${L("Mehrere Lösungen", "Several solutions")}: ${o.roots.map((x, i) => `<span class="chip${Math.abs(x.si - r.si) <= 1e-12 * Math.max(1, Math.abs(r.si)) ? " on" : ""}" data-root="${i}">${x.text}</span>`).join(" ")}</div>` : ""}
+    ${o.numeric ? `<div class="small">${L("Numerisch gelöst.", "Solved numerically.")}</div>` : ""}`;
 }
 
 // ---- Bearbeiten
 function addEnv() {
   const n = S.envs.length;
-  const e = { id: uid(), name: "Blatt " + (n + 1), color: ENV_COLORS[n % ENV_COLORS.length], derive: true, items: [] };
+  const e = { id: uid(), name: L("Blatt ", "Sheet ") + (n + 1), color: ENV_COLORS[n % ENV_COLORS.length], derive: true, items: [] };
   S.envs.push(e); S.active = e.id;
   renderEnvs(); renderVarsPanel(); saveSoon(); recompute();
   const el = $(`.env[data-env="${e.id}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "nearest" }); $(".ename", el).select(); }
@@ -2110,7 +2191,7 @@ function onEnvKey(ev) {
   } else if (ev.key === "ArrowUp" && k > 0) { ev.preventDefault(); focusLine(lines[k - 1].id); }
   else if (ev.key === "ArrowDown") { ev.preventDefault(); if (k < lines.length - 1) focusLine(lines[k + 1].id); else $(`.env[data-env="${e.id}"] .newline`).focus(); }
 }
-function onEnvClick(ev) {
+async function onEnvClick(ev) {
   const t = ev.target, { e, it, envEl } = itemOf(t); if (!e) return;
   setActive(e.id);
   if (uncSheetClick(t, e)) return;                // Messunsicherheit: Verfahren, Korrelationen, eigene Messmittel
@@ -2137,7 +2218,7 @@ function onEnvClick(ev) {
     renderEnvs(); renderVarsPanel(); saveSoon(); recompute(); return;
   }
   if (tc(".edel")) {
-    if (e.items.length && !confirm(`„${e.name}“ mit ${e.items.length} Einträgen entfernen?`)) return;
+    if (e.items.length && !(await LabDialog.confirm(L(`„${e.name}“ mit ${e.items.length} Einträgen entfernen?`, `Remove “${e.name}” with ${e.items.length} entries?`), { danger: true, okLabel: L("Entfernen", "Remove") }))) return;
     S.envs = S.envs.filter(x => x !== e);
     for (const v of S.values) if (Array.isArray(v.scope)) v.scope = v.scope.filter(x => x !== e.id);
     ensureEnv(); renderEnvs(); renderVarsPanel(); saveSoon(); recompute(); return;
@@ -2199,7 +2280,7 @@ function onEnvClick(ev) {
   if (tc(".cgo")) {
     const el = t.closest(".card");
     const xv = $(".cx", el).value, x0 = parseFloat($(".c0", el).value), x1 = parseFloat($(".c1", el).value);
-    if (!isFinite(x0) || !isFinite(x1) || x0 === x1) return toast("Bitte einen Bereich (von, bis) angeben.", true);
+    if (!isFinite(x0) || !isFinite(x1) || x0 === x1) return toast(L("Bitte einen Bereich (von, bis) angeben.", "Please give a range (from, to)."), true);
     const r = { id: uid(), kind: "curve", env: e.id, card: it.id, xvar: xv, x0, x1, color: nextColor() };
     S.plot.rows.push(r); S.gsel = r.id; saveSoon();
     setTab("plot"); fitCurveRow(r);
@@ -2207,26 +2288,27 @@ function onEnvClick(ev) {
 }
 
 // ---- Gesucht
+const gVar = (eqId, m) => { const v = EQ[eqId] && EQ[eqId].vars.find(x => x.sym === m.sym); return v ? NM(v) : m.label; };      // variable name in the page language
 async function runGoal(e, quiet = false) {
   const box = $(`.env[data-env="${e.id}"] .goalbox`); if (!box) return;
   const sym = $(".gsym", box).value.trim(), kind = $(".gkind", box).value;
-  if (!sym && !kind) { if (!quiet) toast("Symbol oder Grössenart angeben.", true); return; }
-  const r = await api("api/goal", { sheet: envSheet(e), sym: sym || null, kind: kind || null });
+  if (!sym && !kind) { if (!quiet) toast(L("Symbol oder Grössenart angeben.", "Give a symbol or a kind of quantity."), true); return; }
+  const r = await api("api/goal", { ...wsState(), env: e.id, sym: sym || null, kind: kind || null });
   const out = $(".gout", box);
   if (r.error) { out.innerHTML = `<div class="note err">${esc(r.error)}</div>`; return; }
   S.goals[e.id] = { open: true, sym, kind: kind || r.kind || "", rows: r.rows };
   if (!kind && r.kind) $(".gkind", box).value = r.kind;
-  const head = r.known ? `<div class="note ok">${r.known.html} ist auf diesem Blatt schon bekannt: <b>${r.known.text}</b></div>` : "";
+  const head = r.known ? `<div class="note ok">${r.known.html} ${L("ist auf diesem Blatt schon bekannt", "is already known on this sheet")}: <b>${r.known.text}</b></div>` : "";
   out.innerHTML = head + (r.rows.length ? r.rows.map((row, i) => `
     <div class="r${row.missing.length ? "" : " ready"}">
-      <div class="nm">${esc(row.name)}</div><span class="f">${row.html}</span>
-      ${row.missing.length ? `<div class="miss">Es fehlen: ${row.missing.map(m => `<span class="chip" data-addq="${esc(m.sym)}|${esc(m.kind)}" title="Als Variable dieses Blatts anlegen">${m.html}&nbsp;${esc(m.label)} ＋</span>`).join(" ")}</div>
-        ${row.missing.map(m => (m.hint && m.hint.length ? `<div class="via">${m.html}: Variable gleicher Art vorhanden (${m.hint.map(esc).join(", ")}) – in der Karte über „Quelle“ zuordnen</div>` : "") +
-          (m.via && m.via.length ? `<div class="via">${m.html} erhältlich aus: ${m.via.map(v => esc(v.name) + (v.missing.length ? " (fehlt " + v.missing.map(x => x.html).join(", ") + ")" : " ✓")).join("; ")}</div>` : "")).join("")}`
-        : `<div class="miss" style="color:var(--ok-ink)">Alle Werte vorhanden – sofort berechenbar.</div>`}
-      <div class="row"><button data-goalcard="${i}">Formelkarte anlegen</button></div>
-    </div>`).join("") + (r.total > r.rows.length ? `<div class="small">… und ${r.total - r.rows.length} weitere</div>` : "")
-    : `<div class="small">Keine Formel liefert diese Grösse.</div>`);
+      <div class="nm">${esc(EQ[row.eq] ? NM(EQ[row.eq]) : L(row.name, row.name_en || row.name))}</div><span class="f">${row.html}</span>
+      ${row.missing.length ? `<div class="miss">${L("Es fehlen", "Missing")}: ${row.missing.map(m => `<span class="chip" data-addq="${esc(m.sym)}|${esc(m.kind)}" title="${esc(L("Als Variable dieses Blatts anlegen", "Create as a variable of this sheet"))}">${m.html}&nbsp;${esc(gVar(row.eq, m))} ＋</span>`).join(" ")}</div>
+        ${row.missing.map(m => (m.hint && m.hint.length ? `<div class="via">${m.html}: ${L("Wert gleicher Art vorhanden", "a value of the same kind exists")} (${m.hint.map(esc).join(", ")}) – ${L("den Namen in das Feld der Karte schreiben", "write the name into the field of the card")}</div>` : "") +
+          (m.via && m.via.length ? `<div class="via">${m.html} ${L("erhältlich aus", "obtainable from")}: ${m.via.map(v => esc(EQ[v.eq] ? NM(EQ[v.eq]) : v.name) + (v.missing.length ? " (" + L("fehlt", "missing") + " " + v.missing.map(x => x.html).join(", ") + ")" : " ✓")).join("; ")}</div>` : "")).join("")}`
+        : `<div class="miss" style="color:var(--ok-ink)">${L("Alle Werte vorhanden – sofort berechenbar.", "All values present – can be calculated right away.")}</div>`}
+      <div class="row"><button data-goalcard="${i}">${L("Formelkarte anlegen", "Add formula card")}</button></div>
+    </div>`).join("") + (r.total > r.rows.length ? `<div class="small">${L(`… und ${r.total - r.rows.length} weitere`, `… and ${r.total - r.rows.length} more`)}</div>` : "")
+    : `<div class="small">${L("Keine Formel liefert diese Grösse.", "No formula gives this quantity.")}</div>`);
 }
 
 // ================================================================ Bibliothek
@@ -2239,11 +2321,11 @@ function renderLib() {
 }
 function renderLibTarget() {
   const e = activeEnv();
-  $("#libTarget").innerHTML = e ? `Formeln landen in <i style="background:${e.color}"></i><b>${esc(e.name)}</b> <span>(Blatt anklicken zum Wechseln)</span>` : "";
+  $("#libTarget").innerHTML = e ? `${L("Formeln landen in", "Formulas go to")} <i style="background:${e.color}"></i><b>${esc(e.name)}</b> <span>(${L("Blatt anklicken zum Wechseln", "click a sheet to switch")})</span>` : "";
 }
 function renderLibrary() {
   const q = $("#libSearch").value.trim().toLowerCase();
-  const match = (e) => !q || [e.de, e.en, e.text, e.cat, e.sub, ...e.vars.map(v => v.de + " " + v.sym)].join(" ").toLowerCase().includes(q);
+  const match = (e) => !q || [e.de, e.en, e.text, e.cat, e.sub, SUBEN(e.cat, e.sub), ...e.vars.map(v => v.de + " " + v.sym)].join(" ").toLowerCase().includes(q);
   let html = "";
   for (const c of META.categories) {
     let inner = "", n = 0;
@@ -2251,20 +2333,20 @@ function renderLibrary() {
       const eqs = s.eqs.map(id => EQ[id]).filter(match);
       if (!eqs.length) continue;
       n += eqs.length;
-      inner += `<div class="sub">${esc(s.name)}</div>` + eqs.map(e => `
-        <div class="eqi" data-eq="${e.id}" title="${esc(e.vars.map(v => v.sym.replace(/_$/, "") + ": " + v.de).join("\n") + (e.source_short ? "\nQuelle: " + e.source_short : ""))}">
-          <div class="nm">${esc(e.de)}${e.auto ? '<span class="tag">auto</span>' : ""}</div><span class="f">${e.html}</span>
-          <div class="eqt"><span class="small">berechnen:</span>${e.vars.map(v => `<button type="button" class="tchip f" data-tgt="${esc(v.sym)}" title="Einfügen und nach ${esc(v.de)} umstellen">${v.html}</button>`).join("")}</div></div>`).join("");
+      inner += `<div class="sub">${esc(L(s.name, s.en || s.name))}</div>` + eqs.map(e => `
+        <div class="eqi" data-eq="${e.id}" title="${esc(e.vars.map(v => v.sym.replace(/_$/, "") + ": " + NM(v)).join("\n") + (e.source_short ? "\n" + L("Quelle", "Source") + ": " + e.source_short : ""))}">
+          <div class="nm">${esc(L(e.de, e.en || e.de))}${e.auto ? '<span class="tag">auto</span>' : ""}</div><span class="f">${e.html}</span>
+          <div class="eqt"><span class="small">${L("berechnen", "calculate")}:</span>${e.vars.map(v => `<button type="button" class="tchip f" data-tgt="${esc(v.sym)}" title="${esc(L(`Einfügen und nach ${v.de} umstellen`, `Insert and solve for ${v.en || v.de}`))}">${v.html}</button>`).join("")}</div></div>`).join("");
     }
     if (!n) continue;
-    html += `<details${q ? " open" : ""}><summary>${esc(c.name)} <span class="small">(${n})</span></summary>${inner}</details>`;
+    html += `<details${q ? " open" : ""}><summary>${esc(L(c.name, c.en || c.name))} <span class="small">(${n})</span></summary>${inner}</details>`;
   }
-  $("#libTree").innerHTML = html || `<div class="small" style="padding:10px">Keine Formel gefunden.</div>`;
+  $("#libTree").innerHTML = html || `<div class="small" style="padding:10px">${L("Keine Formel gefunden.", "No formula found.")}</div>`;
 }
 function renderRefs() {
   $("#constChips").innerHTML = META.constants.map(c =>
-    `<span class="chip" data-ins="${esc(c.name)}" title="${esc(c.de)}: ${esc(String(c.value))} ${esc(c.unit === "1" ? "" : c.unit)}${c.exact ? " (exakt)" : ""}&#10;${esc(c.note || "")}&#10;Quelle: ${esc(c.source_text || "")}">${esc(c.name)}</span>`).join("") +
-    `<div class="small" style="margin-top:4px">Werte: CODATA 2022 (NIST) und SI-Broschüre 2019; Quelle im Tooltip, im Bericht zitiert.</div>`;
+    `<span class="chip" data-ins="${esc(c.name)}" title="${esc(c.de)}: ${esc(String(c.value))} ${esc(c.unit === "1" ? "" : c.unit)}${c.exact ? " (" + L("exakt", "exact") + ")" : ""}&#10;${esc(c.note || "")}&#10;${L("Quelle", "Source")}: ${esc(c.source_text || "")}">${esc(c.name)}</span>`).join("") +
+    `<div class="small" style="margin-top:4px">${L("Werte: CODATA 2022 (NIST) und SI-Broschüre 2019; Quelle im Tooltip, im Bericht zitiert.", "Values: CODATA 2022 (NIST) and SI Brochure 2019; source in the tooltip, cited in the report.")}</div>`;
   $("#funcRef").innerHTML = META.functions.map(([cat, list], i) =>
     `<details class="ref"${i === 0 ? " open" : ""}><summary>${esc(cat)}</summary><div class="chips">${list.map(f => `<span class="chip" data-ins="${esc(f)}">${esc(f)}</span>`).join("")}</div></details>`).join("");
 }
@@ -2328,7 +2410,7 @@ async function wkOpen(det) {
   if (!det.open || WK.cards[id].html) return;
   box.innerHTML = `<div class="small">…</div>`;
   const c = await api("api/material", { id, lang: wkLang() });
-  if (!c || c.error) { box.innerHTML = `<div class="small err-t">${esc((c && c.error) || "Fehler")}</div>`; return; }
+  if (!c || c.error) { box.innerHTML = `<div class="small err-t">${esc((c && c.error) || L("Fehler", "Error"))}</div>`; return; }
   WK.cards[id].html = wkCardHtml(c);
   box.innerHTML = WK.cards[id].html;
 }
@@ -2345,7 +2427,7 @@ async function recompute() {
   if (S.plot.rows.some(x => x.kind === "wline")) regraphSoon();   // RC-04: Zeilenkurven folgen der Rechnung
   if (OV && OV.changed) OV.changed();                     // ausgehende Verbindungen: Werte nachführen
   const nd = Object.values(r.envs || {}).reduce((a, x) => a + (x.derived || []).length, 0);
-  setStatus(`${S.values.length} Variable(n), ${S.envs.length} Blatt/Blätter, ${nd} abgeleitete Werte`);
+  setStatus(L(`${S.values.length} Variable(n), ${S.envs.length} Blatt/Blätter, ${nd} abgeleitete Werte`, `${S.values.length} variable(s), ${S.envs.length} sheet(s), ${nd} derived values`));
   for (const e of S.envs) if (S.goals[e.id] && S.goals[e.id].open && (S.goals[e.id].sym || S.goals[e.id].kind)) runGoal(e, true);
   if (S.tab === "plot") { refreshCurves(); regraph(); }
 }
@@ -2363,55 +2445,111 @@ function cellText(x) {
   return x.re ? `${fmtNum(x.re)} ${x.im < 0 ? "−" : "+"} ${im}` : `${x.im < 0 ? "−" : ""}${im}`;
 }
 function valNames() { return Object.keys(S.vars).filter(k => (typeof S.vars[k] === "number" || isCplx(S.vars[k])) && k !== "ans"); }   // gespeicherte Werte (det A …)
-function renderMatrices() {
-  const names = matNames();
-  if (!S.matSel || !names.includes(S.matSel)) S.matSel = names[0] || null;
+// Matrizen mit Variablen ([[a, 2], [3, b]]) liegen getrennt in S.matForms: sie rechnen nicht mit, bis sie gelöst sind
+const formNames = () => Object.keys(S.matForms || {});
+const isForm = (n) => !!(S.matForms && S.matForms[n]);
+const matRaw = (n) => (isForm(n) ? S.matForms[n] : S.vars[n]);
+function formVars(M) {
+  const out = new Set();
+  for (const r of M) for (const c of r) {
+    if (typeof c !== "string") continue;
+    for (const m of c.matchAll(/[\p{L}_][\p{L}\p{N}_]*/gu)) {
+      const after = c.slice(m.index + m[0].length).trimStart();
+      if (after[0] === "(" || ["pi", "i", "j"].includes(m[0]) || (m[0] === "e" && after[0] === "^")) continue;
+      out.add(m[0]);
+    }
+  }
+  return [...out];
+}
+function matCellValue(s) {
+  const t = String(s).trim().replace(",", ".");
+  if (!t) return 0;
+  const x = Number(t);
+  if (isFinite(x)) return x;
+  const f = t.match(/^(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/);
+  if (f && +f[2]) return +f[1] / +f[2];
+  if (/\p{L}/u.test(t)) return t;                         // Variable oder Ausdruck
+  const p = parseFloat(t);
+  return isFinite(p) ? p : 0;
+}
+function renderMatList() {
+  const names = matNames(), forms = formNames();
   $("#matList").innerHTML = (names.map(n => {
     const v = S.vars[n];
-    const dim = (Array.isArray(v[0]) ? `${v.length}×${v[0].length}` : `Vektor ${v.length}`) + (matIsCplx(v) ? ` · ${tr("rc.mat_cplx_tag")}` : "");
+    const dim = (Array.isArray(v[0]) ? `${v.length}×${v[0].length}` : L(`Vektor ${v.length}`, `Vector ${v.length}`)) + (matIsCplx(v) ? ` · ${tr("rc.mat_cplx_tag")}` : "");
     return `<div class="mi${n === S.matSel ? " sel" : ""}" data-m="${esc(n)}"><span class="f"><b>${esc(n)}</b></span><span class="dim">${esc(dim)}</span>
-      <button class="ghost" data-delm="${esc(n)}" title="Löschen">✕</button></div>`;
+      <button class="ghost" data-delm="${esc(n)}" title="${esc(L("Löschen", "Delete"))}">✕</button></div>`;
+  }).join("") + forms.map(n => {
+    const v = S.matForms[n];
+    return `<div class="mi${n === S.matSel ? " sel" : ""}" data-m="${esc(n)}"><span class="f"><b>${esc(n)}</b></span><span class="dim">${v.length}×${v[0].length} · ${esc(tr("rc.mat_form_tag"))}</span>
+      <button class="ghost" data-delm="${esc(n)}" title="${esc(L("Löschen", "Delete"))}">✕</button></div>`;
   }).join("") + valNames().map(n => `<div class="mi"><span class="f"><b>${esc(n)}</b></span><span class="dim" title="${esc(tr("rc.mat_val"))}">= ${esc(cellText(S.vars[n]))}</span>
-      <button class="ghost" data-delm="${esc(n)}" title="Löschen">✕</button></div>`).join("")) || `<div class="small">Noch keine Matrix.</div>`;
+      <button class="ghost" data-delm="${esc(n)}" title="${esc(L("Löschen", "Delete"))}">✕</button></div>`).join("")) || `<div class="small">${L("Noch keine Matrix.", "No matrix yet.")}</div>`;
+}
+function renderMatrices() {
+  const names = matNames(), all = [...names, ...formNames()];
+  if (!S.matSel || !all.includes(S.matSel)) S.matSel = all[0] || null;
+  renderMatList();
   const opt = names.map(n => `<option>${esc(n)}</option>`).join("");
   const a = $("#opA").value, b = $("#opB").value;
   $("#opA").innerHTML = opt; $("#opB").innerHTML = opt;
   if (names.includes(a)) $("#opA").value = a;
   if (names.includes(b)) $("#opB").value = b; else if (names[1]) $("#opB").value = names[1];
+  if (window.MP) MP.refreshSoon();
   const ed = $("#matEdit");
-  if (!S.matSel) { ed.innerHTML = `<div class="note">Legen Sie links eine Matrix an.</div>`; return; }
-  const v = S.vars[S.matSel];
+  if (!S.matSel) { ed.innerHTML = `<div class="note">${L("Legen Sie links eine Matrix an.", "Create a matrix on the left.")}</div>`; return; }
+  const v = matRaw(S.matSel);
   const M = Array.isArray(v[0]) ? v : [v];
   const r = M.length, c = M[0].length;
   if (matIsCplx(v)) {                                     // das Zahlenraster kennt nur reelle Zellen: nur anzeigen
     ed.innerHTML = `<div class="row"><b class="f" style="font-size:17px">${esc(S.matSel)}</b>
-        <span class="small">${r}×${c}</span><button id="mRename">Umbenennen</button></div>
+        <span class="small">${r}×${c}</span><button id="mRename">${L("Umbenennen", "Rename")}</button></div>
       <div class="small">${esc(tr("rc.mat_cplx_ro"))}</div>
       <div class="grid" style="grid-template-columns:repeat(${c}, auto)">${M.map(row => row.map(x => `<span class="mro">${esc(cellText(x))}</span>`).join("")).join("")}</div>`;
     return;
   }
   ed.innerHTML = `<div class="row"><b class="f" style="font-size:17px">${esc(S.matSel)}</b>
-      Zeilen <input id="mR" type="number" min="1" max="12" value="${r}" style="width:56px">
-      Spalten <input id="mC" type="number" min="1" max="12" value="${c}" style="width:56px">
-      <button id="mEye" title="Einheitsmatrix">E</button><button id="mZero" title="Nullmatrix">0</button><button id="mRename">Umbenennen</button></div>
-    <div class="grid" style="grid-template-columns:repeat(${c}, auto)">${M.map((row, i) => row.map((x, j) => `<input data-ij="${i},${j}" value="${x === null ? "" : x}">`).join("")).join("")}</div>`;
+      ${L("Zeilen", "Rows")} <input id="mR" type="number" min="1" max="12" value="${r}" style="width:56px">
+      ${L("Spalten", "Columns")} <input id="mC" type="number" min="1" max="12" value="${c}" style="width:56px">
+      <button id="mEye" title="${esc(L("Einheitsmatrix", "Identity matrix"))}">E</button><button id="mZero" title="${esc(L("Nullmatrix", "Zero matrix"))}">0</button><button id="mRename">${L("Umbenennen", "Rename")}</button></div>
+    <div class="grid" style="grid-template-columns:repeat(${c}, auto)">${M.map((row, i) => row.map((x, j) => `<input data-ij="${i},${j}" value="${x === null ? "" : esc(String(x))}" spellcheck="false" autocomplete="off">`).join("")).join("")}</div>`;
 }
-function setMatrix(name, M, wasVector) { S.vars[name] = wasVector && M.length === 1 ? M[0] : M; saveSoon(); renderMatSummary(); recomputeSoon(); }
+function setMatrix(name, M, wasVector) {
+  if (M.some(r => Array.isArray(r) && r.some(x => typeof x === "string"))) {
+    S.matForms = S.matForms || {}; S.matForms[name] = M; delete S.vars[name];
+  } else {
+    if (S.matForms) delete S.matForms[name];
+    S.vars[name] = wasVector && M.length === 1 ? M[0] : M;
+  }
+  saveSoon(); renderMatSummary(); recomputeSoon();
+  if (window.MP) MP.refreshSoon();
+}
+// Zellen wie sqrt(2) oder 2i ohne Variablen: sofort als Zahlen übernehmen
+async function formResolve(name) {
+  const M = S.matForms && S.matForms[name];
+  if (!M) return;
+  const src = "[" + M.map(r => "[" + r.join(", ") + "]").join(", ") + "]";
+  const r = await api("api/eval", sheetBody(undefined, { complex: true, line: src }), true);     // names the sheet defines count
+  if (r.error || !Array.isArray(r.store) || S.matForms[name] !== M) return;
+  delete S.matForms[name]; S.vars[name] = r.store;
+  renderMatrices(); renderMatSummary(); updateEnvMats(); saveSoon(); recompute();
+}
 function resizeMatrix(r, c) {
-  const v = S.vars[S.matSel]; const vec = !Array.isArray(v[0]);
+  const v = matRaw(S.matSel); const vec = !Array.isArray(v[0]);
   const M = vec ? [v] : v;
   const N = Array.from({ length: r }, (_, i) => Array.from({ length: c }, (_, j) => (M[i] && M[i][j] != null ? M[i][j] : 0)));
   setMatrix(S.matSel, N, vec && r === 1); renderMatrices();
 }
 function nextMatName() { for (const n of "ABCDFGHKMNPQRSTUVW") if (!(n in S.vars)) return n; return "M" + uid().slice(0, 3); }
 function matKeep(name, val) {
+  if (S.matForms) delete S.matForms[name];
   S.vars[name] = val;
   if (Array.isArray(val)) S.matSel = name;
   renderMatrices(); renderMatSummary(); updateEnvMats(); saveSoon(); recompute();
 }
 async function matEval(expr) {
   $("#matExpr").value = expr;
-  const r = await api("api/eval", { vars: S.vars, angle: S.angle, complex: S.complex, quantities: globalQuantities(), line: expr, digits: S.digits, lang: "de" });
+  const r = await api("api/eval", sheetBody(undefined, { line: expr }));
   const box = $("#matRes"); box.hidden = false;
   if (r.error) { box.innerHTML = `<div class="err-t">${esc(r.error)}</div>`; return; }
   S.lastMat = r;
@@ -2426,7 +2564,7 @@ async function matEval(expr) {
   box.innerHTML = `<div class="f">${r.html} =</div><div style="margin:8px 0" class="f big">${resultHtml(r.result, r.unit)}</div>
     ${note ? `<div class="small">${esc(note)}</div>` : ""}
     <div class="row">${canStore && !(named && !exists) ? `${esc(tr("rc.mat_store"))} <input id="mStoreName" value="${esc(named || nextMatName())}" style="width:70px"><button id="mStore">${esc(tr("rc.mat_save"))}</button>` : ""}
-      ${e ? `<button id="mToEnv" class="ghost" title="Als Rechenzeile übernehmen (erscheint im Bericht)">→ Rechenzeile in ${esc(e.name)}</button>` : ""}</div>`;
+      ${e ? `<button id="mToEnv" class="ghost" title="${esc(L("Als Rechenzeile übernehmen (erscheint im Bericht)", "Add as a calculation line (appears in the report)"))}">→ ${L("Rechenzeile in", "Calculation line in")} ${esc(e.name)}</button>` : ""}</div>`;
 }
 // ---- S-02: Gleichungssystem (eine Gleichung je Zeile) – dieselbe Auswertung wie „x + y = 3; x − y = 1“ in einer Rechenzeile
 // ---- S-03: Symbole und Vorlagen – für alle, die Σ, ∫, √ … nicht als Funktionsnamen tippen möchten. Eingefügt wird die
@@ -2513,7 +2651,9 @@ const TPL = (() => {
     const v = (k) => slot(n.s[k]);
     switch (n.t) {
       case "line": return n.s.x.map(p => (typeof p === "string" ? p : ser(p))).join("");     // ganze Zeile, Text bleibt wörtlich
-      case "int": return `integral(${v("f")}, ${v("v")}, ${v("lo")}, ${v("hi")})`;
+      case "int":                                         // ohne Grenzen: Stammfunktion
+        if (v("f") !== GAP && v("lo") === GAP && v("hi") === GAP) return v("v") === GAP ? `integral(${v("f")})` : `integral(${v("f")}, ${v("v")})`;
+        return `integral(${v("f")}, ${v("v")}, ${v("lo")}, ${v("hi")})`;
       case "diff": return `diff(${v("f")}, ${v("v")})`;
       case "diff2": return `diff(${v("f")}, ${v("v")}, 2)`;
       case "sum": case "prod": return `${n.t}(${v("f")}, ${v("k")}, ${v("a")}, ${v("b")})`;
@@ -2570,6 +2710,7 @@ const TPL = (() => {
   }
   function fromCall(fn, a) {
     if (fn === "integral" && a.length === 4) return build("int", { f: a[0], v: a[1], lo: a[2], hi: a[3] });
+    if (fn === "integral" && a.length <= 2) return build("int", { f: a[0], v: a[1] || GAP, lo: GAP, hi: GAP });
     if (fn === "diff" && a.length === 2) return build("diff", { f: a[0], v: a[1] });
     if (fn === "diff" && a.length === 3 && a[2] === "2") return build("diff2", { f: a[0], v: a[1] });
     if ((fn === "sum" || fn === "prod") && a.length === 4) return build(fn, { f: a[0], k: a[1], a: a[2], b: a[3] });
@@ -3079,7 +3220,8 @@ function symOpen(btn) {
   p.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });   // Schreibmarke bleibt im Feld
   p.addEventListener("click", (e) => {
     const t = e.target.closest("[data-symtab]");
-    if (t) { S.symTab = +t.dataset.symtab; p.innerHTML = symPopHtml(); return; }
+    // erst nach diesem Klick neu zeichnen: sonst gilt der entfernte Reiter als Klick ausserhalb und das Feld schliesst sich
+    if (t) { S.symTab = +t.dataset.symtab; setTimeout(() => { p.innerHTML = symPopHtml(); }); return; }
     const s = e.target.closest("[data-sym]");
     if (!s) return;
     if (s.dataset.sym.startsWith("tpl:")) { const inp = symTarget(btn); LabUI.closePop(); tplOpen(inp, s.dataset.sym.slice(4)); return; }
@@ -3095,6 +3237,15 @@ function sysBoxHtml() {
       <button class="ghost symbtn" title="${esc(tr("rc.sym_t"))}">∫Σπ</button></div>
     <div id="sysRes" class="mres" hidden></div>`;
 }
+function sysI18n() {                                        // the box is built once: its texts follow a language switch here
+  const b = $("#sysBox"); if (!b) return;
+  const set = (sel, fn) => { const el = b.querySelector(sel); if (el) fn(el); };
+  set("summary", el => { el.textContent = tr("rc.sys_h"); });
+  set(":scope > .small", el => { el.textContent = tr("rc.sys_t"); });
+  set("#sysGo", el => { el.textContent = tr("rc.sys_go"); });
+  set("#sysFromAB", el => { el.textContent = tr("rc.sys_ab"); el.title = tr("rc.sys_ab_t"); });
+  set(".symbtn", el => { el.title = tr("rc.sym_t"); });
+}
 function freeMatName(base) {                              // frei unter Matrizen und Variablen (sonst verdeckt die Matrix eine Grösse)
   const taken = (n) => n in S.vars || S.values.some(v => normName(v.sym) === n);
   if (!taken(base)) return base;
@@ -3105,7 +3256,7 @@ async function sysSolve() {
   S.sysSrc = src; saveSoon();
   const eqs = src.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   if (!eqs.length) return;
-  const r = await api("api/eval", { vars: S.vars, angle: S.angle, complex: S.complex, quantities: globalQuantities(), line: eqs.join("; "), digits: S.digits, lang: "de" });
+  const r = await api("api/eval", sheetBody(undefined, { line: eqs.join("; ") }));
   S.lastSys = r; renderSysRes();
 }
 function renderSysRes() {
@@ -3157,9 +3308,17 @@ function sysFromAB() {                                    // A·x = b (Operand 1
   });
   $("#sysSrc").value = lines.join("\n"); S.sysSrc = $("#sysSrc").value; saveSoon(); sysSolve();
 }
+// German label -> English (the buttons of the matrix window; the expression itself is language-free)
+const EN_OF = { "Rang": "Rank", "Spur": "Trace", "Eigenwerte": "Eigenvalues", "Eigenvektoren": "Eigenvectors", "Kofaktoren": "Cofactors",
+  "A·x = b lösen": "Solve A·x = b", "Kreuzprodukt": "Cross product", "Skalarprodukt": "Dot product", "Norm": "Norm", "Kondition": "Condition",
+  "Pseudoinverse": "Pseudoinverse", "Singulärwerte": "Singular values",
+  "Funktion von x": "function of x", "benannte Funktion, a und b als Schieberegler": "named function, a and b as sliders", "Schieberegler": "slider",
+  "Gleichung in x und y (Kreis)": "equation in x and y (circle)", "Parameterkurve": "parametric curve", "Polarkurve": "polar curve", "Punkt": "point",
+  "Funktion von y": "function of y", "Wert": "value", "Regression über Tabellenspalten (k, d werden angepasst)": "regression over table columns (k, d are fitted)" };
+const LL = (de) => L(de, EN_OF[de] || de);
 const MAT_OPS = [
   ["A + B", (a, b) => `${a} + ${b}`], ["A − B", (a, b) => `${a} - ${b}`], ["A · B", (a, b) => `${a}*${b}`],
-  ["Aᵀ", (a) => `${a}'`], ["A⁻¹", (a) => `inv(${a})`], ["adj A", (a) => `adj(${a})`], ["det A", (a) => `det(${a})`], ["Rang", (a) => `rank(${a})`],
+  ["Aᵀ", (a) => `${a}^T`], ["Aᴴ", (a) => `${a}^H`], ["A⁻¹", (a) => `inv(${a})`], ["adj A", (a) => `adj(${a})`], ["det A", (a) => `det(${a})`], ["Rang", (a) => `rank(${a})`],
   ["Spur", (a) => `trace(${a})`], ["Eigenwerte", (a) => `eig(${a})`], ["Eigenvektoren", (a) => `eigvec(${a})`],
   ["Kofaktoren", (a) => `cof(${a})`], ["rref", (a) => `rref(${a})`], ["A² ", (a) => `${a}^2`], ["A·x = b lösen", (a, b) => `linsolve(${a}, ${b})`],
   ["Kreuzprodukt", (a, b) => `cross(${a}, ${b})`], ["Skalarprodukt", (a, b) => `dot(${a}, ${b})`], ["Norm", (a) => `norm(${a})`],
@@ -3179,7 +3338,7 @@ function xrowHtml(r, i) {
   else if (r.kind === "wline") { const e = envById(r.env); body = `<div class="small">Rechenzeile${e ? " · " + esc(e.name) : ""} (live)</div><div class="f wl"></div>`; }
   else body =`<div class="xdisp f"></div><input class="xsrc" value="${esc(r.src || "")}" spellcheck="false" autocomplete="off">`;
   return `<div class="xr${r.id === S.gsel ? " sel" : ""}${r.kind ? " k-" + r.kind : ""}" data-x="${r.id}" style="--c:${col}">
-    <div class="gut"><span class="xn">${i + 1}</span><button class="ic${r.hidden ? " off" : ""}" title="Klick: ein-/ausblenden · rechte Maustaste: Farbe"></button></div>
+    <div class="gut"><span class="xn">${i + 1}</span><button class="ic${r.hidden ? " off" : ""}" title="${esc(L("Klick: ein-/ausblenden · rechte Maustaste: Farbe", "Click: show/hide · right mouse button: colour"))}"></button></div>
     <div class="xm">${body}<div class="xextra"></div></div>
     <button class="ghost xdel" title="Entfernen">✕</button></div>`;
 }
@@ -3187,7 +3346,7 @@ function renderXList(focusId, caretEnd = true) {
   const n = S.plot.rows.length;
   $("#xlist").innerHTML = S.plot.rows.map(xrowHtml).join("") +
     `<div class="xr ghost" style="--c:${nextColor()}"><div class="gut"><span class="xn">${n + 1}</span></div>
-      <div class="xm"><input class="xnew" placeholder="${n ? "Ausdruck eingeben …" : "Ausdruck eingeben, z. B. y = x^2 oder x^2 + y^2 = 9"}" spellcheck="false" autocomplete="off"></div><span></span></div>`;
+      <div class="xm"><input class="xnew" placeholder="${n ? L("Ausdruck eingeben …", "Enter an expression …") : L("Ausdruck eingeben, z. B. y = x^2 oder x^2 + y^2 = 9", "Enter an expression, e.g. y = x^2 or x^2 + y^2 = 9")}" spellcheck="false" autocomplete="off"></div><span></span></div>`;
   $("#gHint").hidden = n > 0;
   updateXRows();
   if (focusId) {
@@ -3202,22 +3361,22 @@ function tableHtml(r) {
   let body = "";
   for (let i = 0; i < n; i++) body += `<tr>${cols.map((c, j) => `<td><input class="tc" data-i="${i}" data-j="${j}" value="${esc(c.values[i] ?? "")}"></td>`).join("")}<td></td></tr>`;
   return `<div class="xtw"><table class="xt"><thead><tr>${cols.map((c, j) => `<th><input class="tcol" data-j="${j}" value="${esc(c.name)}" title="Spaltenname"></th>`).join("")}
-      <th class="tadd"><button class="ghost taddc" title="Spalte hinzufügen">＋</button></th></tr></thead><tbody>${body}</tbody></table></div>
+      <th class="tadd"><button class="ghost taddc" title="${esc(L("Spalte hinzufügen", "Add column"))}">＋</button></th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="row tbar"><button type="button" class="mini fitbtn" title="${esc(tr("rc.fit_t"))}">${esc(tr("rc.fit_btn"))}</button>
-      <span class="small">Aus Excel einfügen: in eine Zelle klicken, Strg+V</span></div>`;
+      <span class="small">${L("Aus Excel einfügen: in eine Zelle klicken, Strg+V", "Paste from Excel: click a cell, Ctrl+V")}</span></div>`;
 }
 function findCard(envId, cardId) { const e = envById(envId); return e ? e.items.find(i => i.id === cardId && i.type === "card") : null; }
 function curveRowHtml(r) {
   const opts = [];
   for (const e of S.envs) e.items.filter(i => i.type === "card").forEach((c, k) =>
-    opts.push(`<option value="${e.id}|${c.id}"${e.id === r.env && c.id === r.card ? " selected" : ""}>${esc(e.name)} · K${k + 1}: ${esc(EQ[c.eq] ? EQ[c.eq].de : c.eq)}</option>`));
-  if (!opts.length) opts.push(`<option value="">– erst eine Formelkarte anlegen –</option>`);
+    opts.push(`<option value="${e.id}|${c.id}"${e.id === r.env && c.id === r.card ? " selected" : ""}>${esc(e.name)} · K${k + 1}: ${esc(EQ[c.eq] ? NM(EQ[c.eq]) : c.eq)}</option>`));
+  if (!opts.length) opts.push(`<option value="">${L("– erst eine Formelkarte anlegen –", "– add a formula card first –")}</option>`);
   const card = findCard(r.env, r.card);
   const vars = card && EQ[card.eq] ? EQ[card.eq].vars : [];
-  return `<div class="small">Formelkurve: Ergebnis der Karte über einer ihrer Grössen</div>
+  return `<div class="small">${L("Formelkurve: Ergebnis der Karte über einer ihrer Grössen", "Formula curve: result of the card over one of its quantities")}</div>
     <div class="cgrid"><select class="ccard">${opts.join("")}</select>
-      <span>über</span><select class="cx">${vars.map(v => `<option value="${esc(v.sym)}"${v.sym === r.xvar ? " selected" : ""}>${esc(v.sym.replace(/_$/, ""))} (${esc(v.de)})</option>`).join("")}</select>
-      <span>von</span><input class="c0" value="${esc(r.x0 ?? "")}"><span>bis</span><input class="c1" value="${esc(r.x1 ?? "")}"></div>`;
+      <span>${L("über", "over")}</span><select class="cx">${vars.map(v => `<option value="${esc(v.sym)}"${v.sym === r.xvar ? " selected" : ""}>${esc(v.sym.replace(/_$/, ""))} (${esc(NM(v))})</option>`).join("")}</select>
+      <span>${L("von", "from")}</span><input class="c0" value="${esc(r.x0 ?? "")}"><span>${L("bis", "to")}</span><input class="c1" value="${esc(r.x1 ?? "")}"></div>`;
 }
 function fmtNum(v) {
   if (!isFinite(v)) return String(v);
@@ -3243,7 +3402,7 @@ function updateXRow(r, force = false) {
   if (r.kind === "curve") {
     const c = S.gcurve[r.id];
     h = !c ? "" : c.error ? `<div class="xerr">⚠ ${esc(c.error)}</div>`
-      : `<div class="small">${esc(c.meta.name)}: <span class="f">${c.meta.yhtml}</span> in ${esc(c.meta.yunit)} über <span class="f">${c.meta.xhtml}</span> in ${esc(c.meta.xunit)}</div>`;
+      : `<div class="small">${esc(c.meta.name)}: <span class="f">${c.meta.yhtml}</span> ${L("in", "in")} ${esc(c.meta.yunit)} ${L("über", "over")} <span class="f">${c.meta.xhtml}</span> ${L("in", "in")} ${esc(c.meta.xunit)}</div>`;
   } else {
     const o = S.gres[r.id] || {};
     if (r.kind === "table") h = o.type === "error" ? `<div class="xerr">⚠ ${esc(o.error)}</div>` : "";
@@ -3259,10 +3418,10 @@ function updateXRow(r, force = false) {
     else if (r.kind === "wline") {
       const e = envById(r.env), res = e && envRes(e), lo = res && res.lines ? res.lines[r.line] : null, d = lineSeries(lo);
       $(".wl", el).innerHTML = lo && lo.html ? lo.html : esc(wlineLabel(r));
-      h = !e || !e.items.some(x => x.id === r.line) ? `<div class="xerr">⚠ Zeile gibt es nicht mehr</div>`
-        : !d ? `<div class="xerr">⚠ Die Zeile liefert gerade keine Werteliste</div>`
+      h = !e || !e.items.some(x => x.id === r.line) ? `<div class="xerr">⚠ ${L("Zeile gibt es nicht mehr", "The line no longer exists")}</div>`
+        : !d ? `<div class="xerr">⚠ ${L("Die Zeile liefert gerade keine Werteliste", "The line does not give a list of values right now")}</div>`
         : o.type === "error" ? `<div class="xerr">⚠ ${esc(o.error)}</div>`
-        : `<div class="small">${d.x.length} Werte über ${esc(d.xname)}${d.xunit ? " in " + esc(d.xunit) : ""}${d.unit ? " · " + esc(d.yname) + " in " + esc(d.unit) : ""}</div>`;
+        : `<div class="small">${d.x.length} ${L("Werte über", "values over")} ${esc(d.xname)}${d.xunit ? " " + L("in", "in") + " " + esc(d.xunit) : ""}${d.unit ? " · " + esc(d.yname) + " " + L("in", "in") + " " + esc(d.unit) : ""}</div>`;
     }
     else {
       const disp = $(".xdisp", el);
@@ -3292,7 +3451,7 @@ function addXRow(kind, after = null, src = "") {
       const ok = o && (o.cards || []).find(c => c.status === "ok");
       if (ok) { pick = { e, c: ok }; break; }
     }
-    if (!pick) { toast("Erst auf einem Blatt eine Formelkarte mit Ergebnis anlegen.", true); return null; }
+    if (!pick) { toast(L("Erst auf einem Blatt eine Formelkarte mit Ergebnis anlegen.", "First add a formula card with a result on a sheet."), true); return null; }
     const xv = pick.c.vars.find(v => v.sym !== pick.c.result.sym && v.value);
     r = { id: uid(), kind: "curve", env: pick.e.id, card: pick.c.id, color: nextColor(),
       xvar: xv ? xv.sym : EQ[findCard(pick.e.id, pick.c.id).eq].vars[0].sym, x0: xv ? +(xv.value * .5).toPrecision(3) : 0, x1: xv ? +(xv.value * 1.5).toPrecision(3) : 1 };
@@ -3344,10 +3503,10 @@ async function regraph() {
 }
 const regraphSoon = debounce(regraph, 90);
 async function graphOnce() {
-  const body = {
+  const body = sheetBody(S.plot.env || "", {
     rows: graphRows(S.plot.rows),
     view: { ...GV(), w: GW, h: GH }, ctx: plotCtx(), focus: S.gsel, lang: "de", ui_lang: isEN() ? "en" : "de",
-  };
+  });
   dsEnsure();
   const r = await api("api/graph", body, true);
   if (r.error) { setStatus(`<span class="err-t">${esc(r.error)}</span>`); return; }
@@ -3386,8 +3545,8 @@ async function refreshCurves() {
   if (!rows.length) return;
   await Promise.all(rows.map(async r => {
     const e = envById(r.env);
-    if (!e || !findCard(r.env, r.card)) { S.gcurve[r.id] = { error: "Formelkarte nicht gefunden" }; return; }
-    const res = await api("api/curve", { sheet: envSheet(e), card: r.card, xvar: r.xvar, x0: +r.x0, x1: +r.x1, n: 300 }, true);
+    if (!e || !findCard(r.env, r.card)) { S.gcurve[r.id] = { error: L("Formelkarte nicht gefunden", "Formula card not found") }; return; }
+    const res = await api("api/curve", { ...wsState(), env: r.env, card: r.card, xvar: r.xvar, x0: +r.x0, x1: +r.x1, n: 300 }, true);
     S.gcurve[r.id] = res.error ? { error: res.error } : { x: res.x, y: res.y, meta: res };
   }));
   updateXRows(); drawGraph(); updThumb();
@@ -3409,12 +3568,11 @@ async function fitCurveRow(r) {
 const GV = () => S.plot.view;
 let GW = 0, GH = 0;
 function sizeGraph() {
-  const cv = $("#gcv"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const cv = $("#gcv"), r = cv.getBoundingClientRect();
   if (!r.width || !r.height) return;
   const changed = Math.abs(r.width - GW) > 1 || Math.abs(r.height - GH) > 1;
-  GW = r.width; GH = r.height;
-  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
-  cv.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  const px = LabPlot.dpr(cv);                      // backing store at device pixel ratio, context already scaled
+  GW = px.w; GH = px.h;
   if (S.plot.square) squareView();
   drawGraph();
   if (changed) regraphSoon();
@@ -3688,18 +3846,18 @@ function syncViewInputs() {
 }
 function renderSettings() {
   $("#sGrid").checked = S.plot.grid !== false; $("#sNums").checked = S.plot.nums !== false; $("#sSquare").checked = !!S.plot.square;
-  $("#sEnv").innerHTML = `<option value="">Variablen mit „gilt in: alle“</option>` + S.envs.map(e => `<option value="${e.id}"${e.id === S.plot.env ? " selected" : ""}>alle Werte aus ${esc(e.name)} (auch berechnete)</option>`).join("");
+  $("#sEnv").innerHTML = `<option value="">${esc(L("Variablen mit „gilt in: alle“", "Variables with “applies in: all”"))}</option>` + S.envs.map(e => `<option value="${e.id}"${e.id === S.plot.env ? " selected" : ""}>${esc(L(`alle Werte aus ${e.name} (auch berechnete)`, `all values from ${e.name} (also calculated)`))}</option>`).join("");
   $("#pTitle").value = S.plot.title || ""; $("#pXl").value = S.plot.xlabel || ""; $("#pYl").value = S.plot.ylabel || "";
   syncViewInputs(); renderSnaps();
 }
 function renderSnaps() {
   $("#snapList").innerHTML = S.snaps.map((s, i) => `<span class="chip" data-snap="${i}" title="Ansicht wiederherstellen">${esc(s.title || "Diagramm " + (i + 1))}<button class="x" data-delsnap="${i}" title="Entfernen">✕</button></span>`).join("");
-  $("#gSnap").title = `Diagramm für den Bericht merken (${S.snaps.length} gemerkt)`;
+  $("#gSnap").title = L(`Diagramm für den Bericht merken (${S.snaps.length} gemerkt)`, `Keep plot for the report (${S.snaps.length} kept)`);
 }
 function snapPlot() {
-  if (!S.plot.rows.length) return toast("Das Diagramm ist leer.", true);
+  if (!S.plot.rows.length) return toast(L("Das Diagramm ist leer.", "The plot is empty."), true);
   S.snaps.push(JSON.parse(JSON.stringify({ ...S.plot, title: S.plot.title || "Diagramm " + (S.snaps.length + 1) })));
-  renderSnaps(); saveSoon(); toast(`Diagramm für den Bericht gemerkt (${S.snaps.length}).`);
+  renderSnaps(); saveSoon(); toast(L(`Diagramm für den Bericht gemerkt (${S.snaps.length}).`, `Plot kept for the report (${S.snaps.length}).`), "ok");
 }
 const HELP = [
   ["y = x^2 - 2", "Funktion von x"], ["f(x) = a x^2 + b x", "benannte Funktion, a und b als Schieberegler"], ["a = 1.5", "Schieberegler"],
@@ -3842,18 +4000,18 @@ async function dsPick() {
   const j = await api("api/dataset", { list: true });
   if (j.error) return toast(j.error, true);
   const list = j.datasets || [];
-  let d = $("#dsPick");
-  if (!d) { d = document.createElement("dialog"); d.id = "dsPick"; d.style.cssText = "max-width:620px;width:94vw;border:1px solid var(--line);border-radius:10px;background:var(--panel, #fff);color:var(--ink);padding:16px"; document.body.appendChild(d); }
-  d.innerHTML = `<b>${esc(tr("rc.ds_h"))}</b><div class="small">${esc(tr("rc.ds_t"))}</div>
+  let d = null;
+  const bodyHtml = `<div class="small">${esc(tr("rc.ds_t"))}</div>
     ${list.length ? `<ul style="list-style:none;padding:0;margin:8px 0;max-height:60vh;overflow:auto">${list.map(x => `<li style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)">
       <div><b>${esc(x.title)}</b> <span class="small">v${x.latest} · ${x.rows} × ${x.columns.length}${x.derived ? " · " + esc(tr("rc.ds_derived")) : ""}</span>
         <div class="small">${esc(x.columns.map(c => c.name + (c.unit ? ` [${c.unit}]` : "")).join(", "))}</div>
         <div class="small">${esc([x.producer.env_name, x.producer.item_name].filter(Boolean).join(" · "))}</div></div>
       <button data-dspick="${esc(x.id)}">${esc(tr("rc.ds_show"))}</button></li>`).join("")}</ul>` : `<p class="small">${esc(tr("rc.ds_none"))}</p>`}
     <div style="text-align:right"><button data-dsx>${esc(tr("rc.ds_close"))}</button></div>`;
-  d.querySelector("[data-dsx]").onclick = () => d.close();
-  d.querySelectorAll("[data-dspick]").forEach(b => { b.onclick = () => { d.close(); const x = list.find(y => y.id === b.dataset.dspick); dsAddRow(x.id, x.title); }; });
-  d.showModal();
+  await LabDialog.open({ title: tr("rc.ds_h"), body: bodyHtml, ok: null, cancel: null, dirty: false, onOpen: (b, ctl) => {
+    b.querySelector("[data-dsx]").onclick = () => ctl.close(null);
+    b.querySelectorAll("[data-dspick]").forEach(btn => { btn.onclick = () => { ctl.close(null); const x = list.find(y => y.id === btn.dataset.dspick); dsAddRow(x.id, x.title); }; });
+  } });
 }
 $("#xlist").addEventListener("change", (e) => {
   const t = e.target, rowEl = t.closest(".xr"); const r = rowEl && rowById(rowEl.dataset.x);
@@ -3992,14 +4150,14 @@ function sendToReport() {
   const nCards = S.envs.reduce((a, e) => a + e.items.filter(i => i.type === "card").length, 0);
   window.Lab.sendToReport({
     module: "rechner",
-    title: "Berechnung",
+    title: (lg) => (lg === "en" ? "Calculation" : "Berechnung"),
     include: [
-      { id: "worked", label: `Rechenweg der Formelkarten (${nCards})` },
-      { id: "console", label: `Rechenzeilen mit ★ (${nLines})` },
-      { id: "table", label: "Tabelle der Variablen und Ergebnisse" },
-      { id: "values", label: "Werte als \\labval" },
-      { id: "plots", label: `Diagramme (${plots.length}) mit Kurvendaten` },
-      { id: "matrices", label: `Matrizen (${Object.keys(mats).length})` },
+      { id: "worked", label: L(`Rechenweg der Formelkarten (${nCards})`, `Worked steps of the formula cards (${nCards})`) },
+      { id: "console", label: L(`Rechenzeilen mit ★ (${nLines})`, `Calculation lines marked ★ (${nLines})`) },
+      { id: "table", label: L("Tabelle der Variablen und Ergebnisse", "Table of the variables and results") },
+      { id: "values", label: L("Werte als \\labval", "Values as \\labval") },
+      { id: "plots", label: L(`Diagramme (${plots.length}) mit Kurvendaten`, `Plots (${plots.length}) with curve data`) },
+      { id: "matrices", label: L(`Matrizen (${Object.keys(mats).length})`, `Matrices (${Object.keys(mats).length})`) },
     ],
     build: ({ lang, include, title }) => api("api/bundle", { ...reportBody(), lang, include, title }),
   });
@@ -4012,17 +4170,20 @@ function reportBody() {
   return {
     values: S.values, envs: S.envs.map(e => ({ id: e.id, name: e.name, items: e.items, derive: e.derive !== false, ...(e.unc ? { unc: e.unc } : {}) })),
     vars: S.vars, dsvars: S.dsvars, plots, matrices: mats, angle: S.angle, complex: S.complex, digits: S.digits,
+    ...(window.LabUI ? LabUI.deviceBody() : {}),
   };
 }
 
 // ================================================================ Ereignisse
 function bind() {
-  $$("nav.tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  LabPlot.onTheme(() => { if (S.tab === "plot") drawGraph(); });          // live theme switch redraws the plot
+  TABS = LabTabs.create($("nav.tabs"), { tabs: [{ id: "work" }, { id: "plot" }, { id: "mat" }], main: ["work", "plot", "mat"], active: S.tab || "work", onSwitch: (id) => tabShow(id) });
   $("#angleSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.angle = b.dataset.a; renderAngle(); saveSoon(); recompute(); });
   $("#cplx").addEventListener("change", (e) => { S.complex = e.target.checked; saveSoon(); recompute(); });
   $("#saveBtn").addEventListener("click", downloadState);
-  $("#loadBtn").addEventListener("click", () => $("#loadFile").click());
-  $("#loadFile").addEventListener("change", (e) => { if (e.target.files[0]) loadStateFile(e.target.files[0]); e.target.value = ""; });
+  $("#loadBtn").addEventListener("click", async () => { const f = await LabFile.pick({ accept: ".json,application/json" }); if (f[0]) loadStateFile(f[0]); });
+  $("#csvBtn").addEventListener("click", () => { $("#hMore").open = false; exportCsv(); });
+  $("#pngBtn").addEventListener("click", () => { $("#hMore").open = false; exportGraph(); });
   document.addEventListener("focusin", (e) => { if (!e.target.matches(".lsrc, .newline, .xsrc, .xnew, #matExpr, #sysSrc")) return;
     S.lastInput = e.target;
     if (!TP_HOLD && e.target.matches(".lsrc, .xsrc") && TPL.hasTemplate(e.target.value)) tplOpen(e.target);   // Zeile mit Vorlage: gezeichnet bearbeiten
@@ -4031,7 +4192,7 @@ function bind() {
   document.addEventListener("mousedown", (e) => { if (TP && !(e.target.closest && e.target.closest(".tplpan, .lab-pop, .symbtn"))) tplLeave(); });
   document.addEventListener("click", () => { if (TP) tplFollow(); });                 // z. B. anderer Reiter: Entwurf ausblenden
   // Vervollständigen in Rechenzeilen und im Matrix-Ausdruck
-  document.addEventListener("input", (e) => { if (!AC.skip && e.target.matches(".lsrc, .newline, #matExpr")) acUpdate(e.target); });
+  document.addEventListener("input", (e) => { if (!AC.skip && e.target.matches(".lsrc, .newline, #matExpr, table.vars input.val")) acUpdate(e.target); });
   document.addEventListener("focusout", (e) => { if (e.target === AC.input) setTimeout(acClose, 120); });
   document.addEventListener("keydown", (e) => {
     if (!AC.el || AC.el.hidden || e.target !== AC.input) return;
@@ -4042,6 +4203,12 @@ function bind() {
     else return;
     e.preventDefault(); e.stopPropagation();
   }, true);
+  document.addEventListener("click", (e) => {                 // Karte: welche Grösse des Blatts gehört in dieses Feld?
+    const b = e.target.closest && e.target.closest(".fchoice"); if (!b) return;
+    const inp = $(".val", b.closest("tr")); if (!inp) return;
+    inp.value = b.dataset.name;
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   document.addEventListener("keydown", (e) => {               // S-03: Tab springt zur nächsten Lücke □ einer Vorlage
     if (e.key !== "Tab" || e.shiftKey || e.defaultPrevented) return;
     const t = e.target;
@@ -4177,37 +4344,52 @@ function bind() {
   // Matrizen
   $("#matList").addEventListener("click", (e) => {
     const d = e.target.closest("[data-delm]");
-    if (d) { delete S.vars[d.dataset.delm]; renderMatrices(); renderMatSummary(); saveSoon(); recompute(); return; }
+    if (d) { delete S.vars[d.dataset.delm]; if (S.matForms) delete S.matForms[d.dataset.delm]; renderMatrices(); renderMatSummary(); saveSoon(); recompute(); return; }
     const m = e.target.closest("[data-m]"); if (m) { S.matSel = m.dataset.m; renderMatrices(); }
   });
   $("#matNew").addEventListener("click", () => { const n = nextMatName(); S.vars[n] = [[1, 0], [0, 1]]; S.matSel = n; renderMatrices(); renderMatSummary(); saveSoon(); recompute(); });
   $("#matEdit").addEventListener("input", (e) => {
     const ij = e.target.dataset.ij; if (!ij) return;
     const [i, j] = ij.split(",").map(Number);
-    const v = S.vars[S.matSel]; const vec = !Array.isArray(v[0]);
+    const v = matRaw(S.matSel); const vec = !Array.isArray(v[0]);
     const M = (vec ? [v] : v).map(r => r.slice());
-    const x = parseFloat(String(e.target.value).replace(",", "."));
-    M[i][j] = isFinite(x) ? x : 0;
+    M[i][j] = matCellValue(e.target.value);
+    const was = isForm(S.matSel);
     setMatrix(S.matSel, M, vec);
+    if (was !== isForm(S.matSel)) { renderMatList(); updateEnvMats(); }
   });
   $("#matEdit").addEventListener("change", (e) => {
     if (e.target.id === "mR" || e.target.id === "mC") resizeMatrix(Math.max(1, Math.min(12, +$("#mR").value || 1)), Math.max(1, Math.min(12, +$("#mC").value || 1)));
+    if (e.target.dataset.ij) formResolve(S.matSel);
   });
-  $("#matEdit").addEventListener("click", (e) => {
+  $("#matEdit").addEventListener("click", async (e) => {
     if (e.target.id === "mEye") { const n = Math.max(+$("#mR").value, +$("#mC").value); setMatrix(S.matSel, Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j))), false); renderMatrices(); }
-    if (e.target.id === "mZero") { resizeMatrix(+$("#mR").value, +$("#mC").value); setMatrix(S.matSel, S.vars[S.matSel].map(r => Array.isArray(r) ? r.map(() => 0) : 0), false); renderMatrices(); }
+    if (e.target.id === "mZero") { resizeMatrix(+$("#mR").value, +$("#mC").value); setMatrix(S.matSel, matRaw(S.matSel).map(r => Array.isArray(r) ? r.map(() => 0) : 0), false); renderMatrices(); }
     if (e.target.id === "mRename") {
-      const n = (prompt("Neuer Name", S.matSel) || "").trim();
+      const n = ((await LabDialog.prompt(L("Matrix umbenennen", "Rename matrix"), L("Neuer Name", "New name"), S.matSel, { selectBase: true })) || "").trim();
       if (!n || n === S.matSel) return;
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return toast("Name: Buchstaben, Ziffern, _", true);
-      S.vars[n] = S.vars[S.matSel]; delete S.vars[S.matSel]; S.matSel = n; renderMatrices(); renderMatSummary(); saveSoon(); recompute();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return toast(L("Name: Buchstaben, Ziffern, _", "Name: letters, digits, _"), true);
+      if (isForm(S.matSel)) { S.matForms[n] = S.matForms[S.matSel]; delete S.matForms[S.matSel]; }
+      else { S.vars[n] = S.vars[S.matSel]; delete S.vars[S.matSel]; }
+      S.matSel = n; renderMatrices(); renderMatSummary(); saveSoon(); recompute();
     }
   });
-  $("#opBtns").innerHTML = MAT_OPS.map(([l], i) => `<button data-op="${i}">${esc(l)}</button>`).join("");
+  if (window.MatPanel) window.MP = MatPanel.create({
+    api: (path, body, quiet) => api(path, body && body.cells ? { ...sheetBody(), ...body } : body, quiet),   // cells see the sheet
+    esc, toast, num: fmtNum, cell: cellText, formVars, angle: () => S.angle,
+    sel: () => S.matSel, formOf: (n) => (isForm(n) ? S.matForms[n] : null),
+    numericCells: (n) => (n && !isForm(n) && Array.isArray(S.vars[n]) ? (Array.isArray(S.vars[n][0]) ? S.vars[n] : [S.vars[n]]) : null),
+    opA: () => $("#opA").value, opB: () => $("#opB").value,
+    setExpr: (x) => { const el = $("#matExpr"); el.value = x; el.focus(); const k = x.indexOf("□"); if (k >= 0) el.setSelectionRange(k, k + 1); },
+    evalExpr: (x) => matEval(x), keep: (n, v) => matKeep(n, v),
+    freshName: (base) => { const b = String(base).replace(/\W/g, "_"); let k = 1; while (`${b}_${k}` in S.vars || isForm(`${b}_${k}`)) k++; return `${b}_${k}`; },
+  });
+  const renderOpBtns = () => { $("#opBtns").innerHTML = MAT_OPS.map(([l], i) => `<button data-op="${i}">${esc(LL(l))}</button>`).join(""); };
+  renderOpBtns(); window.renderOpBtns = renderOpBtns;
   $("#opBtns").addEventListener("click", (e) => {
     const b = e.target.closest("[data-op]"); if (!b) return;
     const a = $("#opA").value, c = $("#opB").value;
-    if (!a) return toast("Erst eine Matrix anlegen.", true);
+    if (!a) return toast(L("Erst eine Matrix anlegen.", "Create a matrix first."), true);
     matEval(MAT_OPS[+b.dataset.op][1](a, c));
   });
   $("#sysBox").innerHTML = sysBoxHtml();                      // S-02
@@ -4228,18 +4410,18 @@ function bind() {
   $("#sysBox").addEventListener("input", (e) => { if (e.target.id === "sysSrc") { S.sysSrc = e.target.value; saveSoon(); } });
   $("#matGo").addEventListener("click", () => { const t = $("#matExpr").value.trim(); if (t) matEval(t); });
   $("#matExpr").addEventListener("keydown", (e) => { if (e.key === "Enter") { const t = e.target.value.trim(); if (t) matEval(t); } });
-  $("#matRes").addEventListener("click", (e) => {
+  $("#matRes").addEventListener("click", async (e) => {
     if (e.target.id === "mStore") {
       const n = $("#mStoreName").value.trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return toast("Name: Buchstaben, Ziffern, _", true);
-      if (n in S.vars && !confirm(tr("rc.mat_over", { n }))) return;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return toast(L("Name: Buchstaben, Ziffern, _", "Name: letters, digits, _"), true);
+      if (n in S.vars && !(await LabDialog.confirm(tr("rc.mat_over", { n })))) return;
       matKeep(n, S.lastMat.store);
-      toast(esc(tr("rc.mat_saved", { n })));
+      toast(tr("rc.mat_saved", { n }), "ok");
     }
     if (e.target.id === "mToEnv") {
       const env = activeEnv(); if (!env) return;
       addLine(env, S.lastMat.input); renderEnv(env); saveSoon(); recompute();
-      toast(`Als Rechenzeile in „${esc(env.name)}“ übernommen.`);
+      toast(L(`Als Rechenzeile in „${env.name}“ übernommen.`, `Added as a calculation line in “${env.name}”.`), "ok");
     }
   });
 
@@ -4370,9 +4552,9 @@ function bind() {
     if (r.kind === "table") { const c = $(`.xr[data-x="${r.id}"] .tc`); if (c) c.focus(); }
     if (r.kind === "curve") fitCurveRow(r); else regraph();
   });
-  $("#xHelp").innerHTML = `<b>Schreibweisen</b> <span class="small">(Klick legt die Zeile an)</span><table>${HELP.map(([c, d]) => `<tr><td><code data-ex="${esc(c)}">${esc(c)}</code></td><td class="small">${esc(d)}</td></tr>`).join("")}</table>
-    <div class="small" style="margin-top:6px"><i>ax</i> gilt als a·x, <i>sinx</i> als sin(x). Ihre Variablen und Matrizen sind verfügbar. Klick auf eine Kurve zeigt Nullstellen, Extrema und Schnittpunkte; gedrückt halten verfolgt die Kurve.
-    „Anpassen …“ an einer Tabelle oder einem Datensatz passt ein Modell an (auch linearisiert, z. B. Arrhenius); den Bereich zieht man im Graph auf.</div>`;
+  const renderHelp = () => { $("#xHelp").innerHTML = `<b>${L("Schreibweisen", "Notation")}</b> <span class="small">(${L("Klick legt die Zeile an", "click adds the line")})</span><table>${HELP.map(([c, d]) => `<tr><td><code data-ex="${esc(c)}">${esc(c)}</code></td><td class="small">${esc(LL(d))}</td></tr>`).join("")}</table>
+    <div class="small" style="margin-top:6px">${L("<i>ax</i> gilt als a·x, <i>sinx</i> als sin(x). Ihre Variablen und Matrizen sind verfügbar. Klick auf eine Kurve zeigt Nullstellen, Extrema und Schnittpunkte; gedrückt halten verfolgt die Kurve. „Anpassen …“ an einer Tabelle oder einem Datensatz passt ein Modell an (auch linearisiert, z. B. Arrhenius); den Bereich zieht man im Graph auf.", "<i>ax</i> is read as a·x, <i>sinx</i> as sin(x). Your variables and matrices are available. A click on a curve shows zeros, extrema and intersections; holding it follows the curve. “Fit …” on a table or a dataset fits a model (also linearised, e.g. Arrhenius); drag the range in the graph.")}</div>`; };
+  renderHelp(); window.renderHelp = renderHelp;
   $("#xHelpBtn").addEventListener("click", (e) => { e.stopPropagation(); $("#xAddMenu").hidden = true; $("#xHelp").hidden = !$("#xHelp").hidden; });
   $("#xHelp").addEventListener("click", (e) => {
     const c = e.target.closest("[data-ex]"); if (!c) return;
@@ -4382,7 +4564,7 @@ function bind() {
     }
     $("#xHelp").hidden = true; renderXList(); regraph(); saveSoon();
   });
-  $("#xClear").addEventListener("click", () => { if (S.plot.rows.length && confirm("Alle Zeilen der Grafik entfernen?")) { Object.keys(S.anim).forEach(stopAnim); S.plot.rows = []; S.gres = {}; S.gcurve = {}; S.gsel = null; S.poi = null; S.pins = []; renderXList(); drawGraph(); saveSoon(); } });
+  $("#xClear").addEventListener("click", async () => { if (S.plot.rows.length && await LabDialog.confirm(L("Alle Zeilen der Grafik entfernen?", "Remove all rows of the plot?"), { danger: true, okLabel: L("Entfernen", "Remove") })) { Object.keys(S.anim).forEach(stopAnim); S.plot.rows = []; S.gres = {}; S.gcurve = {}; S.gsel = null; S.poi = null; S.pins = []; renderXList(); drawGraph(); saveSoon(); } });
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#xAddMenu, #xAdd")) $("#xAddMenu").hidden = true;
     if (!e.target.closest("#xHelp, #xHelpBtn")) $("#xHelp").hidden = true;
@@ -4431,7 +4613,7 @@ function takeChemInbox() {
   try { items = JSON.parse(localStorage.getItem(CHEM_INBOX) || "[]"); localStorage.removeItem(CHEM_INBOX); } catch (e) { return; }
   if (!Array.isArray(items) || !items.length) return;
   const n = takeItems(items);
-  if (n) setStatus(`${n} Grössen aus dem Elementrechner übernommen.`);
+  if (n) setStatus(L(`${n} Grössen aus dem Elementrechner übernommen.`, `${n} quantities taken from the Elemental Calculator.`));
 }
 // Grössen übernehmen (Posteingang des Elementrechners und geteilte Werte aus der Übersicht); gibt die Anzahl zurück
 function takeItems(items) {
@@ -4454,16 +4636,16 @@ function takeItems(items) {
 // UI-04: Kasten „Geteilt an dieses Modul“ (chem.values) → Variablen mit Freigabe und Version als Herkunft (A5)
 async function takeShare(s) {
   const env = await api("api/env/share", { id: s.id });
-  if (env.error) return toast(esc(env.error), true);
+  if (env.error) return toast(env.error, true);
   const p = env.producer || {}, mName = p.module === "elementrechner" ? "Elementrechner" : (p.module || "?");
   const items = (env.outputs || []).filter(o => o && o.quantity && Number.isFinite(Number(o.quantity.value))).map(o => ({
     sym: o.key, kind: (o.conditions && o.conditions.kind) || null, value: o.quantity.value, unit: o.quantity.unit || "", label: o.label || o.key,
     origin: { module: p.module, module_name: mName, env: p.env, env_name: p.env_name, share: env.id || s.id, version: env.version } }));
-  if (!items.length) return toast(esc(tr("rc.take_none")), true);
+  if (!items.length) return toast(tr("rc.take_none"), true);
   if (OV && OV.view === "board") OV.showDetail();
   setTab("work");
   const n = takeItems(items);
-  toast(esc(tr("rc.taken", { n, m: mName, id: env.id || s.id, v: env.version })));
+  toast(tr("rc.taken", { n, m: mName, id: env.id || s.id, v: env.version }), "ok");
 }
 let OV = null;
 // Knöpfe im Weitergabe-Menü; der Projektindex ist der Weg in die anderen Module (genau dieser Wert, nicht der gleichnamige eines anderen Blatts)
@@ -4477,7 +4659,7 @@ document.addEventListener("click", (ev) => {
   if (!(ev.target.closest && ev.target.closest("[data-lv-idx]")) || !LV_IDX) return;
   const q = LV_IDX;
   LabUI.closePop();
-  LabIndex.add(api, (m, err) => toast(esc(m), err), { key: q.name.replace(/_$/, ""), label: q.label.slice(0, 120), type: "calculated",
+  LabIndex.add(api, (m, err) => toast(m, err), { key: q.name.replace(/_$/, ""), label: q.label.slice(0, 120), type: "calculated",
     quantity: { value: +q.value, unit: q.unit === "1" ? "" : (q.unit || ""), ...(q.u > 0 ? { u: +q.u } : {}) } });
 });
 // Zeilenvariable (50/3 = u) weitergeben: an die anderen Blätter (export) oder an eine andere Umgebung (Verbindung)
@@ -4632,6 +4814,7 @@ async function init() {
   const m = await api("api/meta");
   if (m.error) { setStatus(`<span class="err-t">${esc(m.error)}</span>`); return; }
   META = m;
+  LabUI.syncNote(META);
   for (const k of m.kinds) KIND[k.key] = k;
   for (const e of m.equations) EQ[e.id] = e;
   $("#ver").textContent = `Rechner ${m.version} · ${m.equations.length} Formeln`;
@@ -4660,7 +4843,21 @@ async function init() {
       if (OV) setTimeout(() => OV.sync(), 0);                  // Name in der Brotkrume nach Wechsel über den Dialog
     },
   });
-  if (window.LabUI) { LabUI.langSwitch($("#langSw")); LabUI.apply(); LabUI.onLang(() => { renderVarFold(); renderDsVars(); if (S.envs.some(e => (envRes(e) || {}).unc)) recompute(); WK.data = null; WK.cards = {}; WK.shown = false; if (S.libTab === "mat") wkEnsure(); }); }
+  if (window.LabUI) { LabUI.langSwitch($("#langSw")); LabUI.deviceSlot({ category: "" }); LabUI.apply(); applyHtmlI18n(); LabUI.folds("rechner"); LabUI.onLang(() => { applyHtmlI18n(); sysI18n(); renderHelp(); if (window.renderOpBtns) renderOpBtns(); renderAll(); renderVarFold(); renderDsVars(); if (S.envs.some(e => (envRes(e) || {}).unc)) recompute(); WK.data = null; WK.cards = {}; WK.shown = false; if (S.libTab === "mat") wkEnsure(); }); }
+  if (window.LabUI && LabUI.hasLibrary) LabUI.hasLibrary().then((ok) => {
+    const a = $("#libNewEq"); a.hidden = !ok;
+    a.onclick = (e) => { e.preventDefault(); LabUI.library({ type: "equation", isNew: true }); };
+  });
+  if (window.LabUI && LabUI.onLibrary) LabUI.onLibrary(async () => {        // Änderung im Sammelfenster
+    const n = await api("api/meta"); if (n.error) return;
+    META = n; for (const k of n.kinds) KIND[k.key] = k;
+    LabUI.syncNote(META);
+    for (const id of Object.keys(EQ)) if (id.startsWith("own:")) delete EQ[id];
+    for (const e of n.equations) EQ[e.id] = e;
+    $("#ver").textContent = `Rechner ${n.version} · ${n.equations.length} Formeln`;
+    renderRefs(); renderLibrary(); WK.data = null; WK.cards = {}; WK.shown = false; if (S.libTab === "mat") wkEnsure();
+    recompute();
+  });
   // UR: Spalten (Variablen, Bibliothek, Ausdrucksliste, Matrixliste) durch Ziehen an der Kante; Dialoge automatisch.
   // Die Grafik zeichnet über den vorhandenen ResizeObserver auf #stage neu.
   if (window.LabUI && LabUI.sizes) LabUI.sizes("rechner");
@@ -4674,12 +4871,12 @@ async function init() {
   });
   await ENVS.open();
   if (ENVS.ready) { try { localStorage.setItem(MIG, "1"); } catch (e) { /* ohne Speicher */ } }
-  if (migrated && ENVS.ready) { await ENVS.flush(); toast("Bisheriger Arbeitsstand in die Umgebung „Standard“ übernommen."); }
+  if (migrated && ENVS.ready) { await ENVS.flush(); toast(L("Bisheriger Arbeitsstand in die Umgebung „Standard“ übernommen.", "Previous working state moved into the environment “Standard”."), "ok"); }
   if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
   // UI-04 (Q27): Startansicht Übersicht – Umgebungen, Projektindex, an den Rechner geteilte Werte
   if (window.LabOverview) {
     OV = LabOverview.create({
-      api: (p, b) => api(p, b, true), toast: (m, e) => toast(esc(m), e), module: "rechner",
+      api: (p, b) => api(p, b, true), toast: (m, e) => toast(m, e), module: "rechner",
       envs: () => window.ENVS, detail: [$("main")], crumbs: $("#crumbs"),
       index: () => LabIndex.browse(api, toast, (e) => { OV.showDetail(); setTab("work"); takeIndex(e); }),
       values: { catalogue: rcCatalogue, apply: rcApplyEnvValues, version: META.version },

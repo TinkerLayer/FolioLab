@@ -966,7 +966,11 @@ FARADAY = 6.02214076e23 * 1.602176634e-19   # C/mol, exakt: F = N_A·e (SI 2019)
 
 
 def amount(entry: dict, sp: Species) -> dict:
-    """Stoffmenge aus einer Mengenangabe {mass_g | n_mol | V_L (+T_K, p_Pa) | c_molL + V_L}."""
+    """Stoffmenge aus einer Mengenangabe {mass_g | n_mol | V_L (+T_K, p_Pa) | c_molL + V_L}; eine negative Angabe
+    ist ein Fehler (sie ergäbe negative Umsätze), 0 ist erlaubt."""
+    for k in ("n_mol", "mass_g", "c_molL", "V_L"):
+        if entry.get(k) is not None and float(entry[k]) < 0:
+            raise ChemError(f"Menge muss grösser als 0 sein ({k.split('_')[0]} = {float(entry[k]):g})")
     if entry.get("n_mol") is not None:
         return {"n": float(entry["n_mol"]), "how": "n"}
     if entry.get("mass_g") is not None:
@@ -1017,6 +1021,9 @@ def stoichiometry(eq: Equation, coefs, amounts: dict, actual: dict | None = None
                     r[k.replace("n_", "m_")] = r[k] * M
         rows.append(r)
     out = {"extent": x, "limiting": lim, "rows": rows}
+    zero = [rows[i]["species"] for i in given_reac if known[i]["n"] == 0]
+    if zero:
+        out["notes"] = [f"Menge 0: {', '.join(zero)} – es entsteht nichts"]
     if actual:
         for k, v in actual.items():
             i = int(k)

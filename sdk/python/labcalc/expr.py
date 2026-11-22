@@ -7,6 +7,7 @@ numpy, nie mit eval(). Alles laesst sich auch mit Arrays auswerten (Diagramme).
 from __future__ import annotations
 
 import ast
+import decimal
 import keyword
 import math
 import re
@@ -141,7 +142,7 @@ def plain_name(s: str) -> str:
 
 def parse(src: str, callables=None) -> ast.AST:
     if callables is None:
-        callables = frozenset(BUILTINS) | frozenset(SPECIAL)
+        callables = frozenset(BUILTINS) | frozenset(SPECIAL) | frozenset(MATFUNCS)
     py = preprocess(src, callables)
     if not py.strip():
         raise CalcError("Leerer Ausdruck")
@@ -342,7 +343,8 @@ class Ctx:
         return math.pi / 180 if self.angle == "deg" else 1.0
 
     def callables(self):
-        return frozenset(BUILTINS) | frozenset(SPECIAL) | frozenset(self.funcs)
+        return (frozenset(BUILTINS) | frozenset(SPECIAL) | frozenset(self.funcs)
+                | frozenset(k for k in MATFUNCS if k not in self.names))      # eine Variable perm = 3 bleibt 3·(…)
 
 
 def _arr(v):
@@ -361,10 +363,58 @@ def _mul(a, b):
     if A.ndim == 2 or B.ndim == 2:
         if A.ndim >= 1 and B.ndim >= 1:
             try:
-                return A @ B
+                if A.ndim == 1 and B.shape[0] == 1:            # Spaltenvektor mal Zeile: v·wᵀ ist eine Matrix
+                    return A.reshape(-1, 1) @ B
+                r = A @ B
+                if A.ndim == 2 and A.shape[0] == 1 and B.ndim == 1:   # Zeile mal Spaltenvektor: vᵀ·w ist eine Zahl
+                    return r[0]
+                return r
             except ValueError as e:
                 raise CalcError(f"Matrixprodukt: Grössen {A.shape} und {B.shape} passen nicht") from e
     return a * b
+
+
+def _transpose(A, conj=False):
+    """Aᵀ (conj: Aᴴ). Ein Vektor gilt als Spalte, wie in A·v: seine Transponierte ist eine Zeile."""
+    M = np.asarray(A)
+    if M.ndim == 1:
+        M = M.reshape(1, -1)
+    elif M.ndim == 2:
+        M = M.T
+    return np.conj(M) if conj else M
+
+
+def tr_chain(node) -> list:
+    """Die Exponenten von A^T, A^H und A^T^H (die Potenz bindet nach rechts); leer, wenn es etwas anderes ist."""
+    out = []
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow) and isinstance(node.left, ast.Name) \
+            and node.left.id in ("T", "H"):
+        out.append(node.left.id)
+        node = node.right
+    if isinstance(node, ast.Name) and node.id in ("T", "H"):
+        return out + [node.id]
+    return []
+
+
+def _tr_applies(v, chain, ctx, local) -> bool:
+    """Der Exponent T oder H heisst Transponierte, wenn die Basis eine Matrix ist. Bei einer Liste nur, wenn T kein
+    Wert des Blatts ist (t^T mit T = 2 bleibt die Potenz je Eintrag); eine Zahl hoch T bleibt immer eine Potenz."""
+    if not chain or isinstance(v, str):
+        return False
+    d = np.ndim(v)
+    return d == 2 or (d == 1 and not any(x in (local or {}) or x in ctx.names for x in chain))
+
+
+def is_transpose(node, ctx, local=None) -> bool:
+    if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow)):
+        return False
+    chain = tr_chain(node.right)
+    if not chain:
+        return False
+    try:
+        return _tr_applies(evaluate(node.left, ctx, local), chain, ctx, local)
+    except (CalcError, TypeError, ValueError, ZeroDivisionError, OverflowError, np.linalg.LinAlgError):
+        return False
 
 
 def _div(a, b):
@@ -392,7 +442,23 @@ _BIN = {ast.Add: lambda a, b, c: np.add(a, b), ast.Sub: lambda a, b, c: np.subtr
         ast.Mult: lambda a, b, c: _mul(a, b), ast.Div: lambda a, b, c: _div(a, b),
         ast.Pow: _pow, ast.Mod: lambda a, b, c: np.mod(a, b), ast.MatMult: lambda a, b, c: np.asarray(a) @ np.asarray(b),
         ast.FloorDiv: lambda a, b, c: np.floor_divide(a, b)}
-_CMP = {ast.Eq: np.equal, ast.NotEq: np.not_equal, ast.Lt: np.less, ast.LtE: np.less_equal, ast.Gt: np.greater,
+EQ_RTOL = 1e-12          # == and !=: equal when |a-b| <= EQ_RTOL * max(|a|, |b|); a comparison with 0 stays exact
+
+
+def _approx_equal(a, b):
+    """== with a relative tolerance, so 0.1*3 == 0.3 and sqrt(2)^2 == 2 hold. Strings compare exactly."""
+    a, b = np.asarray(a), np.asarray(b)
+    if a.dtype.kind in "USO" or b.dtype.kind in "USO":
+        return np.equal(a, b)
+    if a.dtype == bool:
+        a = a.astype(float)
+    if b.dtype == bool:
+        b = b.astype(float)
+    with np.errstate(all="ignore"):
+        return (a == b) | (np.abs(a - b) <= EQ_RTOL * np.maximum(np.abs(a), np.abs(b)))
+
+
+_CMP = {ast.Eq: _approx_equal, ast.NotEq: lambda a, b: np.logical_not(_approx_equal(a, b)), ast.Lt: np.less, ast.LtE: np.less_equal, ast.Gt: np.greater,
         ast.GtE: np.greater_equal}
 
 
@@ -426,7 +492,19 @@ def evaluate(node, ctx: Ctx, local=None):
         f = _BIN.get(type(node.op))
         if not f:
             raise CalcError("Operator nicht erlaubt")
-        return f(evaluate(node.left, ctx, local), evaluate(node.right, ctx, local), ctx)
+        try:
+            left = evaluate(node.left, ctx, local)
+            chain = tr_chain(node.right) if t is ast.BinOp and isinstance(node.op, ast.Pow) else []
+            if _tr_applies(left, chain, ctx, local):
+                for x in chain:
+                    if x in ctx.names or x in local:
+                        ctx.note(f"{x} steht auf diesem Blatt, hier ist aber die Transponierte gemeint; "
+                                 f"die Potenz schreibt sich mpow(A, {x}).")
+                    left = _transpose(left, conj=x == "H")
+                return left
+            return f(left, evaluate(node.right, ctx, local), ctx)
+        except np.linalg.LinAlgError as e:
+            raise CalcError(_linalg_msg(e)) from e
     if t is ast.UnaryOp:
         v = evaluate(node.operand, ctx, local)
         if isinstance(node.op, ast.USub):
@@ -506,8 +584,8 @@ def evaluate(node, ctx: Ctx, local=None):
                 return fn(ctx, *args)
             except ValueError as e:
                 raise CalcError(str(e)) from e
-        if name in BUILTINS:
-            fn, nmin, nmax = BUILTINS[name]
+        if name in BUILTINS or name in MATFUNCS:
+            fn, nmin, nmax = BUILTINS[name] if name in BUILTINS else MATFUNCS[name]
             if not (nmin <= len(node.args) <= nmax):
                 need = str(nmin) if nmin == nmax else f"{nmin} bis {nmax}" if nmax < 99 else f"mindestens {nmin}"
                 raise CalcError(f"{name} erwartet {need} Argument(e)")
@@ -566,6 +644,30 @@ _REAL_ONLY = {"atan2", "cbrt", "ceil", "floor", "deg", "rad", "hypot", "mod", "g
               "eye", "identity", "zeros", "ones", "rand", "seq", "range", "linspace", "interp"}
 
 
+def _round_half_away(x, n=0):
+    """round(x, n): half away from zero (2.5 -> 3, -2.5 -> -3), applied to the shortest decimal text of x, so
+    round(2.675, 2) is 2.68 as written. numpy's round is half-to-even and is not used for the user function."""
+    n = int(n)
+    q = decimal.Decimal(1).scaleb(-n)
+
+    def one(v):
+        v = float(v)
+        if not math.isfinite(v):
+            return v
+        try:
+            return float(decimal.Decimal(repr(v)).quantize(q, rounding=decimal.ROUND_HALF_UP,
+                                                           context=decimal.Context(prec=400)))
+        except decimal.InvalidOperation:
+            return v
+
+    a = np.asarray(x)
+    if np.iscomplexobj(a):
+        return np.vectorize(one, otypes=[float])(a.real) + 1j * np.vectorize(one, otypes=[float])(a.imag)
+    if a.ndim == 0:
+        return one(a)
+    return np.vectorize(one, otypes=[float])(a)
+
+
 def _number(z):
     """Zahl aus det, trace: reell, wenn der Imaginärteil nur Rundungsrauschen ist, sonst komplex."""
     z = np.real_if_close(z)
@@ -583,8 +685,8 @@ def _gamma(x):
     a = real_values(x, "gamma")
     if a.ndim == 0:
         v = float(a)
-        if v < 0 and v == int(v):
-            return math.nan
+        if v <= 0 and v == int(v):
+            raise CalcError(f"gamma({v:g}) ist nicht definiert (Polstelle)")
         try:
             return math.gamma(v)
         except OverflowError:
@@ -612,6 +714,8 @@ def _binom(c, n, k):
 def _agg(fn):
     def g(c, *args):
         if len(args) == 1:
+            if np.size(args[0]) == 0:
+                raise CalcError("Die Liste ist leer")
             return fn(np.asarray(args[0]))
         return fn(np.asarray([np.asarray(a) for a in args]), axis=0) if fn in (np.min, np.max) else fn(np.asarray(args))
     return g
@@ -627,11 +731,13 @@ def _rref(c, A):
         raise CalcError("rref braucht eine Matrix")
     r = 0
     rows, cols = M.shape
+    tol = max(rows, cols) * np.finfo(float).eps * (float(np.max(np.abs(M))) if M.size else 0.0)   # relativ zur Matrix, wie rank
     for col in range(cols):
         if r >= rows:
             break
         p = r + int(np.argmax(np.abs(M[r:, col])))
-        if abs(M[p, col]) < 1e-12:
+        if abs(M[p, col]) <= tol:
+            M[r:, col] = 0.0
             continue
         M[[r, p]] = M[[p, r]]
         M[r] = M[r] / M[r, col]
@@ -639,7 +745,7 @@ def _rref(c, A):
             if i != r:
                 M[i] -= M[i, col] * M[r]
         r += 1
-    M[np.abs(M) < 1e-12] = 0.0
+    M[np.abs(M) < 16 * max(rows, cols) * np.finfo(float).eps] = 0.0     # Rundungsrauschen nach dem Normieren
     return M
 
 
@@ -718,6 +824,47 @@ def _real_if_close(v):
     return a
 
 
+def _eig_clean(v, A):
+    """Imaginärteile der Eigenwerte: Rauschen relativ zur Grösse von A entfernen, kleine echte Werte behalten."""
+    a = np.asarray(v)
+    scale = float(np.max(np.abs(A))) if np.size(A) else 0.0
+    return a.real if np.iscomplexobj(a) and np.all(np.abs(a.imag) <= 1e-12 * scale) else a
+
+
+def _det(A):
+    """Determinante. Ganzzahlige Matrizen exakt (Bareiss), sonst LU."""
+    M = _sq(A)
+    n = M.shape[0]
+    if not np.iscomplexobj(M) and n and np.all(np.isfinite(M)) and np.all(M == np.round(M)) \
+            and np.max(np.abs(M)) < 2 ** 53:
+        R = [[int(x) for x in r] for r in M.tolist()]
+        sign, prev = 1, 1
+        for k in range(n - 1):
+            if R[k][k] == 0:
+                s = next((i for i in range(k + 1, n) if R[i][k]), None)
+                if s is None:
+                    return 0.0
+                R[k], R[s] = R[s], R[k]
+                sign = -sign
+            for i in range(k + 1, n):
+                for j in range(k + 1, n):
+                    R[i][j] = (R[i][j] * R[k][k] - R[i][k] * R[k][j]) // prev
+            prev = R[k][k]
+        return float(sign * R[n - 1][n - 1])
+    return _number(np.linalg.det(M))
+
+
+def _norm(c, A, p=None):
+    """norm(A): Euklid (Vektor) bzw. Frobenius (Matrix). norm(A, 2) einer Matrix ist die Spektralnorm."""
+    a = np.asarray(A)
+    if p is None:
+        return float(np.linalg.norm(a, ord=None))
+    return float(np.linalg.norm(a, ord=float(np.real(p))))
+
+
+# Matrixfunktionen aus matops: anders als BUILTINS keine reservierten Namen, eine Variable darf auch so heissen
+MATFUNCS = {}
+
 BUILTINS = {
     "sin": (_trig(np.sin), 1, 1), "cos": (_trig(np.cos), 1, 1), "tan": (_trig(np.tan), 1, 1),
     "cot": (lambda c, x: 1 / np.tan(np.asarray(x) * c.aconv), 1, 1),
@@ -732,7 +879,7 @@ BUILTINS = {
     "log": (lambda c, x, b=10.0: np.log(x) / np.log(b), 1, 2), "log10": (lambda c, x: np.log10(x), 1, 1),
     "log2": (lambda c, x: np.log2(x), 1, 1), "abs": (lambda c, x: np.abs(x), 1, 1), "sign": (lambda c, x: np.sign(x), 1, 1),
     "floor": (lambda c, x: np.floor(x), 1, 1), "ceil": (lambda c, x: np.ceil(x), 1, 1),
-    "round": (lambda c, x, n=0: np.round(x, int(n)), 1, 2), "mod": (lambda c, a, b: np.mod(a, b), 2, 2),
+    "round": (lambda c, x, n=0: _round_half_away(x, n), 1, 2), "mod": (lambda c, a, b: np.mod(a, b), 2, 2),
     "gcd": (lambda c, a, b: np.gcd(np.asarray(a, int), np.asarray(b, int)).astype(float), 2, 2),
     "lcm": (lambda c, a, b: np.lcm(np.asarray(a, int), np.asarray(b, int)).astype(float), 2, 2),
     "fact": (_fact, 1, 1), "factorial": (_fact, 1, 1), "gamma": (lambda c, x: _gamma(x), 1, 1),
@@ -755,23 +902,23 @@ BUILTINS = {
     "seq": (_seq, 2, 3), "range": (_seq, 2, 3), "linspace": (lambda c, a, b, n=50: np.linspace(a, b, int(n)), 2, 3),
     "rand": (lambda c, n=1: np.random.default_rng().random(int(n)) if int(n) > 1 else float(np.random.default_rng().random()), 0, 1),
     # Matrizen
-    "det": (lambda c, A: _number(np.linalg.det(_sq(A))), 1, 1), "inv": (lambda c, A: np.linalg.inv(_sq(A)), 1, 1),
+    "det": (lambda c, A: _det(A), 1, 1), "inv": (lambda c, A: np.linalg.inv(_sq(A)), 1, 1),
     "adj": (lambda c, A: _cofactors(A).T, 1, 1), "adjugate": (lambda c, A: _cofactors(A).T, 1, 1),
     "cof": (lambda c, A: _cofactors(A), 1, 1),
-    "transpose": (lambda c, A: np.asarray(A).T if np.ndim(A) == 2 else np.asarray(A).reshape(-1, 1) if np.ndim(A) == 1 else A, 1, 1),
+    "transpose": (lambda c, A: _transpose(A) if np.ndim(A) else A, 1, 1),
     "trace": (lambda c, A: _number(np.trace(_sq(A))), 1, 1), "rank": (lambda c, A: float(np.linalg.matrix_rank(np.asarray(A))), 1, 1),
-    "eig": (lambda c, A: _real_if_close(np.linalg.eigvals(_sq(A))), 1, 1),
+    "eig": (lambda c, A: _eig_clean(np.linalg.eigvals(_sq(A)), A), 1, 1),
     "eigvec": (lambda c, A: _real_if_close(np.linalg.eig(_sq(A))[1]), 1, 1),
-    "svd": (lambda c, A: np.linalg.svd(real_values(A, "svd"), compute_uv=False), 1, 1),
-    "norm": (lambda c, A, p=2.0: float(np.linalg.norm(np.asarray(A), ord=None if p == 2 and np.ndim(A) == 1 else ("fro" if p == 2 else p))), 1, 2),
+    "svd": (lambda c, A: np.linalg.svd(np.asarray(A), compute_uv=False), 1, 1),
+    "norm": (_norm, 1, 2),
     "dot": (lambda c, a, b: np.dot(_vec(a), _vec(b)), 2, 2), "cross": (lambda c, a, b: np.cross(_vec(a), _vec(b)), 2, 2),
     "eye": (lambda c, n: np.eye(int(n)), 1, 1), "identity": (lambda c, n: np.eye(int(n)), 1, 1),
     "zeros": (lambda c, m, n=None: np.zeros((int(m), int(n if n is not None else m))), 1, 2),
     "ones": (lambda c, m, n=None: np.ones((int(m), int(n if n is not None else m))), 1, 2),
     "diag": (lambda c, v: np.diag(np.asarray(v)), 1, 1), "rref": (_rref, 1, 1),
     "linsolve": (lambda c, A, b: np.linalg.solve(_sq(A), np.asarray(b)), 2, 2),
-    "pinv": (lambda c, A: np.linalg.pinv(real_values(A, "pinv")), 1, 1),
-    "cond": (lambda c, A: float(np.linalg.cond(real_values(A, "cond"))), 1, 1),
+    "pinv": (lambda c, A: np.linalg.pinv(np.asarray(A)), 1, 1),
+    "cond": (lambda c, A: float(np.linalg.cond(np.asarray(A))), 1, 1),
     "size": (_size, 1, 1), "row": (lambda c, A, i: _idx(c, A, i, 0), 2, 2), "col": (lambda c, A, j: _idx(c, A, j, 1), 2, 2),
     "kron": (lambda c, A, B: np.kron(A, B), 2, 2),
     # Einheiten
@@ -952,10 +1099,30 @@ def quad(f, a, b, ctx=None):
     return r
 
 
+def _need_defined(node, ctx, local, bound=()):
+    """A name without a value in an integrand, series term or equation: say which one, not "Integrand nicht endlich"."""
+    called = {id(c.func) for c in ast.walk(node) if isinstance(c, ast.Call)}
+    for m in ast.walk(node):
+        if isinstance(m, ast.Name) and id(m) not in called:
+            n = m.id
+            if (n in bound or n in local or n in ctx.names or n in U.CONSTANTS or n in ("inf", "nan", "i", "j", "pi", "e")):
+                continue
+            raise CalcError(f"„{plain_name(n)}“ ist nicht definiert")
+        if isinstance(m, ast.Call) and isinstance(m.func, ast.Name):
+            f = m.func.id
+            if f not in BUILTINS and f not in SPECIAL and f not in MATFUNCS and f not in ctx.funcs and f not in local \
+                    and f not in STRFUNCS:
+                raise CalcError(f"Unbekannte Funktion „{plain_name(f)}“")
+
+
 def _sp_integral(args, ctx, local):
+    if len(args) in (1, 2):                               # ohne Grenzen: Stammfunktion, an der Stelle ausgewertet
+        from . import antideriv as A
+        return evaluate(A.evaluate_call(args, ctx, local), ctx, local)
     if len(args) != 4:
-        raise CalcError("integral(Ausdruck, x, a, b)")
+        raise CalcError("integral(Ausdruck, x) oder integral(Ausdruck, x, a, b): beide Grenzen oder keine")
     var = _var_name(args[1], "integral")
+    _need_defined(args[0], ctx, local, {var})
     f = _fn_of(args[0], var, ctx, local)
     a, b = evaluate(args[2], ctx, local), evaluate(args[3], ctx, local)
     _refuse_complex(f, a, np.add(a, b) / 2)               # die Mitte: z*x ist bei x = 0 noch reell
@@ -1149,7 +1316,12 @@ def _sp_series(kind):
         if len(args) != 4:
             raise CalcError(f"{kind}(Liste) oder {kind}(Ausdruck, k, von, bis)")
         var = _var_name(args[1], kind)
-        a, b = int(round(float(evaluate(args[2], ctx, local)))), int(round(float(evaluate(args[3], ctx, local))))
+        _need_defined(args[0], ctx, local, {var})
+        lo, hi = float(evaluate(args[2], ctx, local)), float(evaluate(args[3], ctx, local))
+        if not (math.isfinite(lo) and math.isfinite(hi)):
+            raise CalcError(f"{kind}: die Grenzen müssen endliche Zahlen sein; für eine unendliche Reihe eine grosse "
+                            "obere Grenze wählen, z. B. 100000")
+        a, b = int(round(lo)), int(round(hi))
         if b - a > 1_000_000:
             raise CalcError(f"{kind}: höchstens eine Million Glieder")
         if b < a:
@@ -1217,10 +1389,10 @@ FUNC_DOC = [
                          "erf(x)", "erfc(x)"]),
     ("Trigonometrie", ["sin(x)", "cos(x)", "tan(x)", "asin(x)", "acos(x)", "atan(x)", "atan2(y, x)", "sinh(x)",
                        "cosh(x)", "tanh(x)", "deg(x)", "rad(x)", "hypot(a, b)"]),
-    ("Analysis", ["integral(f, x, a, b)", "diff(f, x)", "diff(f, x, 2)", "f'(x)", "f''(x)", "deriv(f, x, x0)",
+    ("Analysis", ["integral(f, x, a, b)", "integral(f, x)", "diff(f, x)", "diff(f, x, 2)", "f'(x)", "f''(x)", "deriv(f, x, x0)",
                   "deriv(f, x, x0, 2)", "nsolve(f == g, x, x0)", "sum(f, k, a, b)", "prod(f, k, a, b)",
                   "if(Bedingung, a, b)"]),
-    ("Matrizen", ["[[1, 2], [3, 4]]", "A*B", "A*B = C", "A'", "inv(A)", "det(A)", "adj(A)", "cof(A)", "rank(A)",
+    ("Matrizen", ["[[1, 2], [3, 4]]", "A*B", "A*B = C", "A^T", "A^H", "A'", "inv(A)", "det(A)", "adj(A)", "cof(A)", "rank(A)",
                   "trace(A)", "eig(A)",
                   "eigvec(A)", "rref(A)", "linsolve(A, b)", "eye(n)", "zeros(m, n)", "dot(a, b)", "cross(a, b)",
                   "norm(v)", "A[i, j]", "row(A, i)", "col(A, j)", "svd(A)", "pinv(A)"]),
@@ -1297,6 +1469,8 @@ def _special_dims(node, dims, strict, consts):
             return None
         return ds[0] if ds else U.D0
 
+    if n == "integral" and len(args) < 3:                  # ohne Grenzen: die Einheit von x steht nicht fest
+        return None
     if n == "integral" and len(args) == 4 and isinstance(args[1], ast.Name):
         dx = same([dd(a) for a in args[2:] if not _bare(a)], "integral")
         if dx is None:
@@ -1367,8 +1541,18 @@ def _special_dims(node, dims, strict, consts):
     return None
 
 
+_KELVIN = U.parse_unit("K")[1]
+
+
+def _temp_plus_number(d_temp, d_other, other_node) -> bool:
+    return U.deq(d_temp, _KELVIN) and U.deq(d_other, U.D0) and _bare(other_node)
+
+
 def dims_of(node, dims: dict, strict=False, consts=True):
-    """Dimension eines Ausdrucks; None = unbekannt. strict: Fehler bei unpassenden Summen."""
+    """Dimension eines Ausdrucks; None = unbekannt. strict=True: Fehler bei unpassenden Summen und unbekannten Namen.
+    strict="mismatch": nur echte Widersprueche sind Fehler (Summe ungleicher Einheiten, exp/sin/ln einer Grösse mit
+    Einheit, hypot, Grenzen mit verschiedenen Einheiten); Unbekanntes bleibt None. Ausnahme: Temperatur ± blosse Zahl
+    (T - 273.15) bleibt unbekannt statt Fehler."""
     t = type(node)
     if t is ast.Constant:
         return U.D0
@@ -1380,7 +1564,7 @@ def dims_of(node, dims: dict, strict=False, consts=True):
             return U.constant_dims(n)
         if n in ("inf", "nan", "i", "j"):
             return U.D0
-        if strict:
+        if strict is True:
             raise DimError(f"Dimension von „{n}“ unbekannt")
         return None
     if t is ast.UnaryOp:
@@ -1389,6 +1573,9 @@ def dims_of(node, dims: dict, strict=False, consts=True):
         a = dims_of(node.left, dims, strict, consts)
         op = type(node.op)
         if op is ast.Pow:
+            trc = tr_chain(node.right)
+            if trc and not any(x in dims for x in trc):
+                return a                                  # A^T: gleiche Einheit
             if a is None:
                 return None
             try:
@@ -1396,7 +1583,7 @@ def dims_of(node, dims: dict, strict=False, consts=True):
             except CalcError:
                 if U.deq(a, U.D0):
                     return U.D0
-                if strict:
+                if strict is True:
                     raise DimError("Exponent einer Grösse mit Einheit muss eine Zahl sein")
                 return None
             return U.dpow(a, n)
@@ -1405,8 +1592,11 @@ def dims_of(node, dims: dict, strict=False, consts=True):
             return None
         if op in (ast.Add, ast.Sub, ast.Mod):
             if not U.deq(a, b):
+                if strict == "mismatch" and (_temp_plus_number(a, b, node.right) or _temp_plus_number(b, a, node.left)):
+                    return None
                 if strict:
-                    raise DimError(f"Summe aus {U.dims_text(a) or '1'} und {U.dims_text(b) or '1'}")
+                    raise DimError(f"Einheiten passen nicht: Summe aus {U.dims_text(a) or 'Zahl'} und {U.dims_text(b) or 'Zahl'}"
+                                   + (" (Differenz)" if op is ast.Sub else ""))
                 return None
             return a
         if op in (ast.Mult, ast.MatMult):
@@ -1466,13 +1656,14 @@ def dims_of(node, dims: dict, strict=False, consts=True):
             return U.D0 if n == "sign" else ds[0]
         if n == "hypot":
             if strict and ds[0] is not None and ds[1] is not None and not U.deq(ds[0], ds[1]):
-                raise DimError("hypot aus unterschiedlichen Einheiten")
+                raise DimError(f"Einheiten passen nicht: hypot aus {U.dims_text(ds[0]) or '1'} und {U.dims_text(ds[1]) or '1'}")
             return ds[0]
         if n in STRFUNCS and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
             return strfunc_dims(node)
         if n in _DIMLESS_FUNCS:
             if strict and any(d is not None and not U.deq(d, U.D0) for d in ds[:1]) and n != "atan2":
-                raise DimError(f"{n}() braucht ein dimensionsloses Argument")
+                raise DimError(f"Einheiten passen nicht: {n}() braucht ein dimensionsloses Argument, nicht "
+                               f"{U.dims_text(ds[0]) or '1'}" + (f". Durch die Bezugseinheit teilen, z. B. -log10(c/1 M) oder ln(c/(1 mol/L)), dann ist das Argument eine Zahl" if n.startswith("log") or n == "ln" else ""))
             return U.D0
         return None
     if t is ast.Compare:
@@ -1537,6 +1728,8 @@ def describe(v, digits=10) -> dict:
         txt = [f(x) for x in cells]
         return {"type": "vector", "text": "[" + ", ".join(txt) + "]", "cells": txt,
                 "value": [_jnum(x) for x in np.real(a).tolist()] if not np.iscomplexobj(a) else None, "shape": [a.size]}
+    if a.shape[1] == 0:                                   # z. B. nullspace einer regulären Matrix: nur der Nullvektor
+        return {"type": "matrix", "text": f"leer ({a.shape[0]}×0)", "cells": [], "value": [], "shape": list(a.shape)}
     txt = [[f(x) for x in r] for r in cells]
     return {"type": "matrix", "text": "[" + ", ".join("[" + ", ".join(r) + "]" for r in txt) + "]", "cells": txt,
             "value": [[_jnum(x) for x in r] for r in np.real(a).tolist()] if not np.iscomplexobj(a) else None,
@@ -1602,3 +1795,5 @@ def _register_chem():
 
 
 _register_chem()
+
+from . import matops  # noqa: E402,F401  (trägt die Matrixfunktionen in MATFUNCS ein)

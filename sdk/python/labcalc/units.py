@@ -99,6 +99,29 @@ _add("in", 0.0254, L, False)
 _add("ft", 0.3048, L, False)
 _add("lb", 0.45359237, M, False)
 _add("lbf", 4.4482216152605, FORCE, False)
+# Customary units. Every factor is built from an exact definition, not typed as a rounded decimal.
+# Sources (definitions only; the numbers were not re-checked against the originals in this session): NIST SP 811 (2008)
+# App. B.8; the international yard and pound agreement of 1959 (1 yd = 0.9144 m, 1 lb = 0.45359237 kg); 1 kgf =
+# 9.80665 N from the standard acceleration of free fall (CGPM 1901); 1 gal (US liquid) = 231 in^3; 1 gal (UK) =
+# 4.54609 L (Weights and Measures Act 1985); 1 BTU_IT = 1055.05585262 J (from 1 cal_IT = 4.1868 J);
+# 1 PS = 75 kgf*m/s (DIN 66036).
+_IN = 0.0254
+_YD = 36 * _IN
+_MI = 1760 * _YD
+_LB = 0.45359237
+_KGF = 9.80665
+_add("yd", _YD, L, False)
+_add("mi", _MI, L, False)
+_add("oz", _LB / 16, M, False)                    # avoirdupois ounce
+_add("kgf", _KGF, FORCE, False)
+_add("hp", 550 * 12 * _IN * _LB * _KGF, POWER, False)   # mechanical horsepower = 550 ft*lbf/s
+_add("PS", 75 * _KGF, POWER, False)               # metric horsepower; without this "PS" would read as peta-siemens
+_add("BTU", 1055.05585262, ENERGY)                # International Table BTU (kBTU allowed)
+_add("gal", 231 * _IN ** 3, _d(m=3), False)       # US liquid gallon
+_add("galUK", 4.54609e-3, _d(m=3), False)         # imperial gallon
+_add("mph", _MI / 3600, _d(m=1, s=-1), False)
+_add("cc", 1e-6, _d(m=3), False)                  # cm^3; without this "cc" would read as centi-coulomb
+_add("ha", 1e4, _d(m=2), False)                   # hectare; without this "ha" would read as hecto-year
 _add("°C", 1, K, False, 273.15)
 _add("°F", 5 / 9, K, False, 459.67 * 5 / 9)
 _add("Nm", 1, ENERGY)                             # Newtonmeter (Moment)
@@ -163,10 +186,16 @@ _TOK = re.compile(r"\s*(\(|\)|\*|/|\^|[-+]?\d+(?:\.\d+)?|[A-Za-zµ°%‰Å_]+)")
 _CACHE: dict = {}
 
 
+# Spellings that would silently parse as a prefixed unit nobody means: pint or typographic point read as pico-tonne.
+_AMBIGUOUS = {"pt": "„pt“ ist mehrdeutig (Pint oder Punkt, nicht Piko-Tonne); gal oder L verwenden"}
+
+
 def _atom(sym: str):
     if sym in _U:
         f, d, off, _ = _U[sym]
         return f, d, off
+    if sym in _AMBIGUOUS:
+        raise UnitError(_AMBIGUOUS[sym])
     for pl in (2, 1):
         p, rest = sym[:pl], sym[pl:]
         if p in PREFIX and rest in _U and _U[rest][3]:
@@ -598,6 +627,72 @@ CONSTANTS = {
 }
 
 
+CUSTOM_UNITS: dict = {}        # eigene Einheiten aus der Bibliothek, Symbol -> Eintrag
+CUSTOM_CONSTANTS: dict = {}    # eigene Konstanten aus der Bibliothek, Name -> Eintrag
+
+
+def set_custom(units=(), constants=()) -> list[str]:
+    """Eigene Einheiten und Konstanten einhängen; eingebaute werden nie überschrieben. Gibt Meldungen zurück."""
+    for s in CUSTOM_UNITS:
+        _U.pop(s, None)
+    for n in CUSTOM_CONSTANTS:
+        CONSTANTS.pop(n, None)
+    CUSTOM_UNITS.clear()
+    CUSTOM_CONSTANTS.clear()
+    _CACHE.clear()
+    errs = []
+    todo = [u for u in units if isinstance(u, dict) and u.get("symbol")]
+    for _ in range(len(todo) + 1):                          # eine eigene Einheit darf auf einer anderen aufbauen
+        rest = []
+        for u in todo:
+            sym = str(u["symbol"])
+            if sym in _U:
+                errs.append(f"{sym}: gibt es schon")
+                continue
+            try:
+                f, d, off = parse_unit(str(u.get("base") or ""))
+                factor = float(u["factor"])
+            except UnitError:
+                rest.append(u)
+                continue
+            except (KeyError, TypeError, ValueError):
+                errs.append(f"{sym}: Umrechnung fehlt")
+                continue
+            if off or not math.isfinite(factor) or factor <= 0:
+                errs.append(f"{sym}: Umrechnung nicht möglich")
+                continue
+            _U[sym] = (factor * f, d, 0.0, False)
+            CUSTOM_UNITS[sym] = u
+            _CACHE.clear()
+        if len(rest) == len(todo):
+            errs += [f"{u['symbol']}: Basiseinheit unbekannt" for u in rest]
+            break
+        todo = rest
+    for c in constants:
+        if not isinstance(c, dict) or not c.get("sym"):
+            continue
+        n = str(c["sym"])
+        if n in CONSTANTS:
+            errs.append(f"{n}: gibt es schon")
+            continue
+        try:
+            unit = str(c.get("unit") or "1")
+            f, d, _off = parse_unit(unit)
+            si = float(to_si(float(c["value"]), unit))
+        except (UnitError, KeyError, TypeError, ValueError):
+            errs.append(f"{n}: Wert oder Einheit nicht lesbar")
+            continue
+        CONSTANTS[n] = (si, _si_text(d), str(c.get("name") or n), str(c.get("name_en") or c.get("name") or n))
+        CUSTOM_CONSTANTS[n] = c
+    return errs
+
+
+def _si_text(d) -> str:
+    """Dimension als lesbarer Einheitentext in SI-Basiseinheiten."""
+    parts = [f"{b}^{e:g}" if e != 1 else b for b, e in zip(BASE, d) if e]
+    return "*".join(parts) or "1"
+
+
 def constant_dims(name):
     return parse_unit(CONSTANTS[name][1])[1]
 
@@ -605,6 +700,8 @@ def constant_dims(name):
 def constant_source(name):
     """(Quellendatensatz, exakt?, Hinweis) einer Konstante; Herkunft siehe labcalc.sources."""
     from .sources import CONSTANT_SOURCES, ref
+    if name in CUSTOM_CONSTANTS:
+        return CUSTOM_CONSTANTS[name].get("source") or {"title": "eigener Eintrag (Bibliothek)"}, False, ""
     key, exact, note = CONSTANT_SOURCES[name]
     return ref(key), exact, note
 

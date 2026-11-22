@@ -23,7 +23,7 @@
  */
 (function (g) {
   "use strict";
-  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const CSS = `
 .lab-board{position:relative;min-height:420px;overflow:auto;background-color:var(--bg,#f4f5f8);
   background-image:radial-gradient(circle,rgba(120,128,150,.22) 1px,transparent 1.2px);background-size:22px 22px;border-radius:10px}
@@ -164,6 +164,7 @@
     const py = (y1 - y0) * 0.06; return { x0, x1, y0: y0 - py, y1: y1 + py };
   }
   function nice(a, b, n) {
+    if (g.LabCore) return g.LabCore.num.nice(a, b, n);          // eine Teilungsrechnung für alle Diagramme (labcore.js)
     const span = b - a; if (!(span > 0)) return [a];
     const s0 = span / n, mag = 10 ** Math.floor(Math.log10(s0)), f = s0 / mag;
     const st = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
@@ -298,7 +299,7 @@
       el.innerHTML = `<svg class="lab-wires" width="1" height="1"></svg>` + boxes.map((b) =>
         `<div class="lab-box ${esc(b.cls || "")}${b.active ? " active" : ""}${b.del ? " has-x" : ""}" data-box="${esc(b.id)}" tabindex="0" role="button"
            aria-label="${esc(b.label || b.title)}">${b.in ? `<span class="lab-port in" aria-hidden="true"></span>` : ""}${b.out ? `<span class="lab-port out" data-out="${esc(b.id)}" title="Ziehen, um zu verbinden" aria-hidden="true"></span>` : ""}
-           ${b.del && o.onDelete ? `<button type="button" class="lab-x" data-del title="${esc(b.delLabel || "Löschen")}" aria-label="${esc(b.delLabel || "Löschen")}">×</button>` : ""}
+           ${b.del && o.onDelete ? `<button type="button" class="lab-x" data-del title="${esc(b.delLabel || tx("Löschen", "Delete"))}" aria-label="${esc(b.delLabel || tx("Löschen", "Delete"))}">×</button>` : ""}
            <div class="bh">${b.kind ? `<span class="k">${esc(b.kind)}</span>` : ""}<span>${esc(b.title)}</span></div>
            ${b.sub || b.html ? `<div class="bb">${b.sub ? esc(b.sub) : ""}${b.html || ""}</div>` : ""}${b.plots ? plotsHtml(b.plots) : ""}</div>`).join("");
       closePop();
@@ -334,7 +335,7 @@
           lx = (x1 + x2) / 2; ly = (y1 + y2) / 2 - 5;
         }
         const lab = o.wireLabel ? o.wireLabel(l) : "";
-        const hint = (o.wireHint && o.wireHint(l)) || "Klick: Verbindung lösen";
+        const hint = (o.wireHint && o.wireHint(l)) || tx("Klick: Verbindung lösen", "Click: remove connection");
         return `<path class="lab-hit" data-link="${i}" d="${d}"><title>${esc(lab ? lab + " – " : "")}${esc(hint)}</title></path><path class="lab-wire ${esc(l.mode || "")}" d="${d}" marker-end="url(#lab-arrow)"/>`
           + (lab ? `<text class="lab-wlabel" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(lab)}</text>` : "");
       }).join("");

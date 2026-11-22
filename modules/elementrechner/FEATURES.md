@@ -2,8 +2,7 @@
 
 This page is the short version: what the tool can do today and what is still open, in the order it was built
 (phases 1–7, lab workflows, speciation, smaller items, sharing, board UI, datasets). The user guide is `README.md`;
-methods, data sources and validation are in `docs/methods/elementrechner.md`. Codes in brackets (ER-…) are internal
-work-item numbers.
+methods, data sources and validation are in `docs/methods/elementrechner.md`.
 
 Legend: **done** = built and tested · **partial** = usable, something named is missing · **planned** = not started.
 
@@ -108,7 +107,7 @@ estimates and calculated values are always labelled.
   English; (3) PubChem on request, sending only the structure, with a notice each time. The name always stays editable.
 - Scope of the rule-based names: open chains and carbocycles, benzene derivatives, esters, and the common groups
   (acid, nitrile, aldehyde, ketone, alcohol/phenol, primary amine, halogen, nitro, ether, acyl, multiple bonds),
-  substituted substituents, retained names (acetic acid, phenol, toluene …); since ER-403 also common heterocycles,
+  substituted substituents, retained names (acetic acid, phenol, toluene …); now also common heterocycles,
   secondary/tertiary amines and N-substituted amides. Refused instead of guessed: fused/bridged/spiro rings, lactams,
   partly hydrogenated rings, salts and ions, several equal rings. Checked on more than 140 structures.
 - Exact from the structure: formula, molar mass, monoisotopic mass, DBE, functional groups, H-bond donors and
@@ -157,7 +156,7 @@ estimates and calculated values are always labelled.
 - Buffer finder: acid–base pairs with pKa within pH ± 1, common lab buffers first (phosphate, Tris, HEPES, MES, MOPS,
   PIPES, acetate, citrate, borate …; Harris 2016, Good et al. 1966), then by distance. Click gives the composition by
   Henderson–Hasselbalch and the exact proton balance, plus buffer capacity β.
-- Ideal-dilute model by default; activity coefficients switchable since ER-S01.
+- Ideal-dilute model by default; activity coefficients switchable.
 
 ### Calculator (Rechner) link
 - Functions in both tools: `M()`, `Ar()`, `n()`, `pKa()`, `pKb()`, `Ksp()`, `pKsp()`, `lgK()`, `Tm()`, `Tb()`,
@@ -235,12 +234,12 @@ speciation and smaller items, the sharing slices and the UI phase (0.8.0).
 | F05 Green metrics: E-factor, reaction mass efficiency, PMI, stated process boundary | done (0.7.0), plans compared side by side | – |
 | F06 Redox and electrochemistry | done (current efficiency and electrolysis yield in 0.6.0) | – |
 | F07 Acid–base, buffers, titration | done (pKw(T), indicators, common buffers first in 0.6.0; buffer recipe from real chemicals in 0.7.0) | – |
-| F08 Speciation, saturation index, activity models | done (ER-S01…S03) | S |
+| F08 Speciation, saturation index, activity models | done | S |
 | F09 Gas-law and physical-state helpers in the tool | done (0.7.0; ideal gas only) | – |
-| F10 Cp(T) thermodynamics, Q, equilibrium composition | done (ER-701/702) | 7 |
-| F11 Kinetic fitting and simulation | done (ER-703/704) | – |
+| F10 Cp(T) thermodynamics, Q, equilibrium composition | done | 7 |
+| F11 Kinetic fitting and simulation | done | – |
 | F12 Nuclear chemistry and isotopes | done (tab "Kern"; no IntCal calibration, no dose) | – |
-| F13 Molecule cards, vector structures, naming, Benson, more property tables | done (ER-401…404, ER-X01…X04) | – |
+| F13 Molecule cards, vector structures, naming, Benson, more property tables | done | – |
 | F14 Use results shared by FTIR/TGA (peak table, TGA mass loss vs theory) | done (A3, A6) | – |
 | F15 Task-first UI, "Use in …" with typed objects, stale/live inputs | done (UI-02, UI-11…15, A4) | – |
 
@@ -294,7 +293,7 @@ Rules from the specification adopted for all new work (most already apply):
   their counting boundary, and a side-by-side comparison of up to four saved set-ups.
 
 ### S – Speciation and activity (new)
-- **Done (ER-S01…S03):** Davies / extended Debye–Hückel switch in the pH tab (corrected next to ideal, also for
+- **Done:** Davies / extended Debye–Hückel switch in the pH tab (corrected next to ideal, also for
   buffers); metal–ligand distribution vs pH with conditional constants and balance residuals; saturation index.
 - Activity coefficients (Davies; extended Debye–Hückel) with their validity range, switchable, and the effect shown
   next to the ideal result.
@@ -327,7 +326,7 @@ Rules from the specification adopted for all new work (most already apply):
   (PubChem on request).
 
 ### Phase 5 remainder
-Done in 0.6.0 (tickets ER-501…503). Activity coefficients (Davies / extended Debye–Hückel) moved to S. Not planned:
+Done in module version 0.6.0. Activity coefficients (Davies / extended Debye–Hückel) moved to S. Not planned:
 pKa at other temperatures (no sourced ΔH of ionisation in the data; the note says so).
 
 ### Phase 6 – nuclear chemistry (done, tab "Kern")
@@ -346,15 +345,15 @@ pKa at other temperatures (no sourced ΔH of ionisation in the data; the note sa
 - Not included: dose and radiation protection; radiocarbon calibration against IntCal20 (conventional ages only).
 
 ### Phase 7 – temperature dependence and kinetics
-- **Done (ER-701):** Cp(T) from the Burcat NASA-7 polynomials: ΔH(T), ΔS(T), ΔG(T), K(T) with validity ranges
+- **Done:** Cp(T) from the Burcat NASA-7 polynomials: ΔH(T), ΔS(T), ΔG(T), K(T) with validity ranges
   flagged, T where ΔrG = 0, van 't Hoff; the constant approximation is shown alongside (dashed curve). Checked
   against NIST-JANAF for NH₃ (±0,01 in log Kf).
-- **Done (ER-702):** reaction quotient Q and direction; equilibrium composition from initial amounts (gas at p,
+- **Done:** reaction quotient Q and direction; equilibrium composition from initial amounts (gas at p,
   solution at V), solver diagnostics shown; ideal behaviour stated.
-- **Done (ER-703/704):** kinetics from own data: Eₐ and A (Arrhenius), ΔH‡/ΔS‡ (Eyring) with standard errors and
+- **Done:** kinetics from own data: Eₐ and A (Arrhenius), ΔH‡/ΔS‡ (Eyring) with standard errors and
   residual plots; reaction order 0/1/2 from concentration– or conversion–time data; rate-law simulation (0th–2nd
   order, A + B, consecutive, reversible) with RK4 check; k(T) and half-life from an entered Eₐ with source.
-- **Done (ER-705):** adiabatic flame temperature at constant pressure (complete combustion, no dissociation, φ ≤ 1),
+- **Done:** adiabatic flame temperature at constant pressure (complete combustion, no dissociation, φ ≤ 1),
   checked against a NIST-JANAF hand calculation for methane/air.
 - From F10/F11: the current constant-ΔH/ΔS approximation stays as a selectable, labelled method; fits keep the data
   range, model, residual plot and parameter uncertainties; integrate rate laws to predict concentration vs time.
@@ -377,7 +376,7 @@ on demand, instead of many windows and text at once.
   folded by default.
 
 ### Smaller items – done
-All built in ER-X01…X04 (see "More look-ups"); molarity, dilution, gas helpers and E-factor went into L.
+All built (see "More look-ups"); molarity, dilution, gas helpers and E-factor went into L.
 
 ### Still open
 - Older result texts inside the panes are German only (headers, tasks, tabs, cards and board are German/English).

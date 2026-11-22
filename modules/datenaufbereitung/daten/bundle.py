@@ -9,23 +9,56 @@ import numpy as np
 
 import labcite
 import labdataset as DS
-from labbundle import Bundle, booktabs, num, step_tag, tex_escape
+import labstyle
+from labbundle import Bundle, booktabs, num, step_tag, tx
 from labcalc import units as U
 
 from . import __version__
 from . import clean as C
 from . import uncert as UC
-from .export import FLAG_NAMES
+from .export import FLAG_NAMES, FLAG_NAMES_EN as FLAG_EN
 
 MAX_EMBED = 4 * 1024 * 1024                  # dataset JSON kept in the bundle source for Refresh up to this size
-FLAG_EN = {"outlier": "outlier", "below_lod": "below detection limit", "above_range": "above range", "missing": "missing",
-           "duplicate": "duplicate", "excluded": "excluded", "interpolated": "interpolated", "parse_error": "unreadable",
-           "note": "note"}
+MAX_EMBED_ROWS = 5000                        # more rows: the report keeps a thinned copy unless the user asks for all
+MAX_PLOT_POINTS = 2000                       # points drawn in the figure (min/max per section)
+MAX_LIST_STEPS = 30
 
 
-def tx(s) -> str:
-    """Plain text → LaTeX, pdfLaTeX-safe (Latin-1 only)."""
-    return tex_escape(s).encode("latin-1", "replace").decode("latin-1")
+def thin_index(y, keep=(), cap: int = MAX_PLOT_POINTS):
+    """Row indices for a plot or a report table of a long series: the first and last row, the minimum and the maximum
+    of `y` in each of cap/4 sections (so peaks survive), and every row in `keep` (flagged rows). None when the series
+    is short enough to be used as it is. Sorted ascending."""
+    y = np.asarray(y, float)
+    n = y.size
+    if n <= cap:
+        return None
+    edges = np.linspace(0, n, max(cap // 4, 1) + 1).astype(int)
+    idx = {0, n - 1, *(int(k) for k in keep if 0 <= int(k) < n)}
+    for a, b in zip(edges[:-1], edges[1:]):
+        if b <= a:
+            continue
+        w = y[a:b]
+        idx.update((a, b - 1))
+        if np.isfinite(w).any():
+            idx.add(a + int(np.nanargmin(w)))
+            idx.add(a + int(np.nanargmax(w)))
+    return np.array(sorted(idx), dtype=int)
+
+
+def _thin_note(shown: int, total: int, de: bool) -> str:
+    return (f"Für den Bericht ausgedünnt: {shown} von {total} Zeilen (erste, letzte sowie Minimum und Maximum je Abschnitt; "
+            "markierte Zeilen bleiben erhalten); die vollständige Tabelle steht im Export zur Verfügung." if de else
+            f"Thinned for the report: {shown} of {total} rows (first, last, and minimum and maximum of each section; "
+            "flagged rows are kept); the complete table is available in the export.")
+
+
+def step_text(s: dict, lang: str) -> str:
+    """Text of a stored cleaning step in the report language: the English twin written with the step (`text_en`), else
+    the German text run through the phrase table of `clean.en_text` (steps stored by older versions)."""
+    de = s.get("text") or s.get("op") or ""
+    if lang != "en":
+        return de
+    return s.get("text_en") or C.en_text(de)
 
 
 def _chain(prov: dict) -> list[dict]:
@@ -65,22 +98,17 @@ def _col_fmt(vals, lang):
     return lambda v: "--" if v is None or not math.isfinite(float(v)) else num(float(v), nd, lang)
 
 
-def _part(arts, pid):
-    """Mark artists as one part of the figure (labstyle: what the report can switch off with its caption and sources)."""
-    if pid:
-        for a in arts if isinstance(arts, (list, tuple)) else [arts]:
-            a._labpart = pid
-    return arts
+_part = labstyle.mark          # what the report can switch off with its caption and sources
 
 
 def _axis(c) -> str:
     return c["name"] + (f" [{c['unit']}]" if c.get("unit") else "")
 
 
-def figure(ds: DS.Dataset):
-    """x against up to four y columns; outlier flags as red rings, excluded rows as grey crosses."""
-    import matplotlib
-    matplotlib.use("Agg")
+def figure(ds: DS.Dataset, lang: str = "de"):
+    """x against up to four y columns; outlier flags as red rings, excluded rows as grey crosses. A series of more
+    than MAX_PLOT_POINTS rows is drawn thinned (min/max per section)."""
+    labstyle.use_agg()
     import matplotlib.pyplot as plt
     nums = [c for c in ds.columns if c["dtype"] == "number"]
     if not nums:
@@ -94,17 +122,20 @@ def figure(ds: DS.Dataset):
     x = ds.data[xc["key"]]
     used = ds.used_mask()
     fig, ax = plt.subplots(figsize=(6.0, 3.6))
+    pos = np.nonzero(used)[0]
     for i, yc in enumerate(ys):
         y = ds.data[yc["key"]]
         u = UC.std_u(ds.columns, ds.data, yc["key"])[0] if yc.get("u") else None
         if u is None and yc.get("u"):                       # type not stated: the numbers as given
             u = ds.data[yc["u"]]
         lab = _axis(yc)
+        keep = thin_index(y[pos], cap=MAX_PLOT_POINTS)
+        sel = pos if keep is None else pos[keep]            # a long series is drawn thinned (see thin_index)
         if u is not None:
-            eb = ax.errorbar(x[used], y[used], yerr=u[used], fmt="o", ms=3.5, capsize=2, lw=0.8, label=lab, color=f"C{i}")
+            eb = ax.errorbar(x[sel], y[sel], yerr=u[sel], fmt="o", ms=3.5, capsize=2, lw=0.8, label=lab, color=f"C{i}")
             _part(list(eb[1]) + list(eb[2]), "fehlerbalken")
         else:
-            ax.plot(x[used], y[used], "o-" if ds.rows <= 60 else "-", ms=3.5, lw=1.0, label=lab, color=f"C{i}")
+            ax.plot(x[sel], y[sel], "o-" if ds.rows <= 60 else "-", ms=3.5, lw=1.0, label=lab, color=f"C{i}")
         out = [f["row"] for f in ds.header.get("flags") or [] if f["code"] == "outlier" and f.get("col") == yc["key"]
                and not f.get("excluded")]
         if out:
@@ -116,6 +147,7 @@ def figure(ds: DS.Dataset):
     if len(ys) > 1:
         ax.legend(fontsize=8, frameon=False)
     ax.grid(alpha=0.25, lw=0.5)
+    labstyle.comma_ticks(ax, lang)
     fig.tight_layout()
     return fig, xc, ys
 
@@ -158,7 +190,7 @@ def u_rows(ds: DS.Dataset, lang: str) -> list[dict]:
 
 
 def methods(ds: DS.Dataset, meta: dict, lang: str, describe, cites: list[str], note: str = "",
-            u_cite: list[str] | None = None) -> str:
+            u_cite: list[str] | None = None, thin: tuple | None = None) -> str:
     h = ds.header
     chain = _chain(h.get("provenance") or {})
     files = next((p.get("files") for p in chain if p.get("files")), []) or []
@@ -173,13 +205,23 @@ def methods(ds: DS.Dataset, meta: dict, lang: str, describe, cites: list[str], n
                        + f" (SHA-256 {str(f.get('sha256', ''))[:16]}...)" for f in files[:6])
         parts.append(tx(("Die Daten stammen aus " if de else "The data come from ") + fl + "."))
     if recipe and describe:
+        more = (f"; … und {len(recipe) - MAX_LIST_STEPS} weitere Schritte" if de else
+                f"; … and {len(recipe) - MAX_LIST_STEPS} more steps") if len(recipe) > MAX_LIST_STEPS else ""
         parts.append(tx(("Gelesen mit der Datenaufbereitung" if de else "They were read with the data preparation module")
-                        + (f" {mv}" if mv else "") + ": " + "; ".join(describe(s) for s in recipe[:30]) + "."))
+                        + (f" {mv}" if mv else "") + ": " + "; ".join(describe(s, lang) for s in recipe[:MAX_LIST_STEPS])
+                        + more + "."))
     if steps:
+        more = (f"; … und {len(steps) - MAX_LIST_STEPS} weitere Schritte" if de else
+                f"; … and {len(steps) - MAX_LIST_STEPS} more steps") if len(steps) > MAX_LIST_STEPS else ""
         parts.append(tx(("Bereinigung und Umrechnung: " if de else "Cleaning and conversion: ")
-                        + "; ".join(f"{s.get('text') or s.get('op')} ({s.get('rows_before')} → {s.get('rows_after')} "
-                                    + ("Zeilen)" if de else "rows)") for s in steps[:30]))
+                        + "; ".join(f"{step_text(s, lang)} ({s.get('rows_before')} → {s.get('rows_after')} "
+                                    + ("Zeilen)" if de else "rows)") for s in steps[:MAX_LIST_STEPS]) + more)
                      + (r"~\cite{" + ",".join(cites) + "}" if cites else "") + ".")
+    if any(o.get("op") == "outliers" and o.get("method") == "dixon" for p in chain for o in (p.get("ops") or [])):
+        parts.append(tx("Die tabellierten kritischen Werte des Dixon-Q-Tests sind nicht gegen die Veröffentlichung geprüft "
+                        "(Angaben nicht verifiziert)." if de else
+                        "The tabulated critical values of the Dixon Q test are not checked against the publication "
+                        "(not verified)."))
     fl = h.get("flags") or []
     counts = {}
     for f in fl:
@@ -225,6 +267,8 @@ def methods(ds: DS.Dataset, meta: dict, lang: str, describe, cites: list[str], n
                         + ("" if str(warn[min(5, len(warn) - 1)]).endswith(".") else ".")))
     if note:
         parts.append(tx(note + ("" if note.endswith(".") else ".")))
+    if thin:
+        parts.append(tx(_thin_note(thin[0], thin[1], de)))
     sid, ver = meta.get("share") or "", meta.get("version")
     parts.append(tx((f"Der Datensatz „{h['title']}“" if de else f"The dataset “{h['title']}”")
                     + (f" (Version {ver}, Kennung {sid}" if de else f" (version {ver}, ID {sid}") + f", SHA-256 {h['data_hash'][:16]}...)"
@@ -251,6 +295,7 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
                         else f"{ds.rows} rows × {len(ds.columns)} columns, v{meta.get('version')}"
                         + (" (follows the newest version)" if live else " (fixed version)"))
                + (f"; {note}" if note else ""))
+    b.use_device(request.get("device"), cite=inc["citations"])     # the measuring device chosen in the header (shared device button)
     nums = [c for c in ds.columns if c["dtype"] == "number"]
     used = ds.used_mask()
     # sources of the methods in the recipe
@@ -265,6 +310,8 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
     if inc["citations"]:
         for k in srcs:
             rec = {kk: vv for kk, vv in C.SOURCES[k].items() if kk != "key"}
+            if k in C.UNVERIFIED:                            # the numbers taken from this source are not checked
+                rec["note"] = C.UNVERIFIED[k][0 if de else 1]
             labcite.to_bib(b, C.SOURCES[k]["key"], rec)
     urows = [r for r in u_rows(ds, lang) if r["med"] is not None]
     u_cite = []
@@ -274,22 +321,29 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
         for k, rec in UC.op_sources(ops):
             u_cite.append(labcite.to_bib(b, k, rec))
         u_cite = list(dict.fromkeys(u_cite))
+    thin = None                                        # (rows kept, rows in the dataset) when the embedded table is thinned
     if inc["data"] and nums:
         texts = [c for c in ds.columns if c["dtype"] == "text"][:3]
         header = [c["key"] for c in nums] + ["used"] + [c["key"] for c in texts]
-        rows = []
-        arrs = [ds.data[c["key"]] for c in nums]
-        tarr = [ds.data[c["key"]] for c in texts]
-        for r in range(ds.rows):
-            rows.append([None if not math.isfinite(float(a[r])) else float(a[r]) for a in arrs] + [1 if used[r] else 0]
-                        + [str(a[r]).replace(",", ";")[:60] for a in tarr])
         xc = next((c for c in nums if c.get("role") == "x"), nums[0])
         yc = next((c for c in nums if c is not xc and c.get("role") == "y"), next((c for c in nums if c is not xc), xc))
-        b.add_data_csv("daten", header, rows, description=tx(h["title"]), nd=12,
+        sel = None
+        if ds.rows > MAX_EMBED_ROWS and inc.get("data_thin", True) is not False:       # all rows only when the user asks
+            flagged = {f["row"] for f in h.get("flags") or []}
+            sel = thin_index(ds.data[yc["key"]], keep=sorted(flagged)[:500], cap=MAX_PLOT_POINTS)
+            if sel is not None:
+                thin = (int(sel.size), ds.rows)
+        order = range(ds.rows) if sel is None else sel.tolist()
+        arrs = [ds.data[c["key"]] for c in nums]
+        tarr = [ds.data[c["key"]] for c in texts]
+        rows = [[None if not math.isfinite(float(a[r])) else float(a[r]) for a in arrs] + [1 if used[r] else 0]
+                + [str(a[r]).replace(",", ";")[:60] for a in tarr] for r in order]
+        b.add_data_csv("daten", header, rows,
+                       description=tx(h["title"]) + (" (" + _thin_note(thin[0], thin[1], de) + ")" if thin else ""), nd=12,
                        labels={c["key"]: tx(_axis(c)) for c in nums},
                        plot={"x": xc["key"], "y": yc["key"], **({"style": "marks"} if ds.rows <= 200 else {})})
     if inc["figures"]:
-        fr = figure(ds)
+        fr = figure(ds, lang)
         if fr:
             fig, xc, ys = fr
             cap = f"{h['title']}: " + ", ".join(c["name"] for c in ys) + (f" über {xc['name']}" if de else f" against {xc['name']}")
@@ -354,6 +408,8 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
             fn = FLAG_NAMES if de else FLAG_EN
             def why(f):                                   # flag reason plus exclusion reason, left-aligned in the p column
                 s = " ".join(str(f.get("reason") or f.get("raw") or "").split())
+                if not de and f.get("reason"):
+                    s = C.en_text(s)
                 cut = s if len(s) <= 160 else s[:157].rsplit(" ", 1)[0]
                 return "{\\raggedright " + tx(cut) + (" \\dots{}" if cut != s else "") + "\\par}" if s else ""
             frows = [[str(f["row"] + 1), tx(names.get(f.get("col"), "--")), tx(fn.get(f["code"], f["code"])),
@@ -371,7 +427,7 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
                        str(int((~used).sum()))),
                       ("version", "Version", str(meta.get("version") or ""), str(meta.get("version") or ""))])
     if inc["text"]:
-        mt = methods(ds, meta, lang, describe, cites, note, u_cite if urows else None)
+        mt = methods(ds, meta, lang, describe, cites, note, u_cite if urows else None, thin)
         b.add_methods([mt], "Methodik" if de else "Methods", brief=b.brief_from(mt.strip().split("\n\n")[-1]))
     raw = None
     try:

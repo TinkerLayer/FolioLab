@@ -1,6 +1,6 @@
 # Werkstoffe (materials): methods and validation
 
-This document describes what the Werkstoffe module (`modules/werkstoffe/`, module version 0.1.0) computes, how, with
+This document describes what the Werkstoffe module (`modules/werkstoffe/`, version in `module.json`) computes, how, with
 which defaults and limits, which references the code cites, and which automated test checks it. Statements refer to
 the code in `modules/werkstoffe/werk/*.py`; file names below are relative to that folder.
 
@@ -403,14 +403,14 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
 
 ## 9 Weibull and fracture mechanics (`reliability.py`)
 
-- **Weibull:** rank regression with Bernard ranks F = (i − 0,3)/(n + 0,4); maximum likelihood (ASTM C1239) without
+- **Weibull:** rank regression with Benard ranks F = (i − 0,3)/(n + 0,4); maximum likelihood (ASTM C1239) without
   the small-sample unbiasing factor (stated); parametric bootstrap intervals (B = 1000, 90 %, seed 20261118, so a
   result is reproducible); quantiles; size effect σ₂ = σ₁(V_eff1/V_eff2)^(1/m) with V_eff for 3- and 4-point bending
   after Quinn 2003.
 - **Fracture (ASTM E399):** K_Q for SE(B) (S = 4W) and C(T) with the E399 geometry functions; validity checks
   (a, B, W − a ≥ 2,5(K/Rp0,2)², 0,45 ≤ a/W ≤ 0,55, P_max/P_Q ≤ 1,10); critical crack size and stress
   (Anderson).
-- Tests (`ReliabilityTest.*`): the MLE satisfies its score equation (|g| < 10⁻⁸) and σ₀ = (mean σᵐ)^(1/m); Bernard
+- Tests (`ReliabilityTest.*`): the MLE satisfies its score equation (|g| < 10⁻⁸) and σ₀ = (mean σᵐ)^(1/m); Benard
   ranks; bootstrap reproducible with a seed and bracketing m; size effect; f(0,5) = 2,6625 (SE(B)) and 9,659 (C(T))
   as tabulated in E399; K_Q against the formula; a_c and its inverse.
 
@@ -513,7 +513,7 @@ references during development (not part of the unit tests).
 `werk/refs.py` (module-only sources) and `labcalc/sources.py` (shared). Entries marked *nicht am Original geprüft*
 were written from memory and not compared with the original in this round: the standards (ASTM E739, E1049, E399,
 E112, C1239, G59, ISO 4545), Wyckoff 1963, Massalski 1990, Murray 1984, Subramanian 1993, Ito & Bessyo 1968,
-Shigley, Bernard 1953, Quinn 2003, International Tables Vol. C, Bearden 1967.
+Shigley, Benard 1953, Quinn 2003, International Tables Vol. C, Bearden 1967.
 
 ## Known limitations
 

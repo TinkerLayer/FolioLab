@@ -1,14 +1,19 @@
 // Folio editor: wires together file tree, Monaco, PDF preview, compile pipeline and dialogs.
-import { api, fileUrl, esc, h, icon, modal, prompt, confirmBox, toast, contextMenu, applyTheme, isDark, store, fmtSize } from '../ui.js';
+import { api, fileUrl, esc, h, icon, modal, prompt, confirmBox, toast, contextMenu, applyTheme, isDark, store, fmtSize, relTime, ENGINE_NAMES } from '../ui.js';
 import { registerLatex, languageFor, outline } from './latex-lang.js';
 import { PdfViewer } from './pdfviewer.js';
 import { FileTree, IMAGE_RE, BINARY_RE } from './filetree.js';
 import { initLab, openLab, customiseAtCursor, removeResult } from './lab.js';
+import { floatPlan, preambleInputs } from './labuses.mjs';
 import { initImport, openImport } from './import.js';
+import { initManager, openManager } from './manager.js';
+import { initTools, openSearch, openHistory, initWordCount, scheduleWordCount, askRefs } from './tools.js';
+import * as spell from './spell.js';
+import { L, lang, setLang, applyStatic, plural } from '../i18n.js';
 
 const $ = (s) => document.querySelector(s);
+applyStatic();
 const projectId = location.pathname.split('/')[2];
-const ENGINE_NAMES = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' };
 const LATEX_IMG_RE = /\.(png|jpe?g|pdf|eps)$/i;
 
 let monaco;
@@ -39,11 +44,12 @@ const settings = {
 document.querySelectorAll('[data-icon]').forEach((el) => {
   el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 });
-const labelled = { figure: 'Figure', table: 'Table', plot: 'Plot', cite: 'Cite', lab: 'Lab', import: 'Import' };
+const labelled = { figure: L('Abbildung', 'Figure'), table: L('Tabelle', 'Table'), plot: L('Diagramm', 'Plot'), cite: L('Zitat', 'Cite'), lab: 'Lab', import: 'Import' };
 document.querySelectorAll('[data-fmt]').forEach((b) => {
   if (labelled[b.dataset.fmt]) b.insertAdjacentHTML('beforeend', `<span>${labelled[b.dataset.fmt]}</span>`);
 });
 $('#btn-sync-fwd').insertAdjacentHTML('beforeend', '<span>PDF</span>');
+$('#pdf-empty-hint').innerHTML = L('Drücke <kbd>Strg</kbd>+<kbd>S</kbd> oder klicke auf Neu kompilieren.', 'Press <kbd>Ctrl</kbd>+<kbd>S</kbd> or click Recompile.');
 
 function themeIcon() {
   $('#btn-theme').innerHTML = icon(isDark() ? 'sun' : 'moon');
@@ -100,7 +106,7 @@ $('#btn-sidebar').onclick = () => {
   applyLayout();
 };
 function bindGutter(gutter, onMove, onReset) {
-  gutter.title = 'Drag to resize; double-click resets';
+  gutter.title = L('Ziehen zum Skalieren; Doppelklick setzt zurück', 'Drag to resize; double-click resets');
   if (onReset) gutter.addEventListener('dblclick', () => { onReset(); applySizes(); });
   gutter.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -141,6 +147,7 @@ applyLayout();
 $('#outline-toggle').onclick = () => {
   const s = $('#outline-section');
   s.classList.toggle('collapsed');
+  $('#outline-toggle').setAttribute('aria-expanded', String(!s.classList.contains('collapsed')));
   store('outlineCollapsed', s.classList.contains('collapsed'));
 };
 if (store('outlineCollapsed')) $('#outline-section').classList.add('collapsed');
@@ -152,7 +159,7 @@ const pdf = new PdfViewer($('#pdf-scroll'), {
 });
 function updatePdfToolbar() {
   const n = pdf.numPages;
-  $('#page-label').textContent = n ? `Page ${pdf.currentPage()} of ${n}` : '';
+  $('#page-label').textContent = n ? L(`Seite ${pdf.currentPage()} von ${n}`, `Page ${pdf.currentPage()} of ${n}`) : '';
   $('#zoom-label').textContent = n ? Math.round(pdf.currentZoom() * 100) + '%' : '';
   $('#zoom-fit').classList.toggle('active', pdf.mode === 'page-width');
 }
@@ -162,13 +169,67 @@ $('#zoom-fit').onclick = () => pdf.setMode('page-width');
 $('#zoom-label').onclick = (e) => {
   const r = e.target.getBoundingClientRect();
   contextMenu(r.left, r.bottom + 4, [
-    { label: 'Fit width', icon: 'fit-width', action: () => pdf.setMode('page-width') },
-    { label: 'Fit page', icon: 'eye', action: () => pdf.setMode('page-fit') },
+    { label: L('Breite anpassen', 'Fit width'), icon: 'fit-width', action: () => pdf.setMode('page-width') },
+    { label: L('Seite einpassen', 'Fit page'), icon: 'eye', action: () => pdf.setMode('page-fit') },
     '-',
     ...[0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((z) => ({ label: `${z * 100}%`, action: () => pdf.setZoom(z) })),
   ]);
 };
 $('#pdf-open').href = `/api/projects/${projectId}/output.pdf`;
+
+// Search in the PDF: a button in the PDF toolbar and Ctrl+F while the focus is in the PDF pane (elsewhere Ctrl+F stays the editor's or the browser's)
+const findBar = $('#pdf-find');
+const findQ = $('#pdf-find-q');
+pdf.onSearch = (n, i) => {
+  $('#pdf-find-count').textContent = !findQ.value.trim() ? '' : n ? `${i + 1} / ${n}` : L('Nichts gefunden', 'No matches');
+};
+function openPdfFind() {
+  findBar.classList.remove('hidden');
+  $('#pdf-find-btn').setAttribute('aria-expanded', 'true');
+  findQ.focus();
+  findQ.select();
+  if (findQ.value.trim() && !pdf.query) pdf.search(findQ.value);
+}
+function closePdfFind() {
+  findBar.classList.add('hidden');
+  $('#pdf-find-btn').setAttribute('aria-expanded', 'false');
+  pdf.clearSearch();
+  $('#pdf-scroll').focus();
+}
+$('#pdf-find-btn').onclick = () => (findBar.classList.contains('hidden') ? openPdfFind() : closePdfFind());
+$('#pdf-find-close').onclick = closePdfFind;
+$('#pdf-find-next').onclick = () => pdf.findStep(1);
+$('#pdf-find-prev').onclick = () => pdf.findStep(-1);
+let findTimer;
+findQ.addEventListener('input', () => {
+  clearTimeout(findTimer);
+  findTimer = setTimeout(() => pdf.search(findQ.value), 200);
+});
+findQ.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (pdf.query === findQ.value) pdf.findStep(e.shiftKey ? -1 : 1);
+    else pdf.search(findQ.value);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closePdfFind();
+  }
+});
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && document.activeElement?.closest?.('.pdf-pane') && pdf.numPages) {
+      e.preventDefault();
+      openPdfFind();
+    } else if (e.key === 'Escape' && !findBar.classList.contains('hidden') && document.activeElement?.closest?.('.pdf-pane') && !document.querySelector('.modal-backdrop')) {
+      e.preventDefault();
+      e.stopPropagation();
+      closePdfFind();
+    }
+  },
+  true
+);
 
 // ---------------------------------------------------------------- monaco
 function loadMonaco() {
@@ -180,7 +241,8 @@ function loadMonaco() {
 }
 
 function createEditor() {
-  registerLatex(monaco, () => symbols);
+  registerLatex(monaco, () => symbols, figureStaysNow);
+  monaco.editor.registerCommand('folio.loadFloat', () => ensurePackage('float'));
   editor = monaco.editor.create($('#monaco'), {
     model: null,
     theme: isDark() ? 'folio-dark' : 'folio-light',
@@ -216,22 +278,39 @@ function createEditor() {
   editor.addCommand(K.CtrlCmd | C.KeyI, () => wrap('\\textit{', '}'));
   editor.addAction({
     id: 'folio.syncForward',
-    label: 'Show this line in the PDF',
+    label: L('Diese Zeile im PDF zeigen', 'Show this line in the PDF'),
     keybindings: [K.CtrlCmd | K.Alt | C.RightArrow],
     contextMenuGroupId: 'navigation',
     run: () => syncForward(),
   });
   editor.addAction({
     id: 'folio.customiseLab',
-    label: 'Customise lab figure, table or text…',
+    label: L('Lab-Abbildung, -Tabelle oder -Text anpassen…', 'Customise lab figure, table or text…'),
     contextMenuGroupId: 'navigation',
     run: () => customiseAtCursor(),
   });
   editor.addAction({
     id: 'folio.compile',
-    label: 'Compile document',
+    label: L('Dokument kompilieren', 'Compile document'),
     contextMenuGroupId: 'navigation',
     run: () => compile(),
+  });
+  editor.addAction({
+    id: 'folio.searchProject',
+    label: L('In Projekt suchen…', 'Search in project…'),
+    keybindings: [K.CtrlCmd | K.Shift | C.KeyF],
+    contextMenuGroupId: 'navigation',
+    run: () => {
+      const sel = editor.getSelection();
+      const text = sel && !sel.isEmpty() && sel.startLineNumber === sel.endLineNumber ? editor.getModel().getValueInRange(sel) : '';
+      openSearch({ q: text });
+    },
+  });
+  editor.addAction({
+    id: 'folio.fileHistory',
+    label: L('Dateiverlauf…', 'File history…'),
+    contextMenuGroupId: 'navigation',
+    run: () => activePath && openHistory(activePath),
   });
 
   // Paste or drop images directly into the editor.
@@ -250,7 +329,7 @@ function createEditor() {
       await putFile(path, f);
       await refreshFiles();
       insertFigure(path, '');
-      toast(`Saved pasted image as ${path}`);
+      toast(L(`Eingefügtes Bild als ${path} gespeichert`, `Saved pasted image as ${path}`));
     },
     true
   );
@@ -312,37 +391,52 @@ const tree = new FileTree($('#tree'), projectId, {
   onContext: treeContext,
   onMove: (from, to) => renameFile(from, to),
   onUpload: (list, folder) => uploadFiles(list, () => folder),
+  onRename: (p) => renamePrompt(p),
+  onDelete: (p, type) => deleteFile(p, type === 'dir'),
 });
 
 function treeContext(path, type, x, y) {
   const isDir = type === 'dir';
   const folder = !path ? '' : isDir ? path : path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
   const items = [
-    { label: 'New file', icon: 'file-plus', action: () => newFile(folder) },
-    { label: 'New folder', icon: 'folder-plus', action: () => newFolder(folder) },
-    { label: 'Upload files…', icon: 'upload', action: () => pickUpload(folder) },
+    { label: L('Neue Datei', 'New file'), icon: 'file-plus', action: () => newFile(folder) },
+    { label: L('Neuer Ordner', 'New folder'), icon: 'folder-plus', action: () => newFolder(folder) },
+    { label: L('Dateien hochladen…', 'Upload files…'), icon: 'upload', action: () => pickUpload(folder) },
   ];
+  items.push({ label: L('Gelöschte Dateien…', 'Deleted files…'), icon: 'trash', action: openTrash });
+  items.push({ label: L('In Projekt suchen…', 'Search in project…'), icon: 'search', action: () => openSearch() });
   if (path) {
     items.push('-');
-    if (!isDir && /\.tex$/i.test(path) && path !== project.mainFile)
-      items.push({ label: 'Set as main document', icon: 'star', action: () => setMainFile(path) });
-    if (!isDir && LATEX_IMG_RE.test(path)) items.push({ label: 'Insert as figure', icon: 'image', action: () => insertFigure(path, '') });
-    items.push({ label: 'Rename / move…', icon: 'edit', action: () => renamePrompt(path) });
-    if (!isDir) items.push({ label: 'Download', icon: 'download', action: () => (location.href = fileUrl(projectId, path, true)) });
-    items.push('-', { label: 'Delete', icon: 'trash', danger: true, action: () => deleteFile(path, isDir) });
+    if (!isDir && /\.tex$/i.test(path) && path !== project.mainFile && !GENERATED_TEX.test(path))
+      items.push({ label: L('Als Hauptdokument festlegen', 'Set as main document'), icon: 'star', action: () => setMainFile(path) });
+    if (!isDir && LATEX_IMG_RE.test(path)) items.push({ label: L('Als Abbildung einfügen', 'Insert as figure'), icon: 'image', action: () => insertFigure(path, '') });
+    items.push({ label: L('Umbenennen / verschieben…', 'Rename / move…'), icon: 'edit', action: () => renamePrompt(path) });
+    if (!isDir && isText(path)) items.push({ label: L('Dateiverlauf…', 'File history…'), icon: 'refresh', action: () => openHistory(path) });
+    if (!isDir) items.push({ label: L('Herunterladen', 'Download'), icon: 'download', action: () => (location.href = fileUrl(projectId, path, true)) });
+    items.push('-', { label: L('Löschen', 'Delete'), icon: 'trash', danger: true, action: () => deleteFile(path, isDir) });
   }
   contextMenu(x, y, items);
 }
 
-async function putFile(path, body) {
-  await api('PUT', `/api/projects/${projectId}/file?path=${encodeURIComponent(path)}`, body);
+/** Save a file. base: the version the editor last saw (the server answers 409 {conflict} when the file changed since);
+ *  force: save anyway. Returns {path, size, version}. */
+async function putFile(path, body, { base, force } = {}) {
+  const headers = {};
+  if (base) headers['X-Folio-Base'] = base;
+  if (force) headers['X-Folio-Force'] = '1';
+  return api('PUT', `/api/projects/${projectId}/file?path=${encodeURIComponent(path)}`, body, { headers });
 }
+/** Version string of a file as the server computes it (mtime + size), from the file list. */
+const versionInList = (path) => {
+  const f = files.find((x) => x.path === path && x.type === 'file');
+  return f ? `${Math.round(f.mtime)}-${f.size}` : null;
+};
 
 async function newFile(folder = tree.currentFolder()) {
-  const name = await prompt('New file', 'File name (e.g. chapter1.tex, references.bib, data.csv)', '', { okLabel: 'Create' });
+  const name = await prompt(L('Neue Datei', 'New file'), L('Dateiname (z. B. kapitel1.tex, literatur.bib, daten.csv)', 'File name (e.g. chapter1.tex, references.bib, data.csv)'), '', { okLabel: L('Anlegen', 'Create') });
   if (!name) return;
   const path = (folder ? folder + '/' : '') + name.replace(/^\/+/, '');
-  if (files.some((f) => f.path === path)) return toast(`"${path}" already exists`, 'error');
+  if (files.some((f) => f.path === path)) return toast(L(`„${path}“ existiert bereits`, `"${path}" already exists`), 'error');
   try {
     let content = '';
     if (/\.tex$/i.test(path)) content = `\\section{${name.replace(/\.tex$/i, '').replace(/[_-]/g, ' ')}}\n\n`;
@@ -350,14 +444,14 @@ async function newFile(folder = tree.currentFolder()) {
     await refreshFiles();
     openFile(path);
     if (/\.tex$/i.test(path) && path !== project.mainFile)
-      toast(`Add \\input{${path.replace(/\.tex$/i, '')}} to ${project.mainFile} to include it`, 'info', 5000);
+      toast(L(`Füge \\input{${path.replace(/\.tex$/i, '')}} in ${project.mainFile} ein, um die Datei einzubinden`, `Add \\input{${path.replace(/\.tex$/i, '')}} to ${project.mainFile} to include it`), 'info', 5000);
   } catch (e) {
     toast(e.message, 'error');
   }
 }
 
 async function newFolder(folder = tree.currentFolder()) {
-  const name = await prompt('New folder', 'Folder name', '', { okLabel: 'Create' });
+  const name = await prompt(L('Neuer Ordner', 'New folder'), L('Ordnername', 'Folder name'), '', { okLabel: L('Anlegen', 'Create') });
   if (!name) return;
   try {
     const path = (folder ? folder + '/' : '') + name;
@@ -388,40 +482,49 @@ async function uploadFiles(list, folderFor) {
     const folder = folderFor(file) || '';
     const path = (folder ? folder + '/' : '') + rel;
     if (!overwriteAll && files.some((f) => f.path === path)) {
-      const ok = await confirmBox('File exists', `<b>${esc(path)}</b> already exists. Replace it?`, { okLabel: 'Replace' });
+      const ok = await confirmBox(L('Datei existiert', 'File exists'), L(`<b>${esc(path)}</b> existiert bereits. Ersetzen?`, `<b>${esc(path)}</b> already exists. Replace it?`), { okLabel: L('Ersetzen', 'Replace') });
       if (!ok) continue;
       overwriteAll = list.length > 1;
     }
     try {
-      await putFile(path, file);
+      const put = await putFile(path, file);
       done.push(path);
       const m = models.get(path);
       if (m) {
         const text = await file.text();
         m.model.setValue(text);
         m.savedVersion = m.model.getVersionId();
+        m.version = put.version || null;
       }
     } catch (e) {
-      toast(`Upload of ${rel} failed: ${e.message}`, 'error');
+      toast(L(`Hochladen von ${rel} fehlgeschlagen: `, `Upload of ${rel} failed: `) + e.message, 'error');
     }
   }
   if (done.length) {
     await refreshFiles();
-    toast(done.length === 1 ? `Uploaded ${done[0]}` : `Uploaded ${done.length} files`);
+    toast(done.length === 1 ? L(`${done[0]} hochgeladen`, `Uploaded ${done[0]}`) : L(`${done.length} Dateien hochgeladen`, `Uploaded ${done.length} files`));
     if (activePath && done.includes(activePath) && !models.has(activePath)) showPreview(activePath);
   }
   return done;
 }
 
 async function renamePrompt(path) {
-  const to = await prompt('Rename or move', 'New path (use / for folders)', path, { okLabel: 'Rename', selectBase: true });
+  const to = await prompt(L('Umbenennen oder verschieben', 'Rename or move'), L('Neuer Pfad (mit / für Ordner)', 'New path (use / for folders)'), path, { okLabel: L('Umbenennen', 'Rename'), selectBase: true });
   if (to && to !== path) renameFile(path, to);
 }
 
 async function renameFile(from, to) {
   try {
     await saveAll();
-    const res = await api('POST', `/api/projects/${projectId}/rename`, { from, to });
+    // which \input / \include / \includegraphics / bibliography paths in other files would break? ask before moving
+    let updateRefs = false;
+    const plan = await api('POST', `/api/projects/${projectId}/rename`, { from, to, dryRun: true }).catch(() => null);
+    if (plan && plan.changes && plan.changes.length) {
+      const choice = await askRefs(from, to, plan.changes);
+      if (!choice) return;
+      updateRefs = choice === 'update';
+    }
+    const res = await api('POST', `/api/projects/${projectId}/rename`, { from, to, updateRefs });
     const newPath = res.path;
     // Re-key open models and tabs under the new path(s).
     for (const [p, entry] of [...models]) {
@@ -439,8 +542,16 @@ async function renameFile(from, to) {
     if (activePath === from) activePath = newPath;
     project = { ...project, ...(await api('GET', `/api/projects/${projectId}`)) };
     await refreshFiles();
+    for (const [p, e] of models) if (p === newPath || p.startsWith(newPath + '/')) e.version = versionInList(p);
+    // files whose references the server rewrote: read their new text (they have no unsaved edits, everything was saved above)
+    for (const u of res.updated || []) await reloadFromDisk(u.file);
     if (activePath) openFile(activePath);
     renderTabs();
+    if (res.updated && res.updated.length) {
+      const n = res.updated.reduce((s, u) => s + u.count, 0);
+      toast(L(`${n} ${plural(n, 'Verweis', 'Verweise', 'reference', 'references')} in ${res.updated.length} ${plural(res.updated.length, 'Datei', 'Dateien', 'file', 'files')} angepasst`, `Updated ${n} ${plural(n, 'Verweis', 'Verweise', 'reference', 'references')} in ${res.updated.length} ${plural(res.updated.length, 'Datei', 'Dateien', 'file', 'files')}`));
+    }
+    if (res.skipped && res.skipped.length) toast(L(`Nicht angepasst (zwischenzeitlich geändert): ${res.skipped.map((s) => s.file).join(', ')}`, `Not updated (changed meanwhile): ${res.skipped.map((s) => s.file).join(', ')}`), 'error', 8000);
   } catch (e) {
     toast(e.message, 'error');
   }
@@ -453,15 +564,53 @@ async function deleteFile(path, isDir) {
     await removeResult(res[1], { file: path === `lab/${res[1]}` ? null : path }).catch((e) => toast(e.message, 'error', 8000));
     return;
   }
-  const ok = await confirmBox('Delete', `Delete <b>${esc(path)}</b>${isDir ? ' and everything in it' : ''}?`, { okLabel: 'Delete', danger: true });
+  const ok = await confirmBox(
+    L('Löschen', 'Delete'),
+    L(`<b>${esc(path)}</b>${isDir ? ' und alles darin' : ''} in den Papierkorb verschieben? Dort bleibt es 30 Tage und lässt sich wiederherstellen (Rechtsklick in der Dateiliste, „Gelöschte Dateien“).`, `Move <b>${esc(path)}</b>${isDir ? ' and everything in it' : ''} to the trash? It stays there for 30 days and can be restored (right-click in the file list, "Deleted files").`),
+    { okLabel: L('In den Papierkorb', 'Move to trash'), danger: true }
+  );
   if (!ok) return;
   try {
-    await api('DELETE', `/api/projects/${projectId}/file?path=${encodeURIComponent(path)}`);
+    await saveAll(); // unsaved edits of the file are written first, so the trash holds the latest text
+    const r = await api('DELETE', `/api/projects/${projectId}/file?path=${encodeURIComponent(path)}`);
+    tree.focusNear(path);
     forget(path);
     await refreshFiles();
+    toast(L(`${path} in den Papierkorb verschoben`, `Moved ${path} to the trash`), 'info', 9000, { label: L('Rückgängig', 'Undo'), onClick: () => restoreFromTrash(r.trash) });
   } catch (e) {
     toast(e.message, 'error');
   }
+}
+
+async function restoreFromTrash(entry) {
+  try {
+    const r = await api('POST', `/api/projects/${projectId}/trash/${encodeURIComponent(entry)}/restore`);
+    await refreshFiles();
+    toast(L(`${r.path} wiederhergestellt`, `Restored ${r.path}`));
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+/** The deleted files of this report (kept 30 days) with Restore. */
+async function openTrash() {
+  let items = [];
+  try {
+    items = await api('GET', `/api/projects/${projectId}/trash`);
+  } catch (e) {
+    return toast(e.message, 'error');
+  }
+  const body = h(`<div>${items.length ? '' : `<p class="muted">${esc(L('In den letzten 30 Tagen wurde nichts gelöscht.', 'Nothing deleted in the last 30 days.'))}</p>`}</div>`);
+  for (const it of items) {
+    const row = h(`<div style="display:flex;align-items:center;gap:10px;padding:5px 0"><span style="flex:1">${icon(it.type === 'dir' ? 'folder' : 'file')} ${esc(it.path)} <span class="muted">· ${esc(relTime(it.at))}</span></span><button class="btn sm">${esc(L('Wiederherstellen', 'Restore'))}</button></div>`);
+    row.querySelector('button').onclick = async () => {
+      await restoreFromTrash(it.entry);
+      row.remove();
+      if (!body.querySelector('button')) body.innerHTML = `<p class="muted">${esc(L('In den letzten 30 Tagen wurde nichts gelöscht.', 'Nothing deleted in the last 30 days.'))}</p>`;
+    };
+    body.appendChild(row);
+  }
+  await modal({ title: L('Gelöschte Dateien', 'Deleted files'), body, buttons: [{ label: L('Schliessen', 'Close'), value: true, cls: 'primary' }] });
 }
 
 /** Close the tabs and drop the models of a removed file or folder. */
@@ -480,7 +629,7 @@ async function setMainFile(path) {
   try {
     project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, { mainFile: path })) };
     tree.setFiles(files, project.mainFile);
-    toast(`${path} is now the main document`);
+    toast(L(`${path} ist jetzt das Hauptdokument`, `${path} is now the main document`));
   } catch (e) {
     toast(e.message, 'error');
   }
@@ -491,11 +640,15 @@ $('#btn-new-folder').onclick = () => newFolder();
 $('#btn-upload').onclick = () => pickUpload();
 
 $('#proj-title').onclick = async () => {
-  const name = await prompt('Rename project', 'Project name', project.name, { okLabel: 'Rename' });
+  const name = await prompt(L('Projekt umbenennen', 'Rename project'), L('Projektname', 'Project name'), project.name, { okLabel: L('Umbenennen', 'Rename') });
   if (!name) return;
-  project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, { name })) };
-  $('#proj-title').textContent = project.name;
-  document.title = `${project.name} — Folio Lab`;
+  try {
+    project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, { name })) };
+    $('#proj-title').textContent = project.name;
+    document.title = `${project.name} — Folio Lab`;
+  } catch (e) {
+    toast(e.message, 'error');
+  }
 };
 
 // ---------------------------------------------------------------- models, tabs, saving
@@ -503,12 +656,14 @@ function isText(path) {
   return !BINARY_RE.test(path) && !/\.svg$/i.test(path);
 }
 
-function createModel(path, text) {
+function createModel(path, text, version = null) {
   const uri = monaco.Uri.from({ scheme: 'file', path: '/' + path });
   const existing = monaco.editor.getModel(uri);
   if (existing) existing.dispose();
   const model = monaco.editor.createModel(text, languageFor(path), uri);
-  const entry = { model, savedVersion: model.getVersionId(), saving: null, timer: null, viewState: null };
+  // version: what the server had when this text was read; sent back with each save so a stale tab is detected.
+  // hold: saving is paused after a conflict until the user decides. failed: the last save did not go through.
+  const entry = { model, savedVersion: model.getVersionId(), version, saving: null, timer: null, viewState: null, hold: false, failed: false };
   models.set(path, entry);
   model.onDidChangeContent(() => {
     scheduleSave(path);
@@ -521,12 +676,12 @@ function createModel(path, text) {
 async function getModel(path) {
   if (models.has(path)) return models.get(path);
   const r = await api('GET', fileUrl(projectId, path), undefined, { raw: true });
-  return createModel(path, await r.text());
+  return createModel(path, await r.text(), r.headers.get('X-Folio-Version'));
 }
 
 async function openFile(path, { line } = {}) {
   const f = files.find((x) => x.path === path);
-  if (!f) return toast(`File not found: ${path}`, 'error');
+  if (!f) return toast(L(`Datei nicht gefunden: ${path}`, `File not found: ${path}`), 'error');
   if (activePath && models.has(activePath)) models.get(activePath).viewState = editor.saveViewState();
   if (!tabs.includes(path)) tabs.push(path);
   activePath = path;
@@ -550,7 +705,7 @@ async function openFile(path, { line } = {}) {
     if (line) revealLine(line);
     editor.focus();
   } catch (e) {
-    toast(`Could not open ${path}: ${e.message}`, 'error');
+    toast(L(`${path} konnte nicht geöffnet werden: `, `Could not open ${path}: `) + e.message, 'error');
   }
   renderOutline();
 }
@@ -577,8 +732,8 @@ function showPreview(path) {
   if (IMAGE_RE.test(path)) {
     host.innerHTML = `<div><div class="img-wrap"><img alt="${esc(path)}" src="${url}"></div>
       <div class="meta"><span id="img-dims">${esc(path)} · ${fmtSize(f.size)}</span>
-      <div class="row">${LATEX_IMG_RE.test(path) ? `<button class="btn primary" id="pv-insert">${icon('image')}Insert as figure</button>` : '<span class="hint">SVG files need the svg package plus Inkscape; convert to PDF or PNG for LaTeX.</span>'}
-      <a class="btn" href="${fileUrl(projectId, path, true)}">${icon('download')}Download</a></div></div></div>`;
+      <div class="row">${LATEX_IMG_RE.test(path) ? `<button class="btn primary" id="pv-insert">${icon('image')}${esc(L('Als Abbildung einfügen', 'Insert as figure'))}</button>` : `<span class="hint">${esc(L('SVG-Dateien brauchen das svg-Paket und Inkscape; für LaTeX in PDF oder PNG umwandeln.', 'SVG files need the svg package plus Inkscape; convert to PDF or PNG for LaTeX.'))}</span>`}
+      <a class="btn" href="${fileUrl(projectId, path, true)}">${icon('download')}${esc(L('Herunterladen', 'Download'))}</a></div></div></div>`;
     const img = host.querySelector('img');
     img.onload = () => ($('#img-dims').textContent = `${path} · ${img.naturalWidth}×${img.naturalHeight}px · ${fmtSize(f.size)}`);
   } else if (/\.pdf$/i.test(path)) {
@@ -586,8 +741,8 @@ function showPreview(path) {
     host.style.padding = '0';
     return;
   } else {
-    host.innerHTML = `<div class="welcome">${icon('file', '')}<p><b>${esc(path)}</b><br>${fmtSize(f.size)} · binary file (not editable here)</p>
-      <a class="btn" href="${fileUrl(projectId, path, true)}">${icon('download')}Download</a></div>`;
+    host.innerHTML = `<div class="welcome">${icon('file', '')}<p><b>${esc(path)}</b><br>${fmtSize(f.size)} · ${esc(L('Binärdatei (hier nicht bearbeitbar)', 'binary file (not editable here)'))}</p>
+      <a class="btn" href="${fileUrl(projectId, path, true)}">${icon('download')}${esc(L('Herunterladen', 'Download'))}</a></div>`;
   }
   host.style.padding = '';
   const ins = host.querySelector('#pv-insert');
@@ -600,12 +755,27 @@ function renderTabs() {
     ...tabs.map((p) => {
       const entry = models.get(p);
       const dirty = entry && entry.model.getVersionId() !== entry.savedVersion;
-      const t = h(`<div class="tab ${p === activePath ? 'active' : ''}" title="${esc(p)}">
-        <span>${esc(p.split('/').pop())}</span>${dirty ? '<span class="dirty-dot"></span>' : ''}
-        <button class="x" title="Close">${icon('x')}</button></div>`);
+      const t = h(`<div class="tab ${p === activePath ? 'active' : ''}" title="${esc(p)}" role="tab" tabindex="${p === activePath ? 0 : -1}" aria-selected="${p === activePath}">
+        <span>${esc(p.split('/').pop())}</span>${dirty ? `<span class="dirty-dot" role="img" aria-label="${esc(L('nicht gespeichert', 'unsaved'))}"></span>` : ''}
+        <button class="x" tabindex="-1" title="${esc(L('Schliessen', 'Close'))}" aria-label="${esc(L('Tab schliessen', 'Close tab'))}">${icon('x')}</button></div>`);
       t.onclick = (e) => {
         if (e.target.closest('.x')) closeTab(p);
         else openFile(p);
+      };
+      t.onkeydown = (e) => {
+        // tabs are a roving-tabindex list: arrows move between them, Enter or Space opens, Delete closes
+        const i = tabs.indexOf(p);
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openFile(p);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+          openFile(n).then(() => el.querySelector('.tab.active')?.focus());
+        } else if (e.key === 'Delete') {
+          e.preventDefault();
+          closeTab(p);
+        }
       };
       t.onauxclick = (e) => {
         if (e.button === 1) closeTab(p);
@@ -628,7 +798,7 @@ function closeTab(p, silent = false) {
       editor.setModel(null);
       $('#monaco').classList.add('hidden');
       $('#preview').classList.remove('hidden');
-      $('#preview').innerHTML = '<div class="welcome">Select a file from the file tree to start editing.</div>';
+      $('#preview').innerHTML = `<div class="welcome">${esc(L('Wähle eine Datei im Dateibaum, um sie zu bearbeiten.', 'Select a file from the file tree to start editing.'))}</div>`;
       renderOutline();
     }
   }
@@ -649,7 +819,8 @@ function renderTabsDebounced() {
   tabTimer = setTimeout(renderTabs, 150);
 }
 
-async function save(path) {
+/** Save one file. explicit: the user asked (Ctrl+S, compile, rename): a conflict that was put on hold is raised again. */
+async function save(path, { explicit = false } = {}) {
   const e = models.get(path);
   if (!e) return;
   clearTimeout(e.timer);
@@ -657,11 +828,21 @@ async function save(path) {
   while (e.saving) await e.saving;
   const v = e.model.getVersionId();
   if (v === e.savedVersion || e.model.isDisposed()) return;
-  e.saving = putFile(path, e.model.getValue())
-    .then(() => {
+  if (e.hold && !explicit) return; // a conflict is waiting for the user's decision; typing must not re-open it
+  e.hold = false;
+  e.saving = putFile(path, e.model.getValue(), { base: e.version })
+    .then((r) => {
       e.savedVersion = v;
+      e.failed = false;
+      if (r && r.version) e.version = r.version;
     })
-    .catch((err) => toast(`Saving ${path} failed: ${err.message}`, 'error'))
+    .catch(async (err) => {
+      if (err.status === 409 && err.body && err.body.conflict) await resolveConflict(path, e, err.body, v);
+      else {
+        e.failed = true;
+        toast(L(`Speichern von ${path} fehlgeschlagen: `, `Saving ${path} failed: `) + err.message, 'error');
+      }
+    })
     .finally(() => {
       e.saving = null;
     });
@@ -670,11 +851,113 @@ async function save(path) {
   updateSaveState();
   renderTabs();
   if (/\.(tex|bib|sty|cls)$/i.test(path)) scheduleSymbols();
-  if (settings.autoCompile) scheduleAutoCompile();
+  if (/\.tex$/i.test(path)) scheduleWordCount();
+  if (settings.autoCompile && !e.failed && !e.hold) scheduleAutoCompile();
 }
 
-async function saveAll() {
-  await Promise.all([...models.keys()].map((p) => save(p)));
+/** Save everything. Returns the paths that are still not saved (failed or waiting on a conflict). */
+async function saveAll({ explicit = false } = {}) {
+  await Promise.all([...models.keys()].map((p) => save(p, { explicit })));
+  return [...models].filter(([, e]) => !e.model.isDisposed() && e.model.getVersionId() !== e.savedVersion).map(([p]) => p);
+}
+
+// ---- two tabs, one file: the server refuses a save whose base version is not the file's current one
+let conflictOpen = null;
+async function readServerFile(path) {
+  const r = await api('GET', fileUrl(projectId, path), undefined, { raw: true });
+  return { text: await r.text(), version: r.headers.get('X-Folio-Version') };
+}
+
+/** Side-by-side comparison of the file on the server (left) and this tab's text (right). */
+async function showDiff(path, theirs, mine) {
+  let ed = null;
+  await modal({
+    title: L(`${path} vergleichen`, `Compare ${path}`),
+    wide: true,
+    body: `<p class="muted" style="margin:0 0 8px">${esc(L('Links: die Datei, wie sie anderswo gespeichert wurde. Rechts: dein Text in diesem Tab.', 'Left: the file as saved elsewhere. Right: your text in this tab.'))}</p><div class="conflict-diff"></div>`,
+    buttons: [{ label: L('Zurück', 'Back'), value: true, cls: 'primary' }],
+    onOpen: (m) => {
+      ed = monaco.editor.createDiffEditor(m.querySelector('.conflict-diff'), { readOnly: true, renderSideBySide: true, automaticLayout: true, originalEditable: false });
+      ed.setModel({ original: monaco.editor.createModel(theirs, languageFor(path)), modified: monaco.editor.createModel(mine, languageFor(path)) });
+    },
+  });
+  if (ed) {
+    const m = ed.getModel();
+    ed.dispose();
+    if (m) {
+      m.original.dispose();
+      m.modified.dispose();
+    }
+  }
+}
+
+function resolveConflict(path, e, info, v) {
+  if (conflictOpen) return conflictOpen.then(() => resolveConflict(path, e, info, v)); // one dialog at a time
+  conflictOpen = (async () => {
+    e.hold = true;
+    for (;;) {
+      const mine = e.model.getValue();
+      const gone = !!info.deleted;
+      const choice = await modal({
+        title: gone ? L('Datei wurde anderswo gelöscht', 'File was deleted elsewhere') : L('Datei wurde anderswo geändert', 'File changed elsewhere'),
+        body: gone
+          ? `<p>${L(`<b>${esc(path)}</b> wurde in einem anderen Tab oder Fenster gelöscht oder verschoben, aber du hast sie hier geändert.`, `<b>${esc(path)}</b> was deleted or moved in another tab or window, but you changed it here.`)}</p>`
+          : `<p>${L(`<b>${esc(path)}</b> wurde in einem anderen Tab oder Fenster gespeichert, nachdem du sie hier geöffnet hast.`, `<b>${esc(path)}</b> was saved in another tab or window after you opened it here.`)}</p>
+             <p class="muted">${esc(L('Es wurde nichts überschrieben. Wähle, welche Fassung bleibt.', 'Nothing was overwritten. Choose which version to keep.'))}</p>`,
+        buttons: [
+          { label: L('Später entscheiden', 'Decide later'), value: 'later' },
+          ...(gone ? [] : [{ label: L('Vergleichen…', 'Compare…'), value: 'compare' }]),
+          { label: gone ? L('Datei schliessen', 'Close this file') : L('Andere Fassung laden', 'Load their version'), value: 'theirs' },
+          { label: gone ? L('Meine erneut speichern', 'Save mine again') : L('Meine behalten', 'Keep mine'), value: 'mine', cls: 'primary' },
+        ],
+      });
+      if (choice === 'compare') {
+        try {
+          await showDiff(path, (await readServerFile(path)).text, mine);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+        continue;
+      }
+      if (choice === 'mine') {
+        try {
+          const r = await putFile(path, mine, { base: info.version, force: true });
+          e.savedVersion = v;
+          e.version = r.version || null;
+          e.hold = false;
+          e.failed = false;
+          toast(L(`Deine Fassung von ${path} bleibt`, `Kept your version of ${path}`));
+          if (gone) await refreshFiles();
+        } catch (err) {
+          toast(L(`Speichern von ${path} fehlgeschlagen: `, `Saving ${path} failed: `) + err.message, 'error');
+        }
+      } else if (choice === 'theirs') {
+        if (gone) {
+          forget(path);
+          await refreshFiles();
+        } else {
+          try {
+            const s = await readServerFile(path);
+            e.model.setValue(s.text);
+            e.savedVersion = e.model.getVersionId();
+            e.version = s.version;
+            e.hold = false;
+            toast(L(`Die anderswo gespeicherte Fassung von ${path} wurde geladen`, `Loaded the version of ${path} that was saved elsewhere`));
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }
+      } else {
+        toast(L(`${path} ist nicht gespeichert: das Speichern ist angehalten, bis du entscheidest (Strg+S fragt erneut).`, `${path} is not saved: saving is paused for it until you decide (Ctrl+S asks again).`), 'error', 7000);
+      }
+      return;
+    }
+  })().finally(() => {
+    conflictOpen = null;
+    updateSaveState();
+    renderTabs();
+  });
+  return conflictOpen;
 }
 
 function anyDirty() {
@@ -682,7 +965,11 @@ function anyDirty() {
   return false;
 }
 function updateSaveState() {
-  $('#save-state').textContent = anyDirty() ? 'Saving…' : 'All saved';
+  const el = $('#save-state');
+  const bad = [...models].filter(([, e]) => !e.saving && !e.model.isDisposed() && e.model.getVersionId() !== e.savedVersion && (e.hold || e.failed));
+  el.classList.toggle('unsaved', !!bad.length);
+  el.title = bad.length ? L(`Nicht gespeichert: ${bad.map(([p]) => p).join(', ')}`, `Not saved: ${bad.map(([p]) => p).join(', ')}`) : '';
+  el.textContent = bad.length ? L(`Nicht gespeichert (${bad.length})`, `Not saved (${bad.length})`) : anyDirty() ? L('Speichern…', 'Saving…') : L('Alles gespeichert', 'All saved');
 }
 window.addEventListener('beforeunload', (e) => {
   if (anyDirty()) {
@@ -708,12 +995,12 @@ function renderOutline() {
   const el = $('#outline');
   const entry = activePath && models.get(activePath);
   if (!entry || entry.model.getLanguageId() !== 'latex') {
-    el.innerHTML = '<div class="outline-empty">Open a .tex file to see its outline.</div>';
+    el.innerHTML = `<div class="outline-empty">${esc(L('Öffne eine .tex-Datei, um ihre Gliederung zu sehen.', 'Open a .tex file to see its outline.'))}</div>`;
     return;
   }
   const items = outline(entry.model.getValue());
   if (!items.length) {
-    el.innerHTML = '<div class="outline-empty">No sections in this file.</div>';
+    el.innerHTML = `<div class="outline-empty">${esc(L('Keine Abschnitte in dieser Datei.', 'No sections in this file.'))}</div>`;
     return;
   }
   const min = Math.min(...items.map((i) => i.level));
@@ -733,17 +1020,17 @@ function renderOutline() {
 // ---------------------------------------------------------------- compile
 function renderCompileButton() {
   const b = $('#btn-compile');
-  b.innerHTML = compiling ? `${icon('loader', 'spin')}<span>Compiling…</span>` : `${icon('refresh')}<span>Recompile</span>`;
-  b.title = compiling ? 'Click to stop' : 'Compile (Ctrl+S / Ctrl+Enter)';
+  b.innerHTML = compiling ? `${icon('loader', 'spin')}<span>${esc(L('Kompiliere…', 'Compiling…'))}</span>` : `${icon('refresh')}<span>${esc(L('Neu kompilieren', 'Recompile'))}</span>`;
+  b.title = compiling ? L('Klicken zum Stoppen', 'Click to stop') : L('Kompilieren (Strg+S / Strg+Enter)', 'Compile (Ctrl+S / Ctrl+Enter)');
 }
 $('#btn-compile').onclick = () => (compiling ? stopCompile() : compile());
 $('#btn-compile-menu').onclick = (e) => {
   const r = e.currentTarget.getBoundingClientRect();
   const eng = project?.engine;
   contextMenu(r.right - 220, r.bottom + 4, [
-    { label: 'Recompile from scratch', icon: 'broom', action: () => compile({ clean: true }) },
-    compiling ? { label: 'Stop compilation', icon: 'stop', action: stopCompile } : null,
-    { label: `Auto-compile: ${settings.autoCompile ? 'On' : 'Off'}`, icon: settings.autoCompile ? 'check' : 'x', action: () => setAutoCompile(!settings.autoCompile) },
+    { label: L('Von Grund auf neu kompilieren', 'Recompile from scratch'), icon: 'broom', action: () => compile({ clean: true }) },
+    compiling ? { label: L('Kompilierung stoppen', 'Stop compilation'), icon: 'stop', action: stopCompile } : null,
+    { label: L(`Automatisch kompilieren: ${settings.autoCompile ? 'an' : 'aus'}`, `Auto-compile: ${settings.autoCompile ? 'On' : 'Off'}`), icon: settings.autoCompile ? 'check' : 'x', action: () => setAutoCompile(!settings.autoCompile) },
     '-',
     ...Object.entries(ENGINE_NAMES).map(([k, v]) => ({ label: v, icon: k === eng ? 'check' : '', action: () => setEngine(k) })),
   ]);
@@ -751,11 +1038,11 @@ $('#btn-compile-menu').onclick = (e) => {
 function setAutoCompile(v) {
   settings.autoCompile = v;
   store('autoCompile', v);
-  toast(`Auto-compile ${v ? 'enabled' : 'disabled'}`);
+  toast(v ? L('Automatisches Kompilieren eingeschaltet', 'Auto-compile enabled') : L('Automatisches Kompilieren ausgeschaltet', 'Auto-compile disabled'));
 }
 async function setEngine(engine) {
   project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, { engine })) };
-  toast(`Compiler set to ${ENGINE_NAMES[engine]}`);
+  toast(L(`Compiler auf ${ENGINE_NAMES[engine]} gestellt`, `Compiler set to ${ENGINE_NAMES[engine]}`));
   compile();
 }
 
@@ -774,7 +1061,7 @@ function showCompileOverlay(on) {
   const t0 = Date.now();
   const tick = () => {
     const s = Math.floor((Date.now() - t0) / 1000);
-    el.innerHTML = `${icon('loader', 'spin')}<span>Compiling… ${s}s${s >= 8 ? ' — first runs download missing LaTeX packages, this can take a minute' : ''}</span>`;
+    el.innerHTML = `${icon('loader', 'spin')}<span>${esc(L(`Kompiliere… ${s} s${s >= 8 ? ' — beim ersten Lauf werden fehlende LaTeX-Pakete geladen, das kann eine Minute dauern' : ''}`, `Compiling… ${s}s${s >= 8 ? ' — first runs download missing LaTeX packages, this can take a minute' : ''}`))}</span>`;
   };
   tick();
   el.classList.remove('hidden');
@@ -790,26 +1077,17 @@ async function compile(opts = {}) {
   renderCompileButton();
   showCompileOverlay(true);
   try {
-    await saveAll();
-    const r = await api('POST', `/api/projects/${projectId}/compile`, opts);
-    lastResult = r;
-    if (r.pdf) {
-      await pdf.load(`/api/projects/${projectId}/output.pdf?b=${r.buildId}`);
-      $('#pdf-empty').classList.add('hidden');
-    } else if (!pdf.numPages) {
-      $('#pdf-empty').classList.remove('hidden');
-      $('#pdf-empty').innerHTML = `<div><div class="big">Compilation failed</div>No PDF was produced. Check the logs for details.</div>`;
+    // a file that could not be saved would make the PDF show old text without saying so: stop here instead
+    const unsaved = await saveAll({ explicit: true });
+    if (unsaved.length) {
+      const what = unsaved.length === 1 ? unsaved[0] : L(`${unsaved.length} Dateien`, `${unsaved.length} files`);
+      toast(L(`Nicht kompiliert: ${what} konnte nicht gespeichert werden, das PDF würde deinen neuesten Text nicht zeigen.`, `Not compiled: ${what} could not be saved, so the PDF would not show your latest text.`), 'error', 9000);
+      return;
     }
-    applyMarkers();
-    updateLogsButton();
-    if (r.status === 'failure' || r.status === 'timeout') {
-      logsTab = 'errors';
-      toggleLogs(true);
-    } else if (logsOpen) renderLogs();
-    if (r.status === 'cancelled') toast('Compilation stopped');
-    if (r.status === 'timeout') toast('Compilation timed out', 'error');
+    const r = await api('POST', `/api/projects/${projectId}/compile`, opts);
+    await showCompileResult(r);
   } catch (e) {
-    if (!/already running/.test(e.message)) toast('Compile failed: ' + e.message, 'error');
+    if (!/already running/.test(e.message)) toast(L('Kompilieren fehlgeschlagen: ', 'Compile failed: ') + e.message, 'error');
   } finally {
     compiling = false;
     renderCompileButton();
@@ -821,13 +1099,51 @@ async function compile(opts = {}) {
   }
 }
 
+/** Show what a compile produced: the PDF (or the stale one with its banner), markers in the text, the logs button. */
+async function showCompileResult(r) {
+  lastResult = r;
+  if (r.pdf) {
+    await pdf.load(`/api/projects/${projectId}/output.pdf?b=${r.buildId}`);
+    $('#pdf-empty').classList.add('hidden');
+    showStale(null);
+  } else if (r.stalePdf) {
+    // the PDF on disk is from an earlier compile: show it, but say so
+    if (!pdf.numPages) await pdf.load(`/api/projects/${projectId}/output.pdf?b=${r.stalePdf.buildId || r.buildId}`).catch(() => {});
+    if (pdf.numPages) $('#pdf-empty').classList.add('hidden');
+    showStale(r.stalePdf);
+  } else if (!pdf.numPages) {
+    $('#pdf-empty').classList.remove('hidden');
+    $('#pdf-empty').innerHTML = `<div><div class="big">${esc(L('Kompilierung fehlgeschlagen', 'Compilation failed'))}</div>${esc(L('Es wurde kein PDF erzeugt. Details stehen in den Protokollen.', 'No PDF was produced. Check the logs for details.'))}</div>`;
+  }
+  applyMarkers();
+  updateLogsButton();
+  if (r.status === 'failure' || r.status === 'timeout') {
+    logsTab = 'errors';
+    toggleLogs(true);
+  } else if (logsOpen) renderLogs();
+  if (r.status === 'cancelled') toast(L('Kompilierung gestoppt', 'Compilation stopped'));
+  if (r.status === 'timeout') toast(L('Zeitüberschreitung beim Kompilieren', 'Compilation timed out'), 'error');
+}
+
+/** Banner over the PDF when the last compile failed and the PDF shown is from an earlier one. stale: {at} or null. */
+function showStale(stale) {
+  const el = $('#pdf-stale');
+  if (!el) return;
+  el.classList.toggle('hidden', !stale);
+  if (!stale) return;
+  el.textContent = L(`Dieses PDF ist ${stale.at ? 'von ' + relTime(stale.at) : 'von einem früheren Lauf'}: der letzte Lauf ist fehlgeschlagen, es zeigt deinen neuesten Text nicht. Siehe Protokolle.`, `This PDF is ${stale.at ? 'from ' + relTime(stale.at) : 'from an earlier compile'}: the last compile failed, so it does not show your latest text. See Logs.`);
+  el.title = stale.at ? new Date(stale.at).toLocaleString() : '';
+}
+
 // ---------------------------------------------------------------- logs & markers
+/** Project file a log path refers to. The path as printed first; a different folder only when exactly one file of
+ *  that name exists (with two chapters/intro.tex and appendix/intro.tex a guess would mark the wrong file). */
 function resolveLogFile(file) {
   if (!file) return null;
   if (files.some((f) => f.path === file)) return file;
   const base = file.split('/').pop();
-  const hit = files.find((f) => f.type === 'file' && f.path.split('/').pop() === base);
-  return hit ? hit.path : null;
+  const hits = files.filter((f) => f.type === 'file' && f.path.split('/').pop() === base);
+  return hits.length === 1 ? hits[0].path : null;
 }
 
 function applyMarkersTo(path) {
@@ -862,7 +1178,7 @@ function updateLogsButton() {
   let badge = '';
   if (r?.errors.length) badge = `<span class="log-badge">${r.errors.length}</span>`;
   else if (r?.warnings.length) badge = `<span class="log-badge warn">${r.warnings.length}</span>`;
-  b.innerHTML = `${icon('logs')}<span>Logs</span>${badge}`;
+  b.innerHTML = `${icon('logs')}<span>${esc(L('Protokolle', 'Logs'))}</span>${badge}`;
   b.classList.toggle('active', logsOpen);
 }
 $('#btn-logs').onclick = () => toggleLogs();
@@ -881,7 +1197,7 @@ function renderLogs() {
   const el = $('#logs');
   const r = lastResult;
   if (!r) {
-    el.innerHTML = `<div class="log-ok muted">Compile the document to see logs.</div>`;
+    el.innerHTML = `<div class="log-ok muted">${esc(L('Kompiliere das Dokument, um Protokolle zu sehen.', 'Compile the document to see logs.'))}</div>`;
     return;
   }
   const groups = { errors: r.errors, warnings: r.warnings, typesetting: r.typesetting };
@@ -890,17 +1206,17 @@ function renderLogs() {
     `<button class="btn sm ${logsTab === key ? 'active' : 'ghost'}" data-tab="${key}">${label}${n !== undefined ? ` <span class="n">${n}</span>` : ''}</button>`;
   const runs = r.runs.map((x) => x.tool).join(' → ');
   const statusText = {
-    success: 'Compiled successfully',
-    error: 'Compiled with errors',
-    failure: 'Compilation failed',
-    timeout: 'Timed out',
-    cancelled: 'Stopped',
+    success: L('Erfolgreich kompiliert', 'Compiled successfully'),
+    error: L('Mit Fehlern kompiliert', 'Compiled with errors'),
+    failure: L('Kompilierung fehlgeschlagen', 'Compilation failed'),
+    timeout: L('Zeitüberschreitung', 'Timed out'),
+    cancelled: L('Gestoppt', 'Stopped'),
   }[r.status];
   el.innerHTML = `<div class="log-tabs">
-      ${tabBtn('errors', 'Errors', r.errors.length)}${tabBtn('warnings', 'Warnings', r.warnings.length)}${tabBtn('typesetting', 'Typesetting', r.typesetting.length)}
-      ${tabBtn('raw', 'Raw log')}${r.bibLog ? tabBtn('bib', r.bibTool === 'biber' ? 'Biber log' : 'BibTeX log') : ''}
-      <span style="flex:1"></span><button class="btn ghost icon sm" data-close title="Back to PDF">${icon('x')}</button></div>
-    <div class="log-summary">${esc(statusText)} with ${esc(ENGINE_NAMES[r.engine] || r.engine)} in ${(r.duration / 1000).toFixed(1)}s · ${esc(runs)}</div>
+      ${tabBtn('errors', L('Fehler', 'Errors'), r.errors.length)}${tabBtn('warnings', L('Warnungen', 'Warnings'), r.warnings.length)}${tabBtn('typesetting', L('Satz', 'Typesetting'), r.typesetting.length)}
+      ${tabBtn('raw', L('Rohprotokoll', 'Raw log'))}${r.bibLog ? tabBtn('bib', r.bibTool === 'biber' ? 'Biber' : 'BibTeX') : ''}
+      <span style="flex:1"></span><button class="btn ghost icon sm" data-close title="${esc(L('Zurück zum PDF', 'Back to PDF'))}" aria-label="${esc(L('Zurück zum PDF', 'Back to PDF'))}">${icon('x')}</button></div>
+    <div class="log-summary">${esc(statusText)} ${esc(L('mit', 'with'))} ${esc(ENGINE_NAMES[r.engine] || r.engine)} ${esc(L('in', 'in'))} ${(r.duration / 1000).toFixed(1)} s · ${esc(runs)}${r.dedupe ? ` · ${esc(L(`${r.dedupe.steps} wiederholte(r) Methodensatz durch Verweis ersetzt`, `${r.dedupe.steps} repeated methods sentence${r.dedupe.steps === 1 ? '' : 's'} replaced by a reference`))}` : ''}</div>
     <div class="log-body" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>`;
   el.querySelectorAll('[data-tab]').forEach((b) => {
     b.onclick = () => {
@@ -919,11 +1235,13 @@ function renderLogs() {
   const list = groups[logsTab] || [];
   const listEl = h('<div class="log-list"></div>');
   if (!list.length) {
-    listEl.innerHTML = `<div class="log-ok">${icon('check')} No ${logsTab === 'typesetting' ? 'typesetting issues' : logsTab}.</div>`;
+    const none = { errors: L('Keine Fehler.', 'No errors.'), warnings: L('Keine Warnungen.', 'No warnings.'), typesetting: L('Keine Satzhinweise.', 'No typesetting issues.') }[logsTab];
+    listEl.innerHTML = `<div class="log-ok">${icon('check')} ${esc(none)}</div>`;
   }
   for (const e of list) {
     const file = resolveLogFile(e.file);
-    const where = file ? `${file}${e.line ? `, line ${e.line}` : ''}` : e.file ? `${e.file}${e.line ? `, line ${e.line}` : ''}` : '';
+    const ln = e.line ? L(`, Zeile ${e.line}`, `, line ${e.line}`) : '';
+    const where = file ? `${file}${ln}` : e.file ? `${e.file}${ln}` : '';
     const item = h(`<div class="log-entry ${e.level}">
       <div class="msg">${esc(e.message)}</div>
       ${where ? `<button class="loc ${file ? '' : 'static'}">${esc(where)}</button>` : ''}
@@ -938,15 +1256,15 @@ function renderLogs() {
 
 // ---------------------------------------------------------------- SyncTeX
 async function syncForward() {
-  if (!activePath || !/\.tex$/i.test(activePath) || !editor.getModel()) return toast('Open a .tex file first');
-  if (!lastResult?.pdf && !pdf.numPages) return toast('Compile the document first');
+  if (!activePath || !/\.tex$/i.test(activePath) || !editor.getModel()) return toast(L('Öffne zuerst eine .tex-Datei', 'Open a .tex file first'));
+  if (!lastResult?.pdf && !pdf.numPages) return toast(L('Kompiliere zuerst das Dokument', 'Compile the document first'));
   const pos = editor.getPosition();
   try {
     const boxes = await api(
       'GET',
       `/api/projects/${projectId}/synctex/forward?file=${encodeURIComponent(activePath)}&line=${pos.lineNumber}&column=${pos.column}`
     );
-    if (!boxes.length) return toast('No matching location in the PDF (try recompiling)');
+    if (!boxes.length) return toast(L('Keine passende Stelle im PDF (versuche neu zu kompilieren)', 'No matching location in the PDF (try recompiling)'));
     if (logsOpen) toggleLogs(false);
     if (settings.layout === 'editor') {
       settings.layout = 'split';
@@ -962,9 +1280,9 @@ $('#btn-sync-fwd').onclick = syncForward;
 async function syncInverse(page, x, y) {
   try {
     const r = await api('GET', `/api/projects/${projectId}/synctex/inverse?page=${page}&x=${x.toFixed(2)}&y=${y.toFixed(2)}`);
-    if (!r.file) return toast('No source location found for that spot');
+    if (!r.file) return toast(L('Für diese Stelle wurde keine Quelle gefunden', 'No source location found for that spot'));
     const file = resolveLogFile(r.file);
-    if (!file) return toast(`Source is outside the project (${r.file})`);
+    if (!file) return toast(L(`Die Quelle liegt ausserhalb des Projekts (${r.file})`, `Source is outside the project (${r.file})`));
     if (settings.layout === 'pdf') {
       settings.layout = 'split';
       applyLayout();
@@ -980,7 +1298,7 @@ const snipEsc = (s) => String(s).replace(/[\\$}]/g, '\\$&');
 
 function insertSnippet(text) {
   if (!editor.getModel() || editor.getModel().getLanguageId() !== 'latex') {
-    toast('Open a .tex file to insert content');
+    toast(L('Öffne eine .tex-Datei, um Inhalt einzufügen', 'Open a .tex file to insert content'));
     return false;
   }
   editor.focus();
@@ -1004,6 +1322,8 @@ function wrap(before, after) {
 /** Adds \usepackage{pkg} to the main file's preamble if it's missing. */
 async function ensurePackage(pkg, extra = '') {
   try {
+    const plan = pkg === 'float' ? await figurePlan() : null;   // before the text is read: it can open other files
+    if (plan && !plan.load) return;
     const e = await getModel(project.mainFile);
     const text = e.model.getValue();
     const cls = /\\documentclass(\[[^\]]*\])?\{([^}]*)\}/.exec(text)?.[2];
@@ -1015,11 +1335,35 @@ async function ensurePackage(pkg, extra = '') {
     if (idx < 0) return;
     const pos = e.model.getPositionAt(idx);
     const line = text.slice(idx).startsWith('\n') ? pos.lineNumber + 1 : pos.lineNumber;
-    e.model.pushEditOperations([], [{ range: new monaco.Range(line, 1, line, 1), text: `\\usepackage{${pkg}}\n${extra ? extra + '\n' : ''}` }], () => null);
-    toast(`Added \\usepackage{${pkg}} to ${project.mainFile}`);
+    e.model.pushEditOperations([], [{ range: new monaco.Range(line, 1, line, 1), text: plan ? `${plan.load}\n` : `\\usepackage{${pkg}}\n${extra ? extra + '\n' : ''}` }], () => null);
+    toast(L(`\\usepackage{${pkg}} zu ${project.mainFile} hinzugefügt`, `Added \\usepackage{${pkg}} to ${project.mainFile}`));
   } catch {
     /* main file missing; ignore */
   }
+}
+
+/** Whether new figures can stay under their heading ([H]) in this project, and what the main file needs for it. */
+async function figurePlan() {
+  try {
+    const main = (await getModel(project.mainFile)).model.getValue();
+    const has = (p) => files.some((f) => f.type === 'file' && f.path === p);
+    const paths = preambleInputs(main).map((p) => (has(p) ? p : `${p}.tex`)).filter(has);
+    paths.push(...files.filter((f) => /^lab\/[^/]+\/preamble\.tex$/.test(f.path)).map((f) => f.path));
+    let inputs = '';
+    for (const p of paths) inputs += `${(await getModel(p)).model.getValue()}\n`;
+    return floatPlan(main, inputs);
+  } catch {
+    return floatPlan('');
+  }
+}
+
+/** figurePlan for the autocomplete, which cannot wait: a preamble spread over other files keeps LaTeX's default. */
+function figureStaysNow() {
+  const m = project && models.get(project.mainFile);
+  if (!m) return false;
+  const main = m.model.getValue();
+  if (preambleInputs(main).length || files.some((f) => /^lab\/[^/]+\/preamble\.tex$/.test(f.path))) return false;
+  return floatPlan(main).keep;
 }
 
 function slug(s) {
@@ -1037,31 +1381,34 @@ async function ensureTexEditor() {
 async function insertFigure(path, caption, { width = '0.8', label } = {}) {
   await ensureTexEditor();
   const lbl = label || 'fig:' + slug(path.split('/').pop());
+  const { keep } = await figurePlan();
   const ok = insertSnippet(
-    `\\begin{figure}[htbp]\n\t\\centering\n\t\\includegraphics[width=${snipEsc(width)}\\linewidth]{${snipEsc(path)}}\n\t\\caption{\${1:${snipEsc(caption || 'Caption')}}}\n\t\\label{${snipEsc(lbl)}}\n\\end{figure}\n$0`
+    `\\begin{figure}[${keep ? 'H' : 'htbp'}]\n\t\\centering\n\t\\includegraphics[width=${snipEsc(width)}\\linewidth]{${snipEsc(path)}}\n\t\\caption{\${1:${snipEsc(caption || L('Beschriftung', 'Caption'))}}}\n\t\\label{${snipEsc(lbl)}}\n\\end{figure}\n$0`
   );
-  if (ok) ensurePackage('graphicx');
+  if (!ok) return;
+  await ensurePackage('graphicx');
+  if (keep) await ensurePackage('float');
 }
 
 async function figureDialog(preselect) {
   const images = files.filter((f) => f.type === 'file' && LATEX_IMG_RE.test(f.path));
   let selected = preselect || images[0]?.path || null;
   const body = h(`<div>
-    <div class="row" style="margin-bottom:8px"><span class="grow" style="font-size:12.5px;font-weight:600;color:var(--text-muted)">Choose an image</span>
-      <button class="btn sm" id="fd-upload">${icon('upload')}Upload image…</button></div>
+    <div class="row" style="margin-bottom:8px"><span class="grow" style="font-size:12.5px;font-weight:600;color:var(--text-muted)">${esc(L('Bild wählen', 'Choose an image'))}</span>
+      <button class="btn sm" id="fd-upload">${icon('upload')}${esc(L('Bild hochladen…', 'Upload image…'))}</button></div>
     <div class="pick-grid" id="fd-grid"></div>
     <div class="grid2" style="margin-top:14px">
-      <label class="field"><span>Caption</span><input class="input" id="fd-caption" placeholder="Describe the figure"></label>
+      <label class="field"><span>${esc(L('Beschriftung', 'Caption'))}</span><input class="input" id="fd-caption" placeholder="${esc(L('Abbildung beschreiben', 'Describe the figure'))}"></label>
       <label class="field"><span>Label</span><input class="input" id="fd-label"></label>
     </div>
-    <label class="field"><span>Width</span><select class="input" id="fd-width">
-      ${['0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1.0'].map((w) => `<option value="${w}" ${w === '0.8' ? 'selected' : ''}>${Math.round(w * 100)}% of the line width</option>`).join('')}
+    <label class="field"><span>${esc(L('Breite', 'Width'))}</span><select class="input" id="fd-width">
+      ${['0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1.0'].map((w) => `<option value="${w}" ${w === '0.8' ? 'selected' : ''}>${Math.round(w * 100)}${esc(L(' % der Zeilenbreite', '% of the line width'))}</option>`).join('')}
     </select></label>
     <input type="file" accept="image/*,.pdf,.eps" hidden id="fd-file"></div>`);
   const grid = body.querySelector('#fd-grid');
   const labelInput = body.querySelector('#fd-label');
   const renderGrid = (list) => {
-    grid.innerHTML = list.length ? '' : '<div class="hint" style="grid-column:1/-1">No images in this project yet — upload one.</div>';
+    grid.innerHTML = list.length ? '' : `<div class="hint" style="grid-column:1/-1">${esc(L('Noch keine Bilder in diesem Projekt — lade eines hoch.', 'No images in this project yet — upload one.'))}</div>`;
     for (const f of list) {
       const it = h(`<div class="pick-item ${f.path === selected ? 'selected' : ''}" title="${esc(f.path)}">
         ${IMAGE_RE.test(f.path) ? `<img loading="lazy" src="${fileUrl(projectId, f.path)}&t=${f.mtime}">` : `<div class="noimg">${icon('pdf')}</div>`}
@@ -1088,16 +1435,16 @@ async function figureDialog(preselect) {
     }
   };
   const res = await modal({
-    title: 'Insert figure',
+    title: L('Abbildung einfügen', 'Insert figure'),
     body,
     wide: true,
     buttons: [
-      { label: 'Cancel', value: null },
-      { label: 'Insert', value: 'ok', cls: 'primary' },
+      { label: L('Abbrechen', 'Cancel'), value: null },
+      { label: L('Einfügen', 'Insert'), value: 'ok', cls: 'primary' },
     ],
     validate: () => {
       if (!selected) {
-        toast('Choose or upload an image first');
+        toast(L('Wähle zuerst ein Bild oder lade eines hoch', 'Choose or upload an image first'));
         return false;
       }
     },
@@ -1112,14 +1459,14 @@ async function figureDialog(preselect) {
 async function tableDialog() {
   const body = h(`<div>
     <div class="grid2">
-      <label class="field"><span>Columns</span><input class="input" type="number" min="1" max="20" value="3" id="td-cols"></label>
-      <label class="field"><span>Rows (without header)</span><input class="input" type="number" min="1" max="50" value="3" id="td-rows"></label>
-      <label class="field"><span>Caption</span><input class="input" id="td-caption" placeholder="Table caption"></label>
+      <label class="field"><span>${esc(L('Spalten', 'Columns'))}</span><input class="input" type="number" min="1" max="20" value="3" id="td-cols"></label>
+      <label class="field"><span>${esc(L('Zeilen (ohne Kopf)', 'Rows (without header)'))}</span><input class="input" type="number" min="1" max="50" value="3" id="td-rows"></label>
+      <label class="field"><span>${esc(L('Beschriftung', 'Caption'))}</span><input class="input" id="td-caption" placeholder="${esc(L('Tabellenbeschriftung', 'Table caption'))}"></label>
       <label class="field"><span>Label</span><input class="input" id="td-label" value="tab:my-table"></label>
     </div>
-    <label class="check"><input type="checkbox" id="td-booktabs" checked><span>Use booktabs rules (recommended)<div class="hint">Adds \\usepackage{booktabs} if needed.</div></span></label>
-    <label class="check"><input type="checkbox" id="td-float" checked><span>Wrap in a floating table environment with caption</span></label></div>`);
-  const res = await modal({ title: 'Insert table', body, buttons: [{ label: 'Cancel', value: null }, { label: 'Insert', value: 'ok', cls: 'primary' }] });
+    <label class="check"><input type="checkbox" id="td-booktabs" checked><span>${esc(L('booktabs-Linien verwenden (empfohlen)', 'Use booktabs rules (recommended)'))}<div class="hint">${esc(L('Fügt bei Bedarf \\usepackage{booktabs} hinzu.', 'Adds \\usepackage{booktabs} if needed.'))}</div></span></label>
+    <label class="check"><input type="checkbox" id="td-float" checked><span>${esc(L('In eine schwebende Tabellenumgebung mit Beschriftung setzen', 'Wrap in a floating table environment with caption'))}</span></label></div>`);
+  const res = await modal({ title: L('Tabelle einfügen', 'Insert table'), body, buttons: [{ label: L('Abbrechen', 'Cancel'), value: null }, { label: L('Einfügen', 'Insert'), value: 'ok', cls: 'primary' }] });
   if (!res) return;
   const cols = Math.max(1, Math.min(20, +body.querySelector('#td-cols').value || 3));
   const rows = Math.max(1, Math.min(50, +body.querySelector('#td-rows').value || 3));
@@ -1130,13 +1477,13 @@ async function tableDialog() {
   const ind = fl ? '\t\t' : '\t';
   const lines = [];
   lines.push(`${ind}${bt ? '\\\\toprule' : '\\\\hline'}`);
-  lines.push(ind + Array.from({ length: cols }, (_, i) => cell(`Header ${i + 1}`)).join(' & ') + ' \\\\\\\\');
+  lines.push(ind + Array.from({ length: cols }, (_, i) => cell(`${L('Kopf', 'Header')} ${i + 1}`)).join(' & ') + ' \\\\\\\\');
   lines.push(`${ind}${bt ? '\\\\midrule' : '\\\\hline'}`);
   for (let r = 0; r < rows; r++) lines.push(ind + Array.from({ length: cols }, () => cell(' ')).join(' & ') + ' \\\\\\\\');
   lines.push(`${ind}${bt ? '\\\\bottomrule' : '\\\\hline'}`);
   const spec = bt ? 'l' + 'c'.repeat(cols - 1) : '|' + Array(cols).fill('c').join('|') + '|';
   const tabular = `${fl ? '\t' : ''}\\\\begin{tabular}{${spec}}\n${lines.join('\n')}\n${fl ? '\t' : ''}\\\\end{tabular}`;
-  const caption = snipEsc(body.querySelector('#td-caption').value.trim() || 'Caption');
+  const caption = snipEsc(body.querySelector('#td-caption').value.trim() || L('Beschriftung', 'Caption'));
   const label = snipEsc(body.querySelector('#td-label').value.trim());
   const snip = fl
     ? `\\\\begin{table}[htbp]\n\t\\\\centering\n\t\\\\caption{${caption}}\n\t\\\\label{${label}}\n${tabular}\n\\\\end{table}\n$0`
@@ -1149,27 +1496,27 @@ async function plotDialog() {
   const dataFiles = files.filter((f) => f.type === 'file' && /\.(csv|dat|txt|tsv)$/i.test(f.path));
   let mode = 'function';
   const body = h(`<div>
-    <div class="seg"><button data-m="function" class="on">Function</button><button data-m="data">Data file (CSV)</button></div>
+    <div class="seg"><button data-m="function" class="on">${esc(L('Funktion', 'Function'))}</button><button data-m="data">${esc(L('Datendatei (CSV)', 'Data file (CSV)'))}</button></div>
     <div id="pd-fn">
-      <label class="field"><span>Expression in x</span><input class="input mono" id="pd-expr" value="x^2"></label>
-      <div class="hint" style="margin:-6px 0 12px">pgfplots uses degrees for trig functions: write <code>sin(deg(x))</code> for radians.</div>
+      <label class="field"><span>${esc(L('Ausdruck in x', 'Expression in x'))}</span><input class="input mono" id="pd-expr" value="x^2"></label>
+      <div class="hint" style="margin:-6px 0 12px">${L('pgfplots rechnet trigonometrische Funktionen in Grad: für Bogenmass <code>sin(deg(x))</code> schreiben.', 'pgfplots uses degrees for trig functions: write <code>sin(deg(x))</code> for radians.')}</div>
       <div class="grid2">
-        <label class="field"><span>x from</span><input class="input" id="pd-from" value="-3"></label>
-        <label class="field"><span>x to</span><input class="input" id="pd-to" value="3"></label>
+        <label class="field"><span>${esc(L('x von', 'x from'))}</span><input class="input" id="pd-from" value="-3"></label>
+        <label class="field"><span>${esc(L('x bis', 'x to'))}</span><input class="input" id="pd-to" value="3"></label>
       </div>
     </div>
     <div id="pd-data" class="hidden">
-      ${dataFiles.length ? `<label class="field"><span>Data file</span><select class="input" id="pd-file">${dataFiles.map((f) => `<option>${esc(f.path)}</option>`).join('')}</select></label>
-      <div class="grid2"><label class="field"><span>x column</span><select class="input" id="pd-x"></select></label>
-      <label class="field"><span>y column</span><select class="input" id="pd-y"></select></label></div>` : '<p class="hint">No .csv/.dat files in the project. Upload one first (first row = column names).</p>'}
+      ${dataFiles.length ? `<label class="field"><span>${esc(L('Datendatei', 'Data file'))}</span><select class="input" id="pd-file">${dataFiles.map((f) => `<option>${esc(f.path)}</option>`).join('')}</select></label>
+      <div class="grid2"><label class="field"><span>${esc(L('x-Spalte', 'x column'))}</span><select class="input" id="pd-x"></select></label>
+      <label class="field"><span>${esc(L('y-Spalte', 'y column'))}</span><select class="input" id="pd-y"></select></label></div>` : `<p class="hint">${esc(L('Keine .csv/.dat-Dateien im Projekt. Lade zuerst eine hoch (erste Zeile = Spaltennamen).', 'No .csv/.dat files in the project. Upload one first (first row = column names).'))}</p>`}
     </div>
     <div class="grid2">
-      <label class="field"><span>x-axis label</span><input class="input" id="pd-xl" value="$x$"></label>
-      <label class="field"><span>y-axis label</span><input class="input" id="pd-yl" value="$y$"></label>
-      <label class="field"><span>Caption</span><input class="input" id="pd-cap" placeholder="Optional — wraps the plot in a figure"></label>
-      <label class="field"><span>Legend entry</span><input class="input" id="pd-leg" placeholder="Optional"></label>
+      <label class="field"><span>${esc(L('x-Achsenbeschriftung', 'x-axis label'))}</span><input class="input" id="pd-xl" value="$x$"></label>
+      <label class="field"><span>${esc(L('y-Achsenbeschriftung', 'y-axis label'))}</span><input class="input" id="pd-yl" value="$y$"></label>
+      <label class="field"><span>${esc(L('Beschriftung', 'Caption'))}</span><input class="input" id="pd-cap" placeholder="${esc(L('Optional — setzt das Diagramm in eine Abbildung', 'Optional — wraps the plot in a figure'))}"></label>
+      <label class="field"><span>${esc(L('Legendeneintrag', 'Legend entry'))}</span><input class="input" id="pd-leg" placeholder="${esc(L('Optional', 'Optional'))}"></label>
     </div>
-    <label class="check"><input type="checkbox" id="pd-marks"><span>Show markers</span></label></div>`);
+    <label class="check"><input type="checkbox" id="pd-marks"><span>${esc(L('Marker anzeigen', 'Show markers'))}</span></label></div>`);
   const seg = body.querySelectorAll('.seg button');
   seg.forEach((b) => {
     b.onclick = () => {
@@ -1196,14 +1543,14 @@ async function plotDialog() {
   body.querySelector('#pd-file')?.addEventListener('change', loadCols);
   loadCols().catch(() => {});
 
-  const res = await modal({ title: 'Insert plot', body, wide: true, buttons: [{ label: 'Cancel', value: null }, { label: 'Insert', value: 'ok', cls: 'primary' }] });
+  const res = await modal({ title: L('Diagramm einfügen', 'Insert plot'), body, wide: true, buttons: [{ label: L('Abbrechen', 'Cancel'), value: null }, { label: L('Einfügen', 'Insert'), value: 'ok', cls: 'primary' }] });
   if (!res) return;
   const v = (id) => body.querySelector(id)?.value.trim() || '';
   const marks = body.querySelector('#pd-marks').checked;
   const style = `thick, blue${marks ? ', mark=*' : ', no markers'}`;
   let addplot;
   if (mode === 'data') {
-    if (!v('#pd-file')) return toast('No data file selected', 'error');
+    if (!v('#pd-file')) return toast(L('Keine Datendatei gewählt', 'No data file selected'), 'error');
     addplot = `\\addplot[${style}] table[x=${v('#pd-x')}, y=${v('#pd-y')}, col sep=${sep}] {${v('#pd-file')}};`;
   } else {
     addplot = `\\addplot[${style}, domain=${v('#pd-from') || -3}:${v('#pd-to') || 3}, samples=100] {${v('#pd-expr') || 'x^2'}};`;
@@ -1211,10 +1558,13 @@ async function plotDialog() {
   const leg = v('#pd-leg') ? `\n\t\t\\addlegendentry{${v('#pd-leg')}}` : '';
   const axis = `\\begin{tikzpicture}\n\t\\begin{axis}[xlabel={${v('#pd-xl')}}, ylabel={${v('#pd-yl')}}, grid=major, width=0.8\\linewidth, height=6cm]\n\t\t${addplot}${leg}\n\t\\end{axis}\n\\end{tikzpicture}`;
   const cap = v('#pd-cap');
+  const keep = !!cap && (await figurePlan()).keep;
   const raw = cap
-    ? `\\begin{figure}[htbp]\n\t\\centering\n${axis.replace(/^/gm, '\t')}\n\t\\caption{${cap}}\n\t\\label{fig:${slug(cap)}}\n\\end{figure}\n`
+    ? `\\begin{figure}[${keep ? 'H' : 'htbp'}]\n\t\\centering\n${axis.replace(/^/gm, '\t')}\n\t\\caption{${cap}}\n\t\\label{fig:${slug(cap)}}\n\\end{figure}\n`
     : axis + '\n';
-  if (insertSnippet(snipEsc(raw) + '$0')) ensurePackage('pgfplots', '\\pgfplotsset{compat=1.18}');
+  if (!insertSnippet(snipEsc(raw) + '$0')) return;
+  await ensurePackage('pgfplots', '\\pgfplotsset{compat=1.18}');
+  if (keep) await ensurePackage('float');
 }
 
 async function citeDialog() {
@@ -1240,8 +1590,8 @@ async function citeDialog() {
   const defCmd = /\{biblatex\}/.test(main) ? 'autocite' : /\{natbib\}/.test(main) ? 'citep' : 'cite';
   const chosen = new Set();
   const body = h(`<div>
-    ${cites.length ? '' : '<p class="hint">No entries found in this project\'s .bib files. Create a <b>references.bib</b> file and add entries, then load it with <code>\\addbibresource{references.bib}</code> (biblatex) or <code>\\bibliography{references}</code> (BibTeX).</p>'}
-    <div class="row" style="margin-bottom:10px"><input class="input grow" id="cd-q" placeholder="Search by key, title or author"><select class="input" id="cd-cmd" style="width:140px">
+    ${cites.length ? '' : `<p class="hint">${L('Keine Einträge in den .bib-Dateien dieses Projekts gefunden. Lege eine Datei <b>references.bib</b> an, füge Einträge hinzu und lade sie mit <code>\\addbibresource{references.bib}</code> (biblatex) oder <code>\\bibliography{references}</code> (BibTeX).', 'No entries found in this project\'s .bib files. Create a <b>references.bib</b> file and add entries, then load it with <code>\\addbibresource{references.bib}</code> (biblatex) or <code>\\bibliography{references}</code> (BibTeX).')}</p>`}
+    <div class="row" style="margin-bottom:10px"><input class="input grow" id="cd-q" aria-label="${esc(L('Zitate suchen', 'Search citations'))}" placeholder="${esc(L('Nach Schlüssel, Titel oder Autor suchen', 'Search by key, title or author'))}"><select class="input" id="cd-cmd" style="width:140px">
       ${['cite', 'autocite', 'parencite', 'textcite', 'citep', 'citet', 'footcite'].map((c) => `<option ${c === defCmd ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
     <div class="cite-list" id="cd-list"></div></div>`);
   const listEl = body.querySelector('#cd-list');
@@ -1250,7 +1600,7 @@ async function citeDialog() {
     const shown = cites.filter((c) => !q || `${c.key} ${c.title} ${c.author} ${results.get(fromLab(c)) || ''}`.toLowerCase().includes(q));
     const row = (c) => {
       const el = h(`<label class="cite-row"><input type="checkbox" ${chosen.has(c.key) ? 'checked' : ''}><div>
-        <div class="k">${esc(c.key)}</div><div class="t">${esc(c.title || '(no title)')}</div>
+        <div class="k">${esc(c.key)}</div><div class="t">${esc(c.title || L('(kein Titel)', '(no title)'))}</div>
         <div class="a">${esc([c.author, c.year].filter(Boolean).join(' · '))}</div></div></label>`);
       el.querySelector('input').onchange = (e) => (e.target.checked ? chosen.add(c.key) : chosen.delete(c.key));
       return el;
@@ -1263,8 +1613,8 @@ async function citeDialog() {
     }
     const out = own.map(row);
     for (const [s, list] of groups) {
-      const head = h(`<div class="cite-group"><span><i>Folio Lab result</i> ${esc(results.get(s) || s)}</span>
-        <button class="btn sm ghost" title="Take this result out of the report, with every place of the text that uses it">Remove result…</button></div>`);
+      const head = h(`<div class="cite-group"><span><i>${esc(L('Folio-Lab-Ergebnis', 'Folio Lab result'))}</i> ${esc(results.get(s) || s)}</span>
+        <button class="btn sm ghost" title="${esc(L('Dieses Ergebnis samt allen Stellen im Text, die es verwenden, aus dem Bericht nehmen', 'Take this result out of the report, with every place of the text that uses it'))}">${esc(L('Ergebnis entfernen…', 'Remove result…'))}</button></div>`);
       head.querySelector('button').onclick = async () => {
         try {
           if (!(await removeResult(s))) return;
@@ -1281,7 +1631,7 @@ async function citeDialog() {
   };
   body.querySelector('#cd-q').oninput = render;
   render();
-  const res = await modal({ title: 'Insert citation', body, wide: true, buttons: [{ label: 'Cancel', value: null }, { label: 'Insert', value: 'ok', cls: 'primary' }] });
+  const res = await modal({ title: L('Zitat einfügen', 'Insert citation'), body, wide: true, buttons: [{ label: L('Abbrechen', 'Cancel'), value: null }, { label: L('Einfügen', 'Insert'), value: 'ok', cls: 'primary' }] });
   if (!res) return;
   const cmd = body.querySelector('#cd-cmd').value;
   await ensureTexEditor();
@@ -1295,16 +1645,16 @@ async function citeDialog() {
 const FMT = {
   bold: () => wrap('\\textbf{', '}'),
   italic: () => wrap('\\textit{', '}'),
-  section: () => insertSnippet('\\\\section{${1:Title}}\n$0'),
+  section: () => insertSnippet(`\\\\section{\${1:${L('Titel', 'Title')}}}\n$0`),
   itemize: () => insertSnippet('\\\\begin{itemize}\n\t\\\\item $0\n\\\\end{itemize}'),
   enumerate: () => insertSnippet('\\\\begin{enumerate}\n\t\\\\item $0\n\\\\end{enumerate}'),
   math: (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     contextMenu(r.left, r.bottom + 4, [
-      { label: 'Inline math  $…$', icon: 'sigma', action: () => wrap('$', '$') },
-      { label: 'Numbered equation', icon: 'sigma', action: () => insertSnippet('\\\\begin{equation}\n\t${1:E = mc^2}\n\t\\\\label{eq:${2:label}}\n\\\\end{equation}\n$0') },
-      { label: 'Unnumbered display math  \\[…\\]', icon: 'sigma', action: () => insertSnippet('\\\\[\n\t$1\n\\\\]\n$0') },
-      { label: 'Aligned equations', icon: 'sigma', action: () => insertSnippet('\\\\begin{align}\n\t${1:a} &= ${2:b} \\\\\\\\\n\t${3:c} &= ${4:d}\n\\\\end{align}\n$0') },
+      { label: L('Formel im Text  $…$', 'Inline math  $…$'), icon: 'sigma', action: () => wrap('$', '$') },
+      { label: L('Nummerierte Gleichung', 'Numbered equation'), icon: 'sigma', action: () => insertSnippet('\\\\begin{equation}\n\t${1:E = mc^2}\n\t\\\\label{eq:${2:label}}\n\\\\end{equation}\n$0') },
+      { label: L('Abgesetzte Formel ohne Nummer  \\[…\\]', 'Unnumbered display math  \\[…\\]'), icon: 'sigma', action: () => insertSnippet('\\\\[\n\t$1\n\\\\]\n$0') },
+      { label: L('Ausgerichtete Gleichungen', 'Aligned equations'), icon: 'sigma', action: () => insertSnippet('\\\\begin{align}\n\t${1:a} &= ${2:b} \\\\\\\\\n\t${3:c} &= ${4:d}\n\\\\end{align}\n$0') },
     ]);
   },
   figure: () => figureDialog(),
@@ -1314,9 +1664,10 @@ const FMT = {
   ref: () => {
     if (insertSnippet('\\\\ref{$0}')) editor.trigger('folio', 'editor.action.triggerSuggest', {});
   },
-  link: () => insertSnippet('\\\\href{${1:https://}}{${2:link text}}$0'),
+  link: () => insertSnippet(`\\\\href{\${1:https://}}{\${2:${L('Linktext', 'link text')}}}$0`),
   lab: () => openLab(),
   import: () => openImport(),
+  manager: () => openManager().catch((e) => toast(e.message, 'error', 8000)),
 };
 document.querySelectorAll('[data-fmt]').forEach((b) => {
   b.onclick = (e) => FMT[b.dataset.fmt](e);
@@ -1331,13 +1682,32 @@ async function reloadFromDisk(prefix) {
       const r = await api('GET', fileUrl(projectId, p), undefined, { raw: true });
       e.model.setValue(await r.text());
       e.savedVersion = e.model.getVersionId();
+      e.version = r.headers.get('X-Folio-Version');
     } catch {
       /* file gone */
     }
   }
   updateSaveState();
 }
-initLab({
+/** After the file list was refreshed: open files that changed on disk (another tab, a result sent from a module) and
+ *  have no unsaved edits here are read again. Files with unsaved edits are left; their next save asks. */
+async function reloadChanged() {
+  for (const [p, e] of models) {
+    const now = versionInList(p);
+    if (!now || !e.version || now === e.version || e.model.isDisposed() || e.saving || e.model.getVersionId() !== e.savedVersion) continue;
+    try {
+      const s = await readServerFile(p);
+      e.model.setValue(s.text);
+      e.savedVersion = e.model.getVersionId();
+      e.version = s.version;
+      toast(L(`${p} neu geladen: sie wurde anderswo geändert`, `Reloaded ${p}: it was changed elsewhere`));
+    } catch {
+      /* gone: the next save explains */
+    }
+  }
+  updateSaveState();
+}
+const labContext = {
   projectId,
   project: () => project,
   monaco: () => monaco,
@@ -1345,6 +1715,7 @@ initLab({
   insertSnippet,
   snipEsc,
   ensurePackage,
+  figurePlan,
   ensureTexEditor,
   getModel,
   refreshFiles,
@@ -1352,50 +1723,93 @@ initLab({
   texFiles: () => files.filter((f) => f.type === 'file' && /\.tex$/i.test(f.path)).map((f) => f.path),
   save,
   forget,
+};
+initLab(labContext);
+initManager({
+  ...labContext,
+  openFile,
+  compile: () => compile(),
+  patchProject: async (patch) => {
+    project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, patch)) };
+    return project;
+  },
 });
 initImport({ projectId, refreshFiles, openLab });
+initTools({
+  projectId,
+  monaco: () => monaco,
+  languageFor,
+  openFile,
+  refreshFiles,
+  reloadFromDisk,
+  saveAll: () => saveAll(),
+  /** Current text of a file: the open model (with unsaved edits) or the saved file. */
+  currentText: async (p) => (models.has(p) ? models.get(p).model.getValue() : (await readServerFile(p)).text),
+});
+initWordCount($('#wc-state'));
+window.addEventListener('keydown', (e) => {
+  // Ctrl+Shift+F outside the editor (inside it Monaco's own action handles the same keys)
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'F' || e.key === 'f') && !document.querySelector('.modal-backdrop')) {
+    e.preventDefault();
+    openSearch();
+  }
+});
+$('#btn-search').onclick = () => openSearch();
 
 // ---------------------------------------------------------------- settings
+// Files the hub generates (earlier revisions of a result, removed results, the bin) are never a main document.
+const GENERATED_TEX = /(^|\/)lab\/(_removed|_unreadable)\/|(^|\/)lab\/[^/]+\/history\/|(^|\/)(trash|file-history)\//;
 $('#btn-settings').onclick = async () => {
-  const texFiles = files.filter((f) => f.type === 'file' && /\.tex$/i.test(f.path));
+  const texFiles = files.filter((f) => f.type === 'file' && /\.tex$/i.test(f.path) && (!GENERATED_TEX.test(f.path) || f.path === project.mainFile));
+  const spellUi = spell.settingsBlock(await spell.loadStatus().catch(() => null), { path: /\.tex$/i.test(activePath || '') ? activePath : null });
   const theme = localStorage.getItem('folio.theme') || 'system';
   const body = h(`<div>
     <div class="grid2">
       <label class="field"><span>Compiler</span><select class="input" id="s-engine">
         ${Object.entries(ENGINE_NAMES).map(([k, v]) => `<option value="${k}" ${k === project.engine ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label class="field"><span>Main document</span><select class="input" id="s-main">
+      <label class="field"><span>${esc(L('Hauptdokument', 'Main document'))}</span><select class="input" id="s-main">
         ${texFiles.map((f) => `<option ${f.path === project.mainFile ? 'selected' : ''}>${esc(f.path)}</option>`).join('')}</select></label>
     </div>
-    <div class="hint" style="margin:-6px 0 12px">Use XeLaTeX or LuaLaTeX for system fonts (fontspec) and full Unicode.</div>
-    <label class="check"><input type="checkbox" id="s-shell" ${project.shellEscape ? 'checked' : ''}><span>Enable shell-escape
-      <div class="hint">Needed by minted, gnuplot plots, the svg package and externalised TikZ. Only enable for documents you trust: it lets LaTeX run programs on your computer.</div></span></label>
-    <label class="check"><input type="checkbox" id="s-auto" ${settings.autoCompile ? 'checked' : ''}><span>Auto-compile after edits</span></label>
+    <div class="hint" style="margin:-6px 0 12px">${esc(L('XeLaTeX oder LuaLaTeX für Systemschriften (fontspec) und volles Unicode verwenden.', 'Use XeLaTeX or LuaLaTeX for system fonts (fontspec) and full Unicode.'))}</div>
+    <label class="check"><input type="checkbox" id="s-shell" ${project.shellEscape ? 'checked' : ''}><span>${esc(L('Shell-Escape aktivieren', 'Enable shell-escape'))}
+      <div class="hint">${esc(L('Nötig für minted, gnuplot-Diagramme, das svg-Paket und ausgelagertes TikZ. Nur für Dokumente aktivieren, denen du vertraust: LaTeX darf dann Programme auf deinem Rechner starten.', 'Needed by minted, gnuplot plots, the svg package and externalised TikZ. Only enable for documents you trust: it lets LaTeX run programs on your computer.'))}</div></span></label>
+    <label class="check"><input type="checkbox" id="s-dedupe" ${project.methodsDedupe !== false ? 'checked' : ''}><span>${esc(L('Wiederholte Methoden kürzen', 'Shorten repeated methods'))}
+      <div class="hint">${esc(L('Sätze, die einem früheren Ergebnis gleichen, werden im PDF durch einen Verweis darauf ersetzt. Deine Dateien behalten den vollen Text.', 'Sentences that are identical to an earlier result are replaced by a reference to it in the PDF. Your files keep the full text.'))}</div></span></label>
+    <label class="check"><input type="checkbox" id="s-auto" ${settings.autoCompile ? 'checked' : ''}><span>${esc(L('Nach Änderungen automatisch kompilieren', 'Auto-compile after edits'))}</span></label>
     <div class="grid2">
-      <label class="field"><span>Editor font size</span><input class="input" type="number" min="10" max="28" id="s-font" value="${settings.fontSize}"></label>
-      <label class="field"><span>Theme</span><select class="input" id="s-theme">
-        ${['system', 'light', 'dark'].map((t) => `<option ${t === theme ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="field"><span>${esc(L('Schriftgrösse im Editor', 'Editor font size'))}</span><input class="input" type="number" min="10" max="28" id="s-font" value="${settings.fontSize}"></label>
+      <label class="field"><span>${esc(L('Darstellung', 'Theme'))}</span><select class="input" id="s-theme">
+        ${[['system', L('System', 'system')], ['light', L('hell', 'light')], ['dark', L('dunkel', 'dark')]].map(([t, n]) => `<option value="${t}" ${t === theme ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     </div>
-    <label class="check"><input type="checkbox" id="s-wrap" ${settings.wordWrap ? 'checked' : ''}><span>Wrap long lines</span></label>
-    <div class="row" style="margin-top:6px"><button class="btn" id="s-clean">${icon('broom')}Clear cached build files</button>
-      <span class="hint">${texStatus?.found ? `TeX: ${esc(texStatus.distribution)}` : 'No TeX distribution found'}</span></div></div>`);
+    <div class="grid2">
+      <label class="field"><span>${esc(L('Sprache', 'Language'))}</span><select class="input" id="s-lang">
+        <option value="de" ${lang() === 'de' ? 'selected' : ''}>Deutsch</option><option value="en" ${lang() === 'en' ? 'selected' : ''}>English</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="s-wrap" ${settings.wordWrap ? 'checked' : ''}><span>${esc(L('Lange Zeilen umbrechen', 'Wrap long lines'))}</span></label>
+    <div class="row" style="margin-top:6px"><button class="btn" id="s-clean">${icon('broom')}${esc(L('Zwischengespeicherte Build-Dateien löschen', 'Clear cached build files'))}</button>
+      <span class="hint">${texStatus?.found ? `TeX: ${esc(texStatus.distribution)}` : esc(L('Keine TeX-Distribution gefunden', 'No TeX distribution found'))}</span></div></div>`);
+  body.insertBefore(spellUi.el, body.querySelector('#s-clean').parentElement);
   body.querySelector('#s-clean').onclick = async () => {
     await api('POST', `/api/projects/${projectId}/clean`);
-    toast('Build cache cleared');
+    toast(L('Build-Cache geleert', 'Build cache cleared'));
   };
-  const res = await modal({ title: 'Settings', body, buttons: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', cls: 'primary' }] });
+  const res = await modal({ title: L('Einstellungen', 'Settings'), body, buttons: [{ label: L('Abbrechen', 'Cancel'), value: null }, { label: L('Speichern', 'Save'), value: 'ok', cls: 'primary' }] });
   if (!res) return;
   const patch = {
     engine: body.querySelector('#s-engine').value,
     shellEscape: body.querySelector('#s-shell').checked,
+    methodsDedupe: body.querySelector('#s-dedupe').checked,
   };
   const main = body.querySelector('#s-main').value;
   if (main) patch.mainFile = main;
-  const changed = patch.engine !== project.engine || patch.shellEscape !== project.shellEscape || patch.mainFile !== project.mainFile;
+  const changed = patch.engine !== project.engine || patch.shellEscape !== project.shellEscape || patch.mainFile !== project.mainFile
+    || patch.methodsDedupe !== (project.methodsDedupe !== false);
   try {
     project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, patch)) };
   } catch (e) {
     toast(e.message, 'error');
   }
+  await spellUi.apply();
   settings.autoCompile = body.querySelector('#s-auto').checked;
   settings.fontSize = Math.max(10, Math.min(28, +body.querySelector('#s-font').value || 14));
   settings.wordWrap = body.querySelector('#s-wrap').checked;
@@ -1406,11 +1820,23 @@ $('#btn-settings').onclick = async () => {
   applyTheme(body.querySelector('#s-theme').value);
   themeIcon();
   tree.setFiles(files, project.mainFile);
+  const newLang = body.querySelector('#s-lang').value;
+  if (newLang !== lang()) {
+    // the pages are built once in one language: save everything, then reload in the other
+    await saveAll({ explicit: true });
+    setLang(newLang);
+    location.reload();
+    return;
+  }
   if (changed) compile();
 };
 
-$('#btn-download').onclick = () => {
-  if (!lastResult?.pdf && !pdf.numPages) return toast('Compile the document first');
+// an export fixes the current revision of every result in the report (Q22 a); the download itself changes nothing
+const issueExport = (how) => api('POST', `/api/projects/${projectId}/issue`, { how }).catch(() => {});
+$('#btn-download').onclick = async () => {
+  if (!lastResult?.pdf && !pdf.numPages) return toast(L('Kompiliere zuerst das Dokument', 'Compile the document first'));
+  if (lastResult && !lastResult.pdf && lastResult.stalePdf && !(await confirmBox(L('Älteres PDF herunterladen', 'Download older PDF'), L('Der letzte Lauf ist fehlgeschlagen, dieses PDF zeigt deinen neuesten Text nicht. Trotzdem herunterladen?', 'The last compile failed, so this PDF does not show your latest text. Download it anyway?'), { okLabel: L('Herunterladen', 'Download') }))) return;
+  await issueExport('pdf');
   location.href = `/api/projects/${projectId}/output.pdf?download=1`;
 };
 // two kinds of ZIP. The Folio project re-imports into Folio; the portable one works in any LaTeX project.
@@ -1421,12 +1847,13 @@ function portablePrefix(name) {
   return p.slice(0, 24).replace(/-+$/, '') || 'bericht';
 }
 async function downloadPortable() {
-  const prefix = await prompt('Portable LaTeX (.zip)', 'Prefix for the folder, labels and citation keys', portablePrefix(project.name), {
-    okLabel: 'Download',
-    hint: 'The ZIP holds one folder with the text, a preamble, the references (biblatex and BibTeX) and only the files the text uses. README.txt lists the lines another LaTeX project needs.',
+  const prefix = await prompt(L('Portables LaTeX (.zip)', 'Portable LaTeX (.zip)'), L('Präfix für Ordner, Labels und Zitatschlüssel', 'Prefix for the folder, labels and citation keys'), portablePrefix(project.name), {
+    okLabel: L('Herunterladen', 'Download'),
+    hint: L('Das ZIP enthält einen Ordner mit dem Text, einem Vorspann, den Quellen (biblatex und BibTeX) und nur den Dateien, die der Text verwendet. README.txt nennt die Zeilen, die ein anderes LaTeX-Projekt braucht.', 'The ZIP holds one folder with the text, a preamble, the references (biblatex and BibTeX) and only the files the text uses. README.txt lists the lines another LaTeX project needs.'),
   });
   if (prefix == null) return;
   try {
+    await issueExport('zip');
     const r = await fetch(`/api/projects/${projectId}/zip?portable=1&prefix=${encodeURIComponent(prefix)}`);
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Export failed (${r.status})`);
     const cd = r.headers.get('Content-Disposition') || '';
@@ -1444,8 +1871,8 @@ async function downloadPortable() {
 $('#btn-zip').onclick = (e) => {
   const r = e.currentTarget.getBoundingClientRect();
   contextMenu(r.left, r.bottom + 4, [
-    { label: 'Folio project (.zip)', icon: 'folder', action: () => (location.href = `/api/projects/${projectId}/zip`) },
-    { label: 'Portable LaTeX for other projects (.zip) …', icon: 'download', action: downloadPortable },
+    { label: L('Folio-Projekt mit Einstellungen (.zip, Backup)', 'Folio project with settings (.zip, backup)'), icon: 'folder', action: async () => (await issueExport('zip'), (location.href = `/api/projects/${projectId}/zip`)) },
+    { label: L('Portables LaTeX für andere Projekte (.zip) …', 'Portable LaTeX for other projects (.zip) …'), icon: 'download', action: downloadPortable },
   ]);
 };
 
@@ -1462,7 +1889,7 @@ document.addEventListener('keydown', (e) => {
   try {
     await loadProject();
   } catch (e) {
-    document.body.innerHTML = `<div class="empty" style="margin:15vh auto;max-width:440px"><h3>Project not found</h3><p>${esc(e.message)}</p><a class="btn primary" href="/">Back to projects</a></div>`;
+    document.body.innerHTML = `<div class="empty" style="margin:15vh auto;max-width:440px"><h3>${esc(L('Projekt nicht gefunden', 'Project not found'))}</h3><p>${esc(e.message)}</p><a class="btn primary" href="/">${esc(L('Zurück zu den Projekten', 'Back to projects'))}</a></div>`;
     return;
   }
   updateLogsButton();
@@ -1470,12 +1897,20 @@ document.addEventListener('keydown', (e) => {
   tree.setFiles(files, project.mainFile);
   api('GET', '/api/status').then((s) => {
     texStatus = s.tex;
-    if (!s.tex.found) toast('No TeX distribution found — run setup.ps1, then restart Folio.', 'error', 10000);
+    if (!s.tex.found) toast(L('Keine TeX-Distribution gefunden — setup.ps1 ausführen und Folio neu starten.', 'No TeX distribution found — run setup.ps1, then restart Folio.'), 'error', 10000);
   });
   scheduleSymbols(0);
 
   monaco = await loadMonaco();
   createEditor();
+  spell.initSpell({
+    monaco,
+    editor,
+    projectId,
+    activePath: () => activePath,
+    setSpell: (sp) => (project = { ...project, spell: sp }),
+    patchProject: async (patch) => (project = { ...project, ...(await api('PATCH', `/api/projects/${projectId}`, patch)) }),
+  });
   themeIcon();
 
   const last = store(`last.${projectId}`);
@@ -1484,13 +1919,14 @@ document.addEventListener('keydown', (e) => {
   else {
     $('#monaco').classList.add('hidden');
     $('#preview').classList.remove('hidden');
-    $('#preview').innerHTML = '<div class="welcome">This project is empty. Create or upload a file to start.</div>';
+    $('#preview').innerHTML = `<div class="welcome">${esc(L('Dieses Projekt ist leer. Lege eine Datei an oder lade eine hoch.', 'This project is empty. Create or upload a file to start.'))}</div>`;
   }
 
-  if (project.build?.pdf) {
+  if (project.build?.pdf || project.build?.stalePdf) {
     try {
       await pdf.load(`/api/projects/${projectId}/output.pdf?b=${project.build.buildId}`);
       $('#pdf-empty').classList.add('hidden');
+      showStale(project.build.pdf ? null : project.build.stalePdf);
     } catch {
       /* stale */
     }
@@ -1499,7 +1935,7 @@ document.addEventListener('keydown', (e) => {
 
   // Results may arrive from an analysis tab at any time: pick up new files when this tab comes back.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refreshFiles().catch(() => {});
+    if (document.visibilityState === 'visible') refreshFiles().then(reloadChanged).catch(() => {});
   });
   // Opened from an analysis ("Open report"): show the results that were just sent.
   const labSlug = new URLSearchParams(location.search).get('lab');

@@ -535,6 +535,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(len(q["items"]), 1)
         code, q = self.post("/api/equations/save", {"item": {"sym": "1x", "expr": "2"}})
         self.assertEqual(code, 400)
+        code, q = self.post("/api/equations/save", {"item": {"sym": "bad1", "expr": "L1 +* ("}})    # Schreibfehler
+        self.assertEqual(code, 400)
+        self.assertIn("nicht lesbar", q["error"])
         # Bericht
         code, b = self.post("/api/bundle", {"items": [{"id": iid, "state": {"calib": True}}]})
         self.assertEqual(code, 200, b)

@@ -10,8 +10,8 @@ const fsp = fs.promises;
 const path = require('path');
 const http = require('http');
 const net = require('net');
-const { spawn, spawnSync } = require('child_process');
-const { ROOT, HttpError } = require('./util');
+const { spawn, spawnSync, execFile } = require('child_process');
+const { ROOT, HttpError, withLock, readJsonFile, writeJsonAtomic } = require('./util');
 
 const MODULES_DIR = path.join(ROOT, 'modules');
 const SDK_PY = path.join(ROOT, 'sdk', 'python');
@@ -127,7 +127,121 @@ function probe(port, p) {
   });
 }
 
-async function start(m) {
+// ---- process bookkeeping: outputs/.pids.json lists the module processes of every running hub, so a hub that was
+// killed (crash, taskkill /F, power loss) can end the orphans it left behind instead of leaving stale module code
+// running on old ports.
+const PID_FILE = path.join(OUTPUTS_DIR, '.pids.json');
+
+async function pidFile(update) {
+  return withLock('pids', async () => {
+    const data = (await readJsonFile(PID_FILE)) || {};
+    if (!data.hubs || typeof data.hubs !== 'object') data.hubs = {};
+    const r = update ? update(data) : null;
+    if (update) {
+      await fsp.mkdir(OUTPUTS_DIR, { recursive: true });
+      await writeJsonAtomic(PID_FILE, data, 1).catch(() => {});
+    }
+    return r === undefined ? data : r || data;
+  });
+}
+const recordPid = (id, info) => pidFile((d) => ((d.hubs[process.pid] = d.hubs[process.pid] || {})[id] = info)).catch(() => {});
+const forgetPid = (id, pid) =>
+  pidFile((d) => {
+    const mine = d.hubs[process.pid];
+    if (mine && mine[id] && mine[id].pid === pid) delete mine[id];
+    if (mine && !Object.keys(mine).length) delete d.hubs[process.pid];
+  }).catch(() => {});
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+/** Command line of a process, or null when it does not exist. */
+function commandLineOf(pid) {
+  return new Promise((resolve) => {
+    const [cmd, args] =
+      process.platform === 'win32'
+        ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${+pid}').CommandLine`]]
+        : ['ps', ['-o', 'args=', '-p', String(+pid)]];
+    execFile(cmd, args, { windowsHide: true, timeout: 15000 }, (err, out) => resolve(err ? null : String(out).trim() || null));
+  });
+}
+
+function killTree(proc) {
+  if (!proc || proc.exitCode !== null) return;
+  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => {});
+  else proc.kill('SIGTERM');
+}
+function killPidSync(pid) {
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, timeout: 8000 });
+    else process.kill(pid, 'SIGTERM');
+  } catch {
+    /* gone */
+  }
+}
+
+let reclaimed = null;
+/** End module processes left by a hub that no longer runs. A process is only touched when its command line still
+ *  names the module's outputs folder (a reused PID of some other program is left alone). Returns the PIDs ended. */
+function reclaimStale() {
+  if (!reclaimed) {
+    reclaimed = (async () => {
+      const ended = [];
+      const data = await pidFile();
+      const drop = [];
+      for (const [hub, mods] of Object.entries(data.hubs)) {
+        if (+hub === process.pid || alive(+hub)) continue; // a hub that is still running owns its modules
+        for (const [id, info] of Object.entries(mods || {})) {
+          if (!info || !info.pid || !alive(info.pid)) continue;
+          const cl = await commandLineOf(info.pid);
+          if (cl && info.marker && cl.toLowerCase().includes(String(info.marker).toLowerCase())) {
+            killPidSync(info.pid);
+            ended.push({ id, pid: info.pid });
+          }
+        }
+        drop.push(hub);
+      }
+      if (drop.length) await pidFile((d) => drop.forEach((h) => delete d.hubs[h])).catch(() => {});
+      if (ended.length) console.log(`  Ended ${ended.length} module process(es) left by an earlier run: ${ended.map((e) => e.id).join(', ')}`);
+      return ended;
+    })().catch(() => []);
+  }
+  return reclaimed;
+}
+
+// ---- code stamp: a module whose files changed since it started is restarted on the next request
+const STAMP_SKIP = /^(tests?|__pycache__|node_modules|\.git|outputs?)$/i;
+async function stampDir(dir, depth, acc) {
+  for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (STAMP_SKIP.test(e.name)) continue;
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      if (depth < 4) await stampDir(abs, depth + 1, acc);
+    } else if (/\.(py|json)$/i.test(e.name)) {
+      const st = await fsp.stat(abs).catch(() => null);
+      if (st) {
+        acc.n++;
+        acc.t = Math.max(acc.t, Math.round(st.mtimeMs));
+        acc.s += st.size;
+      }
+    }
+  }
+}
+async function codeStamp(m) {
+  const acc = { n: 0, t: 0, s: 0 };
+  await stampDir(m.dir, 0, acc);
+  await stampDir(SDK_PY, 0, acc);
+  return `${acc.n}:${acc.t}:${acc.s}`;
+}
+const STAMP_EVERY_MS = 5000;
+
+async function start(m, entry) {
   const rt = m.runtime;
   if (!rt) throw new HttpError(400, `Module "${m.id}" has no runtime`);
   let cmd;
@@ -144,6 +258,8 @@ async function start(m) {
   const port = await freePort();
   const outputs = path.join(OUTPUTS_DIR, m.id);
   await fsp.mkdir(outputs, { recursive: true });
+  entry.stamp = await codeStamp(m);
+  entry.stampAt = Date.now();
   const subst = (a) => String(a).replace('{port}', port).replace('{outputs}', outputs).replace('{module}', m.dir);
   const args = [...pre, ...(rt.args || []).map(subst)];
   const env = {
@@ -155,8 +271,8 @@ async function start(m) {
     FOLIO_SUITE_DIR: require('./suite').SUITE_DIR,
   };
   const proc = spawn(cmd, args, { cwd: path.resolve(m.dir, rt.cwd || '.'), env, windowsHide: true });
-  const entry = { proc, port, state: 'starting', error: null, log: [] };
-  running.set(m.id, entry);
+  entry.proc = proc;
+  entry.port = port;
   const keep = (buf) => {
     for (const line of buf.toString('utf8').split(/\r?\n/)) {
       if (!line.trim()) continue;
@@ -167,10 +283,14 @@ async function start(m) {
   };
   proc.stdout.on('data', keep);
   proc.stderr.on('data', keep);
+  proc.stdout.on('error', () => {});
+  proc.stderr.on('error', () => {});
+  if (proc.pid) recordPid(m.id, { pid: proc.pid, port, marker: outputs, started: new Date().toISOString() });
 
-  entry.ready = new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     let done = false;
     proc.on('exit', (code) => {
+      forgetPid(m.id, proc.pid);
       entry.state = 'stopped';
       if (!done) {
         done = true;
@@ -200,39 +320,74 @@ async function start(m) {
           done = true;
           entry.state = 'error';
           entry.error = 'start timed out';
-          proc.kill();
+          killTree(proc);
           return reject(new HttpError(504, `Module "${m.id}" did not answer within ${START_TIMEOUT / 1000} s`));
         }
         await new Promise((r) => setTimeout(r, 200));
       }
     })();
   });
-  return entry.ready;
 }
 
-/** Port of the running module, starting it if needed. */
+/** Port of the running module, starting it if needed. The slot in `running` is taken before the first await, so
+ *  parallel first requests (the module page and its API calls, the dashboard) share one start and one process. */
 async function ensure(id) {
+  await reclaimStale();
   const r = running.get(id);
-  if (r && r.state !== 'error' && r.state !== 'stopped') return r.ready;
-  const m = await get(id);
-  if (m.status !== 'ready') throw new HttpError(409, `Module "${m.name}" is ${m.status}`);
-  return start(m);
+  if (r && (r.state === 'starting' || r.state === 'running')) {
+    if (r.state === 'running' && Date.now() - r.stampAt > STAMP_EVERY_MS) {
+      r.stampAt = Date.now();
+      const m = await get(id).catch(() => null);
+      const now = m ? await codeStamp(m).catch(() => r.stamp) : r.stamp;
+      if (now !== r.stamp && running.get(id) === r) {
+        console.log(`  [${id}] files changed since the module started: restarting it`);
+        running.delete(id);
+        killTree(r.proc);
+        return ensure(id);
+      }
+    }
+    return r.ready;
+  }
+  const entry = { proc: null, port: null, state: 'starting', error: null, log: [], ready: null, stamp: '', stampAt: Date.now() };
+  running.set(id, entry);
+  entry.ready = (async () => {
+    try {
+      const m = await get(id);
+      if (m.status !== 'ready') throw new HttpError(409, `Module "${m.name}" is ${m.status}`);
+      return await start(m, entry);
+    } catch (e) {
+      entry.state = 'error';
+      entry.error = entry.error || e.message;
+      throw e;
+    }
+  })();
+  entry.ready.catch(() => {});
+  return entry.ready;
 }
 
 function stop(id) {
   const r = running.get(id);
   if (!r) return false;
   running.delete(id);
-  try {
-    r.proc.kill();
-  } catch {
-    /* already gone */
-  }
+  killTree(r.proc);
   return true;
 }
 
 function stopAll() {
-  for (const id of [...running.keys()]) stop(id);
+  for (const [id, r] of [...running.entries()]) {
+    running.delete(id);
+    if (r.proc && r.proc.pid && r.proc.exitCode === null) killPidSync(r.proc.pid);
+  }
+  try {
+    // forget this hub's entry (sync: the process is exiting)
+    const d = JSON.parse(fs.readFileSync(PID_FILE, 'utf8'));
+    if (d.hubs && d.hubs[process.pid]) {
+      delete d.hubs[process.pid];
+      fs.writeFileSync(PID_FILE, JSON.stringify(d));
+    }
+  } catch {
+    /* no file */
+  }
 }
 process.on('exit', stopAll);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) {
@@ -241,7 +396,6 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) {
     process.exit(0);
   });
 }
-
 // ---------------------------------------------------------------- calls and proxy
 /** JSON POST to a module endpoint (used by the hub, e.g. for Refresh). */
 async function call(id, p, body) {
@@ -287,12 +441,26 @@ async function proxy(req, res, id, rest, search) {
       res.writeHead(ur.statusCode, h);
       ur.pipe(res);
       ur.on('end', resolve);
-      ur.on('error', reject);
+      // the module died mid-answer: end what the browser got instead of leaving it hanging
+      ur.on('error', () => {
+        res.destroy();
+        resolve();
+      });
+      ur.on('aborted', () => {
+        res.destroy();
+        resolve();
+      });
     });
     up.setTimeout(300000, () => up.destroy(new HttpError(504, `Module "${id}" timed out`)));
     up.on('error', (e) => reject(e.status ? e : new HttpError(502, `Module "${id}" unreachable: ${e.message}`)));
+    // the browser left (tab closed, request cancelled): stop the upstream request too
+    res.on('close', () => {
+      if (!res.writableFinished) up.destroy();
+      resolve();
+    });
+    req.on('error', () => up.destroy());
     req.pipe(up);
   });
 }
 
-module.exports = { MODULES_DIR, OUTPUTS_DIR, list, get, publicInfo, ensure, stop, stopAll, call, proxy, findPython };
+module.exports = { MODULES_DIR, OUTPUTS_DIR, list, get, publicInfo, ensure, stop, stopAll, call, proxy, findPython, reclaimStale };

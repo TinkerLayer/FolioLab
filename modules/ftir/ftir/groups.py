@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from labcalc.irbands import TABLE  # noqa: E402  (A6: Tabelle liegt im SDK, gemeinsam mit dem Elementrechner)
-
-_T = {t[0]: t for t in TABLE}
+from labcalc.irbands import _ID as _T  # noqa: E402  (A6: Tabelle liegt im SDK; eigene Banden kommen aus der Bibliothek)
+from labcalc.irbands import TABLE  # noqa: E402
 
 LEVEL = {"s": 0.15, "m": 0.06, "w": 0.03, "v": 0.03}
 

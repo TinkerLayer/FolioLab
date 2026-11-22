@@ -10,7 +10,7 @@
  },
  "files": {
   "data/messdaten.csv": {
-   "first": "0,0,0,3.67083e-17,elastisch",
+   "first": "0,0,0,0,elastisch",
    "header": "t_s,F_N,sigma_MPa,eps_pct,phase",
    "last": "72.03,0.06,0.3,12.005,Bruch",
    "rows": 481,
@@ -25,7 +25,7 @@
    "type": "png"
   },
   "fig/feld.pdf": {
-   "size": 57940,
+   "size": 57945,
    "type": "pdf"
   },
   "fig/feld.png": {
@@ -41,19 +41,11 @@
    "type": "png"
   },
   "fig/linear.pdf": {
-   "size": 24871,
+   "size": 24858,
    "type": "pdf"
   },
   "fig/linear.png": {
-   "size": 34273,
-   "type": "png"
-  },
-  "fig/probe.pdf": {
-   "size": 7146,
-   "type": "pdf"
-  },
-  "fig/probe.png": {
-   "size": 3534,
+   "size": 34295,
    "type": "png"
   },
   "fig/verlauf.pdf": {
@@ -85,6 +77,11 @@
     "Plastische Dehnung bei Höchstkraft $A_g$ & 8,78\\,\\% \\\\",
     "Gesamtdehnung beim Bruch $A_t$ & 12,00\\,\\% \\\\",
     "Bruchdehnung $A$ ($A_t$ ohne elastischen Anteil) & 11,83\\,\\% \\\\",
+    "Dehngrenze $R_{p0,2}$ & 108\\,MPa \\\\",
+    "Gesamtdehnungsgrenze $R_{t0,5}$ & 111\\,MPa \\\\",
+    "Verfestigungsexponent $n$ & 0,096 \\\\",
+    "Wahre Spannung bei Höchstkraft & 152\\,MPa \\\\",
+    "Wahre Dehnung bei Höchstkraft & 8,60\\,\\% \\\\",
     "Steigung linearer Abschnitt & 23,333\\,N/s \\\\",
     "Bestimmtheitsmaß $R^2$ & 1,00000 \\\\",
     "\\bottomrule",
@@ -211,6 +208,38 @@
     "   \"of\": \"referenz\"",
     "  },",
     "  {",
+    "   \"id\": \"s14\",",
+    "   \"title\": \"Die Dehngrenze ist die Spannung am ersten …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s14.tex\",",
+    "   \"of\": \"dehngrenze\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s15\",",
+    "   \"title\": \"Die Dehnung stammt aus der an der …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s15.tex\",",
+    "   \"of\": \"dehngrenze\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s16\",",
+    "   \"title\": \"Wahre Spannung (1+) und wahre Dehnung (1+) …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s16.tex\",",
+    "   \"of\": \"verfestigung\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s17\",",
+    "   \"title\": \"Der Verfestigungsexponent n ist die Steigung von …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s17.tex\",",
+    "   \"of\": \"verfestigung\"",
+    "  },",
+    "  {",
     "   \"id\": \"software\",",
     "   \"title\": \"Software\",",
     "   \"short\": true,",
@@ -224,13 +253,13 @@
   },
   "methods/kurz.tex": {
    "lines": [
-    "Ausgewertet wurde der Datensatz ,,Synthetische Kurve`` (Version 1) \\cite{data-zugversuch-synthetische-kurve} einer Probe Manuell, b = --, Dicke -- mit den Spalten Spannung [MPa] und Dehnung [\\%]; Software: Folio Lab, Modul Zugversuch, Version <version>~\\cite{folio-lab-zugversuch}."
+    "Ausgewertet wurde der Datensatz ,,Synthetische Kurve`` (Version 1) \\cite{data-zugversuch-synthetische-kurve} einer Probe Manuell mit den Spalten Spannung [MPa] und Dehnung [\\%]; Software: Folio Lab, Modul Zugversuch, Version <version>~\\cite{folio-lab-zugversuch}."
    ],
    "type": "tex"
   },
   "methods/s1.tex": {
    "lines": [
-    "Ausgewertet wurde der Datensatz ,,Synthetische Kurve`` (Version 1) \\cite{data-zugversuch-synthetische-kurve} einer Probe Manuell, b = --, Dicke -- mit den Spalten Spannung [MPa] und Dehnung [\\%]."
+    "Ausgewertet wurde der Datensatz ,,Synthetische Kurve`` (Version 1) \\cite{data-zugversuch-synthetische-kurve} einer Probe Manuell mit den Spalten Spannung [MPa] und Dehnung [\\%]."
    ],
    "type": "tex"
   },
@@ -248,13 +277,37 @@
   },
   "methods/s12.tex": {
    "lines": [
-    "Rangfolge der Kandidaten: zuerst nach Status, bei gleichem Status nach der Abweichung in $R_m$ bezogen auf den Wert des Werkstoffs; das Verhältnis von Maximum zu Fliessbeginn senkt nur den Status, weil der Fliessbeginn eine Schwelle und keine $R_{p0,2}$ ist."
+    "Rangfolge der Kandidaten: zuerst nach Status, bei gleichem Status nach der Abweichung in $R_m$ bezogen auf den Wert des Werkstoffs; das Verhältnis $R_m/R_{p0,2}$ der Messung senkt nur den Status, wenn es von dem des Werkstoffs abweicht."
    ],
    "type": "tex"
   },
   "methods/s13.tex": {
    "lines": [
     "Als Referenzwerkstoff dient EN AW-5052-H38 mit Sollwerten nach~\\cite{mat-en-aw-5052-h38}; diese Werte sind nicht gemessen."
+   ],
+   "type": "tex"
+  },
+  "methods/s14.tex": {
+   "lines": [
+    "Die Dehngrenze ist die Spannung am ersten Schnittpunkt der Kurve mit der Parallelen zur Ausgleichsgeraden im Abstand von 0,2\\,\\% Dehnung, $R_t$ die Spannung bei 0,5\\,\\% Gesamtdehnung~\\cite{iso6892-1}."
+   ],
+   "type": "tex"
+  },
+  "methods/s15.tex": {
+   "lines": [
+    "Die Dehnung stammt aus der an der Probe gemessenen Verlängerung und ist ab dem Fusspunkt der Ausgleichsgeraden gezählt; die Verfahrensbeschreibung ist nicht am Original der Norm geprüft."
+   ],
+   "type": "tex"
+  },
+  "methods/s16.tex": {
+   "lines": [
+    "Wahre Spannung $\\sigma(1+\\varepsilon)$ und wahre Dehnung $\\ln(1+\\varepsilon)$ gelten nur bis zur Höchstkraft (gleichmässige Dehnung)."
+   ],
+   "type": "tex"
+  },
+  "methods/s17.tex": {
+   "lines": [
+    "Der Verfestigungsexponent $n$ ist die Steigung von $\\ln\\sigma_w$ über $\\ln\\varepsilon_{w,pl}$ im Bereich der wahren plastischen Dehnung von 5,0 bis 8,4\\,\\%~\\cite{iso10275}; der Bereich ist eine Festlegung der Auswertung, das Verfahren ist nicht am Original der Norm geprüft."
    ],
    "type": "tex"
   },
@@ -331,7 +384,16 @@
     "@misc{iso6892-1,",
     "  title = {ISO 6892-1: Metallic materials -- Tensile testing -- Part 1: Method of test at room temperature},",
     "  author = {{ISO}},",
-    "  year = {2019}",
+    "  year = {2019},",
+    "  note = {Verfahren nicht am Original geprüft}",
+    "}",
+    "",
+    "@manual{iso10275,",
+    "  author = {{ISO}},",
+    "  title = {ISO 10275 Metallic materials -- Sheet and strip -- Determination of tensile strain hardening exponent},",
+    "  organization = {International Organization for Standardization},",
+    "  type = {Norm},",
+    "  note = {Verfahren für n; Ausgabejahr und Dehnungsbereich nicht am Original geprüft}",
     "}",
     "",
     "@misc{mat-en-aw-5052-h38,",
@@ -388,7 +450,7 @@
     "@misc{mat-en-aw-5052-h32,",
     "  title = {Werkstoffkennwerte EN AW-5052-H32},",
     "  howpublished = {Datenblatt},",
-    "  note = {Baetro, Aluminium 5052; Wertart: Rm unklar, Rp unklar}",
+    "  note = {Baetro, Aluminium 5052; Atlas Steels, Tech Note 14 (Rp0,2 mind. 130 MPa nach EN 485-2; ASTM B209M: 160 MPa); Wertart: Rm unklar, Rp Mindestwert}",
     "}",
     "",
     "@misc{mat-en-aw-5754-h22,",
@@ -406,13 +468,13 @@
     "@misc{mat-en-aw-5083-o-h111,",
     "  title = {Werkstoffkennwerte EN AW-5083-O/H111},",
     "  howpublished = {Datenblatt},",
-    "  note = {Righton Blackburns, 5083 O/H111 (Blech 0,2 bis 6,3 mm, Rp0,2 ab 125 MPa, Rm 275 bis 350 MPa); Wertart: Rm unklar, Rp unklar}",
+    "  note = {Righton Blackburns, 5083 O/H111 (Blech 0,2 bis 6,3 mm, Rp0,2 ab 125 MPa, Rm 275 bis 350 MPa); Gleich, EN AW-5083 H111 (E 70 GPa, typisch); Wertart: Rm unklar, Rp unklar}",
     "}",
     "",
     "@misc{mat-en-aw-6061-t6,",
     "  title = {Werkstoffkennwerte EN AW-6061-T6},",
-    "  howpublished = {Datenblatt},",
-    "  note = {Protolabs, Datenblatt 6061-T651/T6 (Rm 310, Rp0,2 276 MPa); Powertec, Aluminium 6061-T6 (E 68,9 GPa); Wertart: Rm unklar, Rp unklar}",
+    "  howpublished = {Datenblatt; A 12 \\% an 1/16-in-Blech (1,6 mm), 17 \\% an 0,5-in-Rundprobe (4D)},",
+    "  note = {Protolabs, Datenblatt 6061-T651/T6 (Rm 310, Rp0,2 276 MPa); Powertec, Aluminium 6061-T6 (E 68,9 GPa); Glemco, Aluminum 6061-T6 (E 68,9 GPa, A 12 \\% an 1/16-in-Blech, typisch nach Aluminum Association); Wertart: Rm unklar, Rp unklar}",
     "}",
     "",
     "@misc{mat-en-aw-6082-t6,",
@@ -463,13 +525,13 @@
   },
   "text-ergebnisse.tex": {
    "lines": [
-    "Die Probe erreichte eine Zugfestigkeit von \\labval{zugversuch-synthetische-kurve}{Rm} (Maximalkraft \\labval{zugversuch-synthetische-kurve}{Fmax} nach \\labval{zugversuch-synthetische-kurve}{tmax}). Der Fliessbeginn lag bei \\labval{zugversuch-synthetische-kurve}{yield}, das Verhältnis von Maximum zu Fliessbeginn bei \\labval{zugversuch-synthetische-kurve}{ratio}. Vom Maximum bis zum Bruch fiel die Last um \\labval{zugversuch-synthetische-kurve}{drop}; die Last blieb \\labval{zugversuch-synthetische-kurve}{hold} ohne Unterbrechung über \\labval{zugversuch-synthetische-kurve}{holdthr} des Maximums. Die Gesamtdehnung beim Bruch betrug $A_t = $ \\labval{zugversuch-synthetische-kurve}{At}, die Bruchdehnung nach Abzug des elastischen Anteils $A = $ \\labval{zugversuch-synthetische-kurve}{A}. Gegenüber dem Referenzwerkstoff EN AW-5052-H38 ($R_m = $ \\labval{zugversuch-synthetische-kurve}{refRm} \\cite{mat-en-aw-5052-h38}) weicht die Zugfestigkeit um \\labval{zugversuch-synthetische-kurve}{refdRm} ab. Eine Übereinstimmung in $R_m$ allein bestimmt den Werkstoff nicht. Der scheinbare Modul von \\labval{zugversuch-synthetische-kurve}{E} ist kein Werkstoffkennwert."
+    "Die Probe erreichte eine Zugfestigkeit von \\labval{zugversuch-synthetische-kurve}{Rm} (Maximalkraft \\labval{zugversuch-synthetische-kurve}{Fmax} nach \\labval{zugversuch-synthetische-kurve}{tmax}). Der Fliessbeginn lag bei \\labval{zugversuch-synthetische-kurve}{yield}, das Verhältnis von Maximum zu Fliessbeginn bei \\labval{zugversuch-synthetische-kurve}{ratio}. Vom Maximum bis zum Bruch fiel die Last um \\labval{zugversuch-synthetische-kurve}{drop}; die Last blieb \\labval{zugversuch-synthetische-kurve}{hold} ohne Unterbrechung über \\labval{zugversuch-synthetische-kurve}{holdthr} des Maximums. Die Gesamtdehnung beim Bruch betrug $A_t = $ \\labval{zugversuch-synthetische-kurve}{At}, die Bruchdehnung nach Abzug des elastischen Anteils $A = $ \\labval{zugversuch-synthetische-kurve}{A}. Gegenüber dem Referenzwerkstoff EN AW-5052-H38 ($R_m = $ \\labval{zugversuch-synthetische-kurve}{refRm} \\cite{mat-en-aw-5052-h38}) weicht die Zugfestigkeit um \\labval{zugversuch-synthetische-kurve}{refdRm} ab. Eine Übereinstimmung in $R_m$ allein bestimmt den Werkstoff nicht. Der scheinbare Modul von \\labval{zugversuch-synthetische-kurve}{E} ist kein Werkstoffkennwert. Die Dehngrenze betrug \\labval{zugversuch-synthetische-kurve}{Rp02} und $R_t$ \\labval{zugversuch-synthetische-kurve}{Rt05}. Der Verfestigungsexponent betrug $n = $ \\labval{zugversuch-synthetische-kurve}{nhard}."
    ],
    "type": "tex"
   },
   "text-methodik.tex": {
    "lines": [
-    "Ausgewertet wurde der Datensatz ,,Synthetische Kurve`` (Version 1) \\cite{data-zugversuch-synthetische-kurve} einer Probe Manuell, b = --, Dicke -- mit den Spalten Spannung [MPa] und Dehnung [\\%]. Die Zeitachse der Auswertung wurde aus dem zurückgelegten Weg und der Prüfgeschwindigkeit \\labval{zugversuch-synthetische-kurve}{v} berechnet; Dehnung und Modul folgen damit dem gemessenen Weg. Die Spannung bezieht sich auf den Ausgangsquerschnitt $A_0 = $\\labval{zugversuch-synthetische-kurve}{A0}. Der lineare Abschnitt wurde ausgehend von der Stelle der grössten Steigung schrittweise um je einen Messpunkt nach links und nach rechts erweitert, solange alle Messpunkte des Fensters um weniger als \\labval{zugversuch-synthetische-kurve}{tol} von ihrer Ausgleichsgeraden abweichen; die Suche endet, sobald keine Seite mehr wachsen kann (gierige Suche, nicht notwendig das längste solche Fenster). Als Fliessbeginn gilt der erste Messpunkt nach diesem Fenster und vor dem Maximum, der um mehr als \\labval{zugversuch-synthetische-kurve}{thr} des Maximums von der verlängerten Geraden abweicht. Diese Schwelle ist eine Festlegung und keine Dehngrenze $R_{p0,2}$. Als Haltezeit gilt die Dauer des zusammenhängenden Abschnitts um das Maximum, in dem die Last mindestens \\labval{zugversuch-synthetische-kurve}{holdthr} des Maximums beträgt. Die Dehnung wurde ab dem Fusspunkt der Ausgleichsgeraden gezählt. Die Bruchdehnung $A$ und die plastische Dehnung bei Höchstkraft $A_g$ wurden wie beim Extensometerverfahren \\cite{iso6892-1} aus den Gesamtdehnungen $A_t$ und $A_{gt}$ unter Last bestimmt, abzüglich des elastischen Anteils (Spannung geteilt durch die Steigung des linearen Abschnitts derselben Kurve). Verglichen wurde mit den 17 Werkstoffen der Gruppe Aluminium; ihre Spannungs-Dehnungs-Kurven sind aus den Kennwerten $R_{p0,2}$, $R_m$, $A$ und $E$ idealisiert (elastisch mit $E$, dann die Beziehung nach Ramberg und Osgood~\\cite{ramberg-osgood-1943} durch $R_{p0,2}$ und $R_m$ bei $0{,}55\\,A$, danach ein linearer Abfall um 7\\,\\% bis $A$; ohne $R_{p0,2}$ elastisch bis $R_m$). Sie dienen nur der Orientierung und sind keine Messkurven (Kennwerte nach~\\cite{mat-en-aw-1050a-weich,mat-en-aw-8011a-o-folie,mat-en-aw-1050a-h14,mat-en-aw-3003-h14,mat-en-aw-6060-t6,mat-en-aw-5754-o-h111,mat-en-aw-5052-h32,mat-en-aw-5754-h22,mat-en-aw-5052-h38,mat-en-aw-5086-h116-h32,mat-en-aw-5083-o-h111,mat-en-aw-6061-t6,mat-en-aw-6082-t6,mat-en-aw-7020-t6,mat-en-aw-2017a-t4,mat-en-aw-2024-t3,mat-en-aw-7075-t6}). Rangfolge der Kandidaten: zuerst nach Status, bei gleichem Status nach der Abweichung in $R_m$ bezogen auf den Wert des Werkstoffs; das Verhältnis von Maximum zu Fliessbeginn senkt nur den Status, weil der Fliessbeginn eine Schwelle und keine $R_{p0,2}$ ist. Als Referenzwerkstoff dient EN AW-5052-H38 mit Sollwerten nach~\\cite{mat-en-aw-5052-h38}; diese Werte sind nicht gemessen. Ausgewertet wurde mit Folio Lab, Modul Zugversuch, Version <version>~\\cite{folio-lab-zugversuch}."
+    "Ausgewertet wurde der Datensatz ,,Synthetische Kurve`` (Version 1) \\cite{data-zugversuch-synthetische-kurve} einer Probe Manuell mit den Spalten Spannung [MPa] und Dehnung [\\%]. Die Zeitachse der Auswertung wurde aus dem zurückgelegten Weg und der Prüfgeschwindigkeit \\labval{zugversuch-synthetische-kurve}{v} berechnet; Dehnung und Modul folgen damit dem gemessenen Weg. Die Spannung bezieht sich auf den Ausgangsquerschnitt $A_0 = $\\labval{zugversuch-synthetische-kurve}{A0}. Der lineare Abschnitt wurde ausgehend von der Stelle der grössten Steigung schrittweise um je einen Messpunkt nach links und nach rechts erweitert, solange alle Messpunkte des Fensters um weniger als \\labval{zugversuch-synthetische-kurve}{tol} von ihrer Ausgleichsgeraden abweichen; die Suche endet, sobald keine Seite mehr wachsen kann (gierige Suche, nicht notwendig das längste solche Fenster). Als Fliessbeginn gilt der erste Messpunkt nach diesem Fenster und vor dem Maximum, der um mehr als \\labval{zugversuch-synthetische-kurve}{thr} des Maximums von der verlängerten Geraden abweicht. Diese Schwelle ist eine Festlegung und keine Dehngrenze $R_{p0,2}$. Als Haltezeit gilt die Dauer des zusammenhängenden Abschnitts um das Maximum, in dem die Last mindestens \\labval{zugversuch-synthetische-kurve}{holdthr} des Maximums beträgt. Die Dehnung wurde ab dem Fusspunkt der Ausgleichsgeraden gezählt. Die Bruchdehnung $A$ und die plastische Dehnung bei Höchstkraft $A_g$ wurden wie beim Extensometerverfahren \\cite{iso6892-1} aus den Gesamtdehnungen $A_t$ und $A_{gt}$ unter Last bestimmt, abzüglich des elastischen Anteils (Spannung geteilt durch die Steigung des linearen Abschnitts derselben Kurve). Verglichen wurde mit den 17 Werkstoffen der Gruppe Aluminium; ihre Spannungs-Dehnungs-Kurven sind aus den Kennwerten $R_{p0,2}$, $R_m$, $A$ und $E$ idealisiert (elastisch mit $E$, dann die Beziehung nach Ramberg und Osgood~\\cite{ramberg-osgood-1943} durch $R_{p0,2}$ und $R_m$ bei $0{,}55\\,A$, danach ein linearer Abfall um 7\\,\\% bis $A$; ohne $R_{p0,2}$ elastisch bis $R_m$). Sie dienen nur der Orientierung und sind keine Messkurven (Kennwerte nach~\\cite{mat-en-aw-1050a-weich,mat-en-aw-8011a-o-folie,mat-en-aw-1050a-h14,mat-en-aw-3003-h14,mat-en-aw-6060-t6,mat-en-aw-5754-o-h111,mat-en-aw-5052-h32,mat-en-aw-5754-h22,mat-en-aw-5052-h38,mat-en-aw-5086-h116-h32,mat-en-aw-5083-o-h111,mat-en-aw-6061-t6,mat-en-aw-6082-t6,mat-en-aw-7020-t6,mat-en-aw-2017a-t4,mat-en-aw-2024-t3,mat-en-aw-7075-t6}). Rangfolge der Kandidaten: zuerst nach Status, bei gleichem Status nach der Abweichung in $R_m$ bezogen auf den Wert des Werkstoffs; das Verhältnis $R_m/R_{p0,2}$ der Messung senkt nur den Status, wenn es von dem des Werkstoffs abweicht. Als Referenzwerkstoff dient EN AW-5052-H38 mit Sollwerten nach~\\cite{mat-en-aw-5052-h38}; diese Werte sind nicht gemessen. Die Dehngrenze ist die Spannung am ersten Schnittpunkt der Kurve mit der Parallelen zur Ausgleichsgeraden im Abstand von 0,2\\,\\% Dehnung, $R_t$ die Spannung bei 0,5\\,\\% Gesamtdehnung~\\cite{iso6892-1}. Die Dehnung stammt aus der an der Probe gemessenen Verlängerung und ist ab dem Fusspunkt der Ausgleichsgeraden gezählt; die Verfahrensbeschreibung ist nicht am Original der Norm geprüft. Wahre Spannung $\\sigma(1+\\varepsilon)$ und wahre Dehnung $\\ln(1+\\varepsilon)$ gelten nur bis zur Höchstkraft (gleichmässige Dehnung). Der Verfestigungsexponent $n$ ist die Steigung von $\\ln\\sigma_w$ über $\\ln\\varepsilon_{w,pl}$ im Bereich der wahren plastischen Dehnung von 5,0 bis 8,4\\,\\%~\\cite{iso10275}; der Bereich ist eine Festlegung der Auswertung, das Verfahren ist nicht am Original der Norm geprüft. Ausgewertet wurde mit Folio Lab, Modul Zugversuch, Version <version>~\\cite{folio-lab-zugversuch}."
    ],
    "type": "tex"
   },
@@ -493,6 +555,11 @@
     "\\labset{zugversuch-synthetische-kurve}{At}{12,00\\,\\%}% Gesamtdehnung beim Bruch $A_t$",
     "\\labset{zugversuch-synthetische-kurve}{A}{11,83\\,\\%}% Bruchdehnung $A$ ($A_t$ ohne elastischen Anteil)",
     "\\labset{zugversuch-synthetische-kurve}{E}{70,0\\,GPa}% Elastizitätsmodul (scheinbar)",
+    "\\labset{zugversuch-synthetische-kurve}{Rp02}{108\\,MPa}% Dehngrenze $R_{p0,2}$",
+    "\\labset{zugversuch-synthetische-kurve}{Rt05}{111\\,MPa}% Gesamtdehnungsgrenze $R_{t0,5}$",
+    "\\labset{zugversuch-synthetische-kurve}{nhard}{0,096}% Verfestigungsexponent $n$",
+    "\\labset{zugversuch-synthetische-kurve}{sigt}{152\\,MPa}% Wahre Spannung bei Höchstkraft",
+    "\\labset{zugversuch-synthetische-kurve}{epst}{8,60\\,\\%}% Wahre Dehnung bei Höchstkraft",
     "\\labset{zugversuch-synthetische-kurve}{A0}{0,2000\\,mm$^2$}% Querschnitt $A_0$",
     "\\labset{zugversuch-synthetische-kurve}{L0}{10,0\\,mm}% Messlänge $L_0$",
     "\\labset{zugversuch-synthetische-kurve}{v}{1,00\\,mm/min}% Prüfgeschwindigkeit",
@@ -538,6 +605,11 @@
    "key": "iso6892-1",
    "kind": "citation",
    "title": "ISO 6892-1: Metallic materials -- Tensile testing -- Part 1: Method of test at room temperature"
+  },
+  {
+   "key": "iso10275",
+   "kind": "citation",
+   "title": "ISO 10275 Metallic materials -- Sheet and strip -- Determination of tensile strain hardening exponent"
   },
   {
    "key": "mat-en-aw-5052-h38",
@@ -796,19 +868,6 @@
    "width": "0.9"
   },
   {
-   "caption": "Probengeometrie: Manuell, b = --, Dicke --.",
-   "cites": [],
-   "file": "fig/probe.pdf",
-   "id": "probe",
-   "kind": "figure",
-   "label": "fig:zugversuch-synthetische-kurve-probe",
-   "needs": {
-    "steps": []
-   },
-   "preview": "fig/probe.png",
-   "width": "0.6"
-  },
-  {
    "caption": "Kennwerte der Messung Synthetische Kurve.",
    "cites": [],
    "file": "kennwerte.tex",
@@ -820,7 +879,9 @@
      "linear",
      "haltezeit",
      "dehnung",
-     "modul"
+     "modul",
+     "dehngrenze",
+     "verfestigung"
     ]
    },
    "notes": ""
@@ -1025,6 +1086,38 @@
      "title": "Als Referenzwerkstoff dient EN AW-5052-H38 mit Sollwerten …"
     },
     {
+     "file": "methods/s14.tex",
+     "id": "s14",
+     "of": "dehngrenze",
+     "par": 0,
+     "short": false,
+     "title": "Die Dehngrenze ist die Spannung am ersten …"
+    },
+    {
+     "file": "methods/s15.tex",
+     "id": "s15",
+     "of": "dehngrenze",
+     "par": 0,
+     "short": false,
+     "title": "Die Dehnung stammt aus der an der …"
+    },
+    {
+     "file": "methods/s16.tex",
+     "id": "s16",
+     "of": "verfestigung",
+     "par": 0,
+     "short": false,
+     "title": "Wahre Spannung (1+) und wahre Dehnung (1+) …"
+    },
+    {
+     "file": "methods/s17.tex",
+     "id": "s17",
+     "of": "verfestigung",
+     "par": 0,
+     "short": false,
+     "title": "Der Verfestigungsexponent n ist die Steigung von …"
+    },
+    {
      "file": "methods/software.tex",
      "id": "software",
      "par": 0,
@@ -1115,6 +1208,26 @@
     [
      "E",
      "70.0 GPa"
+    ],
+    [
+     "Rp02",
+     "108 MPa"
+    ],
+    [
+     "Rt05",
+     "111 MPa"
+    ],
+    [
+     "nhard",
+     "0.096"
+    ],
+    [
+     "sigt",
+     "152 MPa"
+    ],
+    [
+     "epst",
+     "8.60 %"
     ],
     [
      "A0",

@@ -256,6 +256,11 @@ class FormulaUncTest(unittest.TestCase):
         res = F.evaluate([{"sym": "h", "expr": "Rm/2"}], v)
         self.assertAlmostEqual(res[0]["unc"]["u"], 2.25)
 
+    def test_ext_label_has_no_language_bound_word(self):
+        from labcalc import formulas as F
+        v = F.merge_ext({}, [{"key": "Rm", "label": "Tensile", "value": 400, "unit": "MPa", "from_name": "Projektindex g-1"}])
+        self.assertEqual(v["Rm"]["label"], "Tensile (Projektindex g-1)")
+
     def test_report_with_unc(self):
         from labcalc import formulas as F
         b = Bundle(module="t", module_name="T", title="t")
@@ -280,7 +285,7 @@ class RouteTest(unittest.TestCase):
                 L = labunc.route(me, "instruments", {})
                 self.assertTrue(any(i["id"] == "pt100-a" and i["ref"]["title"].startswith("IEC 60751") for i in L["items"]))
                 it = labunc.route(me, "own_save", {"item": {"name": "Schieblehre 3", "unit": "mm", "parts": [{"a": "0.03"}]}})
-                self.assertTrue(Path(td, "messmittel.json").exists())       # eine Datei für die ganze Suite
+                self.assertTrue(Path(td, "bibliothek.json").exists())       # eine Datei für die ganze Suite
                 me2 = LP.ModuleEnvs("ignored", "tga")                       # anderes Modul sieht dasselbe Messmittel
                 self.assertTrue(any(i["id"] == it["id"] for i in labunc.route(me2, "instruments", {})["items"]))
                 pv = labunc.route(me2, "preview", {"value": 12, "unit": "mm", "parts": [{"kind": "instrument", "id": it["id"]}]})

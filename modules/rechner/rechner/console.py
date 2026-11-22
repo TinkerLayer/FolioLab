@@ -5,11 +5,15 @@ import ast
 import copy
 import math
 import re
+import threading
 
 from fractions import Fraction
 
 import numpy as np
+from labcalc import antideriv as A
 from labcalc import deriv as D
+from labcalc import inlineunits as IU
+from labcalc import symbolic as SYM
 from labcalc import solve as SV
 
 from . import expr as E
@@ -20,9 +24,12 @@ from . import units as U
 RESERVED = set(E.BUILTINS) | set(E.SPECIAL) | {"i", "j", "inf", "nan", "ans"}
 
 
+_ECHO = threading.local()                       # language of the page for the display of the typed line (the typed text itself is read as before)
+
+
 def _input_render(node, lang):
     try:
-        return R.render(node, lang=lang)
+        return R.render(node, lang=getattr(_ECHO, "lang", None) or lang)
     except Exception:  # noqa: BLE001 - Darstellung darf nie die Rechnung verhindern
         src = ast.unparse(node)
         return src, src
@@ -55,14 +62,30 @@ def _result_tex(v, lang):
 
 def expand_derivs(node, ctx, out, lang="de"):
     """f'(x), f''(x) und diff(…, x[, n]) durch ihre symbolische Ableitung ersetzen (labcalc.deriv); ohne Regel bleibt
-    eine numerische Ableitung stehen, die Zeile bekommt dann einen Hinweis."""
+    eine numerische Ableitung stehen, die Zeile bekommt dann einen Hinweis. Integrale ohne Grenzen werden zuerst durch
+    ihre Stammfunktion ersetzt (labcalc.antideriv)."""
+    lang = getattr(ctx, "ui", None) or lang
+    indefinite = A.has_indef(node)
+    if indefinite:
+        out["indef_c"] = out.get("indef_c") or A.carries_constant(node)
+        node, variables, notes = A.expand(node, ctx, lang)
+        out["indef"] = list(dict.fromkeys((out.get("indef") or []) + variables))
+        out["deriv"] = True
+        for t in notes:
+            _note(out, ctx, t)
     if not D.has_deriv(node):
-        return node
+        return D.simplify(node) if indefinite else node
     new, numeric = D.expand(node, ctx.funcs, ctx.angle)
     out["deriv"] = True
     if numeric:
         _note(out, ctx, D.NUMERIC_NOTE.get(lang, D.NUMERIC_NOTE["de"]).format(t=", ".join(numeric)))
     return D.simplify(new)
+
+
+def _open_names(node, ctx, out):
+    """Namen ohne Wert; die Variable einer Stammfunktion bleibt offen, auch wenn das Blatt einen Wert für sie hat."""
+    free = list(SV.free_names(node, ctx))
+    return free + [x for x in out.get("indef") or [] if x not in free]
 
 
 def evaluate_safe(req: dict) -> dict:
@@ -124,7 +147,7 @@ def _product_statement(st, ctx, out, lang):
     if not hit or not any(np.ndim(ctx.names[p]) > 0 for p in hit[0]):
         return st
     if len(hit[0]) > 1:
-        out["notes"] = [product_note(hit[0], lang)]
+        out["notes"] = [product_note(hit[0], "en" if getattr(ctx, "ui", lang) == "en" else "de")]
     return ("assign", hit[1], "*".join(hit[0]))
 
 
@@ -192,7 +215,7 @@ def _matrix_unknown(L, Rn, ctx, lang, out, digits):
             return None
         if isinstance(A, str) or isinstance(B, str) or np.ndim(A) != 2 or np.ndim(B) == 0:
             return None
-        X = solve_matrix(A, B, where, lang)
+        X = solve_matrix(A, B, where, getattr(ctx, "ui", lang))
         (tl, hl), (tr_, hr) = _input_render(L, lang), _input_render(Rn, lang)
         out.update(kind="assign", name=x, result=E.describe(X, digits), store=E.to_json(X),
                    html=f"{hl} = {hr} ⇒ {R.sym_html(x)}", tex=rf"{tl} = {tr_} \;\Rightarrow\; {R.sym_tex(x)}",
@@ -212,15 +235,101 @@ def _matrix_unknown(L, Rn, ctx, lang, out, digits):
 
 
 def evaluate_line(req: dict) -> dict:
+    """Eine Zeile auswerten. Einheiten im Ausdruck (3 m + 20 cm) liest labcalc.inlineunits; ihre Darstellung gilt nur
+    für die Dauer dieser Zeile."""
+    R.set_literals({})
+    _ECHO.lang = "en" if str(req.get("ui_lang") or "").lower().startswith("en") else None
+    try:
+        return _evaluate_line(req)
+    finally:
+        R.set_literals({})
+        _ECHO.lang = None
+
+
+def _literalize(typed, ctx, lang):
+    """Zahl mit Einheit im Ausdruck -> Platzhalter-Namen mit Wert (SI) und Dimension in ctx; Gleichungen und Systeme
+    bleiben unberührt (dort sind m, s, t Unbekannte)."""
+    try:
+        if E.split_statement(typed)[0] in ("equation", "system"):
+            return typed
+    except E.CalcError:
+        pass
+    scope = set(ctx.names) | set(ctx.funcs)             # Funktionsaufrufe (min(…), M("H2O")) erkennt inlineunits an der Klammer
+    src, lits = IU.literalize(typed, scope, ctx.angle, lang)
+    for k, v in lits.items():
+        ctx.names[k], ctx.dims[k] = v["si"], v["dims"]
+    if lits:
+        R.set_literals(lits)
+    return src
+
+
+def _symbolic_call(call, typed, ctx, req, lang):
+    """limit(…), taylor(…), simplify(…), expand(…), factor(…), solve(…): exact result with SymPy (labcalc.symbolic).
+    A plain number as result continues like any numeric line; otherwise the line is symbolic (the term is the result)."""
+    name, fn, args = call
+    scalars = {k: v for k, v in ctx.names.items() if np.ndim(v) == 0 and np.isreal(v) and not isinstance(v, str)}
+    blocked = {k for k, d in ctx.dims.items() if not U.deq(d, U.D0)}
+    res = SYM.run(fn, args, scalars, blocked, ctx.angle)
+    if fn == "solve" and (getattr(ctx, "ui", None) or lang) == "en":      # the engine words the alternatives in German
+        res = {**res, "tex": res["tex"].replace(r"\mathrm{oder}", r"\mathrm{or}").replace(r"\mathrm{keine\ L\ddot{o}sung}", r"\mathrm{no\ solution}"),
+               "html": res["html"].replace(" oder ", " or ").replace("keine Lösung", "no solution")}
+    lt, lh = (R.sym_tex(name) + " = ", R.sym_html(name) + " = ") if name else ("", "")
+    shown_html = res["input_tex"] and (fn + "(" + ", ".join(args) + ")").replace("&", "&amp;").replace("<", "&lt;")
+    if res["number"] is not None:
+        sub = _evaluate_line({**req, "line": (f"{name} = " if name else "") + repr(res["number"]), "symbolic": None,
+                              "products": False})
+        sub.update(input=typed, html=lh + shown_html, tex=lt + res["input_tex"])
+        return sub
+    out = {"input": typed}
+    de = (getattr(ctx, "ui", None) or lang) != "en"
+    out.update(kind="symbolic", name=name, free=[], html=lh + shown_html, tex=lt + res["input_tex"],
+               partial_html=res["html"], partial_tex=res["tex"], result_tex=res["tex"], same=False,
+               text="exaktes Ergebnis (SymPy)" if de else "exact result (SymPy)")
+    if name and res.get("text"):
+        try:                                                  # later lines can use the term (p = taylor(…), then p at x = 0.1)
+            out["_node"] = E.parse(res["text"].replace("log(", "ln("), ctx.callables())
+        except E.CalcError:
+            pass
+    return out
+
+
+_CALLISH = re.compile(r"(?<![\w.])([^\W\d]\w+)\(")
+
+
+def _check_unknown_function(line, ctx, lang, own=None):
+    """foo(3) with an unknown name of two or more letters would be read as foo*3; say what is wrong instead.
+    One-letter names (x(x+1)) stay a product."""
+    scope = (set(ctx.names) | set(ctx.funcs) | set(E.BUILTINS) | set(E.SPECIAL) | set(E.MATFUNCS) | set(E.STRFUNCS)
+             | RESERVED | set(U.CONSTANTS))
+    for m in _CALLISH.finditer(re.sub(r"\"[^\"]*\"", " ", line)):
+        n = m.group(1)
+        if n in scope or n == own or n in E.GREEK.values() or n.endswith("prime_") or n.startswith("qlit__"):
+            continue
+        if n in SYM.FUNCS:
+            raise E.CalcError(f"{n}(…) muss allein in der Zeile stehen (auch als Zuweisung, p = {n}(…)); in einem Ausdruck geht es nicht"
+                              if getattr(ctx, "ui", lang) != "en" else f"{n}(…) must stand alone in the line (or as an assignment, p = {n}(…)); not inside an expression")
+        raise E.CalcError(f"Unbekannte Funktion „{n}“. Eine Funktion definieren: {n}(x) = …; als Produkt {n}*(…) schreiben"
+                          if getattr(ctx, "ui", lang) != "en" else f"Unknown function “{n}”. Define one with {n}(x) = …; write {n}*(…) for a product")
+
+
+def _evaluate_line(req: dict) -> dict:
     typed = str(req.get("line", "")).strip()
     lang = req.get("lang", "de")
     if not typed:
         raise E.CalcError("Leere Eingabe")
     ctx = P.make_ctx(req)
+    ctx.ui = req.get("ui_lang") or lang                      # Sprache der Hinweise (die Rechnung selbst bleibt deutsch)
     if "ans" in (req.get("vars") or {}):
         ctx.names["ans"] = E.from_json(req["vars"]["ans"])
-    line = E.rewrite_ddx(typed, set(ctx.names) | set(ctx.funcs))     # d/dx(x^3) -> diff(x^3, x)
+    call = SYM.parse_call(typed)
+    if call:                                                 # limit, taylor, simplify, expand, factor, solve (SymPy)
+        return _symbolic_call(call, typed, ctx, req, lang)
+    line = E.rewrite_ddx(_literalize(typed, ctx, lang), set(ctx.names) | set(ctx.funcs))     # d/dx(x^3) -> diff(x^3, x)
+    fdef = re.match(r"\s*([^\W\d]\w*)\s*\([^()]*\)\s*=(?!=)", line)                        # f(x) = …: f is being defined
+    _check_unknown_function(line, ctx, lang, fdef.group(1) if fdef else None)
     st = E.split_statement(line)
+    if st[0] == "func" and st[1] in E.MATFUNCS and all(E.norm_name(a) in ctx.names for a in st[2]):
+        st = ("equation", f"{st[1]}({', '.join(st[2])})", st[3], [], None)      # expm(A) = Q mit vorhandenem A
     out = {"input": typed}
     callables = ctx.callables()
     symb = {k: v for k, v in (req.get("symbolic") or {}).items() if k not in ctx.names}   # RC-01 (nur im Prozess)
@@ -262,12 +371,15 @@ def evaluate_line(req: dict) -> dict:
         name = E.norm_name(name)
         if name in E.BUILTINS or name in E.SPECIAL:
             raise E.CalcError(f"„{name}“ ist eine eingebaute Funktion")
-        node = E.parse(body, callables | {name})
+        node = A.fill_vars(E.parse(body, callables | {name}), ctx, set(args))
         tex, html = _input_render(node, lang)
-        if D.has_deriv(node):                                # g(x) = f'(x): die Ableitung gleich dahinter zeigen
+        if D.has_deriv(node) or A.has_indef(node):           # g(x) = f'(x): die Ableitung gleich dahinter zeigen
             try:
                 dn = expand_derivs(node, ctx, out, lang)
                 dt, dh = _input_render(dn, lang)
+                if out.get("indef_c"):
+                    dt, dh = dt + " + C", dh + " + <i>C</i>"
+                    _note(out, ctx, _C_NOTE["en" if ctx.ui == "en" else "de"])
                 tex, html = f"{tex} = {dt}", f"{html} = {dh}"
             except E.CalcError:
                 pass
@@ -282,10 +394,10 @@ def evaluate_line(req: dict) -> dict:
         name = E.norm_name(name)
         if name in RESERVED or name in U.CONSTANTS:
             raise E.CalcError(f"„{name}“ ist reserviert")
-        shown = E.parse(body, callables)
+        shown = A.fill_vars(E.parse(body, callables), ctx)
         node = expand_derivs(inline_symbolic(shown, symb), ctx, out, lang)
-        free = SV.free_names(node, ctx)
-        if free:                                                 # RC-01: noch nicht definierte Namen bleiben stehen
+        free = _open_names(node, ctx, out)
+        if free:                                               # RC-01: noch nicht definierte Namen bleiben stehen
             return _symbolic(out, name, node, free, ctx, lang, shown)
         val = E.evaluate(node, ctx)
         d = E.describe(val, int(req.get("digits", 10)))
@@ -333,9 +445,9 @@ def evaluate_line(req: dict) -> dict:
                    tex=tex, result_tex=_result_tex(conv, lang) + r"\," + (r"\Delta " if diff and off else "") + R.unit_tex(target))
         _note(out, ctx)
         return out
-    shown = E.parse(st[1], callables)
+    shown = A.fill_vars(E.parse(st[1], callables), ctx)
     node = expand_derivs(inline_symbolic(shown, symb), ctx, out, lang)
-    free = SV.free_names(node, ctx) if symb or req.get("partial") or out.get("deriv") else []
+    free = _open_names(node, ctx, out) if symb or req.get("partial") or out.get("deriv") else []
     if free and _symbolic(out, None, node, free, ctx, lang, shown) is not None:
         return out
     val = E.evaluate(node, ctx)
@@ -403,7 +515,7 @@ def partial(node, ctx, lang="de", digits=5, free=None, subs=None):
                 v = None
             if v is not None and not isinstance(v, str) and np.ndim(v) == 0 and abs(np.imag(complex(v))) < 1e-14 * max(1.0, abs(complex(v))):
                 v = float(np.real(complex(v)))
-                unit = _dims_unit(n, ctx)
+                unit = _dims_unit(n, ctx, check=False)
                 u = "" if unit in (None, UNKNOWN_UNIT) else unit_plain(unit)
                 count[0] += 1
                 key = f"_k{count[0]}"
@@ -424,6 +536,9 @@ def partial(node, ctx, lang="de", digits=5, free=None, subs=None):
     return R.render(fold(copy.deepcopy(node)), subs, lang)
 
 
+_C_NOTE = {"de": "Stammfunktion, in weiteren Rechnungen gilt C = 0", "en": "antiderivative, C = 0 in further calculations"}
+
+
 def _symbolic(out, name, node, free, ctx, lang, shown=None):
     """Ergebnis einer Zeile mit noch nicht definierten Namen: der Ausdruck mit allem Bekannten eingesetzt."""
     tex, html = _input_render(shown if shown is not None else node, lang)
@@ -432,10 +547,14 @@ def _symbolic(out, name, node, free, ctx, lang, shown=None):
         return None                                           # nichts eingesetzt: Ausdruckszeile bleibt ein Fehler
     lt, lh = (R.sym_tex(name) + " = ", R.sym_html(name) + " = ") if name else ("", "")
     names = ", ".join(free)
-    if out.get("deriv"):                                      # f'(x) mit offenem x: die Ableitung als Term
-        text = f"symbolische Ableitung, {names} ohne Wert" if lang == "de" else f"symbolic derivative, {names} without a value"
+    if out.get("indef") and (out.get("indef_c") or not D.has_deriv(shown if shown is not None else node)):
+        if out.get("indef_c"):                                # ∫f dx: Stammfunktion mit Integrationskonstante
+            pt, ph = pt + " + C", ph + " + <i>C</i>"
+        text = _C_NOTE["en" if getattr(ctx, "ui", lang) == "en" else "de"]
+    elif out.get("deriv"):                                   # f'(x) mit offenem x: die Ableitung als Term
+        text = f"symbolische Ableitung, {names} ohne Wert" if getattr(ctx, "ui", lang) != "en" else f"symbolic derivative, {names} without a value"
     else:
-        text = (f"{names} noch nicht definiert: Ergebnis mit {names}" if lang == "de"
+        text = (f"{names} noch nicht definiert: Ergebnis mit {names}" if getattr(ctx, "ui", lang) != "en"
                 else f"{names} not defined yet: result in terms of {names}")
     out.update(kind="symbolic", name=name, free=list(free), html=lh + html, tex=lt + tex,
                partial_html=ph, partial_tex=pt, result_tex=pt, same=pt == tex, text=text)
@@ -811,12 +930,12 @@ def _has_dims(node, ctx) -> bool:
     return False
 
 
-def _dims_unit(node, ctx):
+def _dims_unit(node, ctx, check=True):
     """SI-Einheit des Ergebnisses, wenn Grössen mit Einheit vorkommen; UNKNOWN_UNIT, wenn sie dann nicht bestimmbar
     ist (statt stillschweigend dimensionslos)."""
     if not _has_dims(node, ctx):
         return None
-    d = node_dims(node, ctx)
+    d = node_dims(node, ctx, check)
     if d is None:
         return UNKNOWN_UNIT
     if U.deq(d, U.D0):
@@ -911,12 +1030,13 @@ class _DimRewrite(ast.NodeTransformer):
         return node
 
 
-def node_dims(node, ctx):
-    """Dimension eines Ausdrucks wie E.dims_of, ergänzt um Listenfunktionen, Listenelemente und linreg (DP-11)."""
+def node_dims(node, ctx, check=True):
+    """Dimension eines Ausdrucks wie E.dims_of, ergänzt um Listenfunktionen, Listenelemente und linreg (DP-11).
+    check: ein echter Einheitenwiderspruch (3 m + 2 s, exp(3 m)) ist ein Fehler (DimError) der Zeile."""
     dims = {n: U.D0 for n in ctx.names}          # Zeilenvariablen und Matrizen ohne Einheitenangabe sind Zahlen
     dims.update(ctx.dims)
     tree = _DimRewrite(dims, getattr(ctx, "pdims", None) or {}).visit(copy.deepcopy(node))
-    return E.dims_of(tree, dims)
+    return E.dims_of(tree, dims, "mismatch" if check else False)
 
 
 def _add_parts(out, node, ctx, val, lang):

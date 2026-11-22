@@ -6,7 +6,7 @@ verwendet (direkt oder über eine frühere Gleichung), wird abgelehnt, wenn sie
   * Grössen verschiedener Dimension addiert oder vergleicht (MPa + mm²), oder
   * den Namen des Indexwerts benutzt, der hier etwas anderes bedeutet (Messwert, Konstante).
 ``convert(x, "GPa", "MPa")`` ist die ausdrückliche Umrechnung und zählt als Grösse in der Zieleinheit.
-Gleichungen ohne Indexwert bleiben unberührt. Gleiche Datei in Zugversuch, FTIR, TGA und Mikroskopie.
+Gleichungen ohne Indexwert bleiben unberührt. Gemeinsam für Zugversuch, FTIR, TGA und Mikroskopie (früher je eine Kopie taken.py im Modul).
 """
 from __future__ import annotations
 

@@ -228,12 +228,10 @@ def component(text: str, c: float) -> dict:
     for hill, q, n, khint in frags:
         cc = c * n
         if (hill, q) == ("HO", -1):
-            out["strong_base"] += cc
-            out["ions"].append((q, cc))
+            out["strong_base"] += cc                         # free OH- is counted once, by the 0.5*(H+OH) term of ph()
             continue
         if (hill, q) in (("H", 1), ("H3O", 1)):
-            out["strong_acid"] += cc
-            out["ions"].append((q, cc))
+            out["strong_acid"] += cc                         # free H+ likewise
             continue
         if q == 0 and hill in STRONG_ACIDS:
             out["strong_acid"] += cc * STRONG_ACIDS[hill]

@@ -1,29 +1,20 @@
 // A2: project selector on the hub page. Modules keep their environments per project and pick up a change when
 // their tab gets focus again. Existing reports appear as projects of their own and are never changed.
+import { api, toast, prompt } from './ui.js';
+import { L, plural } from './i18n.js';
+
 const sel = document.getElementById('suite-project');
 const btn = document.getElementById('suite-new');
 
-async function call(method, url, body) {
-  const r = await fetch(url, {
-    method,
-    // UI-09: the hub refuses POST without X-Folio (CSRF guard); the selector never sent it, so switching failed with 403
-    headers: body ? { 'Content-Type': 'application/json', 'X-Folio': '1' } : { 'X-Folio': '1' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
-}
-
 async function load() {
   try {
-    const s = await call('GET', '/api/suite');
+    const s = await api('GET', '/api/suite');
     sel.innerHTML = '';
     for (const p of s.projects) {
       const o = document.createElement('option');
       o.value = p.id;
       const n = p.reports.length;
-      o.textContent = p.name + (p.legacy ? ' (report)' : n ? ` (${n} report${n === 1 ? '' : 's'})` : '');
+      o.textContent = p.name + (p.legacy ? L(' (Bericht)', ' (report)') : n ? ` (${n} ${plural(n, 'Bericht', 'Berichte', 'report', 'reports')})` : '');
       o.selected = p.id === s.active;
       sel.appendChild(o);
     }
@@ -36,20 +27,20 @@ async function load() {
 
 sel.addEventListener('change', async () => {
   try {
-    await call('POST', '/api/suite/active', { id: sel.value });
+    await api('POST', '/api/suite/active', { id: sel.value });
   } catch (e) {
-    alert(e.message);
+    toast(e.message, 'error');
   }
   load();
 });
 btn.addEventListener('click', async () => {
-  const name = prompt('Name of the new project:');
-  if (!name || !name.trim()) return;
+  const name = await prompt(L('Neues Projekt', 'New project'), L('Name des neuen Projekts', 'Name of the new project'), '', { okLabel: L('Anlegen', 'Create') });
+  if (!name) return;
   try {
-    const p = await call('POST', '/api/suite/projects', { name: name.trim() });
-    await call('POST', '/api/suite/active', { id: p.id });
+    const p = await api('POST', '/api/suite/projects', { name });
+    await api('POST', '/api/suite/active', { id: p.id });
   } catch (e) {
-    alert(e.message);
+    toast(e.message, 'error');
   }
   load();
 });

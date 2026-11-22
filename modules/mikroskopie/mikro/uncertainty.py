@@ -36,16 +36,16 @@ SOURCES = {
     "efron1993": {
         "type": "book", "authors": "Efron, B.; Tibshirani, R. J.", "year": "1993",
         "title": "An Introduction to the Bootstrap", "container": "Chapman & Hall",
-        "note": "Kap. 6 (Bootstrap-Standardfehler); Angaben nicht am Original geprüft"},
+        "note": "Kap. 6 (Bootstrap-Standardfehler); Angaben nicht am Original geprüft / ch. 6 (bootstrap standard error); details not checked against the original"},
     "astm-e562": {
         "type": "standard", "authors": "ASTM", "container": "ASTM International", "year": "2019",
         "title": "ASTM E562 Standard Test Method for Determining Volume Fraction by Systematic Manual Point Count",
-        "note": "Mittelwert der Felder, Vertrauensbereich t·s/√n; Angaben nicht am Original geprüft"},
+        "note": "Mittelwert der Felder, Vertrauensbereich t·s/√n; Angaben nicht am Original geprüft / mean of the fields, confidence interval t·s/√n; details not checked against the original"},
     "taylor1997-11": {
         "type": "book", "authors": "Taylor, J. R.", "year": "1997",
         "title": "An Introduction to Error Analysis: The Study of Uncertainties in Physical Measurements",
         "container": "University Science Books", "edition": "2. Auflage",
-        "note": "Kap. 11 (Poisson-Verteilung, Zählstatistik √N); Angaben nicht am Original geprüft"},
+        "note": "Kap. 11 (Poisson-Verteilung, Zählstatistik √N); Angaben nicht am Original geprüft / ch. 11 (Poisson distribution, counting statistics √N); details not checked against the original"},
 }
 
 # Ergebnis -> (Schlüssel der Zusammenfassung, Potenz von s, Bezeichnung de, en, Variable der Gleichungen)
@@ -77,14 +77,8 @@ def settings(state: dict | None) -> dict | None:
     u = (state or {}).get("unc")
     if not isinstance(u, dict):
         return None
-    try:
-        p = float(u.get("p") or 0.95)
-    except (TypeError, ValueError):
-        p = 0.95
-    try:
-        k = float(u["k"]) if u.get("k") not in (None, "", 0) else None
-    except (TypeError, ValueError):
-        k = None
+    import labunc
+    ms = labunc.method_settings(u, strict=False)               # Verfahren, p (0,5 bis 0,999), k
     specs = {key: sp for key, sp in (u.get("specs") or {}).items()
              if key in CAL_KEYS and isinstance(sp, dict) and isinstance(sp.get("parts"), list) and sp["parts"]}
     cal = u.get("cal") if isinstance(u.get("cal"), dict) else {}
@@ -92,8 +86,8 @@ def settings(state: dict | None) -> dict | None:
         B = int(u.get("boot") or B_DEFAULT)
     except (TypeError, ValueError):
         B = B_DEFAULT
-    return {"method": u.get("method") if u.get("method") in METHODS else "gum", "p": min(max(p, 0.5), 0.999),
-            "k": k if (k and k > 0) else None, "lang": "en" if u.get("lang") == "en" else "de", "specs": specs,
+    return {"method": ms["method"], "p": ms["p"],
+            "k": ms["k"], "lang": "en" if u.get("lang") == "en" else "de", "specs": specs,
             "cal": cal, "boot": min(max(B, 100), 5000)}
 
 
@@ -329,13 +323,13 @@ def evaluate_equations(a, unc: dict | None, defs, lang: str = "de") -> tuple[dic
     F.merge_ext(vars_, ext)
     if not defs:
         return vars_, []
-    from .taken import guard                               # Indexwerte: unpassende Einheiten ablehnen
+    from labtaken import guard                               # Indexwerte: unpassende Einheiten ablehnen
     st = (unc or {}).get("settings")
     opts = {"method": st["method"], "p": st["p"], "k": st["k"]} if st else None
     return vars_, guard(F.evaluate([d for d in defs if isinstance(d, dict)][:60], vars_, lang=lang, unc=opts), vars_, lang=lang)
 
 
-def series(analyses, lang: str = "de") -> dict:
+def series(analyses, lang: str = "de", factors: dict | None = None) -> dict:
     """Mehrere Bilder (Felder): Mittelwert ± Unsicherheit je Kennwert. Typ A aus der Streuung der Felder (t·s/√n nach
     ASTM E562 über die Freiheitsgrade n − 1); Längen dazu die relative Unsicherheit des Massstabs (für alle Bilder
     gleich, voll korreliert)."""
@@ -353,11 +347,13 @@ def series(analyses, lang: str = "de") -> dict:
              ("meanECD", "MeanECD", 1, None, "Mittlerer Äquivalentdurchmesser", "mean equivalent diameter"),
              ("D50", "D50", 1, None, "D50 (Q0)", "D50 (Q0)")]
     for name, key, pw, unit, lde, len_ in names:
-        vals = [a.part["summary"].get(key) for a, _ in rows]
+        # Laengen/Flaechen in die Bezugseinheit des Vergleichs umrechnen (factors: id(Analyse) -> Faktor Laengeneinheit)
+        vals = [None if a.part["summary"].get(key) is None else a.part["summary"][key] * (factors or {}).get(id(a), 1.0) ** pw
+                for a, _ in rows]
         vals = [float(x) for x in vals if x is not None]
         if len(vals) < 2:
             continue
-        u_ = unit or (rows[0][0].calib.unit if rows[0][0].calib.calibrated else "px")
+        u_ = unit or (factors or {}).get("unit") or (rows[0][0].calib.unit if rows[0][0].calib.calibrated else "px")
         ins = [{"name": "m", "value": float(np.mean(vals)), "unit": u_,
                 "label": (f"Mittelwert der Felder (n = {len(vals)})" if de else f"mean of the fields (n = {len(vals)})"),
                 "parts": [{"kind": "repeats", "values": vals,
@@ -421,3 +417,5 @@ def to_report(b, a, lang: str = "de", unc: dict | None = None) -> dict | None:
                  f" Relative standard uncertainty of the scale: {tex_escape(f'{rel * 100:.3g}')}\\,\\%.")
     return {"values": uo["values"], "tables": uo["tables"], "cites": list(dict.fromkeys(keys + uo["cites"])),
             "latex": head + "\n" + uo["latex"], "results": {x["name"]: x for x in res}}
+
+

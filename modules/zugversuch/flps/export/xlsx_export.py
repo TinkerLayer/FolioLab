@@ -45,6 +45,8 @@ def write_xlsx(r: Result, folder: Path) -> Path:
     last = N + 1                       # letzte Datenzeile
     stress = r.mode == "Spannung"
     has_eps = bool(r.v_mm_s and r.l0)
+    # Dehnung aus einem gemessenen Kanal oder mit Nachgiebigkeitskorrektur: nicht aus der Zeit rechenbar, Werte statt Formeln
+    chan_strain = has_eps and r.strain is not None and (r.kv.get("strain_from") == "channel" or bool(r.kv.get("compliance_mm_kn")))
 
     # ------------------------------------------------------------------ Übersicht
     cells: dict[str, str] = {}
@@ -89,8 +91,12 @@ def write_xlsx(r: Result, folder: Path) -> Path:
     row[0] = 4
     d = r.device
     title("Gerät")
-    put(None, "Gerätemodell", d["model"])
-    put(None, "Seriennummer", d["serial"])
+    if d.get("chosen"):                      # auf der Seite gewähltes Gerät statt der Angabe aus der Datei
+        from ..analyse import device_label
+        put(None, "Gerät", device_label(r))
+    else:
+        put(None, "Gerätemodell", d["model"])
+        put(None, "Seriennummer", d["serial"])
     put(None, "Quelldatei", r.source)
     put(None, "Zeitraum", f"{d['start']} bis {d['end']}")
     put(None, "Krafteinheit", d["force_unit"], "", "bestätigt" if d["force_unit_confirmed"] else "unbestätigt")
@@ -200,7 +206,11 @@ def write_xlsx(r: Result, folder: Path) -> Path:
     put("plat", "Plateau-Mittelwert 80–100 % der Zeit von t0 bis Maximum",
         f"=IF({ref('tmax')}>{ref('tref')},AVERAGEIFS({rng('L')},{rng('D')},\">=\"&{ref('tpl')},{rng('D')},"
         f"\"<=\"&{ref('tmax')}),\"–\")", u, fmt="0.0")
-    if stress and r.v_mm_s and r.l0:
+    if stress and r.v_mm_s and r.l0 and chan_strain:
+        put("E", "Elastizitätsmodul" + (", scheinbar" if cfg.displacement_source != "probe" else ""), float(r.e_schein_gpa) if r.e_schein_gpa else "entfällt", "GPa",
+            "Steigung der Spannung über der gemessenen (ggf. um die Nachgiebigkeit korrigierten) Dehnung im Fitfenster; Wert aus der App",
+            key_value=True, fmt="0.0")
+    elif stress and r.v_mm_s and r.l0:
         put("E", "Elastizitätsmodul, scheinbar", f"={ref('k')}*{ref('L0')}/({ref('v')}/60)/1000", "GPa",
             "scheinbar: Traversenweg enthält Nachgiebigkeit von Einspannung und Rahmen (7.2). "
             "E = k · (1/v) · (L0/A0)" if cfg.displacement_source != "probe" else "E = k · (1/v) · (L0/A0)",
@@ -250,7 +260,10 @@ def write_xlsx(r: Result, folder: Path) -> Path:
         if stress:
             ws_d.cell(rr, 7, f"=F{rr}/{ref('A0')}").number_format = "0.00"
         if has_eps:
-            ws_d.cell(rr, 8, f"=(D{rr}-{ref('t0')})*({ref('v')}/60)/{ref('L0')}*100").number_format = "0.000"
+            if chan_strain and i < len(r.strain):                       # Dehnung aus dem gemessenen Kanal (oder korrigiert): Wert
+                ws_d.cell(rr, 8, float(r.strain[i]) * 100).number_format = "0.000"
+            else:
+                ws_d.cell(rr, 8, f"=(D{rr}-{ref('t0')})*({ref('v')}/60)/{ref('L0')}*100").number_format = "0.000"
         ws_d.cell(rr, 9, float(p.displacement[i]))
         ws_d.cell(rr, 10, PHASES[int(r.phases[i])])
         if rr == 2:
@@ -363,6 +376,10 @@ def write_xlsx(r: Result, folder: Path) -> Path:
     ws_c.column_dimensions["P"].width = 40
 
     pk_expect = _peaks_sheet(wb, r, cells, last) if (r.kv.get("peaks") or {}).get("progressive") else {}
+    from .iso_export import add_iso_sheet, add_true_sheet, iso_rows
+    if iso_rows(r):
+        add_iso_sheet(wb, r)
+    add_true_sheet(wb, r)
     if r.unc and r.unc.get("results"):
         _unc_sheet(wb, r)
 

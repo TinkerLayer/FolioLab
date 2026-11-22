@@ -25,6 +25,8 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+import labfs
+
 DEFAULT_PROJECT = "standard"
 DEFAULT_ENV = "standard"
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -39,18 +41,28 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _read(p: Path, default=None):
+def _read(p: Path, default=None, strict: bool = False):
+    """JSON file or `default`. Lenient by default (any error gives `default`, as before); `strict=True` raises
+    EnvError for an unreadable file, and `read_json` moves a corrupt file aside before giving the default."""
     try:
         return json.loads(p.read_text("utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError) as e:
+        if strict:
+            raise EnvError(f"{p.name} ist nicht lesbar: {e}") from e
         return default
 
 
+def read_json(p, default=None, *, quarantine: bool = True):
+    """Like `_read`, but a corrupt file is never silently replaced: with `quarantine=True` it is moved to
+    `<name>.corrupt-<stamp>` first (so the next write cannot destroy it); with False it is left in place and `default`
+    is returned (the caller must then not write the default back)."""
+    return labfs.read_json(p, default, on_corrupt="quarantine" if quarantine else "default")
+
+
 def _write(p: Path, data) -> None:
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + f".{secrets.token_hex(3)}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
-    os.replace(tmp, p)                                                # atomar: nie halb geschriebene Dateien
+    labfs.atomic_write_json(p, data, allow_nan=True)             # atomar: nie halb geschriebene Dateien
 
 
 def _check_id(x: str, what: str) -> str:
@@ -74,7 +86,10 @@ class Suite:
 
     @property
     def registry(self) -> dict:
-        reg = _read(self.root / "suite.json")
+        reg = read_json(self.root / "suite.json")
+        if reg is not None and not isinstance(reg, dict):
+            labfs.quarantine(self.root / "suite.json")            # valid JSON of the wrong shape: keep it, then start over
+            reg = None
         if not isinstance(reg, dict) or not reg.get("projects"):
             reg = {"version": 1, "active": DEFAULT_PROJECT,
                    "projects": [{"id": DEFAULT_PROJECT, "name": "Standardprojekt", "reports": [], "created": _now()}]}
@@ -123,11 +138,37 @@ class Environments:
             self._make(DEFAULT_ENV, "Standard")
         out = []
         for d in sorted(self.base.iterdir()):
-            m = _read(d / "manifest.json")
-            if isinstance(m, dict) and not d.name.startswith("_"):
+            if d.name.startswith("_") or not d.is_dir() or not (d / "manifest.json").exists():
+                continue
+            m = read_json(d / "manifest.json")
+            if m is None or not isinstance(m, dict) or not isinstance(m.get("id"), str):
+                m = self._rebuild_manifest(d)       # corrupt manifest: moved aside, environment kept
+            if isinstance(m, dict):
                 out.append(m)
         out.sort(key=lambda m: (m["id"] != DEFAULT_ENV, m.get("created", "")))
         return out
+
+    def _rebuild_manifest(self, d: Path) -> dict | None:
+        """New manifest for an environment whose manifest.json was corrupt (the old file is kept as .corrupt-*).
+        Raw files are listed from the raw folder; names come from the file names."""
+        if not _ID.match(d.name):
+            return None
+        raw = {}
+        for f in sorted((d / "raw").glob("*")) if (d / "raw").is_dir() else []:
+            if f.is_file():
+                data = f.read_bytes()
+                sha = hashlib.sha256(data).hexdigest()
+                raw[f.name] = {"name": f.name.split("-", 1)[-1], "sha256": sha, "bytes": len(data), "added": _now()}
+        m = {"id": d.name, "name": "Standard" if d.name == DEFAULT_ENV else d.name, "module": self.module,
+             "created": _now(), "modified": _now(), "raw": raw}
+        _write(d / "manifest.json", m)
+        return m
+
+    def _manifest(self, d: Path) -> dict:
+        m = read_json(d / "manifest.json")
+        if not isinstance(m, dict) or not isinstance(m.get("id"), str):
+            m = self._rebuild_manifest(d) or {"id": d.name, "name": d.name, "module": self.module, "raw": {}}
+        return m
 
     def _make(self, eid: str, name: str) -> dict:
         m = {"id": eid, "name": name, "module": self.module, "created": _now(), "modified": _now(), "raw": {}}
@@ -135,7 +176,7 @@ class Environments:
         return m
 
     def manifest(self, eid: str) -> dict:
-        return _read(self._dir(eid) / "manifest.json")
+        return self._manifest(self._dir(eid))
 
     def create(self, name: str) -> dict:
         name = (name or "").strip()[:80] or "Neue Umgebung"
@@ -162,12 +203,12 @@ class Environments:
     def save_state(self, eid: str, state) -> None:
         d = self._dir(eid)
         _write(d / "state.json", state)
-        m = _read(d / "manifest.json")
+        m = self._manifest(d)
         m["modified"] = _now()
         _write(d / "manifest.json", m)
 
     def load_state(self, eid: str, default=None):
-        return _read(self._dir(eid) / "state.json", default)
+        return read_json(self._dir(eid) / "state.json", default)       # corrupt state is kept as state.json.corrupt-*
 
     # ------------------------------------------------------------------ Rohdateien
     def add_raw(self, eid: str, name: str, data: bytes) -> str:
@@ -177,10 +218,11 @@ class Environments:
         safe = _SAFE.sub("_", Path(name).name)[:80] or "datei"
         rid = f"{sha[:16]}-{safe}"
         p = d / "raw" / rid
+        if p.exists() and (p.stat().st_size != len(data) or hashlib.sha256(p.read_bytes()).hexdigest() != sha):
+            p.unlink()                                     # truncated or damaged by an earlier crash: write it again
         if not p.exists():
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(data)
-        m = _read(d / "manifest.json")
+            labfs.atomic_write_bytes(p, data)
+        m = read_json(d / "manifest.json") or self._rebuild_manifest(d)
         raws = m.setdefault("raw", {})
         raws[rid] = {"name": name, "sha256": sha, "bytes": len(data), "added": raws.get(rid, {}).get("added", _now())}
         m["modified"] = _now()
@@ -198,7 +240,7 @@ class Environments:
     def drop_raw(self, eid: str, keep: set[str]) -> None:
         """Rohdateien, die der Zustand nicht mehr nennt, aus dem Manifest nehmen (Datei bleibt, falls ein Ergebnis sie nennt)."""
         d = self._dir(eid)
-        m = _read(d / "manifest.json")
+        m = self._manifest(d)
         used = set()
         for r in (d / "results").glob("*.json") if (d / "results").exists() else []:
             used |= set((_read(r) or {}).get("raw", []))
@@ -319,6 +361,28 @@ class ModuleEnvs:
             self.envs.drop_raw(self.eid, {x["raw"] for x in self.items.values()})
             return v["raw"]
 
+    def reload(self, loader, *, catch=(ValueError, IndexError)):
+        """Read the files of the active environment again (after a restart or an environment switch) without hiding
+        what fails. `loader(iid, raw, fname, idx, name, extra)` returns the module's item or raises one of `catch`.
+        Returns `(items, errors)`: errors are readable lines (`file name: reason`), also for a raw file that is gone, so
+        the page can say that an entry could not be restored instead of silently dropping it. The module clears its own
+        caches first. Replaces the `reload_env` loops of the module servers."""
+        items, errors = [], []
+        with self.lock:
+            self.ensure()
+            for iid, v in list(self.items.items()):
+                label = str(v.get("name") or v.get("file") or iid)
+                try:
+                    raw = self.envs.raw(self.eid, v["raw"])
+                except (EnvError, KeyError):
+                    errors.append(f"{label}: Rohdatei fehlt")
+                    continue
+                try:
+                    items.append(loader(iid, raw, v["file"], v.get("idx", 0), v.get("name"), v.get("extra") or {}))
+                except catch as e:
+                    errors.append(f"{label}: {str(e).strip(chr(39) + chr(34))}")
+        return items, errors
+
     def set_extra(self, iid: str, **extra) -> None:
         with self.lock:
             if iid in self.items:
@@ -349,7 +413,7 @@ class ModuleEnvs:
             summ = client.get("summary") if isinstance(client, dict) else None
             if isinstance(summ, dict) and len(json.dumps(summ, ensure_ascii=False)) <= MAX_SUMMARY:
                 d = self.envs._dir(self.eid)
-                m = _read(d / "manifest.json")
+                m = self.envs._manifest(d)
                 if m.get("summary") != summ:
                     m["summary"] = summ
                     _write(d / "manifest.json", m)

@@ -325,14 +325,18 @@ table.kpv .num { text-align: right; white-space: nowrap; font-variant-numeric: t
   <div class="kpbody"><nav id="kpList"></nav><article id="kpEntry"></article></div>
 </div>
 
-<input type="file" id="file" multiple hidden>
-<dialog id="dlg"><form method="dialog"><h3 id="dlgTitle"></h3><div class="body" id="dlgBody"></div><div class="foot" id="dlgFoot"></div></form></dialog>
 <div id="toasts" aria-live="polite"></div>
 
 <script src="/lab/sdk.js"></script>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
+<script src="labplot.js"></script>
 <script src="labenv.js"></script>
 <script src="labindex.js"></script>
-<script src="labui.js"></script>
 <script src="labboard.js"></script>
 <script src="laboverview.js"></script>
 <script src="labimport.js"></script>
@@ -341,16 +345,18 @@ table.kpv .num { text-align: right; white-space: nowrap; font-variant-numeric: t
 <script>/* Rückfall: Modulserver älter als die Seite (vor einer Aktualisierung gestartet) liefert labenv.js/labindex.js nicht.
    Die Seite arbeitet dann ohne Umgebungen und Projektindex weiter und meldet, dass ein Neustart nötig ist. */
 (function (g) {
-  const msg = "Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.";
+  const L = g.LabCore ? g.LabCore.L : (de) => de;
+  const msg = L("Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.",
+    "The running module server is older than this page. Please restart the module or the hub; until then environments and the project index are missing.");
   if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg, true) }) };
   const no = (a, t) => { t(msg, true); return Promise.resolve(null); };
   if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
 })(window);</script>
 <script>
 "use strict";
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Gemeinsame Browserbasis (sdk/web). Fehlt labcore.js (der Modulserver ist älter als die Seite), zeigt LabUI.staleBanner() den Hinweis.
+if (!window.LabCore) { if (window.LabUI && LabUI.staleBanner) LabUI.staleBanner(); throw new Error("labcore.js fehlt: Modulserver neu starten"); }
+const { $, $$, esc, api, withBusy, toast } = LabCore;
 const WS_T = {
   de: { "ws.brand": "Werkstoffe", "ws.lab": "Zum Bericht …", "ws.lab_t": "Diagramme, Tabellen, Kennwerte und Quellen in einen Folio Lab Bericht übernehmen",
         "ws.all": "Ganz", "ws.all_t": "Ganzer Bereich (Doppelklick)" },
@@ -358,9 +364,12 @@ const WS_T = {
         "ws.all": "Full", "ws.all_t": "Full range (double-click)" },
 };
 if (window.LabUI) LabUI.strings(WS_T);
-const lang = () => (window.LabUI && LabUI.lang ? LabUI.lang() : "de");
+const lang = LabCore.lang;
 const EN = () => lang() === "en";
-const L = (de, en) => (EN() ? en : de);
+const L = LabCore.L;
+const busy = LabCore.busy;
+// Was beim Aufbau eines Berichts ausgelassen wurde (Abbildung nicht gezeichnet, Quelle nicht aufgelöst), nie stumm
+const bundleWarn = (j) => { if (j && !j.error && (j.warnings || []).length) toast(L("Im Bericht fehlt etwas: ", "Left out of the report: ") + j.warnings.map(w => w.msg).join("; "), true); return j; };
 let OV = null, META = null;
 
 // ---------------------------------------------------------------- Zahlen
@@ -381,50 +390,18 @@ function sig(v, n = 4) {                     // signifikante Stellen, wissenscha
   }
   return fmt(+v.toPrecision(n), Math.max(0, n - 1 - Math.floor(Math.log10(a))));
 }
-const pnum = (v) => { const s = String(v ?? "").trim().replace(",", "."); if (s === "") return null; const x = Number(s); return isFinite(x) ? x : null; };
+const pnum = LabCore.num.parse;
 const numList = (s) => String(s || "").split(/[\s;]+|,(?=\s)|\n/).map(t => pnum(t)).filter(v => v !== null);
 
 // ---------------------------------------------------------------- Server, Dialoge
 const S = { busy: 0, grp: "auswahl", tool: "auswahl", inp: {}, res: {}, err: {}, view: {}, items: [], phases: [], ext: [], seq: {} };
-async function api(path, body, raw) {
-  const opt = { method: body === undefined ? "GET" : "POST" };
-  if (body !== undefined) { opt.body = raw ? body : JSON.stringify(body); opt.headers = { "Content-Type": raw ? "application/octet-stream" : "application/json" }; }
-  try {
-    const r = await fetch(path, opt);
-    const j = await r.json().catch(() => ({ error: L("Antwort unlesbar", "Unreadable response") }));
-    j._status = r.status;
-    return j;
-  } catch (e) { return { error: L("Keine Verbindung zum Modul (", "No connection to the module (") + e.message + ")", _status: 0 }; }
-}
-function busy(d) { S.busy += d; $("#busy").hidden = S.busy <= 0; }
-async function withBusy(fn) { busy(1); try { return await fn(); } finally { busy(-1); } }
-function toast(msg, err = false) {
-  const t = document.createElement("div");
-  t.className = "toast" + (err ? " err" : "");
-  t.textContent = msg;
-  $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), err ? 9000 : 5000);
-}
-function download(name, text, type = "text/csv;charset=utf-8") {
-  const blob = text instanceof Blob ? text : new Blob(["﻿" + text], { type });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
+// Dialog: Adapter auf LabDialog mit der bisherigen Aufrufform; Ergebnis ist der Wert der gedrückten Taste, "cancel" bei Abbruch.
 function dialog(title, bodyHtml, buttons, leftHtml = "", onOpen = null, wide = false) {
-  const d = $("#dlg");
-  d.classList.toggle("wide", wide);
-  $("#dlgTitle").textContent = title;
-  $("#dlgBody").innerHTML = bodyHtml;
-  $("#dlgFoot").innerHTML = (leftHtml ? `<div class="left">${leftHtml}</div>` : "") +
-    buttons.map(b => `<button value="${b.value}" ${b.primary ? 'class="primary"' : ""}>${esc(b.label)}</button>`).join("");
-  if (onOpen) onOpen($("#dlgBody"));
-  return new Promise((res) => {
-    const done = () => { d.removeEventListener("close", done); res(d.returnValue || "cancel"); };
-    d.returnValue = ""; d.addEventListener("close", done); d.showModal();
-    const f = $("input,select,textarea", $("#dlgBody")); if (f) f.focus();
-  });
+  return LabDialog.open({
+    title, body: bodyHtml, wide, left: leftHtml || undefined, dirty: false, onOpen: onOpen ? (body) => onOpen(body) : undefined,
+    buttons: buttons.map(b => ({ value: b.value, label: b.label, primary: !!b.primary, cancel: b.value === "cancel", check: false })),
+  }).then(v => (v == null ? "cancel" : v));
 }
-
 // ---------------------------------------------------------------- Pfade in S.inp
 const getp = (o, p) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 function setp(o, p, v) { const ks = p.split("."); let a = o; for (const k of ks.slice(0, -1)) { if (a[k] == null || typeof a[k] !== "object") a[k] = {}; a = a[k]; } a[ks[ks.length - 1]] = v; }
@@ -1350,6 +1327,10 @@ const GROUP_ICON = {                                // Gruppen und Namen kommen 
 const GROUPS = [], NAMES = {};
 const BOOK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>`;
 const tname = (t) => NAMES[t][EN() ? 1 : 0];
+const tnameIn = (t, lg) => NAMES[t][lg === "en" ? 1 : 0];       // tool name in a given language (default result title of the send dialog)
+// kind of a stored value (keys of the material data); the label follows the language
+const ART_NAMES = { typ: ["Typwert", "typical"], min: ["Mindestwert", "minimum"], max: ["Höchstwert", "maximum"], mitte: ["Mitte der Spanne", "middle of range"], unklar: ["Art unklar", "kind unclear"], berechnet: ["berechnet", "calculated"] };
+const artName = (k) => (ART_NAMES[k] ? ART_NAMES[k][EN() ? 1 : 0] : (k || ""));
 
 const EX = {                                         // Beispieldaten (synthetisch, keine Messungen)
   ermuedung: [{ sa: 400, sm: 0, N: 1.2e4 }, { sa: 360, sm: 0, N: 3.9e4 }, { sa: 330, sm: 0, N: 9.5e4 }, { sa: 300, sm: 0, N: 2.4e5 }, { sa: 280, sm: 0, N: 6.1e5 }, { sa: 265, sm: 0, N: 1.5e6 }, { sa: 255, sm: 0, N: 1e7, runout: true }],
@@ -1545,7 +1526,7 @@ const PANE = {
       <div class="list">${i.names.length ? i.names.map((n, k) => `<div class="it"><span class="nm">${esc(n)}</span><button type="button" data-kup="${k}" title="${esc(L("nach oben", "move up"))}">↑</button><button type="button" data-kdel="${k}">✕</button></div>`).join("") : `<div class="empty">${esc(L("noch leer", "empty"))}</div>`}</div>
       <div id="res"></div>`,
   kristall: (i) => {
-    const ph = S.phases.map(p => [p.id, `${p.name}${p.own ? " · CIF" : ""}`]);
+    const ph = S.phases.map(p => [p.id, `${p.name}${p.own ? (String(p.id).startsWith("own:") ? L(" · eigene", " · own") : " · CIF") : ""}`]);
     const tubes = Object.entries(META.tubes).map(([k, v]) => [k, `${k} Kα (${fmt(v[0], 5)} Å)`]);
     const c = i.cust;
     return `${c.on ? "" : sel("phase", L("Phase", "Phase"), ph)}
@@ -1777,7 +1758,7 @@ const RES = {
       if (ph) { const c = ph.cell || {};
         h += kv([[L("Phase", "Phase"), esc(ph.name || "") + (ph.formula ? ` · ${esc(ph.formula)}` : "")], ph.spacegroup && [L("Raumgruppe", "Space group"), esc(ph.spacegroup) + (ph.system ? " · " + esc(sysName(ph.system)) : "")],
           c.a && ["a, b, c", [c.a, c.b ?? c.a, c.c ?? c.a].map(x => fmt(x, 3)).join(", ") + " Å" + (c.beta && c.beta !== 90 ? ` · β = ${fmt(c.beta, 1)}°` : "") + (c.gamma && c.gamma !== 90 ? ` · γ = ${fmt(c.gamma, 0)}°` : "")],
-          [L("Daten", "Data"), ph.cod ? `COD ${esc(String(ph.cod))}` : ph.art === "lit" ? L("Literatur", "literature") + (ph.unchecked ? " †" : "") : L("eingebaut", "built-in")],
+          [L("Daten", "Data"), ph.cod ? `COD ${esc(String(ph.cod))}` : ph.art === "lit" ? L("Literatur", "literature") + (ph.unchecked ? " †" : "") : ph.art === "own" ? L("eigene", "own") : L("eingebaut", "built-in")],
           ph.T_messung != null && [L("gemessen bei", "measured at"), `${fmt(ph.T_messung, 0)} °C`]]);
       }
     }
@@ -1867,7 +1848,7 @@ const RES = {
     let h = `<h4 class="sub">${esc(L("Ingenieurkonstanten", "Engineering constants"))}</h4>` + kv([["E_x", `${fmt(r.eng.Ex, 2)} GPa`], ["E_y", `${fmt(r.eng.Ey, 2)} GPa`], ["G_xy", `${fmt(r.eng.Gxy, 2)} GPa`], ["ν_xy", fmt(r.eng.nuxy, 3)], [L("Dicke", "Thickness"), `${fmt(r.h, 3)} mm`], [L("symmetrisch", "symmetric"), r.symmetric ? L("ja", "yes") : L("nein (B ≠ 0)", "no (B ≠ 0)")]]);
     const crit = { maxstress: L("Max. Spannung", "Max. stress"), tsaihill: "Tsai–Hill", tsaiwu: "Tsai–Wu", hashin: "Hashin" };
     h += `<h4 class="sub">${esc(L("Erstversagen (Reservefaktor R)", "First-ply failure (reserve factor R)"))}</h4>` +
-      tbl([L("Kriterium", "Criterion"), "R", L("Lage", "Ply"), "θ", L("Ort", "Pos."), L("Art", "Mode")], Object.entries(r.fpf).map(([k, f]) => [crit[k] || k, fmt(f.R, 3), f.ply, fmt(f.angle, 0) + "°", esc(EN() ? ({ unten: "bottom", oben: "top" }[f.pos] || f.pos) : f.pos), esc(f.mode || "–")]));
+      tbl([L("Kriterium", "Criterion"), "R", L("Lage", "Ply"), "θ", L("Ort", "Pos."), L("Art", "Mode")], Object.entries(r.fpf).map(([k, f]) => [crit[k] || k, fmt(f.R, 3), f.ply, fmt(f.angle, 0) + "°", esc(EN() ? ({ unten: "bottom", oben: "top" }[f.pos] || f.pos) : f.pos), esc(EN() ? ({ "Faser Zug": "Fibre tension", "Faser Druck": "Fibre compression", "Matrix Zug": "Matrix tension", "Matrix Druck": "Matrix compression" }[f.mode] || f.mode || "–") : (f.mode || "–"))]));
     const M3 = (m, u) => `<table class="res">${m.map(row => `<tr>${row.map(v => `<td>${sig(v, 4)}</td>`).join("")}</tr>`).join("")}</table><div class="small">${u}</div>`;
     h += fold("abd", L("A-, B-, D-Matrix", "A, B, D matrices"), `<div class="small">A [N/mm]</div>${M3(r.A, "")}<div class="small">B [N]</div>${M3(r.B, "")}<div class="small">D [N·mm]</div>${M3(r.D, "")}`);
     if (r.material) h += `<div class="small" style="margin-top:6px">${esc(L("Lagenwerte", "Ply values"))}: ${esc(r.material.name)}${Object.values(r.material.src || {}).some(s => s.unchecked) ? " †" : ""}</div>`;
@@ -1915,7 +1896,7 @@ const RES = {
       if (r.stats) h += kv([[L("Mittelwert", "Mean"), `${fmt(r.stats.mean, 1)}`], ["s", fmt(r.stats.sd, 1)], [L("95-%-Vertrauensbereich ±", "95 % confidence ±"), fmt(r.stats.ci95, 1)], ["min … max", `${fmt(r.stats.min, 1)} … ${fmt(r.stats.max, 1)}`]]);
     }
     if (r.converted) h += `<h4 class="sub">${esc(L("Umwertung", "Conversion"))}</h4>` + kv([[`${esc(i.from || i.method)} → ${esc(i.to)}`, fmt(r.converted.value, 1)], [L("Tabelle", "Table"), esc(r.table.name) + (r.table.source ? ` (${esc(r.table.source)})` : "")]]) + `<div class="small">${esc(r.converted.note || "")}</div>`;
-    else if (r.rule) h += `<h4 class="sub">${esc(L("Faustregel", "Rule of thumb"))}</h4>` + kv([[L("R_m ≈ 3,3·HV", "R_m ≈ 3.3·HV"), `${fmt(r.rule.value, 0)} MPa`]]) + note(esc(L("Grobe Schätzung für Stahl (Faustregel nach Callister), keine Umwertung nach Norm.", "Rough estimate for steel (rule of thumb after Callister), not a standard conversion.")), "warn");
+    else if (r.rule) h += `<h4 class="sub">${esc(L("Faustregel", "Rule of thumb"))}</h4>` + kv([[L("R_m ≈ 3,3·HV", "R_m ≈ 3.3·HV"), `${fmt(r.rule.value, 0)} MPa`]]) + note(esc(L("Grobe Schätzung für Stahl (Faustregel, Herkunft des Faktors nicht bestätigt), keine Umwertung nach Norm.", "Rough estimate for steel (rule of thumb, origin of the factor not confirmed), not a standard conversion.")), "warn");
     if (r.grain) h += `<h4 class="sub">${esc(L("Korngrösse", "Grain size"))}</h4>` + kv([r.grain.l_um != null && [L("mittlere Sehnenlänge", "mean intercept"), `${fmt(r.grain.l_um, 2)} µm`], ["G (ASTM E112)", fmt(r.grain.G, 2)]]);
     if (r.hp) h += `<h4 class="sub">Hall–Petch</h4>` + kv([["σ₀", `${fmt(r.hp.sigma0, 1)} ± ${fmt(r.hp.s_sigma0, 1)} MPa`], ["k", `${fmt(r.hp.k, 3)} ± ${fmt(r.hp.s_k, 3)} MPa·√m`], ["R²", fmt(r.hp.r2, 4)]]);
     return h + refsHtml(r.refs);
@@ -2319,9 +2300,18 @@ function showTool() {
   if (!sp) { stageMode("empty", `<b>${esc(tname(t))}</b>${esc(L("Für diese Ansicht fehlen Daten.", "This view has no data yet."))}`); plot(null); return; }
   stageMode("plot"); plot(sp);
 }
+// Ergebnistabellen: sortierbar, als TSV kopieren, als CSV speichern (LabTable); Eingabetabellen (grid) bleiben unberührt
+function enhanceTables(root) {
+  if (!window.LabTable) return;
+  $$("table.res", root).forEach((tb, n) => {
+    if (tb.classList.contains("grid") || !tb.tHead) return;
+    try { LabTable.enhance(tb, { sort: true, tool: true, csv: `werkstoffe_${S.tool}${n ? "_" + (n + 1) : ""}.csv` }); } catch (e) { console.warn("LabTable", e); }
+  });
+}
 function wireRes(el) {
   if (!el) return;
   const t = S.tool, r = S.res[t];
+  enhanceTables(el);
   uncRes(el);
   $$("tr[data-row]", el).forEach(tr => tr.addEventListener("click", () => {
     const k = +tr.dataset.row;
@@ -2406,7 +2396,7 @@ async function renderSelCard() {
     else if (a === "copy") {
       const lines = [c.name, ...(dec ? [dec.summary || ""] : []), [L("Kennwert", "Property"), L("Wert", "Value"), L("Einheit", "Unit"), "min", "max", L("Quelle", "Source"), L("Quelle der Spanne", "Range source")].join("\t"),
         ...(c.werte || []).map(w => [w.label, w.v != null ? sig(w.v, 6) : w.text, w.unit || "", w.min != null ? sig(w.min, 4) : "", w.max != null ? sig(w.max, 4) : "", w.source || "", w.range_source || ""].join("\t"))];
-      navigator.clipboard.writeText(lines.join("\n")).then(() => toast(L("Werte kopiert (Tabelle, tabulatorgetrennt).", "Values copied (tab-separated table).")), () => toast(L("Kopieren nicht möglich.", "Copy failed."), true));
+      LabCore.copy(lines.join("\n"), { toast: true, okText: L("Werte kopiert (Tabelle, tabulatorgetrennt).", "Values copied (tab-separated table).") });
     } else if (a === "rep") { if (!S.inp.karten.names.includes(c.name)) { S.inp.karten.names.push(c.name); delete S.res.karten; saveSoon(); } sendToReport(); }
     else if (a === "str") { Object.assign(S.inp.struktur, { material: c.id, steps: [], preset: "", kind: "", frame: 0, mode: "T" }); strPlay(false); delete S.res.struktur; delete S.err.struktur; switchTool("struktur"); }
     else if (a === "ib") { InfoBoard.toggle(c.id); renderSelCard(); }
@@ -2455,7 +2445,7 @@ async function showCards() {
   }
   const cards = r.cards || [];
   const head = `<tr><th></th>${cards.map((c, k) => `<th>${esc(c.name)}<small>${esc(famName(c.familie))}${c.aliase && c.aliase.length ? " · " + esc(c.aliase.slice(0, 2).join(", ")) : ""}</small><button type="button" class="kplink" data-kp="material:${esc(c.id)}" title="${esc(c.decoded || L("Bezeichnung und Quellen", "Designation and sources"))}">${BOOK}${esc(L("Kompendium", "Compendium"))}</button><button type="button" class="link" data-kdel2="${k}">${esc(L("entfernen", "remove"))}</button></th>`).join("")}</tr>`;
-  const rows = (r.rows || []).map(row => `<tr><td><b>${esc(row.label)}</b><small>${esc(supU(row.unit))}</small></td>${cards.map((c, k) => { const x = row.cells[k]; return `<td>${x ? esc(x.text) + (x.nicht_geprueft ? " †" : "") + `<small>${esc(x.art || "")}${x.art && x.source ? " · " : ""}${esc(x.source || "")}</small>` : "–"}</td>`; }).join("")}</tr>`).join("");
+  const rows = (r.rows || []).map(row => `<tr><td><b>${esc(row.label)}</b><small>${esc(supU(row.unit))}</small></td>${cards.map((c, k) => { const x = row.cells[k]; return `<td>${x ? esc(x.text) + (x.nicht_geprueft ? " †" : "") + `<small>${esc(artName(x.art))}${x.art && x.source ? " · " : ""}${esc(x.source || "")}</small>` : "–"}</td>`; }).join("")}</tr>`).join("");
   const anyU = (r.rows || []).some(row => row.cells.some(x => x && x.nicht_geprueft));
   stageMode("html", `<table class="cmp"><thead>${head}</thead><tbody>${rows}</tbody></table>` + (anyU ? `<p class="small">† ${esc(L("nicht gegen das Original geprüft", "not checked against the original"))}</p>` : ""));
   $$("[data-kdel2]", $("#html")).forEach(b => b.addEventListener("click", () => { i.names.splice(+b.dataset.kdel2, 1); renderPane(); showTool(); saveSoon(); }));
@@ -2554,7 +2544,7 @@ function wirePane(pane) {
   }));
   $$("[data-gadd]", pane).forEach(b => b.addEventListener("click", () => { const a = getp(i, b.dataset.gadd) || []; a.push({}); setp(i, b.dataset.gadd, a); renderPane(); const ins = $$(`[data-g="${b.dataset.gadd}"][data-r="${a.length - 1}"]`, $("#pane")); if (ins[0]) ins[0].focus(); }));
   $$("[data-gdel]", pane).forEach(b => b.addEventListener("click", () => { getp(i, b.dataset.gdel).splice(+b.dataset.r, 1); renderPane(); runSoon(0); }));
-  $$("[data-gclr]", pane).forEach(b => b.addEventListener("click", () => { if (!(getp(i, b.dataset.gclr) || []).length || confirm(L("Tabelle leeren?", "Clear the table?"))) { setp(i, b.dataset.gclr, []); renderPane(); runSoon(0); } }));
+  $$("[data-gclr]", pane).forEach(b => b.addEventListener("click", async () => { if (!(getp(i, b.dataset.gclr) || []).length || await LabDialog.confirm(L("Tabelle leeren?", "Clear the table?"), { danger: true, okLabel: L("Leeren", "Clear") })) { setp(i, b.dataset.gclr, []); renderPane(); runSoon(0); } }));
   $$("[data-gpaste]", pane).forEach(b => b.addEventListener("click", async () => {
     try { const tx = await navigator.clipboard.readText(); pasteInto(b.dataset.gpaste, tx, (getp(i, b.dataset.gpaste) || []).length, null); }
     catch (e) { toast(L("Zwischenablage nicht lesbar; in eine Zelle klicken und Strg+V drücken.", "Clipboard not readable; click a cell and press Ctrl+V."), true); }
@@ -2611,9 +2601,10 @@ async function mapDialog(title, roles, cols) {
     d: /korn|grain|^d\b/i, s: /σ|sig|stress|spann|festig|^s\b/i, T: /^t\b|temp/i, t: /zeit|time|^t_?r|bruch/i, rate: /rate|ε|eps|kriech/i, v: /.*/, E: /pot|^e\b|volt/i, i: /strom|curr|^i\b|amp/i }[role];
     const k = cols.findIndex(c => re && re.test(c.name)); return k; };
   const html = roles.map(([k, lab, req], n) => { const g = guess(k); return `<label>${esc(lab)}${req ? "" : ` <span class="u">(${esc(L("optional", "optional"))})</span>`}</label><select data-role="${k}"><option value="-1">–</option>${cols.map((c, q) => `<option value="${q}"${(g >= 0 ? g : (req ? Math.min(n, cols.length - 1) : -2)) === q ? " selected" : ""}>${esc(c.name)}${c.unit ? " [" + esc(c.unit) + "]" : ""}</option>`).join("")}</select>`; }).join("");
-  const r = await dialog(title, html, [{ value: "cancel", label: L("Abbrechen", "Cancel") }, { value: "ok", label: L("Übernehmen", "Apply"), primary: true }]);
+  let box = null;
+  const r = await dialog(title, html, [{ value: "cancel", label: L("Abbrechen", "Cancel") }, { value: "ok", label: L("Übernehmen", "Apply"), primary: true }], "", (b) => { box = b; });
   if (r !== "ok") return null;
-  const m = {}; $$("[data-role]", $("#dlgBody")).forEach(s => { m[s.dataset.role] = +s.value; });
+  const m = {}; $$("[data-role]", box).forEach(s => { m[s.dataset.role] = +s.value; });
   for (const [k, lab, req] of roles) if (req && m[k] < 0) { toast(L(`Spalte für ${lab} fehlt.`, `Column for ${lab} missing.`), true); return null; }
   return m;
 }
@@ -2651,8 +2642,7 @@ function loadExample(k) {
 }
 
 // ---------------------------------------------------------------- Dateien
-let pickCb = null;
-function pickFile(accept, cb, multiple = false) { const f = $("#file"); f.accept = accept; f.multiple = multiple; pickCb = cb; f.click(); }
+function pickFile(accept, cb, multiple = false) { LabFile.pick({ accept, multiple }).then(fs => { if (fs && fs.length) cb(fs); }); }
 async function loadFile(f, kind = "") {
   const buf = await f.arrayBuffer();
   const j = await withBusy(() => api("api/load?name=" + encodeURIComponent(f.name) + (kind ? "&kind=" + kind : ""), buf, true));
@@ -2763,7 +2753,7 @@ function sendToReport() {
   if (done.length > 1 || !done.includes(S.tool)) scopes.push({ id: "all", label: L(`Alle berechneten (${done.map(tname).join(", ")})`, `All computed (${done.map(tname).join(", ")})`) });
   window.Lab.sendToReport({
     module: "werkstoffe",
-    title: L("Werkstoffe: ", "Materials: ") + (done.includes(S.tool) ? tname(S.tool) : done.map(tname).join(", ")),
+    title: (lg) => (lg === "en" ? "Materials: " : "Werkstoffe: ") + (done.includes(S.tool) ? tnameIn(S.tool, lg) : done.map((t) => tnameIn(t, lg)).join(", ")),
     scopes,
     include: [
       { id: "figures", label: L("Abbildungen (Ashby, Muster, Diagramme, Wöhler, Weibull …)", "Figures (Ashby, patterns, diagrams, S–N, Weibull …)") },
@@ -2775,7 +2765,7 @@ function sendToReport() {
     ],
     build: ({ scope, lang: lg, include, title }) => {
       const list = scope === "cur" ? [S.tool] : done;
-      return api("api/bundle", { sections: list.map(t => ({ tool: t, req: reqOf(t) })), lang: lg, include, title });
+      return api("api/bundle", { sections: list.map(t => ({ tool: t, req: reqOf(t) })), lang: lg, include, title, ...LabUI.deviceBody() }).then(bundleWarn);
     },
   });
 }
@@ -2864,6 +2854,11 @@ function findGo(x, alt) {
   const a = (x && x.act) || {}; if (!x) return;
   $("#findQ").value = ""; findClose(); $("#findQ").blur();
   if (a.entry) return kpOpen(a.entry);
+  if (a.prop) {                                     // Kennwert: die Auswahl mit ihm auf der y-Achse
+    const i = S.inp.auswahl; if (i.x === a.prop) i.x = a.prop === "rho" ? "E" : "rho";
+    i.y = a.prop; i.anchor = null; i.sel = null; S.selCard = null; delete S.res.auswahl; delete S.err.auswahl;
+    return switchTool("auswahl");
+  }
   if (a.material) {
     if (a.struktur && (alt || S.tool === "struktur")) return openStruktur(a.material);
     if (S.tool === "karten") { addCmp(a.name); renderPane(); showTool(); return; }
@@ -2890,8 +2885,8 @@ function findBind() {
   p.addEventListener("mousedown", (e) => e.preventDefault());       // der Fokus bleibt im Feld
   p.addEventListener("click", (e) => { const r = e.target.closest("[data-fi]"); if (!r) return; const x = FD.items[+r.dataset.fi]; if (e.target.closest("[data-fiib]")) return findSeries(+r.dataset.fi); if (e.target.closest("[data-fikp]")) return findGo({ act: { entry: x.act.kp } }); findGo(x, !!e.target.closest("[data-fialt]")); });
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { if (!$("#finder").offsetParent || $("#dlg").open) return; e.preventDefault(); q.focus(); q.select(); }
-    else if (e.key === "Escape" && !$("#kpWin").hidden && !$("#dlg").open && e.target !== q) { e.stopPropagation(); kpClose(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { if (!$("#finder").offsetParent || LabDialog.isOpen()) return; e.preventDefault(); q.focus(); q.select(); }
+    else if (e.key === "Escape" && !$("#kpWin").hidden && !LabDialog.isOpen() && e.target !== q) { e.stopPropagation(); kpClose(); }
   }, true);
 }
 
@@ -2930,7 +2925,7 @@ function kpListRender() {
     || `<div class="small" style="padding:8px">${esc(L("Keine Einträge", "No entries"))}</div>`;
   if (window.InfoBoard) InfoBoard.decorateList(box);
 }
-const KP_MARK = { unchecked: "†", mixed: "†", partial: "◐" };
+const KP_MARK = { unchecked: "†", mixed: "†", partial: "◐", checked: "✓" };
 function kpStatus(st) {
   if (!st || !st.n) return "";
   return `<div class="kpstat" title="${esc(L("† stützt sich ganz oder teilweise auf Quellen, die nicht am Original geprüft sind. Kein Zeichen heisst: kein Prüfvermerk, nicht: geprüft.", "† rests fully or partly on sources not checked against the original. No mark means no check on record, not: checked."))}"><b>${st.n}</b> ${esc(L("Aussagen", "statements"))} · ${st.cited} ${esc(L("zitiert", "cited"))}${st.open ? ` · <span class="kpopen">${st.open} ${esc(L("ohne Quelle", "without source"))}</span>` : ""}${st.only_unchecked ? ` · ${st.only_unchecked} ${esc(L("nur auf ungeprüften Quellen †", "on unchecked sources only †"))}` : ""}${st.sources ? ` · ${st.sources} ${esc(L("Quellen", "sources"))}, ${st.sources_unchecked} ${esc(L("ungeprüft", "unchecked"))}` : ""}</div>`;
@@ -2939,9 +2934,12 @@ const kpAllSt = (e) => [...(e.facts || []), ...(e.statements || []), ...(e.secti
 function kpEntryHtml(e) {
   const refs = e.refs || [], pos = Object.fromEntries(refs.map((q, k) => [q.key, k + 1]));
   const num = (k) => pos[k] ? pos[k] + (KP_MARK[refs[pos[k] - 1].status] || "") : "";
-  const cite = (keys, basis) => { const n = (keys || []).map(num).filter(Boolean); return n.length ? ` <span class="kpcite"${basis === "entry" ? ` title="${esc(L("Quellen des Eintrags; die Zuordnung zu diesem Satz steht noch aus", "Sources of the entry; assignment to this sentence is pending"))}"` : ""}>[${n.join(", ")}]${basis === "entry" ? "*" : ""}</span>` : ""; };
+  const numAt = (k, s) => pos[k] && (s?.seen || []).some(x => x.key === k) ? pos[k] + "✓" : pos[k] && (s?.absent || []).some(x => x.key === k) ? num(k) + "∅" : num(k);   // ✓ seen in the original (this statement only); ∅ document opened, not in it
+  const seenTip = (s) => [(s?.seen || []).length ? L("Diese Aussage wurde am Original gesehen: ", "This statement was seen in the original: ") + s.seen.map(x => x.locator).join("; ") : "",
+    (s?.absent || []).length ? L("Dokument geöffnet, Aussage steht nicht darin: ", "Document opened, statement not in it: ") + s.absent.map(x => x.locator).join("; ") : ""].filter(Boolean).join(" · ");
+  const cite = (keys, basis, s) => { const n = (keys || []).map(k => numAt(k, s)).filter(Boolean), tip = basis === "entry" ? L("Quellen des Eintrags; die Zuordnung zu diesem Satz steht noch aus", "Sources of the entry; assignment to this sentence is pending") : seenTip(s); return n.length ? ` <span class="kpcite"${tip ? ` title="${esc(tip)}"` : ""}>[${n.join(", ")}]${basis === "entry" ? "*" : ""}</span>` : ""; };
   const flag = (s) => s.unsourced === "open" ? ` <span class="kpopen" title="${esc(L("Keine nachvollziehbare Quelle; offen für die Quellenprüfung", "No traceable source; open for the source check"))}">${esc(L("ohne Quelle", "no source"))}</span>` : "";
-  const line = (s) => `<p data-sid="${esc(s.id)}">${esc(s.text)}${cite(s.keys, s.basis)}${flag(s)}</p>`;
+  const line = (s) => `<p data-sid="${esc(s.id)}">${esc(s.text)}${cite(s.keys, s.basis, s)}${flag(s)}</p>`;
   const isSw = (s) => s.unsourced === "software";
   const secs = e.sections || [], own = e.statements || [];
   let h = `<h3>${esc(e.title)}</h3>`;
@@ -2950,11 +2948,11 @@ function kpEntryHtml(e) {
   if (e.media === "mech") h += `<svg id="kpSvg" role="img" aria-label="${esc(e.title)}"></svg><div class="row" style="align-items:center"><button type="button" data-kpstep="-1" aria-label="${esc(L("Bild zurück", "Previous frame"))}">‹</button><button type="button" id="kpPlayB">▶ ${esc(L("Abspielen", "Play"))}</button><button type="button" data-kpstep="1" aria-label="${esc(L("Bild vor", "Next frame"))}">›</button><input type="range" id="kpFrame" min="0" max="0" value="0" style="flex:1;min-width:80px" aria-label="${esc(L("Bild", "Frame"))}"></div><div class="small" id="kpFrameLab"></div><div class="small strcap" id="kpFrameCap"></div>`;
   if (e.media === "atlas") h += `<svg id="kpSvg" role="img" aria-label="${esc(e.title)}"></svg>`;
   if (e.media) h += `<label class="chk"><input type="checkbox" id="kpEtch"${S.inp.struktur.etch ? " checked" : ""}> ${esc(L("Als Schliffbild (geätzt, grau)", "As a micrograph (etched, grey)"))}</label>`;
-  if (e.facts && e.facts.length) h += kv(e.facts.map(f => [esc(f.label), `<span data-sid="${esc(f.id)}">${esc(f.text)}${cite(f.keys, f.basis)}</span>`]));
+  if (e.facts && e.facts.length) h += kv(e.facts.map(f => [esc(f.label), `<span data-sid="${esc(f.id)}">${esc(f.text)}${cite(f.keys, f.basis, f)}</span>`]));
   if (e.kind === "material") {
     const vals = own.filter(s => s.prop), key = vals.filter(s => KEY_PROPS.includes(s.prop)), rest = vals.filter(s => !KEY_PROPS.includes(s.prop));
     const mk = (st) => KP_MARK[st] ? " " + KP_MARK[st] : "";
-    const row = (s) => `<tr data-sid="${esc(s.id)}"><td>${esc(s.label)}${s.art ? ` <span class="small">${esc(s.art)}</span>` : ""}</td><td class="num">${esc(s.shown)}${(s.value_keys || []).length ? mk(s.value_status) : ""}</td><td class="num"${s.range_note ? ` title="${esc(s.range_note)}"` : ""}>${s.range ? `${sig(s.range[0], 4)}–${sig(s.range[1], 4)}${mk(s.range_status)}` : ""}</td><td class="kpcite">${[...new Set([...(s.value_keys || []), ...(s.range_keys || [])])].map(num).filter(Boolean).join(", ")}${flag(s)}</td></tr>`;
+    const row = (s) => `<tr data-sid="${esc(s.id)}"><td>${esc(s.label)}${s.art ? ` <span class="small">${esc(s.art)}</span>` : ""}</td><td class="num"${seenTip(s) ? ` title="${esc(seenTip(s))}"` : ""}>${esc(s.shown)}${(s.value_keys || []).length ? mk(s.value_status) : ""}</td><td class="num"${s.range_note ? ` title="${esc(s.range_note)}"` : ""}>${s.range ? `${sig(s.range[0], 4)}–${sig(s.range[1], 4)}${mk(s.range_status)}` : ""}</td><td class="kpcite">${[...new Set([...(s.value_keys || []), ...(s.range_keys || [])])].map(k => numAt(k, s)).filter(Boolean).join(", ")}${flag(s)}</td></tr>`;
     const table = (rows) => `<table class="kpv"><thead><tr><th>${esc(L("Kennwert", "Property"))}</th><th class="num">${esc(L("Wert", "Value"))}</th><th class="num">${esc(L("Spanne", "Range"))}</th><th>${esc(L("Quelle", "Source"))}</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
     h += table(key.length ? key : rest);
     if (key.length && rest.length) h += `<details><summary>${esc(L("Weitere Kennwerte", "More properties"))} (${rest.length})</summary>${table(rest)}</details>`;
@@ -2979,9 +2977,9 @@ function kpEntryHtml(e) {
   const rep = e.media && window.Lab ? `<button type="button" data-kpreport>${esc(L("Zum Bericht …", "To report …"))}</button>` : "";
   if (acts || rep || matActs) h += `<div class="kpacts">${acts}${matActs}${rep}</div>`;
   if (refs.length) {
-    const mark = (q) => q.status === "unchecked" ? " †" : q.status === "partial" ? " ◐" : "";
-    h += `<h4>${esc(L("Quellen", "Sources"))}</h4><ol class="refs">${refs.map(q => `<li data-ref="${esc(q.key)}">${esc(q.text)}${mark(q)}</li>`).join("")}</ol>` +
-      `<div class="small">${refs.some(q => q.status === "unchecked") ? `† ${esc(L("nicht am Original geprüft", "not checked against the original"))} · ` : ""}${refs.some(q => q.status === "partial") ? `◐ ${esc(L("teilweise geprüft, siehe Vermerk", "partly checked, see note"))} · ` : ""}${esc(L("ohne Zeichen: kein Prüfvermerk", "no mark: no check on record"))}${kpAllSt(e).some(s => s.basis === "entry") ? ` · * ${esc(L("Quelle des Eintrags, Satzzuordnung offen", "source of the entry, sentence assignment open"))}` : ""}</div>`;
+    const mark = (q) => (q.status === "unchecked" ? " †" : q.status === "partial" ? " ◐" : q.status === "checked" ? " ✓" : "") + (q.ref_confirmed && q.status !== "checked" ? " ○" : "");
+    h += `<h4>${esc(L("Quellen", "Sources"))}</h4><ol class="refs">${refs.map(q => `<li data-ref="${esc(q.key)}"${q.check_note ? ` title="${esc(q.check_note)}"` : ""}>${esc(q.text)}${mark(q)}</li>`).join("")}</ol>` +
+      `<div class="small">${refs.some(q => q.status === "checked") || kpAllSt(e).some(s => (s.seen || []).length) ? `✓ ${esc(L("Wert oder Aussage am Original gesehen", "value or statement seen in the original"))} · ` : ""}${refs.some(q => q.status === "unchecked") ? `† ${esc(L("nicht am Original geprüft", "not checked against the original"))} · ` : ""}${refs.some(q => q.status === "partial") ? `◐ ${esc(L("teilweise geprüft, siehe Vermerk", "partly checked, see note"))} · ` : ""}${refs.some(q => q.ref_confirmed && q.status !== "checked") ? `○ ${esc(L("Literaturangabe bestätigt, Inhalt nicht verglichen", "reference confirmed, content not compared"))} · ` : ""}${kpAllSt(e).some(s => (s.absent || []).length) ? `∅ ${esc(L("Dokument geöffnet, Wert steht nicht darin", "document opened, value not in it"))} · ` : ""}${esc(L("ohne Zeichen: kein Prüfvermerk", "no mark: no check on record"))}${kpAllSt(e).some(s => s.basis === "entry") ? ` · * ${esc(L("Quelle des Eintrags, Satzzuordnung offen", "source of the entry, sentence assignment open"))}` : ""}</div>`;
   }
   return h;
 }
@@ -3040,26 +3038,31 @@ function kpAction(id) {
 function kpToReport(e) {                            // Mechanismus oder Gefüge als eigener Abschnitt im Bericht
   const req = e.media === "mech" ? { mode: "mech", mech: e.mech, seed: 1 } : { mode: "atlas", gef: e.gef, seed: 1 };
   window.Lab.sendToReport({
-    module: "werkstoffe", title: L("Werkstoffe: ", "Materials: ") + e.title, scopes: [{ id: "cur", label: e.title }],
+    module: "werkstoffe", title: (lg) => (lg === "en" ? "Materials: " : "Werkstoffe: ") + e.title, scopes: [{ id: "cur", label: e.title }],
     include: [{ id: "figures", label: L("Abbildungen", "Figures") }, { id: "tables", label: L("Tabellen", "Tables") }, { id: "citations", label: L("Quellen", "Sources") }, { id: "text", label: L("Textbausteine", "Text blocks") }],
-    build: ({ lang: lg, include, title }) => api("api/bundle", { sections: [{ tool: "struktur", req }], lang: lg, include, title }),
+    build: ({ lang: lg, include, title }) => api("api/bundle", { sections: [{ tool: "struktur", req }], lang: lg, include, title }).then(bundleWarn),
   });
+}
+function kpPick(id) {                               // Treffer der Kompendiumsuche: Eintrag öffnen, ein Kennwert öffnet die Auswahl mit ihm auf der Achse
+  const h = (KPW.hits || []).find(x => x.id === id), a = (h && h.act) || {};
+  if (a.prop) { kpClose(); return findGo(h); }
+  return kpShow(a.entry || id);
 }
 function kpBind() {
   $("#kpBtn").addEventListener("click", () => ($("#kpWin").hidden ? kpOpen() : kpClose()));
   $("#kpClose").addEventListener("click", kpClose);
-  $("#kpList").addEventListener("click", (e) => { const b = e.target.closest("[data-kpid]"); if (b) kpShow(b.dataset.kpid); });
+  $("#kpList").addEventListener("click", (e) => { const b = e.target.closest("[data-kpid]"); if (b) kpPick(b.dataset.kpid); });
   $("#kpFilter").addEventListener("change", (e) => { KPW.filter = e.target.value; if (KPW.index) kpListRender(); });
   const q = $("#kpQ");
   const run = async () => {
     const tx = q.value.trim(), n = ++KPW.qseq;
     if (!tx) { KPW.hits = null; return kpListRender(); }
-    const j = await api("api/tool/finden", { q: tx, lang: lang(), kinds: ["entry"], limit: 60 });
+    const j = await api("api/tool/finden", { q: tx, lang: lang(), kinds: ["entry", "prop"], limit: 60 });
     if (n !== KPW.qseq || j.error) return;
-    KPW.hits = (j.groups[0] || { items: [] }).items; kpListRender();
+    KPW.hits = j.groups.flatMap(g => g.items).sort((a, b) => b.score - a.score); kpListRender();
   };
   q.addEventListener("input", () => { clearTimeout(KPW.t); KPW.t = setTimeout(run, 140); });
-  q.addEventListener("keydown", (e) => { if (e.key !== "Enter" || !KPW.hits) return; const h = kpHits()[0]; if (h) { e.preventDefault(); kpShow(h.id); } });
+  q.addEventListener("keydown", (e) => { if (e.key !== "Enter" || !KPW.hits) return; const h = kpHits()[0]; if (h) { e.preventDefault(); kpPick(h.id); } });
   const box = $("#kpEntry");
   box.addEventListener("click", (e) => {
     const a = e.target.closest("[data-kpact]"); if (a) return kpAction(a.dataset.kpact);
@@ -3138,7 +3141,7 @@ async function takeIndex(x) {
 // ---------------------------------------------------------------- Menüs
 const MENUS = [
   { label: () => L("Datei", "File"), items: [
-    { label: () => L("Diffraktogramm öffnen …", "Open diffractogram …"), key: "Strg+O", act: () => act("open") },
+    { label: () => L("Diffraktogramm öffnen …", "Open diffractogram …"), hotkey: L("Strg+O", "Ctrl+O"), act: () => act("open") },
     { label: () => L("CIF öffnen (z. B. aus der COD) …", "Open CIF (e.g. from the COD) …"), act: () => act("cif") },
     { label: () => L("Tabelle öffnen (CSV/TXT) …", "Open table (CSV/TXT) …"), act: () => act("table") },
     { label: () => L("Härte-Umwertungstabelle laden …", "Load hardness conversion table …"), act: () => act("hardtable") },
@@ -3149,16 +3152,17 @@ const MENUS = [
     { label: () => L("Ergebnisse in den Projektindex …", "Results to the project index …"), enabled: () => indexEntries().length > 0, act: indexAll },
     { label: () => L("Projektindex …", "Project index …"), act: () => LabIndex.browse(api, toast, takeIndex) },
     { label: () => L("Ansicht als SVG speichern", "Save view as SVG"), enabled: () => !!PL.spec && $("#plot").style.display !== "none", act: saveSvg },
+    { label: () => L("Ansicht als PNG speichern", "Save view as PNG"), enabled: () => !!PL.spec && $("#plot").style.display !== "none", act: savePng },
     "-",
-    { label: () => L("Alle Dateien schliessen", "Close all files"), enabled: () => S.items.length > 0, act: async () => { if (confirm(L("Alle geladenen Dateien schliessen?", "Close all loaded files?"))) { for (const x of [...S.items]) await removeItem(x.id); } } },
+    { label: () => L("Alle Dateien schliessen", "Close all files"), enabled: () => S.items.length > 0, act: async () => { if (await LabDialog.confirm(L("Alle geladenen Dateien schliessen?", "Close all loaded files?"), { danger: true, okLabel: L("Schliessen", "Close") })) { for (const x of [...S.items]) await removeItem(x.id); } } },
   ] },
   { label: () => L("Werkzeuge", "Tools"), items: () => GROUPS.flatMap((g, n) => [...(n ? ["-"] : []), ...g.tools.map(t => ({ label: () => tname(t) + " · " + NAMES[t][EN() ? 3 : 2], check: () => S.tool === t, act: () => switchTool(t) }))]) },
   { label: () => L("Ansicht", "View"), items: [
-    { label: () => L("Ganzer Bereich", "Full range"), key: "0", act: resetView },
+    { label: () => L("Ganzer Bereich", "Full range"), hotkey: "0", act: resetView },
     { label: () => L("Fenstergrössen zurücksetzen", "Reset window sizes"), enabled: () => !!(window.LabUI && LabUI.resetSizes), act: () => LabUI.resetSizes("werkstoffe") },
   ] },
   { label: () => L("Hilfe", "Help"), items: [
-    { label: () => L("Suchen …", "Search …"), key: "Strg+K", act: () => { $("#findQ").focus(); } },
+    { label: () => L("Suchen …", "Search …"), hotkey: L("Strg+K", "Ctrl+K"), act: () => { $("#findQ").focus(); } },
     { label: () => L("Kompendium …", "Compendium …"), act: () => kpOpen() },
     "-",
     { label: () => L("Kennzeichnungen …", "Labels …"), act: () => dialog(L("Kennzeichnungen", "Labels"), `<p>${esc(L("† nicht gegen das Original geprüft (aus dem Gedächtnis nach der genannten Quelle).", "† not checked against the original (from memory after the cited source)."))}</p>
@@ -3166,67 +3170,29 @@ const MENUS = [
       <p>${esc(L("Härte-Umwertung nur mit einer eigenen Tabelle (eigene Kopie der Norm); sonst nur die gekennzeichnete Faustregel. Keine ICDD-Daten: Vergleichsmuster werden aus Strukturen berechnet.", "Hardness conversion only with an own table (own copy of the standard); otherwise only the labelled rule of thumb. No ICDD data: reference patterns are computed from structures."))}</p>`, [{ value: "ok", label: "OK", primary: true }]) },
   ] },
 ];
-function saveSvg() {
-  const s = $("#plot").cloneNode(true);
-  s.setAttribute("xmlns", SVGNS); s.setAttribute("width", $("#stage").clientWidth); s.setAttribute("height", $("#stage").clientHeight);
-  s.insertBefore(Object.assign(document.createElementNS(SVGNS, "style"), { textContent: `text{font:11px sans-serif;fill:${css("--ink")}}` }), s.firstChild);
-  download(`werkstoffe_${S.tool}.svg`, new XMLSerializer().serializeToString(s), "image/svg+xml");
-}
-let menusBound = false;
-function buildMenus() {
-  const bar = $("#menubar");
-  closeMenus(); bar.innerHTML = "";
-  MENUS.forEach((m, mi) => {
-    const w = document.createElement("div"); w.className = "m";
-    const b = document.createElement("button"); b.type = "button"; b.textContent = m.label();
-    b.addEventListener("click", (e) => { e.stopPropagation(); const open = b.classList.contains("open"); closeMenus(); if (!open) openMenu(mi, w, b); });
-    b.addEventListener("mouseenter", () => { if ($(".dd") && !b.classList.contains("open")) { closeMenus(); openMenu(mi, w, b); } });
-    w.appendChild(b); bar.appendChild(w);
-  });
-  if (!menusBound) { document.addEventListener("click", closeMenus); menusBound = true; }
-}
-function closeMenus() { $$(".dd").forEach(d => d.remove()); $$("#menubar button.open").forEach(b => b.classList.remove("open")); }
-function openMenu(mi, w, b) {
-  b.classList.add("open");
-  const dd = document.createElement("div"); dd.className = "dd"; dd.setAttribute("role", "menu");
-  const items = typeof MENUS[mi].items === "function" ? MENUS[mi].items() : MENUS[mi].items;
-  for (const it of items) {
-    if (it === "-") { dd.appendChild(document.createElement("hr")); continue; }
-    const x = document.createElement("button");
-    x.type = "button"; x.disabled = it.enabled ? !it.enabled() : false; x.setAttribute("role", "menuitem");
-    if (it.check && it.check()) x.classList.add("on");
-    x.innerHTML = `<span>${esc(it.label())}</span>${it.key ? `<span class="k">${esc(it.key)}</span>` : ""}`;
-    x.addEventListener("click", (e) => { e.stopPropagation(); closeMenus(); it.act(); });
-    dd.appendChild(x);
-  }
-  w.appendChild(dd);
-}
-
+const plotName = () => `werkstoffe_${S.tool}`;
+function saveSvg() { LabPlot.exportSvg($("#plot"), plotName()); }
+function savePng() { LabPlot.exportSvgAsPng($("#plot"), plotName(), { scale: 2 }); }
+let MB = null;
+function buildMenus() { if (MB) MB.rebuild(); else MB = LabMenu.bar($("#menubar"), MENUS, { label: () => L("Menü", "Menu") }); }
 // ---------------------------------------------------------------- Start
 function bind() {
   bindPlot();
   $("#viewSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (!b) return; S.view[S.tool] = b.dataset.view; showTool(); saveSoon(); });
   $("#viewAll").addEventListener("click", resetView);
-  $("#file").addEventListener("change", (e) => { const fs = [...e.target.files]; e.target.value = ""; const cb = pickCb; pickCb = null; if (fs.length && cb) cb(fs); });
   $("#stage").addEventListener("click", (e) => {
     const b = e.target.closest("[data-eact]"); if (!b) return;
     act(b.dataset.eact);
   });
-  const stage = $("#stage");
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drop"); });
-  stage.addEventListener("dragleave", () => stage.classList.remove("drop"));
-  stage.addEventListener("drop", (e) => {
-    e.preventDefault(); stage.classList.remove("drop");
-    const fs = [...e.dataTransfer.files];
+  LabFile.drop($("#stage"), { onFiles: (fs) => {
     const kindOf = (n) => /\.cif$/i.test(n) ? "cif" : (META.accepts || []).some(x => x !== ".csv" && x !== ".txt" && n.toLowerCase().endsWith(x)) ? "xrd" : (S.tool === "xrd" ? "xrd" : "table");
     (async () => { for (const f of fs) await openFiles([f], kindOf(f.name)); })();
-  });
+  } });
+  LabKeys.bind({ "mod+o": () => act("open"), "0": resetView,
+    "escape": { run: () => { if (S.tool === "auswahl" && (S.inp.auswahl.sel || S.inp.auswahl.fam)) clearSel(true); }, prevent: false } });
   document.addEventListener("keydown", (e) => {
-    if (e.target.closest("input,textarea,select") || $("#dlg").open) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); act("open"); }
-    else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === "0") resetView();
-    else if (e.key === "Escape" && S.tool === "auswahl" && (S.inp.auswahl.sel || S.inp.auswahl.fam)) clearSel(true);
-    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && S.tool === "struktur" && S.res.struktur && S.res.struktur.frames) {
+    if (e.target.closest("input,textarea,select") || LabDialog.isOpen()) return;
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && S.tool === "struktur" && S.res.struktur && S.res.struktur.frames) {
       e.preventDefault(); strPlay(false); strGo((S.inp.struktur.frame || 0) + (e.key === "ArrowLeft" ? -1 : 1)); saveSoon();
     }
   });
@@ -3235,7 +3201,9 @@ function bind() {
 }
 async function init() {
   META = await api("api/meta");
+  LabUI.syncNote(META);
   if (META.error) { toast(META.error, true); return; }
+  if ((META.restore_errors || []).length) toast(L("Nicht wiederhergestellt: ", "Not restored: ") + META.restore_errors.join("; "), true);
   if (!META.groups) { $("#empty").hidden = false; $("#emptyBox").innerHTML = `<b>${esc(L("Modul neu starten", "Restart the module"))}</b>${esc(L("Der laufende Modulserver ist älter als diese Seite.", "The running module server is older than this page."))}`; return; }
   Object.assign(NAMES, META.names); GROUPS.push(...META.groups.map(g => ({ ...g, icon: GROUP_ICON[g.id] })));
   for (const [t, d] of Object.entries(DEF)) S.inp[t] = clone(d);
@@ -3277,7 +3245,14 @@ async function init() {
   if (!ENVS.ready) switchTool(S.tool);
   ibStart();
   if (window.LabUI) {
-    LabUI.langSwitch($("#langSw")); LabUI.apply(); if (LabUI.sizes) LabUI.sizes("werkstoffe");
+    LabUI.langSwitch($("#langSw")); LabUI.deviceSlot({ category: "diffractometer" }); LabUI.apply(); if (LabUI.sizes) LabUI.sizes("werkstoffe");
+    if (LabUI.onLibrary) LabUI.onLibrary(async (d) => {          // Änderung im Sammelfenster
+      if (d.type && !["material", "phase", "unit", "constant"].includes(d.type)) return;
+      KPW.index = null; KPW.entry = null; KPW.hits = null;
+      if (!$("#kpWin").hidden) kpOpen(KPW.cur);
+      await loadPhases(); for (const t of Object.keys(S.res)) delete S.res[t];
+      renderTools(); renderPane(); runTool(S.tool);
+    });
     LabUI.onLang(async () => { chromeText(); KPW.index = null; KPW.entry = null; KPW.hits = null; $("#kpQ").value = ""; if (!$("#kpWin").hidden) kpOpen(KPW.cur); if (window.InfoBoard) InfoBoard.relabel(); buildMenus(); renderTools(); renderTabs(); await loadPhases(); for (const t of Object.keys(S.res)) delete S.res[t]; renderPane(); runTool(S.tool); });
   }
   if (window.LabOverview) {

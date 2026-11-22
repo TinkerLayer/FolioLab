@@ -157,7 +157,7 @@ def own_from_dict(d: dict) -> Alloy:
     if lo is not None and hi is not None and lo > hi:
         raise ValueError("Rm min ist grösser als Rm max")
     cite = d.get("cite") if isinstance(d.get("cite"), dict) and d.get("cite") else None
-    src = str(d.get("source") or "").strip()
+    src = d.get("source").strip() if isinstance(d.get("source"), str) else ""   # in der Bibliothek ein Quellen-Eintrag
     if cite and not src:
         try:
             import labcite
@@ -373,19 +373,26 @@ def classify_rm(rm: float, a: Alloy) -> tuple[str, str]:
 STATUS_ORDER = {"Kandidat": 0, "zurückgestuft (Verfestigungsverhältnis)": 1, "unwahrscheinlich": 2, "ausgeschlossen": 3}
 RANK_CRITERION = ("Rang: zuerst nach Status (Kandidat, zurückgestuft, unwahrscheinlich, ausgeschlossen), bei gleichem "
                   "Status nach |ΔRm| = |Rm − Rm_Werkstoff| / Rm_Werkstoff. Das Verfestigungsverhältnis geht nur in den "
-                  "Status ein (zurückgestuft), nicht in den Abstand.")
+                  "Status ein (zurückgestuft), und nur, wenn eine Rp0,2 gemessen wurde; nicht in den Abstand.")
+RATIO_BASIS_RP = ("Gemessenes Verhältnis Rm/Rp0,2 (Dehnung an der Probe gemessen) gegen Rm/Rp0,2 bzw. Rm/ReH der Quelle.")
 RATIO_BASIS = ("Gemessenes Verhältnis Rm/Fliessbeginn (Abweichungsschwelle auf der Kurve) gegen Rm/Rp0,2 bzw. Rm/ReH "
                "der Quelle: nicht gleichartig, nur zur Orientierung.")
 
 
 def compare(rm: float | None, yield_stress: float | None, fmax_n: float | None,
-            alloys: list[Alloy], group: str | None = None) -> dict:
+            alloys: list[Alloy], group: str | None = None, rp02: float | None = None) -> dict:
     """Rangliste der naechsten Kandidaten innerhalb der Vergleichsgruppe.
     Eine Uebereinstimmung in Rm ist keine Identifikation.
 
     Alle relativen Abweichungen beziehen sich auf den Wert des Werkstoffs: ΔRm = (Rm − Rm_W)/Rm_W,
-    ΔVerh. = (Verh. − Verh._W)/Verh._W. Rangfolge siehe RANK_CRITERION."""
-    ratio = (rm / yield_stress) if (rm and yield_stress) else None
+    ΔVerh. = (Verh. − Verh._W)/Verh._W. Rangfolge siehe RANK_CRITERION.
+
+    rp02: Dehngrenze Rp0,2 der Messung (an der Probe gemessene Dehnung). Nur dann ist das Verhältnis Rm/Rp0,2 mit dem der
+    Datenbank (Rm/Rp0,2 bzw. Rm/ReH) gleichartig und geht in den Status ein. Ohne rp02 steht das Verhältnis aus der
+    Abweichungsschwelle nur zur Anzeige da und stuft nicht zurück: eine Schwelle von 2 % von Rm liegt systematisch unter
+    Rp0,2 und stufte früher den richtigen Werkstoff herab."""
+    like = bool(rp02 and rm)
+    ratio = (rm / rp02) if like else ((rm / yield_stress) if (rm and yield_stress) else None)
     rows = []
     for a in alloys:
         row = {
@@ -408,7 +415,7 @@ def compare(rm: float | None, yield_stress: float | None, fmax_n: float | None,
                 status = "ausgeschlossen"
             elif d_rel > RM_CANDIDATE_TOL:
                 status = "unwahrscheinlich"
-            elif d_ratio is not None and d_ratio > RATIO_TOL:
+            elif like and d_ratio is not None and d_ratio > RATIO_TOL:
                 status = "zurückgestuft (Verfestigungsverhältnis)"
             else:
                 status = "Kandidat"
@@ -427,12 +434,13 @@ def compare(rm: float | None, yield_stress: float | None, fmax_n: float | None,
             r["rank"] = i
             r.pop("_d_rel", None)
     return {"measured_ratio": ratio, "rows": rows, "group": group or DEFAULT_GROUP,
-            "criterion": RANK_CRITERION, "ratio_basis": RATIO_BASIS,
+            "criterion": RANK_CRITERION, "ratio_basis": RATIO_BASIS_RP if like else RATIO_BASIS,
+            "ratio_like": like,
             "hinweis": "Kandidaten, keine Identifikation: eine Übereinstimmung in Rm allein bestimmt den Werkstoff nicht."}
 
 
 def reference_comparison(rm: float | None, yield_stress: float | None, e_schein: float | None,
-                         ref: Alloy | None) -> dict | None:
+                         ref: Alloy | None, rp02: float | None = None) -> dict | None:
     """Gegenueberstellung Messung gegen den vom Benutzer gewaehlten Referenzwerkstoff."""
     if ref is None:
         return None
@@ -443,7 +451,10 @@ def reference_comparison(rm: float | None, yield_stress: float | None, e_schein:
     if rm:
         out["d_rm_pct"] = 100.0 * (rm - ref.rm) / ref.rm
         out["rm_class"], out["rm_basis"] = classify_rm(rm, ref)
-    if yield_stress and ref.rp:
+    if rp02 and ref.rp:
+        out["d_rp_pct"] = 100.0 * (rp02 - ref.rp) / ref.rp
+        out["d_rp_basis"] = "Rp0,2 der Messung gegen Rp0,2 bzw. ReH der Quelle"
+    elif yield_stress and ref.rp:
         # Fliessbeginn (Abweichungsschwelle) gegen Rp0,2/ReH der Quelle: nicht gleichartig, nur zur Orientierung
         out["d_rp_pct"] = 100.0 * (yield_stress - ref.rp) / ref.rp
         out["d_rp_basis"] = "Fliessbeginn (Schwelle) gegen Rp0,2 bzw. ReH: nicht gleichartig, nur zur Orientierung"

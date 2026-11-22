@@ -13,6 +13,7 @@ wenn die Probe schon eine Basislinienkorrektur hat.
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 import shutil
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+import labfs
 from . import refdata
 from .process import moving_mean, rubberband, savgol, to_absorbance
 from .readers import Spectrum, to_jcamp
@@ -81,12 +83,7 @@ def deriv(g: np.ndarray) -> np.ndarray:
 
 
 def _labcite():
-    try:
-        import labcite
-    except ImportError:  # ausserhalb des Hubs gestartet: SDK aus dem Suite-Ordner holen
-        import sys
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "sdk" / "python"))
-        import labcite
+    import labcite
     return labcite
 
 
@@ -257,10 +254,11 @@ class Library:
         for eid, (x, y, _u) in self.raw.items():
             arrays[f"x_{eid}"] = x
             arrays[f"y_{eid}"] = y
-        tmp = self.path / "data.tmp.npz"
-        np.savez_compressed(tmp, **arrays)
-        tmp.replace(self.path / "data.npz")
-        (self.path / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        buf = io.BytesIO()
+        np.savez_compressed(buf, **arrays)
+        with labfs.file_lock(self.path / "library"):      # data and meta change together, also across processes
+            labfs.atomic_write_bytes(self.path / "data.npz", buf.getvalue())
+            labfs.atomic_write_json(self.path / "meta.json", meta)
 
     @classmethod
     def load(cls, path: Path, lang: str = "de") -> "Library":

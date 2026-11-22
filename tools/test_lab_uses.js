@@ -50,7 +50,38 @@ test('placeAll touches only floats of that figure and keeps other options', (U) 
 test('figureFloat for inserting', (U) => {
   const t = U.figureFloat({ path: 'lab/a/fig/b', caption: 'C', label: 'fig:a', width: 0.7, place: { align: 'right', pos: 'b' } });
   assert.equal(t, '\\begin{figure}[b]\n\t\\raggedleft\n\t\\includegraphics[width=0.7\\linewidth]{lab/a/fig/b}\n\t\\caption{C}\n\t\\label{fig:a}\n\\end{figure}\n');
-  assert.match(U.figureFloat({ path: 'p', caption: '', label: 'l' }), /\[htbp\]\n\t\\centering\n\t\\includegraphics\[width=0\.9\\linewidth\]/);
+  assert.match(U.figureFloat({ path: 'p', caption: '', label: 'l' }), /^\\begin\{figure\}\[H\]\n\t\\centering\n\t\\includegraphics\[width=0\.9\\linewidth\]/);
+  assert.match(U.figureFloat({ path: 'p', caption: '', label: 'l', place: { pos: 'htbp' } }), /^\\begin\{figure\}\[htbp\]/);   // a chosen position wins
+});
+
+test('a figure across both columns is never pinned', (U) => {
+  assert.match(U.figureFloat({ path: 'p', caption: '', label: 'l', place: { width: 'full' } }), /^\\begin\{figure\*\}\[htbp\]/);
+  assert.match(U.figureFloat({ path: 'p', caption: '', label: 'l', place: { width: 'full', pos: 'H' } }), /^\\begin\{figure\*\}\[htbp\]/);
+  assert.match(U.placeFloat(FIG.replace('[htbp]', '[H]'), { width: 'full' }), /^\\begin\{figure\*\}\[htbp\]/);
+  assert.match(U.placeFloat(FIG.replace('[htbp]', '[H]'), { width: 0.5 }), /^\\begin\{figure\}\[H\]/);
+});
+
+test('floatPlan: when new figures can stay in place, and what that needs', (U) => {
+  const doc = (head) => `${head}\n\\begin{document}\nText\n\\end{document}\n`;
+  assert.deepEqual(U.floatPlan(doc('\\documentclass{article}')), { keep: true, load: '\\usepackage{float}' });
+  assert.deepEqual(U.floatPlan(doc('\\documentclass[11pt]{report}\n\\usepackage{graphicx,float}')), { keep: true, load: '' });
+  assert.deepEqual(U.floatPlan(doc('\\documentclass{article}\n% \\usepackage{float}')).load, '\\usepackage{float}');   // commented out
+  assert.equal(U.floatPlan(doc('\\documentclass{beamer}')).keep, false);
+  assert.equal(U.floatPlan(doc('\\documentclass{article}\n\\usepackage{floatrow}')).keep, false);
+  assert.equal(U.floatPlan(doc('\\documentclass{article}'), '\\usepackage{floatrow}').keep, false);   // in an \input preamble
+  assert.deepEqual(U.floatPlan(doc('\\documentclass{article}'), '\\usepackage{float}'), { keep: true, load: '' });
+  assert.equal(U.floatPlan(doc('\\documentclass{memoir}')).keep, false);
+  assert.equal(U.floatPlan(doc('\\documentclass{memoir}\n\\usepackage{float}')).keep, true);
+  assert.match(U.floatPlan(doc('\\documentclass{myclass}')).load, /@ifpackageloaded\{floatrow\}/);    // an unknown class may load it
+  assert.equal(U.floatPlan('\\section{Only a part}').keep, false);
+  assert.equal(U.floatPlan('').keep, false);
+  assert.deepEqual(U.preambleInputs('\\documentclass{article}\n\\input{setup}\n% \\input{old}\n\\input{lab/labdata}\n\\begin{document}\n\\input{body}\n\\end{document}'), ['setup']);
+});
+
+test('settleFloats takes [H] back only where it cannot work', (U) => {
+  const t = FIG.replace('[htbp]', '[H]');
+  assert.equal(U.settleFloats(t, { keep: true, load: '' }), t);
+  assert.equal(U.settleFloats(t, { keep: false, load: '' }), FIG);
 });
 
 test('zoomFromBox maps a dragged box to limits (linear, log, twins)', (U) => {

@@ -42,7 +42,7 @@
  */
 (function (g) {
   "use strict";
-  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const MOD = { tga: "TGA", ftir: "FTIR", rechner: "Rechner", zugversuch: "Zugversuch", mikroskopie: "Mikroskopie", elementrechner: "Elementrechner", datenaufbereitung: "Datenaufbereitung", werkstoffe: "Werkstoffe" };
   const CSS = `
 .lov{padding:12px 16px 20px;overflow:auto;min-height:0}
@@ -52,7 +52,7 @@
 .lov .lab-box .lov-t{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--ink,#1d2027)}
 .lov .lab-box .lov-tags{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
 .lov .lab-box .lov-tags span{font-size:10.5px;padding:0 6px;border-radius:9px;border:1px solid var(--line,#d8dce4);white-space:nowrap}
-.lov-crumbs{display:inline-flex;align-items:center;gap:6px;min-width:0;flex-shrink:1}
+.lov-crumbs{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;flex-shrink:1}
 .lov-crumbs .lov-back{white-space:nowrap}
 .lov-crumbs .lov-env{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(24ch,28vw)}
 body.lov-board .lov-hide,body.lov-board [data-lov-detail]{display:none!important}
@@ -500,7 +500,7 @@ dialog.lov-del .danger{background:#c5221f;border-color:#c5221f;color:#fff}`;
       const env = E();
       if (box.id === "idx") { if (o.index) o.index(); else if (g.LabIndex) g.LabIndex.browse(o.api, o.toast); return; }
       if (box.id === "add:env") {
-        const name = prompt(`${word(0)} – ${t("ov.new_q")}`, "");
+        const name = g.LabDialog ? await g.LabDialog.prompt(word(0), t("ov.new_q"), "", { allowEmpty: true }) : prompt(`${word(0)} – ${t("ov.new_q")}`, "");
         if (name === null) return;
         await env.createNew(name.trim());
         return showDetail();
@@ -526,6 +526,10 @@ dialog.lov-del .danger{background:#c5221f;border-color:#c5221f;color:#fff}`;
     }
     // × am Umgebungskasten: Warnung, dann in den Papierkorb; Verbindungen und Lage des Kastens fallen weg
     function askDelete(name, open) {
+      if (g.LabDialog) {                                     // gemeinsamer Dialog: Fokus auf "Abbrechen", Esc bricht ab
+        return g.LabDialog.confirm(t("ov.del_x") + (open ? "\n\n" + t("ov.del_open") : ""),
+          { title: t("ov.del_q", { w: word(0), n: name }), okLabel: t("ov.del_b"), cancelLabel: t("ov.cancel"), danger: true });
+      }
       return new Promise((res) => {
         const d = document.createElement("dialog");
         d.className = "lov-del";

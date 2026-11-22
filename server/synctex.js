@@ -3,6 +3,7 @@
 const { execFile } = require('child_process');
 const path = require('path');
 const { tool, texEnv } = require('./tex');
+const { originOf, readOrigin } = require('./methodsdedupe');
 
 function runSynctex(args, cwd) {
   return new Promise((resolve) => {
@@ -58,6 +59,8 @@ async function inverse(buildDir, pdfName, page, x, y) {
   const bd = path.normalize(buildDir);
   if (f.toLowerCase().startsWith(bd.toLowerCase())) f = f.slice(bd.length);
   f = f.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^(\.\/)+/, '');
+  const from = originOf(f, await readOrigin(buildDir));       // a shortened methods text: open the text it came from
+  if (from) return { file: from, line: 1 };
   return { file: f, line: Math.max(1, +rec.Line || 1) };
 }
 

@@ -5,7 +5,7 @@
 - Knoop (ISO 4545-1): HK = 1,451 F / d², d lange Diagonale in mm
 - Umwertung zwischen Härteskalen oder in Zugfestigkeit: nur über eine Tabelle, die der Nutzer aus seinem eigenen
   Exemplar der Norm (z. B. ISO 18265) lädt; lineare Interpolation, kein Extrapolieren. Ohne Tabelle nur die als
-  Faustregel gekennzeichnete Näherung Rm ≈ 3,3 · HV (für Stähle, Callister).
+  Faustregel gekennzeichnete Näherung Rm ≈ 3,3 · HV (für Stähle; Herkunft des Faktors nicht bestätigt).
 - Korngrösse (ASTM E112): G = −6,6457 lg ℓ̄ − 3,298 (ℓ̄ mittlere Sehnenlänge in mm, Linienschnittverfahren);
   G = 3,321928 lg N_A − 2,954 (N_A Körner je mm² bei 1×, Planimetrie)
 - Hall–Petch: σ_y = σ₀ + k_y d^(−1/2)
@@ -117,7 +117,7 @@ def convert(table: dict, value: float, src_scale: str, dst_scale: str) -> dict:
 
 
 def rule_of_thumb_Rm(HV: float) -> dict:
-    return {"value": 3.3 * HV, "note": "Faustregel Rm ≈ 3,3·HV (Stahl, Callister), keine Umwertung nach Norm"}
+    return {"value": 3.3 * HV, "note": "Faustregel Rm ≈ 3,3·HV (Stahl; Herkunft des Faktors nicht bestätigt), keine Umwertung nach Norm"}
 
 
 # ----------------------------------------------------------------------------- Korngrösse
@@ -135,11 +135,6 @@ def grain_planimetric(grains_per_mm2: float) -> dict:
         raise HardError("Kornzahl muss positiv sein")
     G = 3.321928 * math.log10(grains_per_mm2) - 2.954
     return {"NA": grains_per_mm2, "G": G, "d_um": 1e3 / math.sqrt(grains_per_mm2)}
-
-
-def G_to_l(G: float) -> float:
-    """Mittlere Sehnenlänge in µm zu einer Korngrössenkennzahl G."""
-    return 10 ** (-(G + 3.298) / 6.6457) * 1e3
 
 
 def hall_petch(d_um, sigma) -> dict:

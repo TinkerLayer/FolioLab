@@ -84,8 +84,17 @@ function createZip(entries) {
   return Buffer.concat([...locals, ...centrals, end]);
 }
 
-/** Returns [{ name, data, isDir }] */
-function readZip(buf) {
+// Limits against decompression bombs and hostile archives (a 200 MB run of zeros deflates to ~200 KB).
+const ZIP_LIMITS = { maxEntries: 20000, maxEntryBytes: 256 * 1024 * 1024, maxTotalBytes: 1024 * 1024 * 1024 };
+const mb = (n) => Math.round(n / 1048576);
+
+/**
+ * Returns [{ name, data, isDir }]. Entries that cannot be read (encrypted, unknown compression, ZIP64, wrong CRC)
+ * are left out and listed in the array's `skipped` property as {name, reason}. An archive that exceeds a limit
+ * (entry count, size of one entry, total size) throws.
+ */
+function readZip(buf, limits = {}) {
+  const lim = { ...ZIP_LIMITS, ...limits };
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
     if (buf.readUInt32LE(i) === 0x06054b50) {
@@ -95,34 +104,54 @@ function readZip(buf) {
   }
   if (eocd < 0) throw new Error('Not a valid ZIP file');
   const count = buf.readUInt16LE(eocd + 10);
+  if (count > lim.maxEntries) throw new Error(`ZIP file has too many entries (${count}; the limit is ${lim.maxEntries})`);
   let p = buf.readUInt32LE(eocd + 16);
   const out = [];
+  const skipped = [];
+  let total = 0;
   for (let n = 0; n < count; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('Corrupt ZIP central directory');
+    if (p < 0 || p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('Corrupt ZIP central directory');
     const flags = buf.readUInt16LE(p + 8);
     const method = buf.readUInt16LE(p + 10);
+    const crc = buf.readUInt32LE(p + 16);
     const compSize = buf.readUInt32LE(p + 20);
+    const size = buf.readUInt32LE(p + 24);
     const nameLen = buf.readUInt16LE(p + 28);
     const extraLen = buf.readUInt16LE(p + 30);
     const commentLen = buf.readUInt16LE(p + 32);
     const localOff = buf.readUInt32LE(p + 42);
     const name = buf.slice(p + 46, p + 46 + nameLen).toString(flags & 0x0800 ? 'utf8' : 'latin1');
     p += 46 + nameLen + extraLen + commentLen;
-
+    const clean = name.replace(/\\/g, '/');
+    const isDir = name.endsWith('/');
+    if (isDir) {
+      out.push({ name: clean, data: Buffer.alloc(0), isDir });
+      continue;
+    }
+    if (flags & 1) { skipped.push({ name: clean, reason: 'encrypted' }); continue; }
+    if (compSize === 0xffffffff || size === 0xffffffff || localOff === 0xffffffff) { skipped.push({ name: clean, reason: 'ZIP64 is not supported' }); continue; }
+    if (method !== 0 && method !== 8) { skipped.push({ name: clean, reason: `unsupported compression (method ${method})` }); continue; }
+    if (size > lim.maxEntryBytes) throw new Error(`"${clean}" is too large to import (${mb(size)} MB; the limit is ${mb(lim.maxEntryBytes)} MB)`);
+    if (localOff + 30 > buf.length) throw new Error('Corrupt ZIP file');
     const lNameLen = buf.readUInt16LE(localOff + 26);
     const lExtraLen = buf.readUInt16LE(localOff + 28);
     const start = localOff + 30 + lNameLen + lExtraLen;
     const raw = buf.slice(start, start + compSize);
-    const isDir = name.endsWith('/');
-    let data = Buffer.alloc(0);
-    if (!isDir) {
-      if (method === 0) data = raw;
-      else if (method === 8) data = zlib.inflateRawSync(raw);
-      else continue; // unsupported compression
+    let data;
+    try {
+      data = method === 0 ? raw : zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, Math.min(lim.maxEntryBytes, size + 1)) });
+    } catch (e) {
+      if (e && e.code === 'ERR_BUFFER_TOO_LARGE') throw new Error(`"${clean}" expands to more than its stated size; the ZIP file looks damaged or hostile`);
+      skipped.push({ name: clean, reason: 'damaged data' });
+      continue;
     }
-    out.push({ name: name.replace(/\\/g, '/'), data, isDir });
+    total += data.length;
+    if (total > lim.maxTotalBytes) throw new Error(`The ZIP file expands to more than ${mb(lim.maxTotalBytes)} MB; it was not imported`);
+    if (crc32(data) !== crc) { skipped.push({ name: clean, reason: 'checksum mismatch (file damaged)' }); continue; }
+    out.push({ name: clean, data, isDir });
   }
+  out.skipped = skipped;
   return out;
 }
 
-module.exports = { createZip, readZip, crc32 };
+module.exports = { createZip, readZip, crc32, ZIP_LIMITS };

@@ -248,7 +248,8 @@ def derive(parent: DS.Dataset, ops: list, title: str, origin: dict | None = None
             raise DeriveError(f"{C.describe(op)}: {e}") from None
         except EnvError as e:
             raise DeriveError(f"{C.describe(op)}: {e}") from None
-        log.append({"op": kind, "text": text, "rows_before": before[0], "rows_after": t.n, "flags_before": before[1],
+        log.append({"op": kind, "text": str(text), **({"text_en": str(text.en)} if getattr(text, "en", None) else {}),
+                    "rows_before": before[0], "rows_after": t.n, "flags_before": before[1],
                     "flags_after": len(t.flags), "excluded_before": before[2],
                     "excluded_after": n_ex()})
     prov = {"derived_from": origin or {}, "ops": ops, "steps": log, "parent_provenance": parent.header.get("provenance") or {}}
@@ -265,6 +266,7 @@ def derive(parent: DS.Dataset, ops: list, title: str, origin: dict | None = None
 
 def _derive_col(t, op: dict) -> str:
     """DP-M5 column steps on the working table: unit conversion and formula column."""
+    from . import clean as C
     cols, data, n = t.cols, t.data, t.n
 
     def find(key):
@@ -303,7 +305,8 @@ def _derive_col(t, op: dict) -> str:
                 if op.get("name"):
                     c["name"] = str(op["name"])[:120]
                 data[c["key"]] = vals
-            return f"„{c['name']}“ von {old} in {unit or '1'} umgerechnet" + (" (neue Spalte)" if op.get("keep") else "")
+            return C.Msg(f"„{c['name']}“ von {old} in {unit or '1'} umgerechnet" + (" (neue Spalte)" if op.get("keep") else ""),
+                         f"“{c['name']}” converted from {old} to {unit or '1'}" + (" (new column)" if op.get("keep") else ""))
         elif kind == "formula":
             src = str(op.get("expr") or "").strip()
             name = str(op.get("name") or "").strip()[:120]
@@ -361,12 +364,15 @@ def _derive_col(t, op: dict) -> str:
                 cols.insert(at, nc)
             data[key] = vals
             text = f"Formelspalte „{name}“ = {src}" + (f" [{unit}]" if unit else "")
+            text_en = f"Formula column “{name}” = {src}" + (f" [{unit}]" if unit else "")
             words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", src))
             for k in op.get("consts") or []:              # origin of constants taken from the project index
                 if isinstance(k, dict) and k.get("index") and k.get("sym") in words:
                     pm = f" ± {k['u']}" if k.get("u") not in (None, "") else ""
                     text += f"; {k['sym']} = {k.get('value')}{pm} {k.get('unit') or ''}".rstrip()
                     text += f" ({str(k.get('from') or 'Projektindex ' + str(k['index']))[:120]})"
+                    text_en += f"; {k['sym']} = {k.get('value')}{pm} {k.get('unit') or ''}".rstrip()
+                    text_en += f" ({str(k.get('from') or 'project index ' + str(k['index']))[:120]})"
             if op.get("unc", True) is not False:          # u of the inputs → u of the new column, row by row (GUM)
                 from . import uncert as UC
                 model = lambda X: E.evaluate(node, E.Ctx(names=dict(X)))  # noqa: E731
@@ -381,9 +387,12 @@ def _derive_col(t, op: dict) -> str:
                     UC.add_u_col(t, pos, nc, u_si / fu, f"GUM zeilenweise aus {ins}")
                     text += (f"; Unsicherheit u({name}) zeilenweise nach GUM (lineare Fortpflanzung, unabhängige "
                              f"Eingangsgrössen) aus {ins}")
+                    text_en += (f"; uncertainty u({name}) row by row by the GUM (linear propagation, independent "
+                                f"inputs) from {ins}")
                 if skipped:
                     text += "; ohne Unsicherheit: " + "; ".join(skipped)[:300]
-            return text
+                    text_en += "; without uncertainty: " + "; ".join(skipped)[:300]
+            return C.Msg(text, text_en)
         else:
             raise DeriveError(f"Umrechnung „{kind}“ unbekannt")
     return ""
@@ -403,6 +412,20 @@ def make_derived(envs, version: str, parent: str, ops: list, title: str, mode: s
     return publish(envs, producer(envs, version, None, penv.get("title")), ds, share_id, **meta)
 
 
+def _stamp_legacy(envs, parent: str, d: dict, m: dict) -> None:
+    """Steps stored before row fingerprints existed (`exclude` by row number, `trim`) get theirs from the parent
+    version the child was last computed from, so the replay on the new parent follows the rows, not the numbers."""
+    ops = d.get("ops") or []
+    if not any(o.get("op") == "exclude" and o.get("rows") and not o.get("fp") or o.get("op") == "trim" and not o.get("fp")
+               for o in ops if isinstance(o, dict)):
+        return
+    try:
+        old, _ = load(envs, parent, d.get("version"))
+        derive(old, ops, m.get("title") or "", None, loader=lambda sid, v=None: load(envs, sid, v))
+    except (DeriveError, EnvError, DS.DatasetError, ValueError, KeyError, OSError):
+        pass                                             # the replay below reports what does not fit
+
+
 def refresh_children(envs, parent: str, version: str, depth: int = 0) -> list[dict]:
     """After a new version of `parent`: compute live derived datasets again (errors are reported, not raised)."""
     if depth >= MAX_DEPTH:
@@ -414,6 +437,7 @@ def refresh_children(envs, parent: str, version: str, depth: int = 0) -> list[di
         if d.get("parent") != parent or d.get("mode") != "live" or (m.get("producer") or {}).get("module") != MODULE:
             continue
         try:
+            _stamp_legacy(envs, parent, d, m)
             pds, penv = load(envs, parent)
             ds = derive(pds, d.get("ops") or [], m.get("title") or "", {"share": parent, "version": penv["version"],
                                                                         "title": penv.get("title")},

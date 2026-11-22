@@ -24,6 +24,12 @@ import numpy as np
 REFS = {"clt": ["daniel2006", "jones1999"], "maxstress": ["daniel2006"], "tsaihill": ["azzi1965"],
         "tsaiwu": ["tsai1971"], "hashin": ["hashin1980"]}
 CRITERIA = ("maxstress", "tsaihill", "tsaiwu", "hashin")
+# Failure modes of the Hashin criterion are stored as German names (the result keeps them); the label follows the language.
+MODES_EN = {"Faser Zug": "Fibre tension", "Faser Druck": "Fibre compression", "Matrix Zug": "Matrix tension", "Matrix Druck": "Matrix compression"}
+
+
+def mode_name(mode: str, lang: str = "de") -> str:
+    return MODES_EN.get(mode, mode) if lang == "en" else mode
 
 
 class LamError(ValueError):
@@ -235,4 +241,6 @@ def ply_from_material(name: str) -> dict:
             continue
         out[k] = v["si"] / unit
         out["src"][k] = {"key": v.get("key"), "unchecked": bool(v.get("nicht_geprueft"))}
+        if not v.get("key") and isinstance(v.get("source"), dict):
+            out["src"][k]["rec"] = v["source"]            # own entry of the library: structured source for the report
     return out

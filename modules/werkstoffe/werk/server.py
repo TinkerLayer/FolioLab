@@ -9,35 +9,25 @@ from __future__ import annotations
 
 import argparse
 import base64
-import json
-import math
 import re
 import sys
 import threading
-import traceback
 import uuid
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
 
-import numpy as np
+import labentry as LE
+import lablib
+import labserve
+import labshare
+from labproject import EnvError, ModuleEnvs
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-import labcite  # noqa: E402
-from labproject import EnvError, ModuleEnvs  # noqa: E402
-
-from . import __version__  # noqa: E402
-from . import cryst as C  # noqa: E402
-from . import tools as T  # noqa: E402
-from . import xrdio as IO  # noqa: E402
+from . import __version__
+from . import cryst as C
+from . import tools as T
+from . import xrdio as IO
 
 STATIC = Path(__file__).resolve().parent / "static"
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 KINDS = ("xrd", "cif", "table", "hardtable")
 MAX_FILE = 60 * 1024 * 1024
 
@@ -49,6 +39,8 @@ class State:
         self.lock = threading.Lock()
         self.out_root = out_root
         self.envs = ModuleEnvs(out_root, "werkstoffe")
+        self.library_error: str | None = None      # Text, wenn die Bibliothek nicht gelesen werden konnte (für die Seite)
+        self.restore_errors: list[str] = []         # Dateien der Umgebung, die nicht wiederhergestellt werden konnten
 
     def ctx(self) -> T.Ctx:
         with self.lock:
@@ -56,6 +48,28 @@ class State:
 
 
 STATE: State | None = None
+
+
+def _on_library(lib):
+    """Bibliothek geändert: eigene Phasen einhängen, Suchindizes über die Werkstoffe neu aufbauen."""
+    from . import finder as FI
+    from . import infoboard as IB
+    from . import kompendium as KP
+    C.set_library_phases(LE.rows_of(LE.phase_record, lib.items("phase")))
+    for fn in (FI._index, KP._mech_entries, KP._material_entries, KP._designation, KP._entries, KP._index,
+               IB._figure_cached):
+        fn.cache_clear()
+
+
+lablib.on_sync(_on_library)
+
+
+def sync_library() -> str | None:
+    """Eigene Phasen, Werkstoffe, Einheiten aus der Bibliothek einhängen; der Fehlertext (oder None) geht an die Seite."""
+    if STATE is None:
+        return None
+    STATE.library_error = lablib.sync_quiet(STATE.out_root)
+    return STATE.library_error
 
 
 def guess_kind(name: str) -> str:
@@ -114,6 +128,20 @@ def add_item(data: bytes, name: str, kind: str, iid: str | None = None) -> dict:
     return describe(iid, STATE.items[iid])
 
 
+def own_phases_used(sections: list) -> list[dict]:
+    """Kopien der eigenen Phasen, die ein Bericht verwendet."""
+    out, seen = [], set()
+    for s in sections or []:
+        r = s.get("req") or {}
+        o = r.get("opt") or {}
+        for pid in [r.get("phase"), o.get("phase_ref"), *(o.get("overlay") or []), *(o.get("quant_ids") or []),
+                    *(o.get("search_ids") or [])]:
+            if isinstance(pid, str) and pid.startswith("own:") and pid not in seen and pid in C._LIBRARY:
+                seen.add(pid)
+                out.append(C._LIBRARY[pid])
+    return out
+
+
 def build_from(req: dict, items: dict, raws: dict) -> dict:
     """Bündel aus dem Berichtsauftrag der Seite und geladenen Einträgen {iid: {kind, name, obj}} mit Rohdaten."""
     from . import bundle as B
@@ -129,10 +157,13 @@ def build_from(req: dict, items: dict, raws: dict) -> dict:
         finfo.append({"id": iid, "name": it["name"], "kind": it["kind"], "file": key})
     request = {"sections": req.get("sections") or [], "files": finfo, "lang": req.get("lang", "de"),
                "include": req.get("include") or {}, "title": req.get("title") or None,
-               "slug": req.get("slug") or None}
+               "slug": req.get("slug") or None, **({"device": req["device"]} if req.get("device") else {})}
     if not request["sections"]:
         raise T.ToolError("Nichts für den Bericht gewählt.")
-    return B.build(request, T.Ctx(items), files)
+    kept = req.get("own_phases") or own_phases_used(request["sections"])
+    if kept:
+        request["own_phases"] = kept                   # der Bericht behält seine Fassung der eigenen Phasen
+    return B.build(request, T.Ctx(items, kept), files)
 
 
 def env_bundle(stored, report: dict, lang: str) -> dict:
@@ -149,35 +180,19 @@ def env_bundle(stored, report: dict, lang: str) -> dict:
 
 
 def reload_env() -> list[dict]:
+    """Gespeicherte Dateien der aktiven Umgebung neu einlesen; was sich nicht lesen lässt, wird gemeldet (stderr, ``meta``)."""
     with STATE.lock:
         STATE.items.clear()
         STATE.raw.clear()
-    out = []
-    for iid, raw, fname, _idx, _name, extra in STATE.envs.stored():
-        kind = (extra or {}).get("kind") or guess_kind(fname)
-        try:
-            out.append(add_item(raw, fname, kind, iid))
-        except ValueError:
-            continue
+
+    def load(iid, raw, fname, _idx, _name, extra):
+        return add_item(raw, fname, (extra or {}).get("kind") or guess_kind(fname), iid)
+
+    out, errors = STATE.envs.reload(load)
+    STATE.restore_errors = errors
+    for e in errors:
+        print(f"[werkstoffe] nicht wiederhergestellt: {e}", file=sys.stderr)
     return out
-
-
-def clean(o):
-    """JSON-tauglich: NaN/inf -> None, numpy -> Python."""
-    if isinstance(o, dict):
-        return {str(k): clean(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [clean(v) for v in o]
-    if isinstance(o, np.ndarray):
-        return clean(o.tolist())
-    if isinstance(o, np.integer):
-        return int(o)
-    if isinstance(o, (float, np.floating)):
-        f = float(o)
-        return f if math.isfinite(f) else None
-    if isinstance(o, np.bool_):
-        return bool(o)
-    return o
 
 
 def meta_payload(lang: str = "de") -> dict:
@@ -229,28 +244,20 @@ def meta_payload(lang: str = "de") -> dict:
         "accepts": list(IO.EXT) + [".cif"],
         "has_mp": any(r.get("_teil") == "materials_mp" for r in M.materials()),
         "items": [describe(k, v) for k, v in STATE.items.items()],
+        "library_error": STATE.library_error,                # older flat text; the page prefers library_sync
+        "library_sync": lablib.sync_status(STATE.out_root),
+        "restore_errors": list(STATE.restore_errors),
     }
 
 
 # ----------------------------------------------------------------------------- Datensatz
-def _ds_open(sid: str, mode: str, version=None):
-    from labshare import Sharebox, dataset_of
-    STATE.envs.ensure()
-    box = Sharebox(STATE.envs.suite, STATE.envs.project)
-    res = box.resolve({"id": sid, "mode": mode, "version": version}, "werkstoffe")
-    if res["status"] == "failed":
-        raise EnvError(res.get("error") or "Datensatz nicht verfügbar")
-    env = res["envelope"]
-    return dataset_of(env, box.base / sid), env, res.get("latest")
-
-
 def dataset_route(action: str, req: dict) -> dict:
     """columns = Spalten eines freigegebenen Datensatzes; table = Werte (in SI oder Originaleinheit) als Zeilen."""
     from labdataset import DatasetError
     sid = str(req.get("id") or "")
     mode = "pin" if req.get("mode") == "pin" else "live"
     try:
-        ds, env, latest = _ds_open(sid, mode, req.get("version"))
+        ds, env, latest = labshare.open_dataset(STATE.envs, "werkstoffe", sid, mode, req.get("version"))
         cols = [{"key": c.key, "name": c.name, "unit": c.unit, "dtype": c.dtype} for c in ds.columns]
         if action == "columns":
             return {"columns": cols, "title": env.get("title"), "version": env["version"], "latest": latest,
@@ -271,176 +278,103 @@ def dataset_route(action: str, req: dict) -> dict:
 
 
 # ----------------------------------------------------------------------------- HTTP
-class Handler(BaseHTTPRequestHandler):
+class Handler(labserve.ModuleHandler):
     server_version = "FolioWerkstoffe/1.0"
+    module_id = "werkstoffe"
+    static_dir = STATIC
+    errors = tuple((e, 400) for e in T.ERRORS) + ((EnvError, 400),)
+    max_upload = MAX_FILE
 
-    def log_message(self, fmt, *args):
-        pass
+    def before(self, method, path, query):
+        if method == "POST" or path == "/api/meta":
+            sync_library()
 
-    def _send(self, code: int, body: bytes, ctype: str, headers: dict | None = None):
-        if self.command == "POST" and not getattr(self, "_read", False):
-            # Read an unread request body before answering (403/400 before the upload was read): otherwise Windows
-            # resets the connection and the client sees an error instead of the answer.
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= MAX_FILE:
-                self.rfile.read(n)
-            self._read = True
-            if n > MAX_FILE:
-                self.close_connection = True
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (headers or {}).items():
-            self.send_header(k, str(v))
-        self.end_headers()
-        self.wfile.write(body)
+    def get(self, path, query):
+        if path == "/api/meta":
+            return meta_payload()
+        if path == "/infoboard.js":
+            return True if self.send_static("infoboard.js") else None
+        return None
 
-    def _json(self, obj, code: int = 200):
-        self._send(code, json.dumps(clean(obj), ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
-
-    def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_FILE:
-            raise T.ToolError("Datei ist zu gross")
-        self._read = True
-        return self.rfile.read(n) if n else b""
-
-    def _req(self) -> dict:
-        return json.loads(self._body() or b"{}")
-
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path == "/api/meta":
-            return self._json(meta_payload())
-        if url.path in ("/labenv.js", "/labindex.js", "/labui.js", "/labboard.js", "/laboverview.js", "/labimport.js", "/labunc.js"):
-            return self._send(200, labcite.web_asset(url.path[1:]), "text/javascript; charset=utf-8")
-        if url.path == "/infoboard.js":
-            return self._send(200, (STATIC / "infoboard.js").read_bytes(), "text/javascript; charset=utf-8")
-        self._send(404, b"nicht gefunden", "text/plain")
-
-    def do_POST(self):
-        self._read = False
-        url = urlparse(self.path)
-        origin = self.headers.get("Origin")
-        if origin and not ORIGIN_OK.match(origin):
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)   # _send reads the unread body first
-        try:
-            return self._route(url)
-        except T.ERRORS + (EnvError,) as e:
-            return self._json({"error": str(e)}, 400)
-        except LookupError as e:
-            return self._json({"error": str(e)}, 404)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
-
-    def _route(self, url):
-        p = url.path
+    def post(self, path, query):
+        p = path
         if p == "/api/load":
-            q = parse_qs(url.query)
-            name = unquote(q.get("name", ["Datei.txt"])[0])
-            kind = q.get("kind", [""])[0] or guess_kind(name)
+            name = query.get("name", ["Datei.txt"])[0]
+            kind = query.get("kind", [""])[0] or guess_kind(name)
             if kind not in KINDS:
-                return self._json({"error": f"Dateiart {kind} unbekannt"}, 400)
-            data = self._body()
-            try:
-                return self._json(add_item(data, name, kind))
-            except ValueError as e:
-                return self._json({"error": str(e)}, 400)
+                raise ValueError(f"Dateiart {kind} unbekannt")
+            return add_item(self.body(), name, kind)
         if p == "/api/remove":
-            iid = str(self._req().get("id"))
+            iid = str(self.json().get("id"))
             with STATE.lock:
                 STATE.items.pop(iid, None)
                 STATE.raw.pop(iid, None)
             STATE.envs.forget(iid)
-            return self._json({"ok": True})
+            return {"ok": True}
         if p == "/api/items":
-            return self._json({"items": [describe(k, v) for k, v in STATE.ctx().items.items()]})
+            return {"items": [describe(k, v) for k, v in STATE.ctx().items.items()]}
         if p.startswith("/api/tool/"):
             name = p.rsplit("/", 1)[1]
-            req = self._req()
+            req = self.json()
             if req.get("unc"):                              # eigene Messmittel der Suite für die Unsicherheit
                 import labunc
-                labunc.load_own(STATE.envs)
-            return self._json(T.run(name, req, STATE.ctx()))
+                err = labunc.ensure_own(STATE.envs)
+                if err:
+                    print(f"[werkstoffe] eigene Messmittel nicht lesbar: {err}", file=sys.stderr)
+            return T.run(name, req, STATE.ctx())
         if p.startswith("/api/env/"):
-            return self._json(STATE.envs.route(p.rsplit("/", 1)[1], self._req(), reload_env))
+            return STATE.envs.route(p.rsplit("/", 1)[1], self.json(), reload_env)
         if p.startswith("/api/index/"):
             import labindex
-            return self._json(labindex.route(STATE.envs, "werkstoffe", __version__, p.rsplit("/", 1)[1], self._req()))
+            return labindex.route(STATE.envs, "werkstoffe", __version__, p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/prov/"):
             import labprov
-            return self._json(labprov.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
-        if p.startswith("/api/unc/"):                       # Messunsicherheit (Runde U)
+            return labprov.route(STATE.envs, p.rsplit("/", 1)[1], self.json())
+        if p.startswith("/api/unc/"):                       # Messunsicherheit
             import labunc
-            return self._json(labunc.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
+            return labunc.route(STATE.envs, p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/dataset/"):
-            return self._json(dataset_route(p.rsplit("/", 1)[1], self._req()))
+            return dataset_route(p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/infoboard/"):                 # Infotafel: je Projekt gespeichert
             from . import infoboard as IB
-            return self._json(IB.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
+            return IB.route(STATE.envs, p.rsplit("/", 1)[1], self.json())
         if p in ("/api/bundle", "/api/bundle/rebuild"):
             return self._bundle(p)
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     def _bundle(self, p):
         from . import bundle as B
-        req = self._req()
+        req = self.json()
         if p == "/api/bundle":
             ctx = STATE.ctx()
+            return build_from(req, ctx.items, STATE.raw)
+        src = req.get("source") or {}
+        raw = {k: base64.b64decode(v) for k, v in (src.get("files") or {}).items()}
+        old = src.get("request") or {}
+        items = {}
+        for f in old.get("files") or []:
+            data = raw.get(f["file"])
+            if data is None:
+                raise ValueError(f"Quelldatei {f['name']} fehlt im Bundle")
             try:
-                b = build_from(req, ctx.items, STATE.raw)
-            except T.ERRORS as e:
-                return self._json({"error": str(e)}, 400)
-            return self._json(b)
-        else:
-            src = req.get("source") or {}
-            raw = {k: base64.b64decode(v) for k, v in (src.get("files") or {}).items()}
-            old = src.get("request") or {}
-            items = {}
-            for f in old.get("files") or []:
-                data = raw.get(f["file"])
-                if data is None:
-                    return self._json({"error": f"Quelldatei {f['name']} fehlt im Bundle"}, 400)
-                try:
-                    items[f["id"]] = {"kind": f["kind"], "name": f["name"], "obj": parse_item(data, f["name"], f["kind"])}
-                except ValueError as e:
-                    return self._json({"error": f"{f['name']}: {e}"}, 400)
-            ctx = T.Ctx(items)
-            files = raw
-            request = {**old, **{k: v for k, v in req.items() if k != "source"}}
+                items[f["id"]] = {"kind": f["kind"], "name": f["name"], "obj": parse_item(data, f["name"], f["kind"])}
+            except ValueError as e:
+                raise ValueError(f"{f['name']}: {e}") from None
+        ctx = T.Ctx(items, old.get("own_phases"))
+        request = {**old, **{k: v for k, v in req.items() if k != "source"}}
         if not request.get("sections"):
-            return self._json({"error": "Nichts für den Bericht gewählt."}, 400)
-        try:
-            b = B.build(request, ctx, files)
-        except T.ERRORS as e:
-            return self._json({"error": str(e)}, 400)
-        return self._json(b)
-
+            raise ValueError("Nichts für den Bericht gewählt.")
+        return B.build(request, ctx, raw)
 
 def main(argv=None):
     global STATE
     ap = argparse.ArgumentParser(description="Werkstoffe, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8775)
-    ap.add_argument("--aus", default=str(ROOT / "Ausgaben"), help="Wurzelordner der Ausgaben")
-    ap.add_argument("--kein-browser", action="store_true")
+    labserve.add_cli(ap, default_port=8775, default_out=str(ROOT / "Ausgaben"))
     a = ap.parse_args(argv)
-    STATE = State(Path(a.aus).resolve())
+    STATE = State(Path(a.out).resolve())
     STATE.envs.env_bundle = env_bundle
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"Werkstoffe läuft auf {url}  (Beenden mit Strg+C)")
-    if not a.kein_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
-
+    Handler.out_root = STATE.out_root
+    return labserve.serve(Handler, port=a.port, name="Werkstoffe", open_browser=not a.no_browser)
 
 if __name__ == "__main__":
     sys.exit(main())

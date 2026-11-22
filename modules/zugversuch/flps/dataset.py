@@ -153,13 +153,27 @@ def make_raw(ds, roles: dict, geo: dict, source: dict) -> tuple[bytes, str, dict
         dL = dL - dL[0]
     tt = ds.si(tc["key"])[keep] if tc else None
     notes = []
+    ext_sign = 1.0
     if dL is not None:
-        path = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(dL)))])
+        # Der Weg (Zeitachse) ist die laufende Obergrenze der Verlängerung, nicht die Summe der Beträge der Schritte:
+        # Rauschen des Extensometers addiert sich sonst mit jeder Zeile zum Weg und bläht Dehnung und Bruchdehnung auf.
+        # Die Dehnung selbst kommt später aus dem gemessenen Kanal (analyse.run).
+        ext_sign = -1.0 if dL[int(np.argmax(np.abs(dL)))] < 0 else 1.0
+        path = np.maximum.accumulate(ext_sign * dL)
+        path = path - path[0]
         if path[-1] <= 0:
             raise DatasetTestError("Der Weg ändert sich nicht – Verlängerung oder Dehnung prüfen")
         if v is None and tt is not None and tt[-1] != tt[0]:
-            v = float(path[-1] / abs(tt[-1] - tt[0]) * 60.0)              # mittlere Geschwindigkeit aus der Zeitspalte
-            notes.append("Prüfgeschwindigkeit aus der Zeitspalte gemittelt")
+            # mittlere Geschwindigkeit nur über den Belastungsteil (bis Fmax), nicht über Haltezeiten und den Weg nach
+            # dem Bruch (Rückfedern, Entlasten)
+            ip = int(np.argmax(np.abs(F)))
+            dt_load = abs(tt[ip] - tt[0])
+            if ip > 0 and dt_load > 0 and path[ip] > 0:
+                v = float(path[ip] / dt_load * 60.0)
+                notes.append("Prüfgeschwindigkeit aus der Zeitspalte gemittelt (bis zur Höchstkraft)")
+            else:
+                v = float(path[-1] / abs(tt[-1] - tt[0]) * 60.0)
+                notes.append("Prüfgeschwindigkeit aus der Zeitspalte gemittelt")
         if v is None:
             v = 1.0
             notes.append("Prüfgeschwindigkeit nicht angegeben: 1 mm/min angenommen. v skaliert die Zeitachse "
@@ -182,6 +196,7 @@ def make_raw(ds, roles: dict, geo: dict, source: dict) -> tuple[bytes, str, dict
            "roles": {r: (c and {"key": c["key"], "name": c["name"], "unit": c.get("unit") or "", "q": q})
                      for r, c, q in (("load", lc, lk), ("ext", ec, ek), ("t", tc, "time" if tc else None))},
            "geometry": {"a0_mm2": a0, "l0_mm": l0, "speed_mm_min": v, "compression": bool(geo.get("compression")),
+                        **({"ext_sign": ext_sign} if ext_sign < 0 else {}),
                         "displacement_source": geo.get("displacement_source") or None},
            "time_from": time_from, "notes": notes, "decimals": dp,
            "t": [round(float(x), 6) for x in t], "F": [round(float(sign * abs(x)), dp + 2) for x in F],
@@ -214,11 +229,11 @@ def parse(data: bytes, path: str = ""):
         start = datetime(2000, 1, 1)
     dp = int(d.get("decimals") or 3)
     pts = [Point(num=i + 1, force=float(F[i]), force_decimal_point=dp, force_unit=2,
-                 displacement=int(round(float(dL[i]) * 1000)) if dL is not None else 0, displacement_unit=4,
+                 displacement=round(float(dL[i]) * 1000, 3) if dL is not None else 0, displacement_unit=4,
                  timestamp=start + timedelta(seconds=float(t[i]))) for i in range(len(t))]
     src = d.get("source") or {}
     return FlpsFile(path=path, serial_number="", model_name="Datensatz", comment=str(d.get("title") or ""),
                     gauge_series=None, points=pts,
                     origin={"title": d.get("title"), "share": src.get("share"), "version": src.get("version"),
-                            "mode": src.get("mode"), "producer": src.get("producer") or {}, "roles": d.get("roles") or {},
+                            "mode": src.get("mode"), "file": src.get("file"), "producer": src.get("producer") or {}, "roles": d.get("roles") or {},
                             "geometry": d.get("geometry") or {}, "time_from": d.get("time_from"), "notes": d.get("notes") or []})

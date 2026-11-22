@@ -129,6 +129,13 @@ SAMPLES = {
 }
 
 
+SAMPLES_EN = {
+    "oxalat": "Calcium oxalate monohydrate (synthetic, 10 K/min, N₂)",
+    "elastomer": "Filled elastomer, N₂ → air (synthetic, 20 K/min)",
+    "kinetik": "One polymer at 5/10/20/40 K/min (synthetic)",
+}
+
+
 def make(which: str):
     """Liefert [(Dateiinhalt, Dateiname)]."""
     if which == "oxalat":

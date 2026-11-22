@@ -12,7 +12,6 @@ from __future__ import annotations
 import io
 import re
 import struct
-import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -20,13 +19,9 @@ from pathlib import Path
 
 import numpy as np
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
+import labtable
 
-import labtable  # noqa: E402
-
-from .cryst import TUBES  # noqa: E402
+from .cryst import TUBES
 
 EXT = (".xy", ".xye", ".csv", ".txt", ".dat", ".asc", ".xrdml", ".brml", ".raw", ".uxd", ".ras")
 

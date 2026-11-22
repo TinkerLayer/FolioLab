@@ -50,17 +50,47 @@ def t_cdf(t: float, df: float) -> float:
     return 1 - 0.5 * ib if t > 0 else 0.5 * ib
 
 
-def t_ppf(p: float, df: float) -> float:
-    """Quantil der Student-t-Verteilung mit df Freiheitsgraden."""
-    if df <= 0:
-        return math.nan
-    lo, hi = -1e3, 1e3
-    for _ in range(200):
+def _bisect(cdf, p: float, bound: float, relative: bool = False) -> float:
+    lo, hi = -bound, bound
+    for _ in range(300):
         mid = (lo + hi) / 2
-        if t_cdf(mid, df) < p:
+        if cdf(mid) < p:
             lo = mid
         else:
             hi = mid
-        if hi - lo < 1e-12:
+        if hi - lo < (1e-12 * max(1.0, abs(mid)) if relative else 1e-12):
             break
     return (lo + hi) / 2
+
+
+def t_ppf(p: float, df: float) -> float:
+    """Quantil der Student-t-Verteilung mit df Freiheitsgraden.
+
+    NaN für p ausserhalb des offenen Intervalls (0, 1), df <= 0 oder NaN (früher kam bei p ausserhalb ± 1000
+    als Zahl zurück). df = inf ist die Normalverteilung. Sehr schwere Ränder (kleines df, p nahe 0 oder 1, Quantil
+    jenseits von 1000) werden mit grösserem Suchbereich gelöst, statt bei ± 1000 abzuschneiden."""
+    try:
+        p, df = float(p), float(df)
+    except (TypeError, ValueError):
+        return math.nan
+    if not (0.0 < p < 1.0) or not (df > 0):
+        return math.nan
+    if math.isinf(df):
+        return _bisect(lambda x: 0.5 * math.erfc(-x / math.sqrt(2)), p, 1e2)
+    r = _bisect(lambda x: t_cdf(x, df), p, 1e3)
+    if abs(r) > 1e3 - 1e-6:                      # the search interval was too small
+        r = _bisect(lambda x: t_cdf(x, df), p, 1e12, relative=True)
+    return r
+
+
+def t_crit(p_two_sided: float, df: float) -> float:
+    """Zweiseitiger kritischer Wert der Student-t-Verteilung: der Faktor k mit P(|T| <= k) = p_two_sided bei df
+    Freiheitsgraden (p_two_sided = 0,95 gibt den Wert für das 95-%-Intervall, df = 10 gibt 2,228). NaN bei p_two_sided
+    ausserhalb (0, 1) oder df <= 0."""
+    try:
+        p = float(p_two_sided)
+    except (TypeError, ValueError):
+        return math.nan
+    if not (0.0 < p < 1.0):
+        return math.nan
+    return t_ppf(0.5 + p / 2.0, df)

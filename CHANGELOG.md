@@ -8,6 +8,424 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [Unreleased]
+
+## [0.6.0] – 2026-11-22
+
+Changes since 0.5.0:
+- a review of the whole application: proven calculation errors corrected, one shared implementation where each module
+  had its own copy, and German and English in every module, the hub and the editor;
+- a library window for own substances, materials, equations, constants, units, devices, crystal phases, IR bands and
+  specimen shapes, used by all modules;
+- standard and personal devices with citation, certificate, calibration date and uncertainty;
+- an import manager that deletes a result with everything that refers to it, and an optional shortening of repeated
+  methods;
+- file history, trash, save-conflict handling, project-wide search and replace and an optional spell check in the
+  editor;
+- a Rechner with antiderivatives, matrix transposes, 155 matrix operations, 145 detected matrix properties and a solver
+  for matrices with variables;
+- a check of all 421 source records, with the result per source in [docs/SOURCE_CHECKS.md](docs/SOURCE_CHECKS.md).
+
+Numbers change in the cases listed under *Numbers in reports that change* and *Changed results*. A report keeps its old
+numbers until you press **Refresh**. Every module gets a new version because its results or its report output can
+change.
+
+| Component | Version | Since 0.5.0 |
+|---|---|---|
+| Report editor and hub | 0.6.0 | import manager, file history and trash, save conflicts, search and replace, spell check, shortened repeated methods |
+| Zugversuch (tensile test) | 1.7.1 | was 1.5.0: strain from the extension channel (below), ISO 6892-1 values, series of specimens, true curve, devices |
+| Mikroskopie (microscopy) | 1.6.1 | was 1.4.0: units across several images (below), grain size, phase fractions, faster watershed |
+| Rechner (calculator) | 1.11.1 | was 1.8.0: dimension errors and `round()` (below), antiderivatives, matrix operations, properties and solver |
+| FTIR | 1.8.1 | was 1.6.0: baseline on transmittance and reflectance (below), band fitting, replicates |
+| TGA | 0.17.1 | was 0.14.0: reading points of D7582 and E1131, reference mass, blank, heating rate, noisy steps (below) |
+| Elementrechner (chemistry) | 0.14.1 | was 0.12.0: ionic strength of strong bases (below), equilibrium section, CIP descriptors, English worksheets |
+| Datenaufbereitung (data purification) | 0.5.1 | was 0.4.0: import options, identifiers with leading zeros (below), graphical exclusion |
+| Werkstoffe (materials) | 0.7.1 | was 0.5.0: corrected reference values (below), search over the whole module, source states in the compendium |
+| Bibliothek (library) | 0.2.1 | new: the window for own entries, with import plan and backups |
+
+### Full sweep of the application
+
+A review of the whole application: wrong results fixed first, then lost data, broken features, code that every module
+had copied and now shares, and gaps that a regular user meets. Saved projects, reports, bundles, libraries and
+environments of earlier versions still open and refresh. Routes that the hub or saved reports use are unchanged,
+except for three unused Rechner routes (see Rechner). The numbers that change are listed in the next section; nothing
+else in a result changes unless it is named there.
+
+### Numbers in reports that change
+
+Each item was a proven bug and has a test against an independent reference value. A report keeps the old numbers
+until you press **Refresh** (or send the result again); then the new numbers appear and the previous revision stays
+for comparison.
+
+- **FTIR, baseline on transmittance and reflectance (1.8.1).** The baseline of a T or R spectrum was subtracted in
+  percent, but Beer–Lambert needs a division (a subtraction in absorbance). Heights, areas and ratios taken from a
+  baseline-corrected T or R spectrum were too small, more so with a sloping baseline or a strong band. Test case: a band
+  of A = 0.600 on a baseline rising from 0.05 to 0.12 read 0.446 from the corrected transmittance and 0.603 from the same
+  spectrum in absorbance; both now agree. The baseline curve is shown in T, and the corrected baseline lies at 100 %.
+  Absorbance spectra are unchanged.
+- **TGA, ASTM D7582 and E1131 (0.17.1).** Moisture and volatile matter were read at the first arrival at the
+  temperature (about 107 °C and about 950 °C), not at the end of the isothermal hold the standard prescribes. Test case:
+  3 % moisture lost during the hold gave moisture 0.0 % and volatiles 23.0 %; it now gives 3.0 % and 20.0 %, and fixed
+  carbon follows. Without an isothermal hold in the file the value is still read on arrival, and the composition says so
+  in a warning. The methods text names the reading point.
+- **TGA, reference mass.** After a "reference mass" step, the residue in mg, the buoyancy correction in % and the
+  temperatures T at x % loss used the sample mass instead of the reference mass. Residue (mg) and T at 5 % loss etc.
+  now refer to 100 % = reference mass, as the percentages already did. The shift is small for sharp steps and up to a
+  few kelvin for a gradual loss.
+- **TGA, blank in percent.** A blank run in % was subtracted from a sample run in % as if both referred to the same
+  mass. The blank is now converted through its mass in mg to the sample's reference mass first, and the origin text names
+  that. A blank subtraction also keeps the gas, segment, programme-temperature and heat-flow columns, so the E1131 switch
+  from nitrogen to air and the DSC evaluation survive. The methods text states that a blank was subtracted and which.
+- **TGA, kinetics heating rate.** The heating rate came from the first "K/min" in the file header, which can be a
+  pre-ramp. The rate is now measured on the evaluated window; when it differs from the header by more than about 3 %
+  the measured rate is used and a warning says so. Test case: runs at 5, 10 and 20 K/min with wrong header rates of 5,
+  20 and 40 gave Ozawa–Flynn–Wall Eₐ = 231.7 kJ/mol; they now give the true 180 kJ/mol of the generated data within 6.
+  Replicate runs at one heating rate are averaged per rate instead of stopping with an error. Friedman, which does not use
+  the rate, is unchanged.
+- **TGA, noisy steps.** On a noisy mass signal (0.02 % of the sample mass) the step detection split one step into 6 to 12
+  pieces. It now estimates the noise of the signal, requires a peak to stand out of it and warns when the curve is too
+  noisy. A mass gain (oxidation, carbonation) is now a signed step ("Zunahme") instead of being invisible. Clean curves
+  keep their steps.
+- **Mikroskopie, several images in one report (1.6.1).** The comparison table, figure and D50 values of a report with
+  several images were printed in the unit of the first image. Test case: two copies of one image calibrated 0.5 µm/px and
+  500 nm/px printed 10.0 and 10045 under "ECD [µm]"; both now give 10.0 µm. An image without scale next to calibrated ones
+  is refused with a message instead of being mixed. Two images with the same file name no longer overwrite each other's
+  value keys in the text.
+- **Mikroskopie, Mode of float images.** The grey-value Mode of a 16/32-bit or floating-point image was taken after
+  rounding to integers, so an image with values between 0 and 1 always showed 0 or 1. Mode is now the centre of the most
+  frequent class of a 256-class histogram (as in ImageJ). Integer images are unchanged.
+- **Zugversuch, strain from the extension channel (1.7.1).** Strain and elongation were derived from the sum of the
+  absolute steps of the extension signal, so noise of an extensometer added up with every sample and inflated Agt, At, A
+  and the modulus E. Test case: steel, L₀ = 50 mm, 20 000 samples with 1 µm noise gave At = 49.6 % for a true 25.0 %. The
+  strain now comes from the measured channel itself; the running maximum of the channel is used only as the time axis.
+  Noise-free monotone curves, and curves without an extension channel, are unchanged.
+- **Zugversuch, material ranking.** The ratio of a threshold stress to Rm decided the status of a material as if it were
+  Rp0.2, so the correct material was downgraded. Test case: a curve that follows EN AW-6082-T6 was ranked third behind two
+  worse fits. The hardening ratio now affects the status only when a measured Rp0.2 exists, and the order within a status
+  is the distance |Rm − Rm of the material| / Rm of the material. The ranking sentence in the report states this rule.
+- **Rechner, `round()` (1.11.1).** `round` rounded half to even (`round(2.5)` was 2, `round(-2.5)` was −2). It now rounds
+  half away from zero as in every textbook and spreadsheet: 3 and −3. The digit form follows the printed decimal
+  (`round(2.675, 2)` is 2.68).
+- **Rechner and Elementrechner, ionic strength of strong bases.** The free hydroxide was counted twice, so `0.1 M NaOH`
+  gave I = 0.150 mol/L (correct 0.100), `0.05 M Ba(OH)₂` gave 0.200 (correct 0.150) and a neutralised `0.1 M NaOH +
+  0.1 M HCl` 0.150 (correct 0.100). The ionic-strength note changes, and so does the activity-corrected pH of strong
+  bases (by about 0.02 pH). Acids were right and are unchanged.
+- **Rechner, dimension mismatches are errors.** A sum of unequal dimensions or a transcendental function of a quantity
+  with a unit gave a number with the unit "?" that flowed on into later lines and the report. `3 m + 2 s`, `x + 2` with
+  `x = 3 m` and `exp(3 m)` are now errors on their line instead of a number. Typical case: `-log10(c)` with
+  `c = 0.01 mol/L` gave −1 (the logarithm of the SI value 10 mol/m³) instead of 2. It is now an error whose message names
+  the fix: write `-log10(c/1 M)` or `-log10(c/(1 mol/L))`, both give 2, as the pH equations of the library do.
+- **Werkstoffe and Zugversuch, Nickel 200.** E was 204 GPa, but the cited Special Metals bulletin gives 205 GPa at 26 °C.
+  Anything that uses this reference value changes by about 0.5 %. In the same check, EN AW-5052-H32 keeps Rp0.2 = 130 MPa
+  but now names it as the EN 485-2 minimum (ASTM B209M: 160 MPa), and EN AW-6061-T6 keeps A = 12 % but now names the
+  specimen (1/16 in sheet). Their numbers do not change; their citations in a report do.
+- **Werkstoffe and Zugversuch, PEEK 450G and Kapton HN.** PEEK now follows the Victrex data sheet of March 2026: E is
+  4.0 GPa (was 3.7) and A is 25 % (was 45 %, the value of the July 2014 revision). Kapton HN E is 2.76 GPa (was 2.5), as in
+  DuPont EI-10206 (5/21), and its 69 MPa is labelled as a yield point at 3 % strain. Reference curves and deviations against
+  these two materials change. EN AW-5083 keeps E = 70 GPa and now cites a sheet that states it.
+- **Werkstoffe, Goodman and Soderberg with a compressive mean stress.** Goodman and Soderberg credited a compressive mean
+  stress with a lower equivalent amplitude (Goodman at σm = −100 MPa: 171 MPa for σa = 200 MPa). They now give σar = σa
+  for σm < 0, as Gerber already did. The S–N fit, the Haigh evaluation and the report use this; the tool and the methods
+  text name how many tests or cycles were treated so ("not credited, σar = σa"). Morrow is unchanged.
+- **Zugversuch and Bibliothek, own tube specimens (1.7.1, 0.2.1).** The cross-section S0 derived for a tube shape of
+  your own library used π/4·d0² and ignored the wall. It is now π·t0·(d0 − t0). Test case: d0 = 20 mm, t0 = 2 mm gives
+  113.10 mm² (was 314.16 mm²). An own tube shape now also fills outer diameter and wall thickness in the tensile test, and
+  the A0 computed there equals the value stored in the library. Rectangular, round and standard shapes are unchanged.
+- **Rechner, uncertainty of a line with an own constant (1.11.1).** An own constant of the library that carries a
+  standard uncertainty `u` now enters the uncertainty of the lines that use it; it was treated as exact. Test case:
+  s = g·t²/2 with g = 9.81 m/s² (u = 0.05) and t = 2.0 s ± 0.02 s gives u(s) = 0.405 m (was 0.392 m). The methods text
+  names the constant. Lines without such a constant are unchanged.
+
+Also corrected, with visible effect only for the inputs named:
+
+- **Decimal comma read as thousands (all readers).** A file that starts with hundreds of integer rows and then contains
+  `0,123` was read as 123. The decimal sign is now decided over head, middle and tail of the file, and `1.234,5`,
+  `1 234,5` and `1'234.5` count as numbers, so a tab-separated file with such numbers is split at the tab. Applies to
+  the readers that use the shared table reader (Datenaufbereitung, TGA, FTIR).
+- **Datenaufbereitung, identifiers with leading zeros.** `007` stayed text only in some paths; it now stays text on
+  import, in CSV, in XLSX and when a dataset is reopened. A live-derived dataset whose parent changed excluded the wrong
+  row; exclusions and trims now carry a fingerprint of the row and refuse a step that no longer fits.
+- **Zugversuch, series of specimens.** Specimens whose file names share their first 20 characters (for example
+  `…_T6_01`, `…_T6_02`) had the same value keys, so one specimen's Rm was printed for the other. Keys are now unique; the
+  first keeps today's key.
+- **FTIR and TGA comparisons.** The methods text of a comparison described the processing of the first spectrum or run
+  only. It now says that all were processed alike, or describes each. The TGA comparison adds "mean ± s" only for runs
+  marked as replicates.
+- **Figures in German reports** of FTIR, TGA and Mikroskopie now print a decimal comma on the tick labels (Zugversuch and
+  Rechner already did). The shared helper is available to the other modules.
+- **Wide tables fit the page.** The FTIR band table, the group, hit and mixture tables of FTIR and TGA, the TGA
+  composition, stoichiometry and separation tables and the table of own equations (every module that prints it) wrap
+  long labels in a fixed-width column instead of running past the margin. Numeric columns are unchanged.
+- **English reports.** The origin of a value taken from the project index reads "Project index g-1" (it printed the
+  German word). The Elementrechner worksheet tables (solid, stock solution, buffer) are now part of English reports too,
+  with English step texts and decimal points; before, only German reports had them. A Zugversuch with free geometry
+  (no width, no diameter) no longer prints a sketch that reads "b = ?"; the methods text and the references do not
+  mention it. A decimal comma in the closing "Ansetzen" line of the German Elementrechner worksheet, and in the caption
+  of the Werkstoffe wavelength, now follows the language.
+- **Smaller report fixes.** The fit line of the Zugversuch no longer prints a double minus ("σ = 333.204·t − −0.03"). The
+  FTIR quality line prints no signal-to-noise ratio for a curve without noise (it printed 3·10¹⁷). The Gibbs plot of the
+  Elementrechner no longer extrapolates the NASA polynomials outside their range (it drew −4.5·10⁵ kJ/mol). Werkstoffe
+  axes use the decimal sign of the report language, and an own crystal cell without a name no longer prints "()". The
+  same DOI cited by two modules in one report is one bibliography entry.
+- **Send dialog.** The default result title ("Werkstoffe: Auswahl …") follows the language chosen in the dialog, and the
+  language follows the chosen report (an English template or an English spell-check language selects English). A title
+  you typed is kept. `Lab.sendToReport` accepts a title as text, as `{de, en}` or as a function of the language.
+- **Editor.** The main-document list in Settings and the context menu no longer offer generated files (earlier revisions
+  of a result under `lab/<result>/history/`, removed results, the bin). A result list in the Lab dialog shows captions
+  without the LaTeX escapes.
+- **Tests.** The Python suites run with `FOLIO_STRICT_IDS=1`: a duplicate figure, table, data or value id in any
+  module fails the suite. For users it stays a warning that never blocks a report (`labbundle.STRICT_IDS` is off unless
+  the variable is set).
+- **Shared pages and server.** One note shows when the library could not be read (the same pill in all modules,
+  built from one shared model). Datenaufbereitung exports CSV with English headers and flag texts in an English session, and a re-import
+  reads them back. Error messages of the Bibliothek and Rechner engine, and the Rechner sub-category names, are English
+  in an English session. A Werkstoffe result is marked as outdated (dimmed, no "store" button) as soon as its inputs
+  change. The Bibliothek import report and the specimen card use plain wording.
+- **Spell check.** The language of a file is detected for the automatic setting and named in Settings. The dictionaries
+  gained the missing twins of common verbs, the Swiss ß-free spelling, technical vocabulary and compound stems, so fewer
+  correct words are underlined.
+- **Source check against data sheets and open articles.** 27 manufacturer data sheets and 2 open articles were opened and
+  compared statement by statement (see `docs/VALIDATION.md`). A statement the document does not contain is recorded as
+  "absent". No † mark was removed, because every statement found in the document still has another unchecked source.
+
+### Hub and report editor
+
+- **New figures stay under their heading.** Inserted figures use `[H]` and the editor adds the `float` package to the
+  main file. Documents that cannot use it (beamer, `floatrow`, `memoir` without `float`) and full-width figures keep
+  `[htbp]`. Figures already in a report and all tables are unchanged.
+- **Nothing is lost silently.** Files and project metadata are written atomically with a backup; a damaged project is
+  listed with **Recover**. Deleting a file or a project moves it to a trash (30 days) with Undo. Every save keeps a
+  snapshot (at most 300 per file, 90 days, the newest 20 always); **File history** compares and restores.
+- **Save conflicts.** A save carries the version it started from. If the file changed meanwhile (another tab, a Lab
+  refresh), a dialog offers Compare, Load theirs, Keep mine or Decide later. A failed save blocks compiling and says which
+  file. A failed compile keeps the last good PDF and marks it as outdated.
+- **Safer import and export.** ZIP import has limits (20 000 entries, 256 MB per entry, 1 GB in total), checks the CRC and
+  lists skipped entries (encrypted, unsupported). The project ZIP carries its name, main file, engine and template and
+  restores them on import; shell escape is never switched on by an import.
+- **Compile.** A total deadline of 20 minutes, errors when BibTeX, Biber or a tool is missing, one compile at a time per
+  project, and Clean refuses while one runs. The lab folder is saved and restored in stages with a rollback.
+- **Tools in the editor.** Project-wide search and replace with a preview and per-file version check (Ctrl+Shift+F),
+  word count that follows `\input`, rename or move with updating of references, search in the PDF text, a duplicate
+  dialog (with or without history).
+- **German and English** in the hub and the editor, with a language switch (Swiss spelling, du-form); server messages
+  follow the page language; new German thesis template. Dialogs trap focus and restore it, the file tree and the editor
+  tabs work with the keyboard, toasts are announced, menus open from the Menu key.
+- **Process safety.** Module processes that outlive a hub are reclaimed on the next start, a module restarts when its own
+  or the shared SDK files changed, requests are checked with `Sec-Fetch-Site` and `Origin`, user SVG and HTML files are
+  served with a sandboxing policy, and merely listing revisions no longer marks them issued (PDF and ZIP export do, by an
+  explicit request).
+- **Import manager.** Shows what a module reported at the last import or refresh (for example a figure that could not be
+  drawn). The bibliography protects capital letters in titles and gives entries without an author a sort key, so
+  BibTeX styles no longer lower-case titles or warn; the portable export does the same. The Send-to-report dialog shows an
+  optional note on what is included and what was not calculated.
+- **Spell check in the editor (off by default).** A switch in Settings underlines unknown words quietly; Ctrl+. offers
+  suggestions, "Add to dictionary" and "Ignore in this file". It checks only prose: commands and their file, label and
+  citation arguments, comments, maths, verbatim and code environments, numbers, units, identifiers, acronyms and
+  addresses are skipped, while the text of `\section`, `\caption`, `\footnote`, `\emph` and similar is checked. German
+  and English, chosen from babel, polyglossia or the class options, or by hand per project. German compounds are
+  accepted when their parts are known words; nspell does not handle every compound. The check runs on the hub in a worker
+  thread (the dictionary loads on first use, German takes about one second and some 50 MB; the worker ends after ten idle
+  minutes), and the text never leaves the computer. Your own words and the per-file ignore lists are stored in the
+  project (`meta.json`), so they travel with the ZIP backup, a duplicate and a restore. New npm packages: `nspell`,
+  `dictionary-en`, `dictionary-de` (a separate GPL-licensed data package, see THIRD_PARTY_NOTICES.md). Without them the
+  hub runs as before and the switch says what is missing.
+
+### Shared foundation (`sdk/python`, `sdk/web`)
+
+Every module now uses one implementation where each had a copy. See `docs/MODULES.md` section 8.
+
+- **Python:** `labserve` (module server), `labfs` (atomic files, locks, safe names), `labnum` (Savitzky–Golay, moving
+  mean, NNLS, trapezoid), `labtaken` (names taken by variables and functions), `labmeta` (version from `module.json`),
+  `labroutes` (own equations and import), `labmsg` (English wording of server messages), more in `labbundle`, `labcite`,
+  `labstyle`, `labtable`, `labproject`, `lablib`, `labunc`, `labshare`. Corrupt `suite.json`, `state.json`, `manifest.json`
+  files are moved aside as `*.corrupt-<time>` and the work carries on.
+- **Web:** `labcore.js`, `labdialog.js`, `labtabs.js`, `labtable.js`, `labfile.js`, `labplot.js`. The modules use the
+  same dialogs, toasts, tabs, menus, sortable tables with copy and CSV, file picking and drag and drop, and PNG or SVG
+  export. Pages are German and English throughout; free text from data files and sources stays as written.
+- **Library:** all modules report a failed library read in the page (`meta.library_sync`). Own constants carry their
+  uncertainty into the budgets. Import has a plan (new, same, changed) with a choice per entry; the library keeps
+  automatic backups with restore; entries saved from a form keep fields the form does not know.
+- **Reports:** a bundle's `warnings` (a figure that could not be drawn, a duplicate key) are recorded and shown; a
+  duplicate id is a warning for users and an error in the test suites (`FOLIO_STRICT_IDS=1`). Mikroskopie and Zugversuch
+  make their keys unique.
+- **Tables:** the shared table helper takes a wrapping `p{…}` column for long labels (`booktabs(..., align="p{5cm}rr")`).
+- **Project-index label:** `labcalc.uncertainty.report_label(text, lang)` translates the stored German marker
+  `labtaken.MARK` where a label is printed in an English report; the stored marker is unchanged.
+
+### Zugversuch (1.7.1)
+
+- Rp (offset method), Rt, ReH and ReL after ISO 6892-1, Z, Lu and n, the true stress–strain curve, machine-compliance
+  correction, plastic strain ratio r (ISO 10113, source not yet checked against the original), CSV and text import of
+  curves, protocol with trim, fit window and break point with undo.
+- Series of specimens: mean, s, interval and Grubbs outlier test, exclusion, a series workbook (statistics, single
+  values, curves, true curves) and a series panel.
+- Exports: true curve as CSV and sheet, ISO values in the CSV and workbook, series workbook.
+- English throughout, including server warnings and errors; unreadable stored files are reported on reload.
+- An own tube shape of the library fills outer diameter and wall thickness; round and tube shapes clear a stale direct A0.
+  A comparison with a single candidate says "the single material" instead of "the 1 materials". A test with free geometry
+  has no specimen sketch in the report.
+
+### FTIR (1.8.1)
+
+- Band fitting: overlapping bands as a sum of Gauss, Lorentz or pseudo-Voigt profiles with parameter uncertainties,
+  in the page, the figure, the table and the report.
+- Replicates: mean spectrum with s, band areas with the uncertainty of means. Reading notes (guessed units, columns) reach
+  the report. UTF-16 text and ν̃ in report text. Mixture fit notes (weak fit, unexplained residual), JCAMP NTUPLES pages.
+- The quality line gives no signal-to-noise ratio for a curve without noise; the band table wraps long assignments.
+
+### TGA (0.17.1)
+
+- Items under the numbers above; read notes for a guessed sample mass (no longer printed as a weighed value), a backwards
+  time column and a guessed temperature unit; the methods sentence of the composition templates; citations for ICTAC and
+  Doyle that the text names; a richer export folder (characteristic values, composition).
+
+### Mikroskopie (1.6.1)
+
+- Grain size by line intercept and by planimetry with the ASTM E112 number G (constants marked not checked), phase
+  fractions by grey range and by point count, series tables with t·s/√n, an area fraction on binary images, a robust
+  threshold range for 16 and 32 bit, PNG pixel sizes, a note when frames of a stack are dropped, scale provenance in the
+  methods text. The watershed is about 12 times faster and gives the same result; the processing pipeline is cached.
+- The equation dialog puts the focus into the DOI, URL or year field named by an error.
+
+### Rechner (1.11.1)
+
+- Unit errors on the line, units kept through uncertainty for unit literals, equations of every scope from the library,
+  graph popup in folds. The routes `/api/fit`, `/api/plot` and `/api/analyze` were removed: no page, report or saved
+  state called them.
+- Engine errors, kind and variable names and the sub-categories are English in an English session; a line with an own
+  constant that has a `u` carries it into its uncertainty (see the numbers above).
+
+### Elementrechner (0.14.1)
+
+- Reports no longer depend on which folds are open; a section that could not be calculated is listed under "Nicht
+  berechnet"; the equilibrium section; CIP descriptors R/S and E/Z in naming; removing a tool from the board also removes
+  its report request; a device slot and an English glossary of about 870 phrases.
+- The worksheet tables of the preparation tools are part of the English report, with English step texts. The Gibbs plot
+  drops temperatures outside the range of the NASA polynomials. The messages of the thermochemistry and equilibrium
+  routines have English wording.
+
+### Werkstoffe (0.7.1)
+
+- Search finds quantities by name (German and English), methods and equations per tool, and material property
+  statements. A figure that could not be drawn is reported instead of dropped. The compendium shows ✓ for a statement
+  found in the original (with the locator), ○ for a source whose reference was confirmed but whose content was not
+  compared, and keeps † otherwise.
+- The search knows spelling variants of the same word (Zellulose and Cellulose, Aluminium and Aluminum, Sulfur and Sulphur,
+  and a few more) and finds both. A result is marked outdated as soon as its inputs change. A statement compared with a
+  data sheet or an article shows its state: found, partly found, differs, or not in the document (absent).
+
+### Datenaufbereitung (0.5.1)
+
+- Import options (delimiter, decimal sign, encoding) with a re-read, multi-line CSV cells, graphical exclusion of points
+  in the derive dialog, English step texts, faster outlier flags (Hampel) and XLSX writing, thinned data in the report.
+- CSV export with English headers and flag texts in an English session; a re-import ignores the trailing columns for
+  "used" and flags.
+
+### Bibliothek (0.2.1)
+
+- Import dialog with a plan, backups with restore, a value kind per entry, the specimen shape with wall thickness,
+  trigonal axes and ν = 0.5, ply fields.
+- A tube shape derives S0 = π·t0·(d0 − t0) (see the numbers above). The error for an unknown unit is English in an
+  English session; the import report and the specimen card use plain wording.
+
+### Added
+
+- **Library module:** one window, opened over any module, for own substances, materials, equations, constants, units,
+  devices, crystal phases, IR bands and specimen shapes. Values that follow from the input are calculated with formula
+  and source, entered values are never overwritten and contradictions are reported. All modules read the same file,
+  `bibliothek.json`, in the suite folder. Earlier personal files are read once and left untouched.
+- **Substances:** draw, paste or link a structure. Formula, composition and molar mass follow from it.
+- **Devices:** standard classes from cited standards and personal devices with citation, certificate, calibration date
+  and uncertainty. The tensile test, FTIR, TGA, Mikroskopie and Werkstoffe XRD name and cite the chosen device in the
+  methods. Reports keep a copy without the serial number, so Refresh survives edits and deletion.
+- **Rechner:** an integral with blank limits returns the integrated expression. A variable's first letter suggests its
+  quantity and anything after an underscore is a specification, so `v_0` and `v_f` are separate velocities.
+- **Repeated methods in a report:** when a later result says exactly what an earlier one said, the PDF replaces those
+  sentences with a reference to the earlier figure or table. Values and sources are compared as printed, so anything
+  that differs stays. Your files keep the full text, and Settings has a switch to turn it off per report.
+- **Import manager:** a new toolbar window lists every imported result with its graphs, tables, data, texts, variants,
+  values and references, shows what the text uses and how much space it takes. Deleting a result or any piece of it
+  also removes it from the text, the bibliography, its old revisions and the lab folder, so the report still compiles.
+  Refresh does not bring it back, one Undo restores it, and sentences that lost a value or reference are listed with a
+  link to the line. The switch for repeated methods is also here.
+
+### Fixed
+
+- **Rechner:** "In der Grafik zeigen" failed for a formula card whose value came from a calculation line or another
+  sheet. The curve now uses the same values as the card.
+- **Rechner:** "Gesucht" listed values as missing when they came from a calculation line, another sheet or a card fed
+  by a line. It now counts them, and points to a value of the same kind that has another name.
+- **Variants:** a new variant could get the same LaTeX label as its original, so references could point to the wrong
+  figure. New variants get their own label; existing ones keep theirs.
+
+### Changed
+
+- **Deleting a result** from the Lab dialog, the file tree or the citation dialog now works like the import manager:
+  the result leaves the lab folder, also when it was exported before. No copy stays in `lab/_removed/`.
+
+- **Import from Folio:** the editing window now opens for the inserted graphs by default. The new "Then edit" choice
+  (Graphs, All pieces, Nothing) is remembered.
+- The citation form follows the interface language. English reports name data sheets, standards and licences in
+  English in the bibliography.
+- **Tensile test:** a chosen device replaces the instrument from the file in the methods, the raw-data citation, the
+  data sheet, the PDF report and the workbook. Without a choice, the instrument named in the file is reported as before.
+
+Source check of all 421 source records. The result per source is in [docs/SOURCE_CHECKS.md](docs/SOURCE_CHECKS.md). A
+catalogue match confirms the citation only and leaves the † mark in place. The mark goes only when value, unit and
+conditions were compared with the original.
+
+### Changed results
+
+- **Ethanol vapour pressure (Elementrechner):** the Antoine set is now cited as Kretschmer & Wiebe 1949 with its valid
+  range 273–351.70 K (was Ambrose & Sprake 1970, 292.77–366.63 K). Computed pressures are unchanged. The out-of-range
+  warning now appears below 273 K and above 351.70 K.
+- **Antoine original sources:** water is now Bridgeman & Aldrich 1964; benzene, toluene and n-hexane are Willingham,
+  Taylor, Pignocco & Rossini 1945. No coefficient changed.
+- **Compendium status:** the source check found four values that differ from their original (PEEK E and elongation,
+  Kapton HN E, EN AW-5083 E). A second-source check settled them; see "Numbers in reports that change".
+- **Corrected citations:** natta1956 (title, DOI), tadokoro1960, dawson1980 and dehaseth1977 (DOI), preston1938 and
+  roberts1953 (title, DOI), bernard1953 (now Benard & Bos-Levenbach, also in the chart label; the key is unchanged),
+  reed2020 (author, title), crc97 (editors, and the 97th edition no longer names Rumble), domininghaus2012 and
+  bunsell2018 (editors), din-1623-1 (title). DOIs or pages were added to nine further records. Reports that cite these
+  sources print the corrected entry on Refresh, and info-board pins citing them show as changed.
+- **Rechner 1.9.0, named value in a card field:** a sheet value typed into a field of a formula card is no longer
+  converted a second time with the field's unit.
+- **Rechner 1.9.0, matrices:**
+  - `norm(A, 2)` of a matrix is now the spectral norm (it returned the Frobenius norm). `norm(A)` stays Frobenius.
+  - `det` of an integer matrix is now exact.
+  - `rref` uses a tolerance relative to the matrix instead of a fixed 10⁻¹², so badly scaled matrices get the right rank.
+  - `eig` keeps small imaginary parts that are real information.
+  - `transpose(v)` and `v'` of a vector now give a row (1×n), so `v'*w` is the scalar product and `v*w'` the outer one.
+- **Rechner 1.9.0, names with an underscore:** the part before the underscore suggests the quantity and the part after
+  it only tells values apart. `v_0` and `v_f` are now two separate velocities. A subscripted name no longer takes the
+  role of the bare symbol unless the whole name is a library symbol (`v_0` for `v0`, `E_a`), so it no longer feeds
+  automatic derivation by itself. A formula card field fills from a sheet value of the same kind only when there is
+  exactly one. With several, the field offers them as buttons.
+
+### Added
+
+- **Rechner, integrals without limits:** `integral(f, x)`, `integral(f)` and a drawn integral with blank limits return
+  the antiderivative with `+ C`. Later calculations use C = 0. Every result is checked numerically against the
+  integrand. Integrands without an elementary antiderivative are refused with a message.
+- A check record per source, shown in the Werkstoffe source list as ✓ with what was compared.
+- **Rechner, names in card fields:** a field of a formula card accepts any name from the sheet, also when it differs
+  from the equation's symbol, and an expression of such names. The value comes from the sheet with its unit. A mistyped
+  name gets a message with a suggestion and is never calculated.
+- **Rechner, matrices:**
+  - `A^T` and `A^H` (conjugate transpose), also chained.
+  - 155 matrix operations and 15 decompositions, searchable in the Matrices tab. Their names stay free for your own
+    variables and functions.
+  - Automatic detection of 145 properties with definition and source.
+  - For a matrix with variables: choose the properties it should have. The solver returns the values, a proof that
+    the goal is impossible, or says that it could not decide. Every solution is checked against the definition.
+- **New dependency:** SymPy (BSD), used by the matrix solver and for antiderivatives.
+
+### Fixed
+
+- **Rechner:** exponents no longer touch the italic letter before them. A long result moves to its own wrapped row
+  instead of squeezing the line into two scroll bars. The tabs of the symbol panel no longer close the panel. The role
+  text of a variable and the messages of card fields follow the page language.
+
 ## [0.5.0] – 2026-11-21
 
 Changes since 0.4.0:

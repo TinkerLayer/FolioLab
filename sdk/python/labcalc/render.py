@@ -5,6 +5,7 @@ import ast
 import html as _html
 import math
 import re
+import threading
 
 from . import expr as E
 
@@ -221,11 +222,23 @@ FUNC_TEX = {"sin": r"\sin", "cos": r"\cos", "tan": r"\tan", "cot": r"\cot", "sin
 FUNC_HTML = {"asin": "arcsin", "acos": "arccos", "atan": "arctan", "log10": "log<sub>10</sub>", "log2": "log<sub>2</sub>"}
 
 
+_LIT = threading.local()
+
+
+def set_literals(lits: dict) -> None:
+    """Unit literals of the line being evaluated (3 m, 20 cm): placeholder name -> {tex, html}; per thread."""
+    _LIT.d = {k: (v["tex"], v["html"], P_MUL) for k, v in lits.items()}
+
+
+def literals() -> dict:
+    return getattr(_LIT, "d", None) or {}
+
+
 class Renderer:
     """subs: Name -> (latex, html, prec) fuer eingesetzte Werte."""
 
     def __init__(self, subs=None, lang="de"):
-        self.subs = subs or {}
+        self.subs = {**literals(), **(subs or {})}
         self.lang = lang
 
     def go(self, node):
@@ -253,7 +266,8 @@ class Renderer:
         if t is ast.UnaryOp:
             a = self._r(node.operand)
             if isinstance(node.op, ast.USub):
-                a = self._paren(a, P_NEG + (1 if a[2] == P_NEG else 0))
+                if not isinstance(node.operand, ast.Call):      # −cos x braucht keine Klammer
+                    a = self._paren(a, P_NEG + (1 if a[2] == P_NEG else 0))
                 return "-" + a[0], "−" + a[1], P_NEG
             if isinstance(node.op, ast.Not):
                 return r"\neg " + a[0], "¬" + a[1], P_NEG
@@ -367,6 +381,11 @@ class Renderer:
             return r"\int_{%s}^{%s} %s \,\mathrm{d}%s" % (args[2][0], args[3][0], args[0][0], args[1][0]), \
                 (f'<span class="bigop int"><span class="bo">∫</span><span class="lims"><sup>{args[3][1]}</sup>'
                  f'<sub>{args[2][1]}</sub></span></span>{args[0][1]}&#8201;d{args[1][1]}'), P_MUL
+        if n == "integral" and len(args) == 2:              # ohne Grenzen
+            return r"\int %s \,\mathrm{d}%s" % (args[0][0], args[1][0]), \
+                f'<span class="bigop int"><span class="bo">∫</span></span>{args[0][1]}&#8201;d{args[1][1]}', P_MUL
+        if n == "integral" and len(args) == 1:
+            return r"\int %s" % args[0][0], f'<span class="bigop int"><span class="bo">∫</span></span>{args[0][1]}', P_MUL
         if n in ("sum", "prod") and len(args) == 4:
             big = r"\sum" if n == "sum" else r"\prod"
             return r"%s_{%s=%s}^{%s} %s" % (big, args[1][0], args[2][0], args[3][0], self._paren(args[0], P_MUL)[0]), \

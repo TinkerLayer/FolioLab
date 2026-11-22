@@ -171,6 +171,16 @@ class Server(unittest.TestCase):
         e = self.S.STATE.envs
         return Sharebox(e.suite, e.project).publish_dataset(PRODUCER, title, dataset(title), ["rechner"], share_id=share)["id"]
 
+    def test_equation_syntax_checked_on_save(self):
+        # Ein Schreibfehler wird beim Speichern abgelehnt (nicht erst als Fehlerzeile in der Liste); Funktionsnamen, die das
+        # Modul nicht kennt, bleiben Sache der Auswertung.
+        for bad in ("n +* bogus(", "1 +", "(2"):
+            c, j = self.post("/api/equations/save", {"item": {"sym": "q", "expr": bad}})
+            self.assertEqual(c, 400, (bad, j))
+            self.assertIn("nicht lesbar", j["error"])
+        c, j = self.post("/api/equations/save", {"item": {"sym": "q", "expr": "areaFrac*2"}})
+        self.assertEqual(c, 200, j)
+
     def test_flow(self):
         sid = self.publish()                                          # an ein anderes Modul adressiert – lesbar (I-01)
         c, info = self.post("/api/dataset/columns", {"id": sid})

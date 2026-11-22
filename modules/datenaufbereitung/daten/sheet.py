@@ -69,16 +69,27 @@ def parse_ref(s: str) -> tuple[int, int]:
 
 
 # ----------------------------------------------------------------------------- values
-def cell_number(s: str, dec_comma: bool | None = None) -> float | None:
-    """Number in a text cell. In files known to use a decimal point, `1,234` is a thousands group."""
+def is_code(s: str) -> bool:
+    """Identifier that only looks like a number (`007`, `0012`, `+4179...`, 16+ digits): kept as text.
+    A short signed integer (`+4`) is a number here (a signed delta), unlike in `labtable.is_code`."""
     t = s.strip()
+    return LT.is_code(t) and not re.fullmatch(r"\+\d{1,6}", t)
+
+
+def cell_number(s: str, dec_comma: bool | None = None, decimal: str | None = None) -> float | None:
+    """Number in a text cell. In files known to use a decimal point, `1,234` is a thousands group.
+    `decimal` ("," or ".") is a decision of the user for the whole file (import option): the other sign groups thousands."""
+    t = s.strip()
+    if decimal in (",", "."):
+        return LT.number(t, decimal)
     if dec_comma is False and re.fullmatch(r"[+\-−]?\d{1,3}(,\d{3})+(\.\d+)?", t):
         return float(t.replace(",", "").replace("−", "-"))
     return LT.number(t)
 
 
-def classify(v, dec_comma: bool | None = None, text_numbers: bool = False):
-    """Python value → (type, number, text). `text_numbers`: plain strings that read as numbers are numbers (CSV)."""
+def classify(v, dec_comma: bool | None = None, text_numbers: bool = False, decimal: str | None = None):
+    """Python value → (type, number, text). `text_numbers`: plain strings that read as numbers are numbers (CSV).
+    A string that is an identifier with leading zeros (`007`) stays text without a number (see `is_code`)."""
     if v is None:
         return EMPTY, math.nan, None
     if isinstance(v, Err):
@@ -105,7 +116,9 @@ def classify(v, dec_comma: bool | None = None, text_numbers: bool = False):
         return EMPTY, math.nan, None
     if ERRORS.match(s.strip()):
         return ERROR, math.nan, s.strip()
-    x = cell_number(s, dec_comma)
+    if is_code(s):
+        return TEXT, math.nan, s[:2000]
+    x = cell_number(s, dec_comma, decimal)
     if x is not None and text_numbers:
         return NUM, x, None
     return TEXT, (math.nan if x is None else x), s[:2000]
@@ -176,8 +189,9 @@ class Sheet:
 class Builder:
     """Collects rows one at a time (streaming readers) and makes a compact Sheet."""
 
-    def __init__(self, name: str, dec_comma: bool | None = None, text_numbers: bool = False):
+    def __init__(self, name: str, dec_comma: bool | None = None, text_numbers: bool = False, decimal: str | None = None):
         self.name = name
+        self.decimal = decimal
         self.dec, self.tn = dec_comma, text_numbers
         self.n = 0
         self.width = 8
@@ -225,7 +239,7 @@ class Builder:
         for j, v in enumerate(cells):
             if v is None or (isinstance(v, str) and not v.strip()):
                 continue
-            t, x, s = classify(v, self.dec, self.tn)
+            t, x, s = classify(v, self.dec, self.tn, self.decimal)
             if t == EMPTY:
                 continue
             c = start_col + j

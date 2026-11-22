@@ -1,7 +1,7 @@
 """Every report piece of the tensile test declares which methods steps it needs.
 
-Single test: own equations (table, budgets, values) need the equations block. Several tests: the bundle has no methods
-text, so the overlays, the comparison table and the series uncertainty declare ``steps=[]``.
+Single test: own equations (table, budgets, values) need the equations block. Several tests: the bundle has a methods
+text (measurement, series statistics); overlays and tables declare the steps they need.
 """
 import ast
 import sys
@@ -54,7 +54,10 @@ class Declared(unittest.TestCase):
         for lang in ("de", "en"):
             d = build(runs, lang)
             self.assertEqual(undeclared(d), [])
-            self.assertFalse(any(it.get("methods") for it in d["items"]))
+            meth = [it for it in d["items"] if it.get("methods")]
+            self.assertEqual(len(meth), 1)                      # a series has a methods text now (measurement, series statistics)
+            have = {s.get("of") or s.get("id") for s in meth[0]["steps"]}
+            self.assertTrue({"messung", "serie"} <= have, have)
             ids = {it["id"] for it in d["items"] if "id" in it}
             self.assertTrue({"verlauf", "kennwerte", "vergleich", "serie-Rm-budget", "unsicherheit"} <= ids, ids)
 

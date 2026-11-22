@@ -15,7 +15,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { HttpError, readText, walk, sha1 } = require('./util');
+const { HttpError, readText, walk, sha1, PID_RE } = require('./util');
 const P = require('./projects');
 
 const STAGING = path.join(P.PROJECTS_DIR, '.staging');
@@ -377,13 +377,13 @@ async function analyzeProject(id) {
 }
 
 async function removeStage(sid) {
-  if (!/^[a-f0-9]{12}$/.test(sid)) throw new HttpError(400, 'Bad stage id');
+  if (!PID_RE.test(sid)) throw new HttpError(400, 'Bad stage id');
   await fsp.rm(path.join(STAGING, sid), { recursive: true, force: true });
 }
 
 async function resolvePartRef(ref) {
   if (ref && ref.stage) {
-    if (!/^[a-f0-9]{12}$/.test(ref.stage)) throw new HttpError(400, 'Bad stage id');
+    if (!PID_RE.test(ref.stage)) throw new HttpError(400, 'Bad stage id');
     const dir = path.join(STAGING, ref.stage);
     const info = JSON.parse((await readText(path.join(dir, 'stage.json'))) || 'null');
     if (!info) throw new HttpError(410, 'An uploaded ZIP has expired. Please add it again.');
@@ -923,7 +923,7 @@ async function combine({ name, parts: refs, options = {} }) {
     R.bibPath = bibPath;
     await write('merge-report.txt', reportText(R, projectName));
   } catch (e) {
-    await P.deleteProject(meta.id).catch(() => {});
+    await P.deleteProject(meta.id, { hard: true }).catch(() => {}); // a half-built combination, not user work
     throw e;
   }
   return { project: meta, report: R };

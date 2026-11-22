@@ -41,7 +41,7 @@ sys.path.insert(0, str(SDK))
 
 import laboptional  # noqa: E402
 
-UA = "FolioLab-fetch_optional_data/0.1 (+https://github.com/FolioLab-OP/FolioLab)"
+UA = "FolioLab-fetch_optional_data/0.1 (+https://github.com/TinkerLayer/FolioLab)"
 
 # part -> description, terms, citation, originals (sub folder, file name, URL), outputs (relative to ROOT)
 PARTS = {

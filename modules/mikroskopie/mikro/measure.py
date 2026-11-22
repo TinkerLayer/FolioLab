@@ -94,10 +94,24 @@ def _stats(vals: np.ndarray) -> dict:
     if vals.size == 0:
         return {"Mean": None, "StdDev": None, "Min": None, "Max": None, "Median": None, "Mode": None}
     v = vals.astype(np.float64)
-    vals_r = np.round(v)
-    uniq, cnt = np.unique(vals_r, return_counts=True)
     return {"Mean": float(v.mean()), "StdDev": float(v.std(ddof=1)) if v.size > 1 else 0.0, "Min": float(v.min()),
-            "Max": float(v.max()), "Median": float(np.median(v)), "Mode": float(uniq[np.argmax(cnt)])}
+            "Max": float(v.max()), "Median": float(np.median(v)), "Mode": _mode(v)}
+
+
+def _mode(v: np.ndarray) -> float:
+    """Haeufigster Wert. Ganzzahlige Grauwerte (8/16 bit): der exakte haeufigste Wert. Sonst (Gleitkommabild, gefiltertes
+    16/32 bit): Mitte der haeufigsten Klasse eines 256-Klassen-Histogramms zwischen Minimum und Maximum; wie in ImageJ
+    ist der Modus dort eine Klasse, kein einzelner Wert. Frueher wurde auf ganze Zahlen gerundet, ein Bild mit Werten
+    in 0 bis 1 hatte dadurch immer den Modus 0 oder 1."""
+    if np.array_equal(v, np.round(v)):
+        uniq, cnt = np.unique(v, return_counts=True)
+        return float(uniq[np.argmax(cnt)])
+    lo, hi = float(v.min()), float(v.max())
+    if hi <= lo:
+        return lo
+    bw = (hi - lo) / 256.0
+    k = np.bincount(np.clip(((v - lo) / bw).astype(np.int64), 0, 255), minlength=256)
+    return float(lo + (int(np.argmax(k)) + 0.5) * bw)
 
 
 def line_scale(calib: Calib, dx: float, dy: float) -> float:

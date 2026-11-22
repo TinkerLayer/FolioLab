@@ -8,12 +8,17 @@ Der Massstabsbalken wird in charts.scalebar_opts gelesen (ältere Stände mit tr
 """
 from __future__ import annotations
 
+import json
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import grain as GR
 from . import measure as M
 from . import ops
+from . import phases as PH
 from .imageio import Calib, Stack
 
 
@@ -29,6 +34,8 @@ class Analysis:
     state: dict
     measurements: list = field(default_factory=list)
     part: dict | None = None
+    grain: dict | None = None       # Korngrösse (grain.analyze)
+    phases: dict | None = None      # Phasenanteile (phases.analyze)
 
     @property
     def kind(self) -> str:
@@ -40,9 +47,51 @@ class Analysis:
         return self.pre if self.pre is not None else self.img
 
 
+# ----------------------------------------------------------------------------- Zwischenspeicher
+# Das Protokoll (Filter, Schwelle, Wasserscheide) ist der teure Teil. Jede Messung, jeder Partikellauf, Export und
+# Bericht fuer denselben Stand nutzt das Ergebnis wieder. Schluessel: das Bildobjekt, das Protokoll und die Sprache der
+# Schrittnamen. Das Bildobjekt wird im Eintrag festgehalten, damit seine id() nicht neu vergeben wird.
+_CACHE: "OrderedDict" = OrderedDict()
+_CACHE_LOCK = threading.Lock()
+CACHE_MAX_BYTES = 600 * 1024 * 1024
+CACHE_MAX_ENTRIES = 8
+
+
+def _proc_bytes(p: ops.Proc) -> int:
+    return int(p.stack.data.nbytes) + (int(p.pre.nbytes) if p.pre is not None else 0)
+
+
+def cached_apply(stack: Stack, pipeline: list | None, lang: str = "de") -> ops.Proc:
+    """ops.apply mit Zwischenspeicher. Das Ergebnis darf nicht veraendert werden."""
+    pipeline = pipeline or []
+    if not pipeline:
+        return ops.apply(stack, pipeline, lang)             # nichts zu rechnen
+    key = (id(stack), json.dumps(pipeline, sort_keys=True, default=str), lang)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        if hit is not None:
+            _CACHE.move_to_end(key)
+            return hit[1]
+    proc = ops.apply(stack, pipeline, lang)
+    size = _proc_bytes(proc)
+    if size <= CACHE_MAX_BYTES:
+        with _CACHE_LOCK:
+            _CACHE[key] = (stack, proc, size)
+            while len(_CACHE) > CACHE_MAX_ENTRIES or sum(v[2] for v in _CACHE.values()) > CACHE_MAX_BYTES:
+                _CACHE.popitem(last=False)
+    return proc
+
+
+def cache_drop(stack: Stack | None = None) -> None:
+    """Eintraege eines Bildes (oder alle) verwerfen."""
+    with _CACHE_LOCK:
+        for k in [k for k, v in _CACHE.items() if stack is None or v[0] is stack]:
+            _CACHE.pop(k, None)
+
+
 def run(stack: Stack, state: dict | None, lang: str = "de", with_particles: bool = True) -> Analysis:
     state = state or {}
-    proc = ops.apply(stack, state.get("pipeline") or [], lang)
+    proc = cached_apply(stack, state.get("pipeline") or [], lang)
     st = proc.stack
     s = min(max(int(state.get("slice") or 0), 0), st.slices - 1)
     img = st.data[s]
@@ -57,12 +106,23 @@ def run(stack: Stack, state: dict | None, lang: str = "de", with_particles: bool
     for i, roi in enumerate(state.get("rois") or [], 1):
         roi = roi if roi and roi.get("type") not in (None, "image") else None   # None: ganzes Bild
         row = M.measure(a.intensity, roi, calib)
+        if st.kind == "binary" and img.ndim == 2 and (roi is None or roi.get("type") in M.AREA_TYPES):
+            # Flaechenanteil der Auswahl, der im Binaerbild Vordergrund ist (% Area, Phasenanteil). Die Grauwerte
+            # (Mean, ...) stammen weiter aus dem Bild vor der Schwelle.
+            m = M.full_mask(roi, img.shape)
+            row["AreaFraction"] = float((img[m] > 0).mean() * 100.0) if m.any() else None
         row["Label"] = (roi or {}).get("name") or (f"ROI {i}" if roi else "Ganzes Bild")
         a.measurements.append(row)
     if with_particles and state.get("particles") is not None:
         if st.kind != "binary":
             raise ops.OpError("Die Partikelanalyse braucht ein Binärbild. Zuerst Binär ▸ Schwelle anwenden.")
         a.part = M.particles(img > 0, a.intensity, calib, state.get("particles"), state.get("region"))
+    if state.get("grain") is not None:
+        if st.kind != "binary" or img.ndim != 2:
+            raise ops.OpError("Die Korngrösse braucht ein Binärbild (Korngrenzen bzw. Körner). Zuerst Binär ▸ Schwelle anwenden.")
+        a.grain = GR.analyze(img, calib, state["grain"], (state["grain"] or {}).get("region"))
+    if state.get("phases") is not None:
+        a.phases = PH.analyze(a.intensity, state["phases"], (state["phases"] or {}).get("region"))
     return a
 
 

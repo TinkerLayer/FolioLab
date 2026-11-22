@@ -59,7 +59,9 @@ Rules for the module's web page:
 - Use **relative** URLs (`fetch("api/x")`, not `"/api/x"`), because the page lives under `/m/<id>/`.
 - Load the SDK with `<script src="/lab/sdk.js"></script>`. It is only there when the page runs inside Folio Lab,
   so show the "send to report" button only if `window.Lab` exists. The module keeps working on its own.
-- Reject POSTs whose `Origin` header is not localhost (the hub checks too).
+- Reject POSTs whose `Origin` header is not localhost (the hub checks too; `labserve.ModuleHandler` does it for you).
+- Build the server on `labserve`, the files on `labfs` and the page on `labcore.js`, `labdialog.js` and the other shared
+  scripts (section 8) instead of copying their helpers.
 
 ## 2. Send results to a report
 
@@ -79,6 +81,12 @@ Lab.sendToReport({
 The dialog lets the user pick or create a report (template **Lab report**), the language (`de`/`en`) and the content,
 calls `build()` and stores the returned bundle. If a result with the same name exists, the user chooses *Replace*
 or *Keep both*. `include` is a map `{id: true|false}` of the switches you offered.
+
+`title` (and the `title` of a scope) is the default result title. Give it as a text, as `{de: "…", en: "…"}` or as a
+function of the language, `(lang) => "…"`: the title field follows the scope and the language chosen in the dialog
+until the user types in it, and `build()` receives the title that stands in the field. A plain text is shown as it is in
+both languages. The language select follows the chosen report (an English template or an English spell-check language
+selects English).
 
 ### Import from any environment
 
@@ -194,6 +202,9 @@ Conventions:
     names it. An undeclared figure, table or text counts as needing everything, so old bundles behave as before. A
     live variant stands in for its piece, and the text follows when a variant is saved or removed. Edited sentences
     stay stored, also while their step is not shown.
+  - At compile time `server/methodsdedupe.js` replaces steps an earlier result already printed with a back-reference.
+    It compares resolved `\labval` values and bibliography entries, and writes only to the build folder and the portable
+    export. Keep each step a complete sentence, so that it can stand or go on its own.
 - **Figure styles.** `add_figure` keeps the matplotlib figure until `to_dict()`. When `source.request.styles` is
   `{figure id: spec}` (or `b.styles` is set), the SDK applies the spec with `sdk/python/labstyle.py` and redraws that
   figure's PDF and PNG; the item gets `style` (the spec used, preset values filled in). With
@@ -277,6 +288,9 @@ one figure, table or text, stored as its own result:
 - A figure variant can carry `place {width: 0.1..1|"full", pos: htbp|h|t|b|p|H, align: center|left|right}` (where it
   sits in the document). The editor applies it to every float in the user's `.tex` files that shows that figure
   (`figure*` for full width); `lab/labdata.tex` loads `float` when a variant uses `H`.
+- New figures are inserted with `[H]`, so they stay under their heading, and the editor adds `float` to the main file.
+  Where that cannot work (beamer, `floatrow`, `memoir` without `float`, a main file without a preamble, `figure*`)
+  they use `[htbp]`. Figures already in a document are never changed. Tables keep `[htbp]`.
 
 **Removing a result as a unit.** `GET .../lab/<slug>/uses-info` returns what the editor needs to find the result in
 the user's text: `labels`, `keys` (citation keys no other result and no own `.bib` file provides), `shared_keys`,
@@ -284,12 +298,23 @@ the user's text: `labels`, `keys` (citation keys no other result and no own `.bi
 editor (`public/js/editor/labuses.mjs`, `findUses`) lists every place: floats and `\input` lines of the result and its
 results-section `\input` are removed, `\labval` values and references to its labels are frozen as
 `\labstale[<slug>]{<printed text>}` (prints the text with a dagger; `??` if never compiled), and its citation keys are
-dropped from `\cite` lists. After the user confirms, the editor saves the changed files and calls
-`DELETE .../lab/<slug>?section=1`, which moves the result (and `sections/<slug>.tex`) into the project's bin
-`lab-bin/<slug>-<time>/` and returns `{kept, undo}`. An issued result is also kept in `lab/_removed/` as before.
-`POST .../lab-undo {undo}` brings the result back; the editor restores the text. Bin entries older than 14 days are
-deleted on the next removal. The same flow runs from the Lab dialog, from deleting `lab/<slug>` in the file tree and
-from the citation picker, where a result's references are grouped under it.
+dropped from `\cite` lists. `DELETE .../lab/<slug>?section=1` moves the result (and `sections/<slug>.tex`) into the
+project's bin `lab-bin/<slug>-<time>/` and returns `{kept, undo}`. An issued result is also kept in `lab/_removed/`.
+`POST .../lab-undo {undo}` brings it back. This route stays for API clients; the editor uses the import manager.
+
+**Import manager** (`server/labmanager.js`, `server/labstrip.js`, `public/js/editor/manager.js`).
+`GET .../lab-manager` lists results, pieces, variants, values, references, sizes and the kept copies in
+`lab/_removed/`. `POST .../lab-manager/plan` and `.../delete` take `{targets: [{slug} | {slug, item, kind} | {slug,
+value} | {slug, citation}]}`. A whole result takes its variants, a piece takes the variants of that piece, and a
+result left with nothing to show goes as a whole. The plan changes nothing and gives the editor one `findUses` info per
+result, limited by `only {paths, values}` for a single piece. With `removeOwn`, values and references leave the user's
+sentences, except in math or a command argument, where they are frozen so the document still compiles.
+What was deleted is stored as `deleted {items, values, citations}` in the manifest. `labstrip.applyDeleted` runs on the
+folder, `history/<n>/` and the variants, and again in `lab.save`, so Refresh and Update cannot bring it back. Methods
+sentences only the deleted pieces named go, a reference goes when nothing left cites it, and a deleted value takes the
+sentence of the result's own text that prints it. One Undo snapshot (`lab-bin/del-<time>/`, outside `lab/`) stays until
+the next deletion, for 14 days at most: `POST .../lab-manager/undo {undo}`. `DELETE .../lab-manager/kept/<name>` deletes
+a kept copy. The Lab dialog, the file tree and the citation picker use this flow too.
 
 **Import into a report** (no module involved): `GET /api/import/sources?target=<id>`,
 `GET /api/import/pieces?type=report|zip|suite&project=|stage=`, `POST /api/import/stage?name=` (raw ZIP),
@@ -433,6 +458,28 @@ still works, but Monte Carlo then stops at 4000 trials and says so. Correlations
    every instrument's source. Keep the inputs' specs in `source.request`, so Refresh reproduces the same numbers. Monte
    Carlo uses a fixed seed.
 
+### Own library and devices
+
+All personal, reusable entries live in one file, `<suite>/bibliothek.json` (`sdk/python/lablib.py`). Module code never
+writes it directly:
+
+1. **Read a type:** `lablib.view(out_root, "equation", "<module>", legacy_file, kind)` gives a `View` with `items()`,
+   `put()`, `merge()`, `delete()`, `export()`, `import_()`. A legacy file is read once and left untouched.
+2. **Save from a module form with `View.merge`,** so fields only the Library knows (description, links) survive.
+3. **Stay current:** register `lablib.on_sync(fn)` for anything cached from the library and call `lablib.sync(out_root)`
+   at the start of a request. Without a change this costs one file comparison.
+4. **Equations scoped to all modules** carry `anywhere: true`. They are not active by default, and
+   `labcalc.formulas.evaluate` skips them quietly where their quantities are missing.
+5. **In the page:** `LabUI.library({type, isNew, name, id, onChange})` opens the window over the page, and
+   `LabUI.onLibrary(fn)` reports changes. Check `LabUI.hasLibrary()` first, because a module also runs without the hub.
+6. **Devices:** call `LabUI.deviceSlot({category})` and send `...LabUI.deviceBody()` with the bundle request. Keep
+   `device` in `source.request` and call `b.use_device(request.get("device"))`. `add_methods` then adds the sentence and
+   the citation. A module whose text already names the instrument sets `b.device_named = True` and uses
+   `b.device_phrase()`. The copy never contains the serial number.
+7. **Reports keep copies** of what they use (`source.request`), so Refresh does not depend on the library.
+
+Assisted values come from `labassist.assist(type, values, text)` and validated entries from `labentry.clean(type, raw)`.
+
 ## 6. Checklist for a new module (e.g. FTIR)
 
 1. `modules/ftir/module.json` with `"status": "ready"` and a runtime.
@@ -555,3 +602,92 @@ Rules for module pages:
   another screen. Double-click or Home on a handle resets it, arrow keys move a focused handle, and
   `LabUI.resetSizes(prefix)` clears all of them. Charts that draw at their box size redraw through `LabUI.onResize(el, fn)`.
 - First user: the Elementrechner (language switch in the header, chips in "Geteilte Eingabe …").
+
+## 8. The shared foundation: what a module uses instead of its own copy
+
+Everything below is in `sdk/python` or `sdk/web`, has tests in `sdk/python/tests` or `tools/test_lab_core.js` and
+`tools/test_lab_web.js`, and is used by all modules. A new module starts from these. Every module server serves new
+`sdk/web/lab*.js` files without a change (`labcite.is_web_asset`). A page that loads none of the new scripts keeps
+working, and each new script prints a console warning and does nothing when `labcore.js` is missing.
+
+### Python
+
+| Module | What it gives a module |
+|---|---|
+| `labserve` | The HTTP server. Subclass `labserve.ModuleHandler`, set `module_id`, `static_dir`, `errors` (your exceptions with a status), and implement `get(path, query)` and `post(path, query)`: return a JSON-able object, `labserve.Raw(body, ctype)` for a download or an image, `True` after sending yourself, or `None` for "not mine" (static files and 404 follow). Optional `before(method, path, query)` hook. `self.json()` and `self.body()` read the request with size limits (`max_json`, `max_upload`; 413 beyond). `raise labserve.HttpError(409, text)` answers any status; `ValueError` is 400, `PermissionError` 403, `LookupError` 404. The Host and a POST Origin must be local. `POST /api/open` is answered for you. `labserve.clean_json` and `dumps` turn NaN and infinity into `null` and handle numpy and `Path`. `labserve.add_cli` and `serve` give `--port`, `--out`, `--no-browser`. |
+| `labfs` | Files that survive a crash. `atomic_write_json/text/bytes`, `read_json(path, default, on_corrupt="quarantine")` (a damaged file is moved to `<name>.corrupt-<time>`, never overwritten), `file_lock(path)` (re-entrant, stale locks expire), `safe_name(text)` for folder and file names made from user text. Export files use `encoding="utf-8-sig"`. |
+| `labnum` | `savgol(y, window, order, deriv, dx, edge=…)` with the edge rule each module already used (`"mirror"` for FTIR and TGA, `"interp"` for Datenaufbereitung, `"shrink"` for XRD), `moving_mean`, `nnls_small`, `trapezoid`. The interior of the three savgol copies was bit-identical; do not change a module's edge rule, because its first and last smoothed points would change. |
+| `labtaken` | `guard(rows, variables, functions, lang)`: the names of own equations that are already taken by a variable, function or unit, with the message for the user. `MARK` ("Projektindex ") is the stored start of the origin of a value taken from the project index; it stays German in files. Where an English report prints such an origin, `labcalc.uncertainty.report_label(text, "en")` writes "Project index". |
+| `labmeta` | `version(id)`, `name(id, lang)` and `info(id)` read `module.json`, so the version in the provenance, the report text and `/api/meta` cannot disagree. Use `__version__ = labmeta.version("tga")`. |
+| `labroutes` | The own-equation routes in one call: `labroutes.equations(view, action, req, reserved=…, error=…)` for list, save, delete, export and import, `equation_check(item)` and `own_import(view, req, validate=…)`. Saving and importing use the same checks, so an import cannot bring in what saving refuses. Import accepts `on_conflict` ("skip", "update", "both") and per-row `choices`. |
+| `labmsg` | English wording of the German server messages. A module builds `Rules(own_rules, fallback=labmsg.shared_en)`, answers every error with `error` (German) and `error_en`, and a test checks that each message the package can raise has an English rule (`tests/test_messages.py`). `shared_en` covers the equation editor, the source check and the chemistry and thermochemistry messages (`calc_en`). |
+
+Changed behaviour in existing shared modules that a module author notices:
+
+- `labbundle`: `b.warn(msg, where)` and `b.try_figure(id, draw, caption)` record what was left out or failed in
+  `bundle["warnings"]` (and on stderr). A failure must never be invisible: no `except: pass` around a figure or a
+  citation. A duplicate id or key is a warning for users and never blocks a report. `b.strict_ids = True` makes it an
+  error for one bundle, and the environment variable `FOLIO_STRICT_IDS=1` does so process-wide (`labbundle.STRICT_IDS`);
+  the test runner sets it, so a duplicate id in any module fails its suite. `tx()` escapes LaTeX without losing ν̃, ł or ø; `fmt_pm()` prints a
+  value with its uncertainty by the GUM 7.2.6 rule; `num()` prints `0,00` for a small negative that rounds to zero and
+  `--` for infinity; `add_data_csv` quotes cells with a comma or quote. `booktabs(header, rows, align)` takes a wrapping column
+  (`align="p{4.2cm}p{6.2cm}r"`) for long labels; a table with free text in a cell should not use `l` there, because the text of the Lab report template is 16 cm wide.
+- `labcite.cite_record(b, key)` cites a shared record once under one key and writes an alias entry for the key an older
+  report used, so a saved report still resolves `\cite{…}` on Refresh. Add an alias pair to `labcite.ALIASES` whenever a
+  key changes.
+- `labtable`: the decimal sign is decided over head, middle and tail, grouped numbers count as numbers, and
+  `LT.read_numeric_table(text, sep, decimal, keep_codes)` takes the delimiter and decimal sign from the page.
+- `labproject`: a damaged `suite.json`, `state.json` or `manifest.json` is moved aside and the work carries on.
+  `ModuleEnvs.reload(loader)` returns `(items, errors)`; show the errors.
+- `labcalc.stats.t_ppf` and `t_crit` return NaN where they used to return ±1000, and are exact in the tails.
+
+### Library status: `meta.library_sync`
+
+A module whose cached values come from the library calls `lablib.sync_quiet(out_root)` at the start of a request and
+puts `lablib.sync_status(out_root)` into its `/api/meta` answer as `library_sync`. The result is `None` when everything
+was read, otherwise `{items: [{name, de, en}], de, en}`. The page shows `meta.library_sync.de|en` in a folded note, so a
+library file that cannot be read never fails silently. `lablib.View.plan_import` and `import_(…, on_conflict,
+choices)` implement the import plan (new, same, changed); `lablib` keeps rolling backups (`View.backups`, `restore`).
+`labunc.own_constant_inputs` and `labcalc.uncertainty.evaluate` pass the uncertainty `u` of an own constant into the
+budget.
+
+### Reports: `bundle["warnings"]` and `bundle_warnings`
+
+Anything `b.warn` or `b.try_figure` records goes into `bundle["warnings"]` (a string or `{msg, where}`; at most 50,
+each at most 400 characters; absent when empty). The hub stores them in the result's manifest as `bundle_warnings` and
+the import manager lists them for the result, replaced at every refresh. Older results have none.
+
+### The report dialog's `note`
+
+`Lab.sendToReport({…, note: "text" | ["text", …]})` shows a note in the send dialog whatever the number of scopes: what
+is included and what is not calculated. The Elementrechner lists the parts the report will hold and the sections that could not be calculated.
+
+### Web
+
+Script order, before the module script: `labcore.js`, `labui.js`, `labdialog.js`, `labtabs.js`, then `labtable.js`,
+`labfile.js`, `labplot.js` as needed, then `labenv.js`, `labindex.js`, `labboard.js`, and so on. Every string is German
+and English (`LabCore.L(de, en)`), the decimal comma follows the language, and base CSS sits in `@layer lab-base`, so a
+module's own CSS always wins.
+
+| Script | What it gives a page |
+|---|---|
+| `labcore.js` (`LabCore`) | `$`, `$$`, `esc`, `L`, `lang`, `debounce`, `store(prefix)`, `api(path, body, {raw, quiet, signal})` (never throws; the result has `_status`; errors come in the page language), `busy`, `withBusy`, `toast(msg, kind, {action})`, `num.parse` (comma or point, never NaN), `num.fmt`, `num.nice`, `csv`, `csvParse`, `download` (BOM only for csv and tsv), `copy`, `caret.insert`, `clamp`, `stem`. |
+| `labdialog.js` (`LabDialog`) | `open`, `confirm`, `prompt`, `form`, `alert`, `isOpen`. Replaces the page's own `<dialog>` and every native `confirm`, `prompt` and `alert`. Focus is trapped and restored, Enter confirms, Esc asks before discarding typed input (`dirty: false` to skip). **Validators name a field:** the `check(body, value)` callback runs before the dialog closes and returns the result, or `{error, field}`: the dialog stays open with all entries, shows the message inside as an alert and puts the focus in the field named by `field` (an input name or a selector). `false` stays open silently. |
+| `labtabs.js` (`LabTabs`, `LabMenu`, `LabKeys`) | Tabs with the main ones visible and the rest under "Mehr"; menu bars with keyboard use and per-language labels; `LabKeys.bind({"mod+o": open, …}, {guard})` that skips inputs and open dialogs. |
+| `labtable.js` (`LabTable`) | `LabTable.enhance(table, {csv: "name.csv"})`: sortable columns (numbers as numbers, missing values last), a small menu "Tabelle kopieren" and "Als CSV speichern". Call it after each render; it is idempotent. `data-sort-key` and `data-csv` give a cell its sort and export value. |
+| `labfile.js` (`LabFile`) | `pick({accept, multiple})` replaces hidden file inputs; `drop(el, {accept, onFiles})` handles drag and drop, with a bilingual message for a wrong type; `readText`, `readJson`, `readBuffer`. |
+| `labplot.js` (`LabPlot`) | `dpr(canvas)`, `drawAxes`, `view(stage, {…})` (zoom, pan, reset, pinch), `exportPng`, `exportSvg`, `exportSvgAsPng`, `onTheme`, `palette`; the plain maths (`mapper`, `zoomAt`, `panBy`, `boxView`, `fit`) is exported for tests. |
+
+Also changed: `LabUI` has `baseCss`, `theme`, `themeToggle`, `saveChip`, `staleBanner` (replaces each page's own stub for
+an older server; call it when `LabCore` is missing); `LabEnv` retries a failed autosave once and shows it
+(`ENVS.onState`, `ENVS.retry`); `LabEnv.apply` shows `errors` that an `/api/env/*` answer carries; `LabIndex`,
+`LabBoard`, `LabOverview` and `LabUnc` use `LabDialog` when it is loaded. `LabPlot.view` is optional: a module with its own
+zoom keeps it.
+
+### Rules for a module author
+
+- Do not copy a helper that this section lists; import it.
+- Every user-visible string and every server error has both languages.
+- New panels start collapsed (`<details class="lab-fold">`).
+- A number in a report changes only for a proven bug; say which in the changelog.
+- Python 3.10, no scipy at run time, no new package.

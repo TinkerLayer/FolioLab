@@ -95,9 +95,8 @@ class ReportSections(unittest.TestCase):
             d = B.build({"state": {"prep": PREP, "plans": plans}}, lang)
             ids = {i.get("id") for i in d["items"]}
             self.assertTrue({"ansetzen", "verduennungsreihe-4", "reaktionsansatz-9", "ansatzvergleich"} <= ids, ids)
-            if lang == "de":
-                self.assertTrue({"arbeitsblatt-1-1", "arbeitsblatt-2-1", "arbeitsblatt-2-2", "arbeitsblatt-3",
-                                 "arbeitsblatt-6", "arbeitsblatt-7"} <= ids, ids)
+            self.assertTrue({"arbeitsblatt-1-1", "arbeitsblatt-2-1", "arbeitsblatt-2-2", "arbeitsblatt-3",
+                             "arbeitsblatt-6", "arbeitsblatt-7"} <= ids, ids)             # the worksheets are in both languages
             vals = {v["key"] for i in d["items"] if i.get("kind") == "values" for v in i["values"]}
             self.assertTrue({"e-faktor", "pmi", "rme"} <= vals, vals)
             tex = self._tex(d)
@@ -115,6 +114,16 @@ class ReportSections(unittest.TestCase):
             self.assertIn(r"$79{,}89$\,kPa" if lang == "de" else r"$79.89$\,kPa", body)
             if lang == "de":
                 self.assertIn("0,038576", tex["arbeitsblatt-6.tex"])                 # Dezimalkomma im Rechenweg
+                ws = tex["arbeitsblatt-1-1.tex"]                                     # also in the closing "Ansetzen: 6,242 g" line
+                self.assertIn("Ansetzen: 6,242", ws)
+                self.assertNotRegex(ws.split("\\toprule", 1)[1], r"\d\.\d")
+            else:
+                ws = tex["arbeitsblatt-1-1.tex"]                                     # English step texts and decimal points
+                self.assertIn("Preparation: dissolve 6.242", ws)
+                self.assertIn("Molar mass", ws)
+                self.assertNotRegex(ws, r"Molare|Einwaage|Ansetzen|Stammlösung|Reinheit|Messkolben")
+                self.assertNotRegex(ws.split("\\toprule", 1)[1], r"\d,\d")
+                self.assertNotRegex(tex["arbeitsblatt-6.tex"], r"Ansetzen|Puffer|Reinheit|Stammlösung|Titrant zugeben")
             cmp_ = tex["ansatzvergleich.tex"]
             self.assertIn("Toluol 20 mL", cmp_)
 

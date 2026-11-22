@@ -173,7 +173,7 @@ REFS: dict[str, dict] = {
         "doi": "10.1016/j.gca.2015.05.025"},
     # ------------------------------------------------------------------ Werkstoffkunde (Formeln und Werkstoffdaten)
     "crc97": {
-        "type": "book", "authors": "Haynes, W. M.", "title": "CRC Handbook of Chemistry and Physics",
+        "type": "book", "authors": "Haynes, W. M.; Lide, D. R.; Bruno, T. J.", "title": "CRC Handbook of Chemistry and Physics",
         "container": "CRC Press", "year": "2016", "edition": "97. Auflage",
         "note": "Hrsg.; Eigenschaften der Elemente (elastische Konstanten, Wärmeleitfähigkeit, Ausdehnung, spez. Widerstand)"},
     "kittel": {
@@ -228,7 +228,7 @@ REFS: dict[str, dict] = {
     "larsonmiller1952": {
         "type": "article", "authors": "Larson, F. R.; Miller, J.",
         "title": "A time-temperature relationship for rupture and creep stresses", "container": "Transactions of the ASME",
-        "year": "1952", "volume": "74"},
+        "year": "1952", "volume": "74", "pages": "765-771", "doi": "10.1115/1.4015909"},
     "basquin1910": {
         "type": "article", "authors": "Basquin, O. H.", "title": "The exponential law of endurance tests",
         "container": "Proceedings of the American Society for Testing and Materials", "year": "1910", "volume": "10"},
@@ -370,8 +370,9 @@ REFS: dict[str, dict] = {
         "year": "1982", "volume": "11", "issue": "Suppl. 2",
         "note": "Erratum: J. Phys. Chem. Ref. Data 18 (1989) 1807, doi:10.1063/1.555845"},
     "reed2020": {"short": "NBS-Tabellen (NIST digital)",
-        "type": "misc", "authors": "Reed, Laura",
-        "title": "Digitized NBS Tables of Chemical Thermodynamic Properties", "container": "National Institute of "
+        "type": "misc", "authors": "Reed, Janiel J.",
+        "title": "The NBS Tables of Chemical Thermodynamic Properties: Selected Values for Inorganic and C1 and C2 "
+                 "Organic Substances in SI Units", "container": "National Institute of "
         "Standards and Technology", "year": "2020", "doi": "10.18434/M32124",
         "note": "digitalisierte Fassung von Wagman et al. 1982; offensichtliche Digitalisierungsfehler (Kommastelle, "
                 "Grossschreibung der Elementsymbole) werden beim Einlesen mit der Beziehung ΔfG° = ΔfH° − TΔfS° "
@@ -645,8 +646,8 @@ REFS: dict[str, dict] = {
     "din-17100": {"type": "standard", "authors": "DIN", "container": "Deutsches Institut für Normung", "year": "1980",
         "title": "DIN 17100:1980 Allgemeine Baustähle – Gütenorm (zurückgezogen)", "note": "Angaben nicht am Original geprüft"},
     "din-1623-1": {"type": "standard", "authors": "DIN", "container": "Deutsches Institut für Normung", "year": "1983",
-        "title": "DIN 1623-1:1983 Flacherzeugnisse aus Stahl – Kaltgewalztes Band und Blech aus weichen unlegierten Stählen "
-                 "(zurückgezogen)", "note": "Angaben nicht am Original geprüft"},
+        "title": "DIN 1623-1:1983 Flacherzeugnisse aus Stahl; Kaltgewalztes Band und Blech; Technische Lieferbedingungen; "
+                 "Weiche unlegierte Stähle zum Kaltumformen (zurückgezogen)", "note": "Angaben nicht am Original geprüft"},
     "din-17200": {"type": "standard", "authors": "DIN", "container": "Deutsches Institut für Normung", "year": "1987",
         "title": "DIN 17200:1987 Vergütungsstähle – Technische Lieferbedingungen (zurückgezogen)",
         "note": "Angaben nicht am Original geprüft"},

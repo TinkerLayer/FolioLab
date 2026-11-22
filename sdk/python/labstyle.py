@@ -481,8 +481,11 @@ def _part_of(arts):
 def mark(artists, part: str):
     """Mark artists (one, a list, what ax.plot returns, a BarContainer or the result of fill_between) as belonging to
     part ``part`` of the figure. Returns what it was given, so it can wrap a drawing call:
-    ``mark(ax.plot(x, y, label="Hüllkurve"), "envelope")``."""
+    ``mark(ax.plot(x, y, label="Hüllkurve"), "envelope")``. An empty ``part`` marks nothing (the module's `_part`
+    helpers did the same), so a drawing call can pass an optional part id straight through."""
     from matplotlib.container import Container
+    if not part:
+        return artists
     todo = [artists]
     while todo:
         a = todo.pop()
@@ -498,6 +501,60 @@ def mark(artists, part: str):
         except Exception:
             pass
     return artists
+
+
+# ----------------------------------------------------------------------------- shared look of module figures
+INK, MUTED, GRID = "#1f1d24", "#625d6b", "#e4e1ea"
+COLORS = ["#007b83", "#c2410c", "#4338ca", "#15803d", "#a21caf", "#b45309", "#0369a1", "#be123c"]
+
+
+def use_agg() -> None:
+    """Select matplotlib's non-interactive Agg backend (modules run headless). Safe to call any number of times, before
+    or after pyplot was imported; replaces the `matplotlib.use("Agg")` lines at the top of every chart module."""
+    import matplotlib
+    try:
+        if matplotlib.get_backend().lower() != "agg":
+            matplotlib.use("Agg")
+    except Exception:                                    # noqa: BLE001 - an unusable backend name must not stop a report
+        pass
+
+
+def theme(ax, *, lang: str = "de", grid: bool = True, label_size: float = 8.5) -> None:
+    """The standard look of a module's axes: light grid below the data, no top and right spine, muted tick labels,
+    ink-coloured axis labels. `lang` is taken for symmetry with `comma_ticks`; call that one when the German decimal
+    comma is wanted on the tick labels. Does not set labels or limits."""
+    if grid:
+        ax.grid(True, color=GRID, lw=0.6)
+        ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.tick_params(colors=MUTED, labelsize=label_size)
+    ax.xaxis.label.set_color(INK)
+    ax.yaxis.label.set_color(INK)
+
+
+def _tick_text(x: float, lang: str) -> str:
+    if x == 0:
+        return "0"
+    s = f"{x:.10g}"
+    if "e" in s:                                          # 1e+06, 1e-05: mathtext power of ten, never a rounded 0.00
+        m, e = s.split("e")
+        s = f"${m}\\cdot 10^{{{int(e)}}}$" if m not in ("1", "-1") else f"${'-' if m == '-1' else ''}10^{{{int(e)}}}$"
+        return s.replace(".", "{,}") if lang == "de" else s
+    if lang == "de":
+        s = s.replace(".", ",")
+    return s.replace("-", "−")
+
+
+def comma_ticks(ax, lang: str = "de", *, x: bool = True, y: bool = True) -> None:
+    """Tick labels with the decimal mark of the language and a true minus sign (`−1,5`; English: `−1.5`). Large and
+    small values become powers of ten in mathtext instead of `1e+06`."""
+    from matplotlib.ticker import FuncFormatter
+    fmt = FuncFormatter(lambda v, _pos=None: _tick_text(v, lang))
+    if x:
+        ax.xaxis.set_major_formatter(fmt)
+    if y:
+        ax.yaxis.set_major_formatter(fmt)
 
 
 def part_artists(fig, items=None) -> dict:

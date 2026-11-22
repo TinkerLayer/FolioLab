@@ -11,16 +11,17 @@ Legend: **built** = in the app (module features are covered by each module's tes
 
 | Module | Version | What it is for | Test methods |
 |---|---|---|---|
-| Report editor (Folio) and hub | – | LaTeX reports, projects, module launcher, results in reports with revisions, import from module environments | smoke test (compiles every template), `suite-test.js`, revisions, report-import and Folio-import tests |
-| Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, page parts, materials database | 270 |
-| Zugversuch (tensile test) | 1.5.0 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, load peaks of progressive failure, PDF report | 109 |
-| Mikroskopie (microscopy) | 1.4.0 | Micrographs: processing, threshold, watershed, measuring, particle analysis, comparison with a dataset | 75 |
-| Rechner (calculator) | 1.8.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 210 |
-| FTIR | 1.6.0 | IR spectra: processing, bands, groups, library search, mixtures, OPUS, spectra from datasets | 89 |
-| TGA | 0.14.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 102 (1 skipped) |
-| Elementrechner (chemistry) | 0.12.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 281 |
-| Datenaufbereitung (Data Purification) | 0.4.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR | 93 (1 skipped) + `tools/e2e_datasets.py` |
-| Werkstoffe (materials) | 0.5.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion, creep | 242 |
+| Report editor (Folio) and hub | – | LaTeX reports, projects with trash, file history and save-conflict handling, search and replace, module launcher, results in reports with revisions, import from module environments, German and English | smoke test (compiles every template), `suite-test.js`, revisions, report-import and Folio-import tests, hub storage, HTTP, tools, routes and gaps tests |
+| Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1135 |
+| Zugversuch (tensile test) | 1.7.1 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, PDF report | 201 |
+| Mikroskopie (microscopy) | 1.6.1 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions, comparison with a dataset | 113 |
+| Rechner (calculator) | 1.11.1 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 279 |
+| FTIR | 1.8.1 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 121 |
+| TGA | 0.17.1 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 140 |
+| Elementrechner (chemistry) | 0.14.1 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 322 |
+| Datenaufbereitung (Data Purification) | 0.5.1 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR | 163 + `tools/e2e_datasets.py` |
+| Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
+| Werkstoffe (materials) | 0.7.1 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion, creep | 281 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
 shares addressed to it, its environments and its own shares; a click opens an environment. **⇄** next to a value
@@ -28,9 +29,11 @@ shares addressed to it, its environments and its own shares; a click opens an en
 header lists and edits these links, and the overview draws them as arrows. An environment box shows small versions
 of its graphs (spectra, TG/DTG, stress curves, the last Rechner graph, dataset curves, histograms, ΔrG(T) and
 titration curves); a click enlarges them. The hub cards use the same icon as the module header. Inside, a few main tabs,
-the rest under "Mehr ▾", and the less used settings folded away. Headers, tabs and folds switch between German and
-English (DE|EN); table contents and older result texts are still German. Side panels, charts, tables, lists, dialogs
-and floating windows can be resized by dragging an edge; the sizes are kept in proportion to the window.
+the rest under "Mehr ▾", and the less used settings folded away. Every page, dialog, message and server error switches
+between German and English (DE|EN); free text that comes from a data file, a source title or a substance name stays as
+written. Dialogs, toasts, tabs, menus, tables with sort, copy and CSV, file picking and drag and drop are the same in
+every module. Side panels, charts, tables, lists, dialogs and floating windows can be resized by dragging an edge; the
+sizes are kept in proportion to the window.
 
 ---
 
@@ -44,11 +47,29 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 - **built** **Projects** above modules: a project selector and "New project …" next to "Analyses"; one default
   project; each older report is listed as a project of its own. Modules follow a project switch.
 - **built** Each module card shows the environment it opens in for the active project ("+n" more, summary title).
+- **built** **Safe storage:** project files and metadata are written atomically with a backup; a damaged project is
+  listed with **Recover**; deleted files and projects go to a trash for 30 days with Undo; every save keeps a snapshot
+  (up to 300 per file, 90 days), and **File history** compares and restores.
+- **built** **Save conflicts:** a save carries the version it started from; if the file changed in the meantime a dialog
+  offers Compare, Load theirs, Keep mine or Decide later. A failed save blocks the compile and names the file; a failed
+  compile keeps the last good PDF and marks it as outdated.
+- **built** **Project tools:** search and replace across the project with a preview (Ctrl+Shift+F), word count that
+  follows `\input`, rename or move with updating of references, search in the PDF text, duplicate with or without
+  history, project ZIP that carries name, main file, engine and template.
+- **built** **German and English** hub and editor with a language switch; server messages follow it.
+- **built** **Spell check** (German and English, off by default, switch in Settings): quiet markers, quick fix with
+  suggestions, "Add to dictionary" (word list stored in the project, travels with the ZIP backup) and "Ignore in this
+  file". LaTeX-aware (skips commands, maths, comments, code, identifiers). Dictionaries are the npm packages
+  `dictionary-en` and `dictionary-de` read by nspell in a worker thread; German compounds with known parts are
+  accepted, other compounds can still be flagged.
+- **built** Settings and the context menu offer only real documents as main document, not earlier revisions, removed
+  results or the bin under `lab/`.
 - **not built** A per-project filter of the report list (all reports stay listed).
 
 ### From measurement to report (all modules)
 - **built** **Send to report …** in every module: pick an existing or new report (*Lab report* template, German or
-  English), the language of captions and text, what to include, one measurement or several as a comparison.
+  English), the language of captions and text, what to include, one measurement or several as a comparison. The
+  default result title and the language follow the chosen report and the language select until you type a title.
 - **built** **Lab** button in the editor lists every result in the report:
   - figures (vector PDF, caption and label);
   - booktabs tables;
@@ -81,7 +102,16 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
   A piece cites and describes only what it shows: a plain measurement curve gets one methods sentence and no comparison
   sources, and an element switched off at import or hidden in Customise (envelope, reference curve, field, fit, markers)
   loses its caption mention, methods sentence and citation unless another kept piece still needs them.
-- **built** **Customise…** a figure, table or text block: in the Lab dialog, as "then customise" after an import, or
+- **built** **Repeated methods refer back:** a sentence that is the same in print as in an earlier result is replaced
+  in the PDF and the portable export by a reference to that figure or table. A changed value or source stays. Your
+  files keep the full text; **Settings → Shorten repeated methods** or the import manager turns it off for a report.
+- **built** **Import manager:** everything imported into a report in one window, with search, a "Not in the text"
+  filter, sizes and what the text uses. Delete a whole result or one graph, table, data set, text, variant, value or
+  reference. It leaves the text, the bibliography, old revisions and the lab folder, and stays gone after Refresh. The
+  report still compiles, one Undo restores it, and sentences to read again are listed with links. It also shows what
+  the module reported at the last import or refresh (for example a figure that could not be drawn).
+- **built** **Customise…** a figure, table or text block: in the Lab dialog, after an import (**Then edit**: Graphs by
+  default, All pieces or Nothing), or
   from the editor's context menu on a lab figure or table. Figures are redrawn by their module (journal presets,
   size, font, palettes, series colour/style/name/visibility, axis labels, ranges, log scales, legend, title) with a
   preview; tables keep chosen columns and round decimals; text takes your wording; the caption can be changed. Saved
@@ -94,10 +124,10 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
   clicking them in the preview and change them together; **find and replace** across texts, legend names, axis
   labels and the title. Changes show at once in the preview; the module's exact drawing follows in a fraction of a
   second, and an earlier state comes back from a cache.
-- **built** **Remove a result as a unit** (Lab dialog, file tree, citation picker): a confirmation lists every place
-  in the text; floats, `\input` lines and the results section go, values and references are frozen and marked † (and
-  highlighted in the editor), citation keys only it provided are dropped; one Undo restores result and text; bin
-  kept 14 days.
+- **built** **Delete a result as a unit** (import manager, Lab dialog, file tree, citation picker): a confirmation lists
+  every place in the text. Floats, `\input` lines and the results section go, values and references leave your
+  sentences (or stay frozen and marked † if you choose, or where cutting them could break the document), and citation
+  keys only it provided are dropped. One Undo restores result and text.
 - **built** **Import** button in the editor, further sources below the modules: figures, tables, equations, sections, images, data files and values from
   other reports, whole analysis results, shared data and index values of the active project, or an uploaded ZIP of
   any LaTeX project. Each piece brings its files, `.bib` entries, macros, packages and values. Labels are prefixed and
@@ -120,6 +150,19 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 
 ## 2. Shared across modules
 
+- **built** **Library** (all modules): one window, opened over the page with the **Library** button, for own substances,
+  materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Stored once in
+  `bibliothek.json` in the suite folder, with export and import. Earlier personal files are read once and left untouched.
+  Import shows a plan (new, same, changed) with a choice per entry; automatic backups can be restored; a saved entry
+  keeps fields the form does not know. A device chosen in Datenaufbereitung or Rechner is named in the methods.
+- **built** **Assisted entry:** what follows from the input is calculated and marked with formula and source (for
+  example G and K from E and ν, formula and molar mass from a structure, pKa from Ka, cell volume and X-ray density from
+  a unit cell). An entered value is never overwritten, and contradictions are reported with a one-click correction.
+- **built** **Structure entry:** draw with the bundled editor, paste SMILES or a molfile, add links.
+- **built** **Devices:** standard classes from cited standards and personal devices with citation, certificate,
+  calibration date and interval, and uncertainty parts. A **Device** button in the tensile test, FTIR, TGA, Mikroskopie
+  and Werkstoffe names and cites the device in the methods; every uncertainty window offers the same devices. An expired
+  calibration is a warning. Reports keep a copy without the serial number, so Refresh survives edits and deletion.
 - **built** **Processing protocol** (Mikroskopie, FTIR, TGA): every step is recorded, always applied to the original,
   so screen, export and report match. Steps can be undone one by one, saved and loaded as JSON, applied to all open
   files.
@@ -186,8 +229,15 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 - **built** **Provenance and retention** (`labprov.py`): "Herkunft" from a value back to the raw file with SHA-256
   check; versions and environments used by a report cannot be deleted; dependency export.
 - **built** **Page parts** (`labui.js`): DE/EN strings and switch, folds with remembered state, popovers that stay on
-  screen, task lists, status chips. Pages started by an older module server fall back to a minimal built-in version
-  with a "restart the module" notice.
+  screen, task lists, status chips, light and dark theme. A page started by an older module server shows a "restart the
+  module" bar and stops.
+- **built** **Shared foundation** (`docs/MODULES.md` section 8): one module server (`labserve`), one atomic file layer
+  with locks and quarantine of damaged files (`labfs`), one set of numerics (`labnum`), and for the pages `labcore.js`
+  (helpers, API call, toasts, number format and parse), `labdialog.js` (dialogs that validate before they close and
+  name the field at fault), `labtabs.js` (tabs, menu bars, hotkeys), `labtable.js` (sort, copy, CSV), `labfile.js`
+  (pick and drop) and `labplot.js` (axes, zoom, PNG and SVG export). Server errors have English wording (`labmsg`).
+- **built** **Library status:** every module page shows when the library could not be read (`meta.library_sync`), and own
+  constants carry their uncertainty into the budgets.
 - **built** **Resizable layout** (`labui.js` `LabUI.sizes`): drag the edge of a side panel, the bottom edge of a chart,
   table or list, or the edge or corner of a dialog or floating window. Sizes are remembered per module and browser as
   fractions of the window; double-click a handle to reset it, or use "Fenstergrössen zurücksetzen" in the view menu.
@@ -199,15 +249,26 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 ### Built
 - **Reading:** IMADA Force Logger Ver2 `.flps` (MS-NRBF reader, standard library only); sign, fine time, sampling
   rate, active section detected. Several files overlaid.
+- **Own tube shape:** a tube shape of the library fills outer diameter and wall thickness, and A0 = π·t0·(d0 − t0). A test
+  with free geometry (no width, no diameter) has no specimen sketch in the report.
 - **Specimen:** about 40 standard specimens (ISO 527-2/-3, ASTM D638/D882, ISO 37, DIN 53504, ASTM D412,
   ISO 6892-1, DIN 50125, ASTM E8, ISO 1924, ISO 13934) or manual geometry (rectangle, round, tube); specimen sketch
   with dimensions in the form and report.
 - **Analysis:** slope and fit window, foot point (seating phase removed), yield onset per threshold, break, key values
-  (Fmax, Rm, Rp, A, E, work to break, hold time …) and mandatory warnings.
+  (Fmax, Rm, Rp, A, E, work to break, hold time …) and mandatory warnings. Strain comes from the measured extension
+  channel, so noise of an extensometer no longer inflates it.
+- **ISO 6892-1 values:** Rp by the offset method, Rt, ReH and ReL, Z, final gauge length Lu, strain-hardening exponent
+  n, the true stress–strain curve up to Fmax, a machine-compliance correction, and the plastic strain ratio r
+  (ISO 10113; the source is marked not checked). Values appear in the ISO CSV, the workbook and the report.
+- **Series of specimens:** mean, standard deviation and interval over the specimens, Grubbs test for outliers,
+  exclusion with a reason, a series panel and a series workbook (statistics, single values, curves, true curves).
+- **Protocol:** trim, fit window and break point are recorded and can be undone; curves can also be read from CSV or
+  text files.
 - **Materials:** 88 reference materials in 15 categories (aluminium, steels, cast iron, copper, titanium, magnesium,
   nickel, plastics, reinforced plastics, films, elastomers, paper, wood, composites), each with source and basis, read
   from the materials database shared with the Rechner (`labcalc/data/materials.json`);
-  measured vs nominal (Rm, Rp, A, E); comparison group; ranking with candidate / downgraded / unlikely / excluded;
+  measured vs nominal (Rm, Rp, A, E); comparison group; ranking with candidate / downgraded / unlikely / excluded
+  (ordered by the distance of Rm; the hardening ratio downgrades only when a measured Rp0.2 exists);
   stress–strain field with numbered curves and key.
 - **Own materials:** values plus structured source, optional own curve (e.g. digitised from a paper), stored in
   `eigene_werkstoffe.json`; extra materials can be added to the field regardless of group.
@@ -254,11 +315,16 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 - **Selections and tools:** rectangle, ellipse, polygon, freehand, line (with width), points, magic wand; selection
   list; measure (Ctrl+M); line profile (Ctrl+K).
 - **Measurements:** area, perimeter, circularity, ECD, Feret/MinFeret, ellipse axes and angle, aspect ratio,
-  roundness, solidity, grey values (mean, SD, min, max, median, integrated density).
+  roundness, solidity, grey values (mean, SD, min, max, median, mode, integrated density); on a thresholded image the
+  area fraction of a selection.
+- **Grain size and phases** (tab "Korngrösse, Phasen"): line intercept (grid or circles) and planimetry on a binary
+  image with the ASTM E112 grain size number (constants as in Werkstoffe, marked not checked); phase fractions by grey
+  range and by point count with a regular grid; series tables with t·s/√n over several fields.
 - **Particle analysis:** size and circularity filters, edge particles, holes, within a selection; count, area fraction,
   size distribution with number-weighted D10/D50/D90 and volume-weighted Dv10/Dv50/Dv90 (edge-corrected), contours and numbers in the image.
 - **Export and report:** image with scale, mask, particle image, histogram, size distribution, CSV, protocol; figures,
-  tables, values, data and methods text to the report.
+  tables, values, data and methods text to the report. Several images in one report are converted to one unit; an
+  image without scale next to calibrated ones is refused.
 - **⇄ values** from the particle summary (n, area fraction, mean area, ECD, D50) to other environments.
 - **Comparison distribution:** a length column of a dataset (e.g. laser diffraction) is drawn over the particle
   histogram on common bins. D10/D50/D90 of both and the D50 ratio are shown. "live" follows new dataset versions,
@@ -282,6 +348,12 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 - **Calculation lines:** implicit multiplication, factorial, DEG/RAD, assignments and own functions, units with
   conversion (`->`), complex numbers, calculus (`integral`, `deriv`, `nsolve`, `sum`), statistics and polynomials
   (`mean`, `std`, `linreg`, `polyfit`, `roots`).
+- **Units are checked:** a sum of unequal dimensions or a function such as `exp` or `log10` of a quantity with a unit
+  is an error on its line (`3 m + 2 s`; `-log10(c)` needs `c/1 M`), never a number with the unit "?". `round` rounds
+  half away from zero.
+- **Antiderivatives:** an integral without limits, typed or drawn, returns the integrated equation with `+ C`, checked
+  numerically against the integrand.
+- **Names with an underscore:** the first part suggests the quantity, the rest only tells values apart (`v_0`, `v_f`).
 - **Line variables:** `50/3 = u` or `u = 50/3` defines `u` (with the unit of the expression) for the following
   lines; ⇄ on the line makes it usable on the other sheets ("u ← Blatt 1") or sends it live or as a snapshot to
   another Rechner environment.
@@ -316,8 +388,12 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
   Nonlinear systems are solved by Newton from several starts. A, b and the solution can be saved as matrices.
 - **Symbol picker (Σ):** sums, products, integrals, derivatives, roots, Greek letters, relations and units as
   templates, inserted at the cursor with the first gap selected. You don't need to type the code form.
-- **Matrices:** matrix window; use in any line (`inv(A)*b`, `A'`, `det(A)`); matrix chips insert at the cursor;
-  autocompletion; **→ Matrix** stores a line's matrix result.
+- **Matrices:** matrix window; use in any line (`inv(A)*b`, `A^T`, `A^H`, `det(A)`); matrix chips insert at the cursor;
+  autocompletion; **→ Matrix** stores a line's matrix result. 155 operations and 15 decompositions with search.
+- **Matrix properties:** 145 properties detected automatically, each with definition and source.
+- **Matrices with variables:** choose the properties a matrix should have. The solver returns the values, proves that
+  the goal is impossible, or says it could not decide. Every solution is checked against the definition.
+- **Names in card fields:** a formula card's field takes any name or expression from the sheet, with its unit.
 - **Equation library, 365 equations:** mechanics, strength of materials (tensile, bending, torsion, buckling, fracture
   mechanics, hardness), geometry, heat, fluids, electrical, optics/microscopy, mathematics, chemistry (acids and
   bases incl. exact weak-acid pH, buffers, titration; solubility; thermodynamics; electrochemistry; colligative
@@ -353,11 +429,15 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
   spectrum. Spectra handed over from TGA–FTIR open on start.
 - **Signal quality:** noise, S/N, noisy regions (e.g. diamond ATR window hatched), weak-signal and saturation
   warnings.
-- **Processing with live preview:** A ↔ T, Kubelka–Munk, baselines (rubber band, ALS, polynomial, hand-set points),
+- **Processing with live preview:** A ↔ T, Kubelka–Munk, baselines (rubber band, ALS, polynomial, hand-set points; on
+  transmittance and reflectance the baseline is divided out, as Beer–Lambert requires),
   smoothing (Savitzky–Golay, mean), CO₂ bridging, ATR correction, normalisation (max, min-max, vector, area, band),
   cut, interpolate, shift, scale, 1st/2nd derivative.
 - **Bands:** automatic picking (prominence, spacing, threshold, S/N), position, height, strength, FWHM, up to six
   assignments; manual add/delete; band areas and ratios (e.g. carbonyl index).
+- **Band fitting:** up to eight overlapping bands as Gauss, Lorentz or pseudo-Voigt profiles on a linear baseline, with
+  parameter uncertainties from the covariance; overlay in the plot, table, figure and report.
+- **Replicates:** mean spectrum with s, and band areas, heights and ratios as mean with the uncertainty of the mean.
 - **Functional groups:** about 30 classes rated likely / possible / unlikely with evidence, statements from empty key
   regions; searchable correlation table (85 group frequencies).
 - **Library search:** five algorithms (correlation, Euclidean, 1st-derivative correlation/Euclidean, peak search),
@@ -389,10 +469,12 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
   Shimadzu; column detection with a mapping dialog as fallback; segments (dynamic, isothermal, cooling, gas switch).
 - **Processing protocol:** reference mass, cut, segments, temperature correction, blank/buoyancy subtraction,
   Savitzky–Golay, resampling, mg ↔ %.
-- **Steps:** automatic from the DTG, limits draggable; onset and endset by tangent (ISO 11358-1), midpoint, DTG peak,
-  maximum rate, loss in % and mg.
+- **Steps:** automatic from the DTG with a noise estimate (a noisy curve is flagged and does not fragment), limits
+  draggable; onset and endset by tangent (ISO 11358-1), midpoint, DTG peak, maximum rate, loss in % and mg. A mass gain
+  is a signed step ("Zunahme").
 - **Characteristic values:** T at 1/2/5/10/50 % loss, residue at the end and at a chosen T, isothermal loss.
-- **Composition:** ASTM E1131 and ASTM D7582 templates, free limits; stoichiometry (CaCO₃, Mg(OH)₂, Al(OH)₃, gypsum,
+- **Composition:** ASTM E1131 and ASTM D7582 templates (moisture and volatiles read at the end of the isothermal
+  hold; without a hold, on arrival with a warning), free limits; stoichiometry (CaCO₃, Mg(OH)₂, Al(OH)₃, gypsum,
   calcium oxalate, PVC → HCl …, from IUPAC atomic weights); calcium-oxalate check; two-point temperature calibration.
 - **Library search** (identify the material from its decomposition, after Schindler et al. 2017): DTG curve match with
   shift, plus step comparison; atmosphere and heating-rate warnings.
@@ -402,7 +484,8 @@ and floating windows can be resized by dragging an edge; the sizes are kept in p
 - **Comparison:** overlay (TG/DTG, normalised), step table over runs, mean ± s for repeats.
 - **Kinetics** (≥ 3 heating rates): Friedman, Ozawa–Flynn–Wall (ASTM E1641), KAS, Starink, Vyazovkin with Eₐ(α) and
   confidence range, Kissinger, Coats–Redfern, master plot, compensation effect, lifetime (ASTM E1877), ICTAC
-  warnings.
+  warnings. The heating rate is measured on the evaluated window and replaces a different header value with a
+  warning; replicate runs at one rate are averaged.
 - **Peak separation:** Fraser–Suzuki fit, biomass template (hemicellulose, cellulose, lignin).
 - **Own references and own equations** (`m(T)`, `dtg(T)`, `loss(T1, T2)` and all step values).
 - **DSC / heat flow** (when the file has it): peaks in chosen ranges with linear baseline, area and ΔH per initial
@@ -457,13 +540,14 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
   ΔG° = −nFE°, Nernst, Faraday with current efficiency and electrolysis yield, warnings for ambiguous electrodes.
 - **pH tab:** pH of any mixture from the proton balance at 0–100 °C (pKw(T) after Bandura & Lvov 2006), species
   fractions, titration curve with equivalence points and suggested indicators (titration error), indicator look-up
-  (22 indicators, Harris 2016), buffer finder (common lab buffers first) with composition and buffer capacity.
+  (21 indicators, Harris 2016), buffer finder (common lab buffers first) with composition and buffer capacity.
 - **Ansetzen tab (lab workflows):** solution from solids (hydrate-aware, reference species, purity, balance and
   flask rounding, mixtures) and from stocks, reagents or certified standards (density with source required);
   dilution series and mixing with any one unknown; buffer recipe from the chemicals at hand (two forms, or one form
   plus titrant); reaction set-up with equivalents, scaling and observed masses; green metrics (E-factor, PMI, RME,
   atom economy) with a stated counting boundary and a side-by-side comparison; ideal-gas helpers. Every calculation
-  has a printable worksheet and goes into the report when its section is open.
+  has a printable worksheet and goes into the report when its section is open; the worksheet tables are part of German
+  and English reports.
 - **Kern tab (nuclear chemistry):** nuclear equations checked and classified (α, β⁻, β⁺, EC, IT, SF, reactions) with
   Q from AME2020 masses; binding energy; decay law and specific activity, Bq ↔ Ci; decay chains (Bateman) with N(t)
   chart and equilibrium type; dating (¹⁴C conventional age, K–Ar, Ar–Ar, U–Pb, Rb–Sr isochron) with assumptions;
@@ -486,17 +570,23 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
   environment; reaction chains with overall equation and Hess sums; research window with "→ Umgebung"; values between
   environments (live or snapshot); TGA and FTIR comparisons from shared inputs.
 - **Report:** equation with matrix solution, stoichiometry, composition, thermochemistry with Hess sums and ΔG(T),
-  redox, ionic equation, pH, titration, lab set-ups, molecule card, nuclear chemistry, kinetics, speciation, reaction
-  chains, copied values, TGA/FTIR comparisons; values and full citations.
+  redox, ionic equation, pH, titration, lab set-ups, molecule card, nuclear chemistry, kinetics, speciation, equilibrium,
+  reaction chains, copied values, TGA/FTIR comparisons; values and full citations. The send dialog lists what is
+  included, the content does not depend on which folds are open, and a section that could not be calculated is listed
+  under "Nicht berechnet". A tool removed from the board leaves the report too.
+- **Names:** CIP descriptors R/S and E/Z in the rule-based naming, with the reason.
 
 ### Open
-- Older result texts are German only. Not planned: dose and radiation protection, ¹⁴C calibration, pKa(T).
+- Not planned: dose and radiation protection, ¹⁴C calibration, pKa(T). Long sentences that mix text and values are
+  translated phrase by phrase; free text from data files stays as written.
 
 ## 9. Datenaufbereitung (Data Purification)
 
 Detail: `modules/datenaufbereitung/README.md`; methods: `docs/methods/datenaufbereitung.md`.
 
 ### Built
+- **Import options:** delimiter, decimal sign and encoding are shown as what was guessed and can be set, with a
+  re-read; multi-line quoted cells, identifiers with leading zeros (`007`) and long numbers stay text.
 - **Input:** xlsx/xlsm/xls/ods/csv/txt/json/parquet and pasted cells, kept as a sheet grid (virtual scrolling);
   **typed measurement tables** with cell editing and a sequential entry that takes many values in one line (space,
   `;`, newline, ", "; decimal comma kept; units attach) with a live preview and unit suggestions.
@@ -512,7 +602,9 @@ Detail: `modules/datenaufbereitung/README.md`; methods: `docs/methods/datenaufbe
   constants, trim/filter/sort/drop empty, duplicate flags, replicate means (mean, s, n, SE), join on x (interpolated,
   labelled), Savitzky–Golay (labelled), outlier flags (Grubbs sequential or single pass, Dixon one- or two-sided,
   IQR with Hyndman–Fan type 7 quartiles, Hampel by position or x window, studentised fit residual as a rule of thumb),
-  exclusion with a required reason; step log with counts; live or pinned to the source; flags travel with replicate
+  exclusion with a required reason, by row or by drawing a box or clicking points in a graph (a row carries a
+  fingerprint, so a live-derived dataset refuses an exclusion that no longer fits after its parent changed); step log
+  with counts; live or pinned to the source; flags travel with replicate
   means and every flag change makes a new version.
 - **Templates and batches:** anchors and a block that refits to the file; problems named by cell; batch one dataset
   per file or one combined (union of columns, same quantity converted, differing conditions as columns).
@@ -524,7 +616,7 @@ Detail: `modules/datenaufbereitung/README.md`; methods: `docs/methods/datenaufbe
   exports; 24 checks) in a temporary folder.
 
 ### Limits
-- `.xls` is read via xlrd but has no unit test. Step texts and server notes are German (also in the English report).
+- `.xls` is read via xlrd but has no unit test. Free text from the data (column titles, notes) stays as typed.
 - Replicates group by exact equality; formulas have no row shift (differences to the previous row).
 
 ## 10. Werkstoffe (materials)
@@ -561,10 +653,15 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   microstructure; optional etched-micrograph look. Unit cells come from the Crystallography Open Database or the
   literature; models and sketches are labelled as such in the page and the report.
 - **Search:** one field (`Ctrl+K`) over tools, views, materials with aliases and designations, phase diagrams, crystal
-  phases and the compendium; tools grouped by task, last used first.
+  phases and the compendium, now also quantities by name (German and English, opening the selection with that axis),
+  methods and equations per tool, and material property statements; tools grouped by task, last used first.
 - **Compendium:** a reference work of 195 entries, 136 of them materials (designation, every property with range, unit,
   source and check status, linked phases, atlas entries and mechanisms). Every statement has a stable id and its own
-  citation or is marked as open; every source shows whether it was checked against the original. It also holds the
+  citation or is marked as open; every source shows whether it was checked against the original: † not checked, ◐
+  partly, ✓ the statement was found in the original (the tooltip gives the locator), ○ the reference is confirmed but
+  the content was not compared. A statement compared with a data sheet or an open article also shows its state (found,
+  partly found, differs, absent from the document; 119 such records: 66 match, 41 part, 12 absent). The † mark
+  stays on 1526 of 2021 statements (1087 rest only on unchecked sources, 439 mix checked and unchecked parts). It also holds the
   explanation of every view, 12 animated mechanisms (Bain strain as a
   3-D cell, pearlite, lath and plate martensite, upper and lower bainite, tempering, precipitation, recrystallisation,
   dendritic solidification, spheroidising), the atlas of 29 constituents with sketch and fact sheet, usage notes,
@@ -593,7 +690,8 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   depth.
 - **Mechanics:** CLT laminate (ABD, engineering constants, ply stresses, max stress / Tsai–Hill / Tsai–Wu / Hashin,
   first-ply failure); S–N fit with run-outs, Haigh diagram, Marin factors, rainflow (E1049) and Miner; Weibull (LSQ,
-  MLE, bootstrap, size effect); K_Q for SE(B) and C(T) with the E399 checks, critical crack size; HV/HB/HK from
+  MLE, bootstrap, size effect); mean-stress models Goodman, Gerber and Soderberg credit no compressive mean stress
+  (σar = σa, counted in the result), Morrow and Smith–Watson–Topper as before; K_Q for SE(B) and C(T) with the E399 checks, critical crack size; HV/HB/HK from
   indents, conversion only with the user's own table file (otherwise only the labelled rule Rm ≈ 3,3·HV), E112 grain
   size, Hall–Petch; Tafel and Butler–Volmer fit, Stern–Geary, G102 corrosion rate; Larson–Miller and
   Norton–Arrhenius.
@@ -644,7 +742,6 @@ designer with grid, element palette and bond tool, hub cards and status in the L
 ### Possible next steps
 - Per-project filter of the hub's report list.
 - FTIR peaks and Mikroskopie measurements to the project index.
-- Table contents and older result texts in English.
 - TGA evolved-gas analysis in the report; DSC temperature calibration.
 - Dataset variables inside Rechner graph expressions; replicate grouping with a tolerance; row shifts in formulas.
 

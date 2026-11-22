@@ -88,7 +88,8 @@ def write_datasheet(r: Result, folder: Path) -> Path:
 
     # Kopf
     src = {"probe": "an der Probe", "traverse": "Traversenweg"}.get(cfg.displacement_source or "", "nicht angegeben")
-    left = [["Gerät", f"{d['model']}, SN {d['serial']}"],
+    from ..analyse import device_label
+    left = [["Gerät", device_label(r)],
             ["Zeitraum", f"{d['start']} – {d['end'][-8:]}"],
             ["Krafteinheit", f"{d['force_unit']} ({'bestätigt' if d['force_unit_confirmed'] else 'unbestätigt'})"],
             ["Messpunkte", f"{kv['n_total']} gesamt, {kv['n_active']} aktiv, {kv['n_cut']} abgeschnitten"],

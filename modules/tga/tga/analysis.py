@@ -53,44 +53,45 @@ class Analysis:
         return self.st.get("steps", [])
 
 
-def variables(a: Analysis) -> tuple[dict, dict]:
+def variables(a: Analysis, lang: str = "de") -> tuple[dict, dict]:
     """Messwerte als Variablen für eigene Gleichungen, dazu Funktionen m(T), dtg(T), loss(T1, T2)."""
     v = {}
     r = a.run
+    en = lang == "en"
     if r.m0:
-        v["m0"] = {"value": r.m0, "unit": "mg", "label": "Einwaage"}
+        v["m0"] = {"value": r.m0, "unit": "mg", "label": "Sample mass" if en else "Einwaage"}
     if r.meta.get("rate"):
-        v["beta"] = {"value": r.meta["rate"], "unit": "K/min", "label": "Heizrate"}
+        v["beta"] = {"value": r.meta["rate"], "unit": "K/min", "label": "Heating rate" if en else "Heizrate"}
     res = a.st.get("residue") or {}
     if res.get("end") is not None:
-        v["res"] = {"value": res["end"], "unit": "%", "label": "Rückstand am Ende"}
+        v["res"] = {"value": res["end"], "unit": "%", "label": "Residue at the end" if en else "Rückstand am Ende"}
     for L, x in (a.st.get("loss_T") or {}).items():
         if x and x.get("T") is not None:
-            v[f"T{L}"] = {"value": x["T"], "unit": "°C", "label": f"T bei {L} % Verlust"}
+            v[f"T{L}"] = {"value": x["T"], "unit": "°C", "label": f"T at {L} % loss" if en else f"T bei {L} % Verlust"}
     for s in a.steps:
         k = s["no"]
-        v[f"L{k}"] = {"value": s["loss"], "unit": "%", "label": f"Verlust Stufe {k}"}
+        v[f"L{k}"] = {"value": s["loss"], "unit": "%", "label": f"Loss step {k}" if en else f"Verlust Stufe {k}"}
         if s.get("T_onset") is not None:
-            v[f"Ton{k}"] = {"value": s["T_onset"], "unit": "°C", "label": f"Onset Stufe {k}"}
+            v[f"Ton{k}"] = {"value": s["T_onset"], "unit": "°C", "label": f"Onset step {k}" if en else f"Onset Stufe {k}"}
         if s.get("T_peak") is not None:
-            v[f"Tp{k}"] = {"value": s["T_peak"], "unit": "°C", "label": f"DTG-Spitze Stufe {k}"}
+            v[f"Tp{k}"] = {"value": s["T_peak"], "unit": "°C", "label": f"DTG peak step {k}" if en else f"DTG-Spitze Stufe {k}"}
         if s.get("T_endset") is not None:
-            v[f"Tend{k}"] = {"value": s["T_endset"], "unit": "°C", "label": f"Endset Stufe {k}"}
+            v[f"Tend{k}"] = {"value": s["T_endset"], "unit": "°C", "label": f"Endset step {k}" if en else f"Endset Stufe {k}"}
         if s.get("loss_mg") is not None:
-            v[f"Lmg{k}"] = {"value": s["loss_mg"], "unit": "mg", "label": f"Verlust Stufe {k} in mg"}
+            v[f"Lmg{k}"] = {"value": s["loss_mg"], "unit": "mg", "label": f"Loss step {k} in mg" if en else f"Verlust Stufe {k} in mg"}
     if a.comp:
         for i, row in enumerate(a.comp["rows"], 1):
             v[f"C{i}"] = {"value": row["pct"], "unit": "%", "label": row["name"]}
     for i, rx in enumerate(a.reactions, 1):
-        v[f"X{i}"] = {"value": rx["content"], "unit": "%", "label": f"Gehalt {rx['label']}"}
+        v[f"X{i}"] = {"value": rx["content"], "unit": "%", "label": f"Content {rx['label']}" if en else f"Gehalt {rx['label']}"}
     for i, p in enumerate((a.dsc or {}).get("peaks") or [], 1):
         if p.get("dH") is not None:
-            v[f"H{i}"] = {"value": p["dH_signed"], "unit": "J/g", "label": f"Enthalpie Peak {i} (endotherm positiv)"}
+            v[f"H{i}"] = {"value": p["dH_signed"], "unit": "J/g", "label": f"Enthalpy peak {i} (endothermic positive)" if en else f"Enthalpie Peak {i} (endotherm positiv)"}
         if p.get("T_peak") is not None:
-            v[f"Tdsc{i}"] = {"value": p["T_peak"], "unit": "°C", "label": f"Peaktemperatur DSC {i}"}
+            v[f"Tdsc{i}"] = {"value": p["T_peak"], "unit": "°C", "label": f"DSC peak temperature {i}" if en else f"Peaktemperatur DSC {i}"}
     for i, g in enumerate((a.dsc or {}).get("tg") or [], 1):
         if g.get("Tg_mid") is not None:
-            v[f"Tg{i}"] = {"value": g["Tg_mid"], "unit": "°C", "label": f"Glasübergang {i} (Mittelpunkt)"}
+            v[f"Tg{i}"] = {"value": g["Tg_mid"], "unit": "°C", "label": f"Glass transition {i} (midpoint)" if en else f"Glasübergang {i} (Mittelpunkt)"}
     m = r.pct()
     T = r.T
     d = a.st.get("dtg") or {}
@@ -119,11 +120,11 @@ def run(orig: Run, state: dict | None, lang: str = "de") -> Analysis:
     r = proc.run
     a = Analysis(orig.name, orig, r, proc, state)
     so = state.get("steps") or {}
-    a.st = ST.analyse(r, so.get("opts"), so.get("manual"))
+    a.st = ST.analyse(r, so.get("opts"), so.get("manual"), lang)
     c = state.get("composition")
     if c:
         try:
-            a.comp = CO.compose(r, c.get("preset", "e1131"), c.get("params"))
+            a.comp = CO.compose(r, c.get("preset", "e1131"), c.get("params"), lang=lang)
         except ValueError as e:
             a.comp = {"error": str(e), "rows": [], "warnings": [str(e)], "preset": c.get("preset")}
     for rx in state.get("reactions") or []:
@@ -154,7 +155,7 @@ def run(orig: Run, state: dict | None, lang: str = "de") -> Analysis:
     from . import uncert as UC
     a.unc = UC.evaluate(a, state, lang)                     # Messunsicherheit, nur mit Angaben (state["unc"])
     eqs = state.get("equations") or []
-    v, funcs = variables(a)
+    v, funcs = variables(a, lang)
     UC.variables_u(v, a.unc, state)                         # u reist mit in eigene Gleichungen und geteilte Werte
     a.variables = v
     if eqs or state.get("ext_values"):

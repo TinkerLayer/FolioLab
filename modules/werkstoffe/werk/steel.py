@@ -15,14 +15,8 @@ Alle Formeln sind empirisch und gelten nur in ihrem Gültigkeitsbereich; Gehalte
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import numpy as np
-
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
 
 ELEMENTS = ("C", "Si", "Mn", "Cr", "Mo", "V", "Ni", "Cu", "B", "W", "As")
 R = 8.314462618

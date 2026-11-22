@@ -7,6 +7,7 @@ Arbeitsstand (``state``), so wie er im Bericht gespeichert wird:
    "search": {"algo", "libs", "include", "exclude", "hits": [{"rank", "name", "lib_name", "hqi", "category", "cas", "y"?}],
               "query": [...]} | None,
    "mixture": {"hqi", "components": [{"name", "lib_name", "frac", "y"}], "fit", "residual", "query"} | None,
+   "fits": [{"lo", "hi", "shape": "gauss"|"lorentz"|"pvoigt", "baseline": "linear"|"none", "centers": [cm⁻¹]}] | None,
    "equations": [{"sym", "label", "expr", "unit", "digits", "source"}] | None}
 Suche und Mischung werden als Ergebnis gespeichert (mit den Kurven), damit der Bericht nicht von späteren
 Änderungen an den Bibliotheken abhängt.
@@ -17,6 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import fit as FT
 from . import groups as GR
 from . import peaks as PK
 from .process import Proc, apply
@@ -38,6 +40,7 @@ class Analysis:
     assign_context: dict = field(default_factory=dict)  # Gruppe -> Rang aus der Gruppenbewertung (Zuordnungen)
     unc: dict | None = None                             # Messunsicherheit (uncert.evaluate), nur mit Angaben
     unc_ctx: object = None                              # Linearformen für eigene Gleichungen (nicht ausgegeben)
+    fits: list = field(default_factory=list)            # Bandenanpassungen (fit.fit_bands) je Eintrag von state["fits"]
 
     @property
     def sp(self) -> Spectrum:
@@ -65,6 +68,13 @@ def run(sp: Spectrum, state: dict | None, lang: str = "de") -> Analysis:
         r = PK.integrate(s.x, s.y, b.get("lo"), b.get("hi"), s.yunit, b.get("base", "linear"))
         r["name"] = str(b.get("name") or f"{max(r['lo'], r['hi']):.0f}–{min(r['lo'], r['hi']):.0f}")
         a.bands.append(r)
+    for spec in state.get("fits") or []:
+        try:
+            r = FT.fit_bands(s.x, s.y, s.yunit, spec.get("lo"), spec.get("hi"), spec.get("centers") or None,
+                             spec.get("shape", "gauss"), spec.get("baseline", "linear"))
+            a.fits.append(dict(r, spec=spec))
+        except (FT.FitError, TypeError, ValueError) as e:
+            a.fits.append({"error": str(e), "spec": spec})
     by = {b["name"]: b for b in a.bands}
     for r in state.get("ratios") or []:
         n, d = by.get(r.get("num")), by.get(r.get("den"))
@@ -85,7 +95,7 @@ def run(sp: Spectrum, state: dict | None, lang: str = "de") -> Analysis:
             funcs = equation_functions(a)
             F.merge_ext(a.variables, state.get("ext_values"), funcs)     # Werte anderer Umgebungen (Verbindung)
             if state.get("equations"):
-                from .taken import guard                       # Indexwerte: unpassende Einheiten ablehnen
+                from labtaken import guard                       # Indexwerte: unpassende Einheiten ablehnen
                 if a.unc is not None:      # eigene Fortpflanzung: Funktionsaufrufe und korreliertes Rauschen (uncert.py)
                     a.equations = guard(F.evaluate(state["equations"], a.variables, funcs, lang, unc={"method": "off"}),
                                         a.variables, funcs, lang)
@@ -97,12 +107,16 @@ def run(sp: Spectrum, state: dict | None, lang: str = "de") -> Analysis:
 
 
 # ----------------------------------------------------------------------------- Eigene Gleichungen
-FUNCTIONS_DOC = [
-    ("A(ν)", "Absorbanz des bearbeiteten Spektrums bei ν (aus T bzw. R umgerechnet)"),
-    ("y(ν)", "Wert des bearbeiteten Spektrums bei ν in seiner Einheit"),
-    ("area(ν1, ν2)", "Bandenfläche zwischen ν1 und ν2 über einer Geraden zwischen den Grenzen (T/R in Absorbanz umgerechnet)"),
-    ("area0(ν1, ν2)", "Fläche zwischen ν1 und ν2 über null (T/R in Absorbanz umgerechnet)"),
-    ("height(ν1, ν2)", "grösste Höhe zwischen ν1 und ν2 über der Geraden (T/R in Absorbanz umgerechnet)"),
+FUNCTIONS_DOC = [        # (name, German, English)
+    ("A(ν)", "Absorbanz des bearbeiteten Spektrums bei ν (aus T bzw. R umgerechnet)",
+     "absorbance of the processed spectrum at ν (converted from T or R)"),
+    ("y(ν)", "Wert des bearbeiteten Spektrums bei ν in seiner Einheit", "value of the processed spectrum at ν in its unit"),
+    ("area(ν1, ν2)", "Bandenfläche zwischen ν1 und ν2 über einer Geraden zwischen den Grenzen (T/R in Absorbanz umgerechnet)",
+     "band area between ν1 and ν2 above a straight line between the limits (T/R converted to absorbance)"),
+    ("area0(ν1, ν2)", "Fläche zwischen ν1 und ν2 über null (T/R in Absorbanz umgerechnet)",
+     "area between ν1 and ν2 above zero (T/R converted to absorbance)"),
+    ("height(ν1, ν2)", "grösste Höhe zwischen ν1 und ν2 über der Geraden (T/R in Absorbanz umgerechnet)",
+     "largest height between ν1 and ν2 above the line (T/R converted to absorbance)"),
 ]
 
 
@@ -110,13 +124,7 @@ def _formulas():
     try:
         from labcalc import formulas
     except ImportError:
-        import sys
-        from pathlib import Path
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "sdk" / "python"))
-        try:
-            from labcalc import formulas
-        except ImportError:
-            return None
+        return None
     return formulas
 
 

@@ -10,8 +10,12 @@ Einheit; sie gelten auf allen Blättern, eine Grösse oder Matrix gleichen Namen
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import heapq
+import json
 import re
+import threading
 
 import numpy as np
 
@@ -19,6 +23,7 @@ from . import console as CON
 from . import lineunc as LU
 from . import render as R
 from . import expr as E
+from . import messages as MSG
 from . import solver as S
 from . import units as U
 
@@ -67,6 +72,8 @@ def parse_qty(src: str) -> dict | None:
     unit = unit.strip().strip("[]").strip()
     if not unit or not re.search(r"[^\W\d]|°", unit):
         return None
+    if re.search(r"(?<![A-Za-zµ°])\d", re.sub(r"\^\s*[-+]?\d+(?:\.\d+)?", "", unit)):
+        return None                                        # 6 m/3 s, kW*3 h: Rechnung mit Einheiten, keine Einheit
     if not br and (unit in ("a", "u") or (len(unit) == 1 and unit.isalpha()
                                           and not re.search(r"\s", m.group(0)[m.end(2):m.start(3)]))):
         return None                                        # 2a, 2t, 2 a: Algebra, kein Jahr und keine Tonne
@@ -303,7 +310,7 @@ def _run_lines(req, q, calc, preps, order, cyc_err, order_notes, base, ds_set, l
         return CON.evaluate_line({"line": src, "quantities": q, "vars": vars_, "vdims": vdims, "vpdims": vpdims,
                                   "vtdiff": sorted(vtdiff), "funcs": funcs, "angle": req.get("angle", "rad"),
                                   "complex": req.get("complex"), "digits": req.get("digits", 10), "lang": lang,
-                                  "pick": (it or {}).get("pick"), "symbolic": symbolic, "partial": True,
+                                  "ui_lang": req.get("unc_lang"), "pick": (it or {}).get("pick"), "symbolic": symbolic, "partial": True,
                                   "products": False})     # AB = C entscheidet run_env mit Blick auf die ganze Seite
 
     def num(src):
@@ -472,7 +479,7 @@ def _run_lines(req, q, calc, preps, order, cyc_err, order_notes, base, ds_set, l
         try:
             r = evaluate(p, it)
         except _ERRS as e:
-            lines[iid] = {"error": str(e)}
+            lines[iid] = {"error": MSG.line_error(e, req.get("ui_lang") or req.get("unc_lang"))}
             continue
         node = r.pop("_node", None)
         if r.get("kind") == "symbolic" and r.get("name") and node is not None:
@@ -503,7 +510,7 @@ def _run_lines(req, q, calc, preps, order, cyc_err, order_notes, base, ds_set, l
                 r["notes"] = [*(r.get("notes") or []), extra]
         lines[iid] = r
     return {"lines": lines, "vars": vars_, "imported": imported, "ds_used": ds_used, "assigned": assigned,
-            "sliders": sliders, "sdep": line_sdep, "funcs": funcs}
+            "sliders": sliders, "sdep": line_sdep, "funcs": funcs, "vdims": vdims, "vpdims": vpdims, "vtdiff": vtdiff}
 
 
 def applies(value: dict, env_id: str) -> bool:
@@ -524,7 +531,8 @@ def env_cards(env: dict):
 def env_sheet_state(req: dict, env: dict) -> dict:
     """Arbeitsblatt einer Umgebung im Format von solver.Sheet."""
     return {"values": env_values(req.get("values"), env.get("id")), "cards": env_cards(env),
-            "derive": env.get("derive", req.get("derive", True)) is not False, "lang": req.get("lang", "de")}
+            "derive": env.get("derive", req.get("derive", True)) is not False, "lang": req.get("lang", "de"),
+            "ui_lang": req.get("ui_lang") or req.get("unc_lang")}
 
 
 def quantities_of(sh: S.Sheet) -> dict:
@@ -643,25 +651,34 @@ def run_env(req: dict, env: dict, imports=None):
         run = _run_lines(req, q, calc, preps, order, cyc_err, order_notes, base, ds_set, lang)
     # Formelkarten mit den Werten der Rechenzeilen dieser Seite (m = 2 kg speist F = m·a); ändern sich dadurch
     # Kartenergebnisse, rechnen die Zeilen ein zweites Mal
-    page = {}
-    if env_cards(env):
-        page = {n: {"si": float(x["store"]), "dims": x.get("dims"), "line": None, "from": x.get("env")}
-                for n, x in (imports or {}).items() if n in imported and _scalar_num(x.get("store"))}
-        page.update(page_values(calc, run["lines"]))
+    def page_now():
+        if not env_cards(env):
+            return {}
+        p = {n: {"si": float(x["store"]), "dims": x.get("dims"), "line": None, "from": x.get("env")}
+             for n, x in (imports or {}).items() if n in imported and _scalar_num(x.get("store"))}
+        p.update(page_values(calc, run["lines"]))
+        return p
+    page = page_now()
     if page:
         st = env_sheet_state(req, env)
-        st["page"] = page
-        sh2 = S.Sheet(st).run()
-        q2 = quantities_of(sh2)
-        sh, out = sh2, sh2.to_dict()
-        out["known"] = [{"sym": k, **v} for k, v in q2.items()]
-        if q2 != q:
+        for _ in range(4):                                # eine Zeile kann vom Ergebnis einer Karte abhängen, die
+            st["page"] = page                             # wiederum diese Zeile benutzt: bis sich nichts mehr ändert
+            sh2 = S.Sheet(st).run()
+            q2 = quantities_of(sh2)
+            sh, out = sh2, sh2.to_dict()
+            out["known"] = [{"sym": k, **v} for k, v in q2.items()]
+            if q2 == q:
+                break
             q = q2
             known = set(q) | set(base_vars) | set(U.CONSTANTS)
             deps = []
             order, cyc_err, order_notes = line_order([p or {"kind": None, "defs": set(), "uses": set()} for p in preps],
                                                      known, lang, deps_out=deps)
             run = _run_lines(req, q, calc, preps, order, cyc_err, order_notes, base, ds_set, lang)
+            page2 = page_now()
+            if page2 == page:
+                break
+            page = page2
     # Messunsicherheit: Eingaben mit ± und alles, was davon abhängt (Kette im Modell nachgerechnet)
     for i, it in enumerate(calc):                         # Wertzeilen bekommen in der Seite den ±-Knopf
         r = run["lines"].get(str(it.get("id")))
@@ -702,7 +719,119 @@ def run_env(req: dict, env: dict, imports=None):
         out["ds_shadowed"] = shadowed
     out["locals"] = sorted(k for k in vars_ if k != "ans" and k not in (req.get("vars") or {}) and k not in imported
                            and (k not in ds_set or k in assigned))
+    sh.line_ctx = {"vars": vars_, "vdims": run["vdims"], "vpdims": run["vpdims"], "vtdiff": sorted(run["vtdiff"]),
+                   "funcs": run["funcs"]}                # everything a line of this sheet can see; see sheet_context
     return sh, out
+
+
+def context_of(req: dict, env, sh, out) -> dict:
+    """The one evaluation context of a sheet: quantities (values, derived values, card results), every variable that a
+    line, an import, a dataset column or the Variables tab defines, with units and user functions. Everything that
+    evaluates an expression for a sheet (graph, report figures, matrix window, equation system) builds it here and
+    nowhere else, so a feature can no longer see less than the page does."""
+    lc = getattr(sh, "line_ctx", None) or {}
+    vars_ = {k: v for k, v in (lc.get("vars") or {}).items() if k != "ans"}
+    ctx = {"angle": req.get("angle", "rad"), "complex": req.get("complex"),
+           "quantities": {k["sym"]: {"si": k["si"], "kind": k["kind"]} for k in out.get("known") or []},
+           "vars": vars_, "funcs": lc.get("funcs") or {}}
+    for key in ("vdims", "vpdims"):
+        ctx[key] = {k: v for k, v in (lc.get(key) or {}).items() if k in vars_}
+    ctx["vtdiff"] = [k for k in lc.get("vtdiff") or [] if k in vars_]
+    return ctx
+
+
+def global_context(req: dict) -> dict:
+    """Context without a sheet: values valid on every sheet, plus the matrices and variables of the Variables tab."""
+    glob = S.Sheet({"values": [v for v in req.get("values") or [] if v.get("scope", "all") in (None, "all", "")],
+                    "lang": req.get("lang", "de")})
+    glob.load_values()
+    vars_ = dict(req.get("vars") or {})
+    vdims = {}
+    for name, x in (req.get("dsvals") or {}).items():
+        if name not in vars_:
+            vars_[name] = x["store"]
+            if x.get("dims"):
+                vdims[name] = x["dims"]
+    return {"angle": req.get("angle", "rad"), "complex": req.get("complex"),
+            "quantities": {kn.sym: {"si": kn.si, "kind": kn.kind} for kn in glob.user.values()},
+            "vars": vars_, "vdims": vdims, "vpdims": {}, "vtdiff": [], "funcs": {}}
+
+
+def sheet_context(req: dict, env_id=None, runs=None) -> dict:
+    """context_of for one sheet of a whole workspace request (``envs``); without a sheet or without ``envs``: the
+    global context. ``runs``: results of run_all, when the caller has them already."""
+    envs = req.get("envs")
+    if envs is None or env_id in (None, ""):
+        return global_context(req)
+    key = None
+    if runs is None:
+        key = _ctx_key(req, env_id)
+        with _CTX_LOCK:
+            if key in _CTX_CACHE:
+                return copy.deepcopy(_CTX_CACHE[key])
+        runs, _ = run_all({**req, "unc": "off"}, envs)        # the context needs no measurement uncertainty
+    full = global_context(req)
+    for env, sh, out in runs:
+        if str(env.get("id")) == str(env_id):
+            full = context_of(req, env, sh, out)
+            break
+    if key is not None:
+        with _CTX_LOCK:
+            _CTX_CACHE[key] = copy.deepcopy(full)
+            while len(_CTX_CACHE) > 6:
+                _CTX_CACHE.pop(next(iter(_CTX_CACHE)))
+    return full
+
+
+_CTX_CACHE: dict = {}
+_CTX_LOCK = threading.Lock()
+def clear_cache() -> None:
+    with _CTX_LOCK:
+        _CTX_CACHE.clear()
+
+
+_CTX_FIELDS = ("values", "envs", "vars", "dsvals", "dsvars", "angle", "complex", "lang", "digits", "own_equations")
+
+
+def _ctx_key(req: dict, env_id) -> str:
+    """Panning and zooming a graph sends the same workspace again and again: the sheet context is computed once."""
+    body = json.dumps({k: req.get(k) for k in _CTX_FIELDS}, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha1(f"{env_id}|{body}".encode("utf-8")).hexdigest()
+
+
+def with_sheet_context(req: dict, ctx_key: str = "ctx", env_key: str = "env") -> dict:
+    """Request of a feature that sends the whole workspace plus the sheet it works on (``env``): returns it with
+    ``req[ctx_key]`` completed by sheet_context. A request without ``envs`` (older page, saved bundle) is unchanged."""
+    if req.get("envs") is None:
+        return req
+    base = dict(req.get(ctx_key) or {})
+    full = sheet_context(req, req.get(env_key))
+    merged = {**base, **full}
+    for k in ("angle", "complex"):                          # the client's mode counts when the request has no top-level one
+        if k not in req and k in base:
+            merged[k] = base[k]
+    return {**req, ctx_key: merged}
+
+
+def scalars_of(ctx: dict) -> dict:
+    """Name -> number for every real scalar in a context (SI value); line variables win over quantities."""
+    out = {k: float(q["si"]) for k, q in (ctx.get("quantities") or {}).items() if _scalar_num(q.get("si"))}
+    for k, v in (ctx.get("vars") or {}).items():
+        if _scalar_num(v):
+            out[k] = float(v)
+    return out
+
+
+LINE_KEYS = ("quantities", "vars", "vdims", "vpdims", "vtdiff", "funcs")
+
+
+def with_line_context(req: dict) -> dict:
+    """Request for CON.evaluate_line (matrix window, equation system, matrix cells): with ``envs`` the line sees what a
+    line of sheet ``env`` sees; without, it is evaluated as sent."""
+    if req.get("envs") is None:
+        return req
+    full = sheet_context(req, req.get("env"))
+    return {**req, **{k: full[k] for k in LINE_KEYS}}
 
 
 def exports_of(env: dict, out: dict) -> dict:
@@ -784,6 +913,37 @@ def evaluate(req: dict) -> dict:
         sh.load_values()
         out["errors"].update(sh.errors)
     return out
+
+
+def card_curve(req: dict, runs=None) -> dict:
+    """Verlauf einer Formelkarte. Mit dem ganzen Arbeitsstand (``envs``, ``env``) sieht die Karte dieselben Werte wie
+    auf der Seite, auch die aus Rechenzeilen und von anderen Blättern; ``sheet`` allein reicht nur für eigene Grössen."""
+    sheet = req.get("sheet") or {}
+    if req.get("envs") is not None or runs is not None:
+        if runs is None:
+            runs, _ = run_all({**req, "unc": "off"}, req["envs"])    # die Kurve braucht keine Messunsicherheit
+        sh = next((s for env, s, _o in runs if str(env.get("id")) == str(req.get("env"))), None)
+        if sh is None:
+            raise E.CalcError("Blatt nicht gefunden" if req.get("lang", "de") == "de" else "sheet not found")
+        sheet = sh.state
+    return S.card_curve(sheet, req.get("card"), req.get("xvar"), float(req.get("x0")), float(req.get("x1")),
+                        int(req.get("n") or 200), bool(req.get("log")))
+
+
+def goal(req: dict) -> dict:
+    """„Gesucht“ auf einem Blatt. Mit dem ganzen Arbeitsstand (``envs``, ``env``) zählen auch Rechenzeilen und die von
+    anderen Blättern weitergegebenen Werte; ``sheet`` allein kennt nur eigene Grössen und Karten."""
+    if req.get("envs") is None:
+        return S.goal(req.get("sheet") or {}, req.get("sym"), req.get("kind"))
+    runs, exports = run_all({**req, "unc": "off"}, req["envs"])
+    hit = next(((env, o) for env, _s, o in runs if str(env.get("id")) == str(req.get("env"))), None)
+    if hit is None:
+        raise E.CalcError("Blatt nicht gefunden" if req.get("lang", "de") == "de" else "sheet not found")
+    env, o = hit
+    page = {n: {"si": float(exports[n]["store"]), "dims": exports[n].get("dims"), "line": None}
+            for n in o.get("imported") or {} if n in exports and _scalar_num(exports[n].get("store"))}
+    page.update(page_values([it for it in env.get("items") or [] if it.get("type") == "calc"], o.get("lines") or {}))
+    return S.goal({**env_sheet_state(req, env), "page": page}, req.get("sym"), req.get("kind"))
 
 
 def compare_line(req: dict) -> dict:

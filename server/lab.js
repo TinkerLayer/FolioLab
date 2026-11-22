@@ -12,9 +12,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { HttpError, exists } = require('./util');
+const { HttpError, exists, withLock, writeFileAtomic, writeJsonAtomic, movePath, rmRetry, isBundleRel } = require('./util');
 const P = require('./projects');
 const modules = require('./modules');
+const strip = require('./labstrip');
 
 const FORMAT = 'folio-lab-bundle/1';
 // Folio Lab suite version (package.json), recorded with every result next to the module version.
@@ -26,7 +27,6 @@ const SUITE_VERSION = (() => {
   }
 })();
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
-const FILE_RE = /^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,120}$/;
 
 const LABDATA = String.raw`% Folio Lab: values handed over from analysis modules.
 % \labval{<bundle>}{<key>} prints a value; each lab/<bundle>/values.tex defines them with \labset.
@@ -82,9 +82,163 @@ async function list(id) {
   return out;
 }
 
-/** Regenerate lab/references.bib (all refs.bib, first entry per key wins) and lab/labdata.tex. */
+// ---- bibliography entries as the report's bibliography styles need them
+// BibTeX styles and biblatex's sentence case lower-case every capital that is not first in the title ("Folio Lab: FTIR" printed as
+// "Folio lab: Ftir"); the BibTeX way to keep them is a brace group around the word. BibTeX also warns "need author or key" for an
+// entry without author, editor, organization or key (datasets, standards, web pages); a `key` field (the sort key) silences it.
+/** Words of a TeX string, split at spaces outside braces and math; separators are kept as their own items. */
+function texWords(t) {
+  const out = [];
+  let cur = '';
+  let depth = 0;
+  let math = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === '\\') {
+      cur += c + (t[i + 1] || '');
+      i++;
+      continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}') depth = Math.max(0, depth - 1);
+    else if (c === '$' && depth === 0) math = !math;
+    if (/\s/.test(c) && depth === 0 && !math) {
+      if (cur) out.push(cur);
+      out.push(c);
+      cur = '';
+      continue;
+    }
+    cur += c;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** True when the whole word sits in one brace group: {FTIR} or {Lab:}. */
+function wholeGroup(w) {
+  if (w[0] !== '{') return false;
+  let depth = 0;
+  for (let i = 0; i < w.length; i++) {
+    if (w[i] === '\\') {
+      i++;
+      continue;
+    }
+    if (w[i] === '{') depth++;
+    else if (w[i] === '}' && --depth === 0) return i === w.length - 1;
+  }
+  return false;
+}
+
+/** Capital letters of plain text that no brace group protects yet (control-sequence names do not count). */
+function capitals(w) {
+  let n = 0;
+  let depth = 0;
+  for (let i = 0; i < w.length; i++) {
+    if (w[i] === '\\') {
+      i++;
+      if (/[A-Za-z]/.test(w[i] || '')) while (/[A-Za-z]/.test(w[i + 1] || '')) i++;
+      else if (depth === 0 && /\p{Lu}/u.test(w[i + 1] || '')) n++; // an accent command: \"U
+      continue;
+    }
+    if (w[i] === '{') depth++;
+    else if (w[i] === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /\p{Lu}/u.test(w[i])) n++;
+  }
+  return n;
+}
+
+/** Title text with a brace group around every word whose capitals a lower-casing style would change (idempotent). */
+function protectCapitals(title) {
+  let first = true;
+  return texWords(title)
+    .map((w) => {
+      if (/^\s$/.test(w)) return w;
+      const isFirst = first;
+      first = false;
+      if (wholeGroup(w)) return w;
+      const lead = /^\p{Lu}/u.test(w) ? 1 : 0; // the first letter of the title keeps its case
+      return capitals(w) - (isFirst ? lead : 0) > 0 ? `{${w}}` : w;
+    })
+    .join('');
+}
+
+/** Index of the brace that closes the one opened at `open` (-1 when unbalanced). */
+function closingBrace(s, open) {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '\\') i++;
+    else if (s[i] === '{') depth++;
+    else if (s[i] === '}' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** One raw bibliography entry with protected title capitals and, when it has no author, editor, organization or key, a sort key. */
+function prepareBibEntry(entry) {
+  let e = entry;
+  const t = /(^|[\s,])title\s*=\s*\{/i.exec(e);
+  let title = '';
+  if (t) {
+    const open = t.index + t[0].length - 1;
+    const close = closingBrace(e, open);
+    if (close > open) {
+      title = e.slice(open + 1, close);
+      e = e.slice(0, open + 1) + protectCapitals(title) + e.slice(close);
+    }
+  }
+  const head = /^\s*@(\w+)\s*\{\s*([^,\s]+)\s*,/.exec(e);
+  if (head && !/^(string|preamble|comment)$/i.test(head[1]) && !/(^|[\s,])(author|editor|organization|key|sortname|shortauthor)\s*=/i.test(e)) {
+    const sortKey = (title || head[2]).replace(/\\[A-Za-z]+/g, '').replace(/[\\{}$%#&~^_]/g, '').replace(/\s+/g, ' ').trim() || head[2];
+    const end = e.lastIndexOf('}');
+    if (end > 0) {
+      const body = e.slice(0, end).replace(/\s+$/, '');
+      e = `${body}${body.endsWith(',') ? '' : ','}\n  key = {${sortKey}},\n}`;
+    }
+  }
+  return e;
+}
+
+/** Bundle.warnings as a short list of {msg, where?}: entries may be strings (older modules) or objects; capped. */
+function cleanBundleWarnings(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const w of list) {
+    const msg = String(w && typeof w === 'object' ? w.msg ?? w.message ?? '' : w ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!msg) continue;
+    const where = w && typeof w === 'object' && w.where ? String(w.where).slice(0, 80) : '';
+    if (!out.some((o) => o.msg === msg && (o.where || '') === where)) out.push(where ? { msg, where } : { msg });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+/** Entries of several bundles as one list: the first entry per key wins, and an entry whose DOI an earlier entry already has
+ *  (the same work under another key, e.g. from two modules) is dropped; its key becomes an alias (`ids`) of the first one, so
+ *  every \cite still resolves and the bibliography lists the work once. */
+function mergeBibEntries(entries) {
+  const keys = new Set();
+  const byDoi = new Map();
+  const out = [];
+  for (const entry of entries) {
+    const m = /^\s*@\w+\s*\{\s*([^,\s]+)\s*,/.exec(entry);
+    if (!m || keys.has(m[1])) continue;
+    keys.add(m[1]);
+    const d = /\bdoi\s*=\s*[{"]\s*([^}"]+?)\s*[}"]/i.exec(entry);
+    const doi = d ? d[1].toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').replace(/\s+/g, '') : '';
+    if (doi && byDoi.has(doi)) {
+      byDoi.get(doi).aliases.push(m[1]);
+      continue;
+    }
+    const rec = { text: entry.trim(), aliases: [] };
+    out.push(rec);
+    if (doi) byDoi.set(doi, rec);
+  }
+  return out.map((r) => prepareBibEntry(r.aliases.length ? r.text.replace(/^(\s*@\w+\s*\{\s*[^,\s]+\s*,)/, `$1\n  ids = {${r.aliases.join(', ')}},`) : r.text));
+}
+
+/** Regenerate lab/references.bib (all refs.bib, first entry per key wins, one entry per DOI) and lab/labdata.tex. */
 async function rebuildReferences(id) {
-  const seen = new Set();
+  const all_ = [];
   const parts = ['% Generated by Folio Lab from the analysis bundles in lab/. Do not edit; edits are overwritten.\n'];
   for (const b of await list(id)) {
     let txt = '';
@@ -93,15 +247,11 @@ async function rebuildReferences(id) {
     } catch {
       continue;
     }
-    for (const entry of txt.split(/\n(?=@)/)) {
-      const m = /^\s*@\w+\s*\{\s*([^,\s]+)\s*,/.exec(entry);
-      if (!m || seen.has(m[1])) continue;
-      seen.add(m[1]);
-      parts.push(entry.trim() + '\n');
-    }
+    all_.push(...txt.split(/\n(?=@)/));
   }
+  for (const e of mergeBibEntries(all_)) parts.push(e + '\n');
   await fsp.mkdir(labDir(id), { recursive: true });
-  await fsp.writeFile(path.join(labDir(id), 'references.bib'), parts.join('\n'));
+  await writeFileAtomic(path.join(labDir(id), 'references.bib'), parts.join('\n'), stagingRoot(id));
   const all = await list(id);
   // imported pieces bring the packages and macros they need (lab/<slug>/preamble.tex, guarded)
   const inputs = [
@@ -110,14 +260,68 @@ async function rebuildReferences(id) {
   ];
   // a variant placed "exactly here" ([H]) needs the float package; only in the preamble
   const needFloat = all.some((b) => b.fork && b.fork.place && b.fork.place.pos === 'H');
-  const extra = needFloat ? '\\makeatletter\\ifx\\usepackage\\@notprerr\\else\\RequirePackage{float}\\fi\\makeatother% [H] of a placed figure\n' : '';
-  await fsp.writeFile(path.join(labDir(id), 'labdata.tex'), LABDATA + extra + inputs.join('\n') + '\n');
+  const extra = needFloat ? '\\makeatletter\\ifx\\usepackage\\@notprerr\\else\\@ifpackageloaded{floatrow}{}{\\RequirePackage{float}}\\fi\\makeatother% [H] of a placed figure\n' : '';
+  await writeFileAtomic(path.join(labDir(id), 'labdata.tex'), LABDATA + extra + inputs.join('\n') + '\n', stagingRoot(id));
 }
 
 async function uniqueSlug(id, base) {
   let s = base;
   for (let n = 2; await exists(path.join(labDir(id), s)); n++) s = `${base.slice(0, 55)}-${n}`;
   return s;
+}
+
+// ---------------------------------------------------------------- safe storage of results
+// Every change of a result's folder is staged in projects/<id>/.staging/ and moved into place, and the move can be
+// rolled back: a failure in the middle (disk full, antivirus, a locked file) leaves the previous revision where it
+// was. A folder is never removed with rm: the current files go to history/<rev>/ (replace) or, when the folder has
+// no readable manifest, to lab/_unreadable/ (history/ stays where it is).
+const lock = (id, fn) => withLock('lab:' + id, fn);
+const stagingRoot = (id) => path.join(P.projectDir(id), '.staging');
+const UNREADABLE = '_unreadable';
+const stampNow = () => new Date().toISOString().replace(/[:.]/g, '-');
+
+/** Replace the contents of `target` by those of `stage` (both folders). The current entries (all but history/) are
+ *  first moved to `aside`; on any failure everything is put back. */
+async function swapIn(target, stage, aside) {
+  const moved = [];
+  const placed = [];
+  try {
+    if (await exists(target)) {
+      for (const e of await fsp.readdir(target)) {
+        if (e === HIST) continue;
+        if (!moved.length) await fsp.mkdir(aside, { recursive: true });
+        await movePath(path.join(target, e), path.join(aside, e));
+        moved.push(e);
+      }
+    } else {
+      await fsp.mkdir(target, { recursive: true });
+    }
+    // bundle.json last: a result without a manifest is not listed, so it never shows half done
+    const names = (await fsp.readdir(stage)).sort((a, b) => (a === 'bundle.json') - (b === 'bundle.json'));
+    for (const e of names) {
+      await movePath(path.join(stage, e), path.join(target, e));
+      placed.push(e);
+    }
+  } catch (err) {
+    for (const e of placed) await rmRetry(path.join(target, e)).catch(() => {});
+    for (const e of moved) await movePath(path.join(aside, e), path.join(target, e)).catch(() => {});
+    await fsp.rmdir(aside).catch(() => {});
+    throw err;
+  }
+}
+
+/** Where the current files of `target` go when a new revision (or a restored one) takes over. */
+async function asideFor(id, slug, target, rev) {
+  if (rev == null) return path.join(labDir(id), UNREADABLE, `${slug}-${stampNow()}`);
+  const dest = path.join(target, HIST, String(rev));
+  if (await exists(dest)) await movePath(dest, `${dest}-old-${stampNow()}`); // never delete a stored revision
+  return dest;
+}
+
+const B64 = /^[A-Za-z0-9+/\r\n]*={0,2}$/;
+function decodeB64(name, v) {
+  if (typeof v !== 'string' || !B64.test(v)) throw new HttpError(400, `File "${name}" in the bundle is not valid base64`);
+  return Buffer.from(v, 'base64');
 }
 
 /**
@@ -127,7 +331,24 @@ async function uniqueSlug(id, base) {
 async function save(id, bundle, mode, info) {
   await P.readMeta(id);
   if (!bundle || bundle.format !== FORMAT) throw new HttpError(400, `Not a ${FORMAT} bundle`);
-  let slug = checkSlug(bundle.slug);
+  checkSlug(bundle.slug);
+  const files = bundle.files || {};
+  for (const rel of Object.keys(files)) {
+    if (!isBundleRel(rel) || rel.startsWith('source/') || rel === 'bundle.json')
+      throw new HttpError(400, `Invalid file name in bundle: ${rel}`);
+  }
+  const srcFiles = (bundle.source && bundle.source.files) || {};
+  for (const name of Object.keys(srcFiles)) {
+    if (!/^[^\\/:*?"<>|]{1,120}$/.test(name) || name.includes('..')) throw new HttpError(400, `Invalid source file name: ${name}`);
+  }
+  // decode before anything is touched on disk, so a bad entry cannot leave a half written result
+  const fileData = Object.fromEntries(Object.entries(files).map(([rel, b64]) => [rel, decodeB64(rel, b64)]));
+  const srcData = Object.fromEntries(Object.entries(srcFiles).map(([name, b64]) => [name, decodeB64(`source/${name}`, b64)]));
+  return lock(id, () => saveLocked(id, bundle, mode, info, fileData, srcData));
+}
+
+async function saveLocked(id, bundle, mode, info, fileData, srcData) {
+  let slug = bundle.slug;
   const dir = path.join(labDir(id), slug);
   if (await exists(dir)) {
     if (mode === 'new') slug = await uniqueSlug(id, slug);
@@ -137,102 +358,103 @@ async function save(id, bundle, mode, info) {
     }
   }
   const files = bundle.files || {};
-  for (const rel of Object.keys(files)) {
-    if (!FILE_RE.test(rel) || rel.includes('..') || rel.startsWith('source/') || rel === 'bundle.json')
-      throw new HttpError(400, `Invalid file name in bundle: ${rel}`);
-  }
-  const srcFiles = (bundle.source && bundle.source.files) || {};
-  for (const name of Object.keys(srcFiles)) {
-    if (!/^[^\\/:*?"<>|]{1,120}$/.test(name) || name.includes('..')) throw new HttpError(400, `Invalid source file name: ${name}`);
-  }
-
   const target = path.join(labDir(id), slug);
   // A1: a replaced result keeps its previous revision under history/<n>/ (old bundles without the field count as 1).
   const prev = mode === 'replace' && slug === bundle.slug ? await readManifest(id, slug).catch(() => null) : null;
-  let history = [];
-  if (prev) {
-    history = await revisionNumbers(target);
-    await archiveCurrent(target, prev.revision || 1);
-  } else {
-    await fsp.rm(target, { recursive: true, force: true });
-  }
-  await fsp.mkdir(target, { recursive: true });
-  for (const [rel, b64] of Object.entries(files)) {
-    const abs = path.join(target, rel);
-    await fsp.mkdir(path.dirname(abs), { recursive: true });
-    await fsp.writeFile(abs, Buffer.from(b64, 'base64'));
-  }
-  for (const [name, b64] of Object.entries(srcFiles)) {
-    await fsp.mkdir(path.join(target, 'source'), { recursive: true });
-    await fsp.writeFile(path.join(target, 'source', name), Buffer.from(b64, 'base64'));
-  }
-
-  // Items carry labels with the original slug; keep them in step with a renamed bundle.
-  const relabel = (s) => (slug === bundle.slug ? s : String(s).replace(`:${bundle.slug}-`, `:${slug}-`));
-  const items = (bundle.items || []).map((it) => (it.label ? { ...it, label: relabel(it.label) } : it));
-  if (slug !== bundle.slug && files['values.tex']) {
-    const vp = path.join(target, 'values.tex');
-    const txt = (await fsp.readFile(vp, 'utf8')).split(`\\labset{${bundle.slug}}`).join(`\\labset{${slug}}`).split(`\\labval{${bundle.slug}}`).join(`\\labval{${slug}}`);
-    await fsp.writeFile(vp, txt);
-  }
-  if (slug !== bundle.slug) {
-    for (const rel of Object.keys(files).filter((f) => /^text-.*\.tex$/.test(f))) {
-      const tp = path.join(target, rel);
-      const txt = await fsp.readFile(tp, 'utf8');
-      await fsp.writeFile(tp, txt.split(`{${bundle.slug}}`).join(`{${slug}}`).split(`:${bundle.slug}-`).join(`:${slug}-`));
+  const history = await revisionNumbers(target);
+  const stage = path.join(stagingRoot(id), `${slug}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`);
+  await fsp.mkdir(stage, { recursive: true });
+  try {
+    for (const [rel, buf] of Object.entries(fileData)) {
+      const abs = path.join(stage, rel);
+      await fsp.mkdir(path.dirname(abs), { recursive: true });
+      await fsp.writeFile(abs, buf);
     }
+    for (const [name, buf] of Object.entries(srcData)) {
+      await fsp.mkdir(path.join(stage, 'source'), { recursive: true });
+      await fsp.writeFile(path.join(stage, 'source', name), buf);
+    }
+
+    // Items carry labels with the original slug; keep them in step with a renamed bundle.
+    const relabel = (s) => (slug === bundle.slug ? s : String(s).replace(`:${bundle.slug}-`, `:${slug}-`));
+    const items = (bundle.items || []).map((it) => (it.label ? { ...it, label: relabel(it.label) } : it));
+    if (slug !== bundle.slug && files['values.tex']) {
+      const vp = path.join(stage, 'values.tex');
+      const txt = (await fsp.readFile(vp, 'utf8')).split(`\\labset{${bundle.slug}}`).join(`\\labset{${slug}}`).split(`\\labval{${bundle.slug}}`).join(`\\labval{${slug}}`);
+      await fsp.writeFile(vp, txt);
+    }
+    if (slug !== bundle.slug) {
+      for (const rel of Object.keys(files).filter((f) => /^text-.*\.tex$/.test(f))) {
+        const tp = path.join(stage, rel);
+        const txt = await fsp.readFile(tp, 'utf8');
+        await fsp.writeFile(tp, txt.split(`{${bundle.slug}}`).join(`{${slug}}`).split(`:${bundle.slug}-`).join(`:${slug}-`));
+      }
+    }
+
+    // Module version: the version the computing module reports in its bundle (the running process, which can be older
+    // than module.json on disk until the hub restarts it); only when a bundle carries none, module.json read now.
+    const mod = bundle.module_version ? null : await modules.get(bundle.module).catch(() => null);
+    const moduleVersion = bundle.module_version || (mod && mod.version) || null;
+    const moduleVersionFrom = bundle.module_version ? 'bundle' : mod && mod.version ? 'module.json' : null;
+    // source_sha256: SHA-256 of each file stored under lab/<slug>/source/, i.e. exactly what the module gets back on
+    // Refresh. For measurement modules these are the raw files; for the Datenaufbereitung it is the dataset version
+    // (datensatz.json), not the raw file behind it (that hash is in the dataset provenance). bundle.source.kind says which.
+    const sha = {};
+    for (const [name, buf] of Object.entries(srcData)) sha[name] = crypto.createHash('sha256').update(buf).digest('hex');
+    const manifest = {
+      format: FORMAT,
+      module: bundle.module,
+      module_name: bundle.module_name,
+      title: bundle.title,
+      slug,
+      lang: bundle.lang,
+      summary: bundle.summary || '',
+      created: (prev && prev.created) || bundle.created,
+      updated: new Date().toISOString(),
+      items,
+      files: Object.keys(files).sort(),
+      source: bundle.source && bundle.source.request ? { request: { ...bundle.source.request, slug }, files: Object.keys(srcData) } : null,
+      // provenance: which software version produced the result from which input files
+      result_id: (prev && prev.result_id) || crypto.randomUUID(),
+      revision: prev ? Math.max(prev.revision || 1, ...history) + 1 : history.length ? Math.max(...history) + 1 : 1,
+      provenance: {
+        suite_version: SUITE_VERSION,
+        module_id: bundle.module,
+        module_version: moduleVersion,
+        module_version_from: moduleVersionFrom,
+        methods: bundle.methods || null,
+        source_sha256: sha,
+        source_kind: (bundle.source && typeof bundle.source.kind === 'string' && bundle.source.kind.slice(0, 40)) || (Object.keys(sha).length ? 'files' : null),
+        action: (info && info.action) || (prev ? 'replace' : 'new'),
+      },
+      issued: null,
+      // what the module reported while building (failed figures, missing citations); replaced by every refresh
+      ...(cleanBundleWarnings(bundle.warnings).length ? { bundle_warnings: cleanBundleWarnings(bundle.warnings) } : {}),
+      // where an imported result came from and how it follows its source (server/importer.js)
+      link: bundle.link && typeof bundle.link === 'object' ? JSON.parse(JSON.stringify(bundle.link)) : null,
+      // The pieces chosen from a module environment (server/folio.js); Refresh keeps the same subset
+      ...(bundle.pick && typeof bundle.pick === 'object' ? { pick: JSON.parse(JSON.stringify(bundle.pick)) } : {}),
+      // a styled or edited variant of one piece of another result (live follows it, snapshot stays)
+      ...(bundle.fork && typeof bundle.fork === 'object' ? { fork: JSON.parse(JSON.stringify(bundle.fork)) } : {}),
+    };
+    // pieces deleted in the import manager stay deleted when the module rebuilds the result
+    const deleted = strip.cleanDeleted(bundle.deleted || (prev && prev.deleted));
+    if (deleted) await strip.applyDeleted(stage, manifest, deleted, composeMethods);
+    await fsp.writeFile(path.join(stage, 'bundle.json'), JSON.stringify(manifest, null, 2));
+
+    // commit: the old files go to history/<rev>/ (or lab/_unreadable/ when the folder had no readable manifest)
+    const exist = await exists(target);
+    const aside = exist ? await asideFor(id, slug, target, prev ? prev.revision || 1 : null) : null;
+    await fsp.mkdir(labDir(id), { recursive: true });
+    await swapIn(target, stage, aside);
+    await rebuildReferences(id);
+    await P.touch(id);
+    return manifest;
+  } finally {
+    await rmRetry(stage).catch(() => {});
+    fsp.rmdir(stagingRoot(id)).catch(() => {}); // only when empty
   }
-
-  // Module version: the version the computing module reports in its bundle (the running process, which can be older
-  // than module.json on disk until the hub restarts it); only when a bundle carries none, module.json read now.
-  const mod = bundle.module_version ? null : await modules.get(bundle.module).catch(() => null);
-  const moduleVersion = bundle.module_version || (mod && mod.version) || null;
-  const moduleVersionFrom = bundle.module_version ? 'bundle' : mod && mod.version ? 'module.json' : null;
-  // source_sha256: SHA-256 of each file stored under lab/<slug>/source/, i.e. exactly what the module gets back on
-  // Refresh. For measurement modules these are the raw files; for the Datenaufbereitung it is the dataset version
-  // (datensatz.json), not the raw file behind it (that hash is in the dataset provenance). bundle.source.kind says which.
-  const sha = {};
-  for (const [name, b64] of Object.entries(srcFiles)) sha[name] = crypto.createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex');
-  const manifest = {
-    format: FORMAT,
-    module: bundle.module,
-    module_name: bundle.module_name,
-    title: bundle.title,
-    slug,
-    lang: bundle.lang,
-    summary: bundle.summary || '',
-    created: (prev && prev.created) || bundle.created,
-    updated: new Date().toISOString(),
-    items,
-    files: Object.keys(files).sort(),
-    source: bundle.source && bundle.source.request ? { request: { ...bundle.source.request, slug }, files: Object.keys(srcFiles) } : null,
-    // provenance: which software version produced the result from which input files
-    result_id: (prev && prev.result_id) || crypto.randomUUID(),
-    revision: prev ? Math.max(prev.revision || 1, ...history) + 1 : 1,
-    provenance: {
-      suite_version: SUITE_VERSION,
-      module_id: bundle.module,
-      module_version: moduleVersion,
-      module_version_from: moduleVersionFrom,
-      methods: bundle.methods || null,
-      source_sha256: sha,
-      source_kind: (bundle.source && typeof bundle.source.kind === 'string' && bundle.source.kind.slice(0, 40)) || (Object.keys(sha).length ? 'files' : null),
-      action: (info && info.action) || (prev ? 'replace' : 'new'),
-    },
-    issued: null,
-    // where an imported result came from and how it follows its source (server/importer.js)
-    link: bundle.link && typeof bundle.link === 'object' ? JSON.parse(JSON.stringify(bundle.link)) : null,
-    // The pieces chosen from a module environment (server/folio.js); Refresh keeps the same subset
-    ...(bundle.pick && typeof bundle.pick === 'object' ? { pick: JSON.parse(JSON.stringify(bundle.pick)) } : {}),
-    // a styled or edited variant of one piece of another result (live follows it, snapshot stays)
-    ...(bundle.fork && typeof bundle.fork === 'object' ? { fork: JSON.parse(JSON.stringify(bundle.fork)) } : {}),
-  };
-  await fsp.writeFile(path.join(target, 'bundle.json'), JSON.stringify(manifest, null, 2));
-  await rebuildReferences(id);
-  await P.touch?.(id);
-  return manifest;
 }
-
 /** Have the result's module rebuild a stored result. src: the manifest whose source (request + files) is used (a live
  *  fork uses its original's); extra: keys added to the request (styles, describe_figures). Returns the fresh bundle. */
 async function rebuildFrom(id, man, src, extra = {}, lang) {
@@ -432,6 +654,16 @@ async function buildFork(id, fork, slug, title, lang) {
   out.fork = fork;
   out.pick = { items: [fork.item], values: [], methods: false };
   out.link = null;
+  if (orig.deleted) out.deleted = orig.deleted;
+  // A variant named <result>-<piece> would get the label its original already has. A new one gets its own; an
+  // existing one keeps the label the text refers to.
+  const own = (out.items || []).find((i) => i.id === fork.item && i.kind === it.kind && !i.hidden);
+  if (own && own.label) {
+    const before = await readManifest(id, slug).catch(() => null);
+    const had = before && (before.items || []).find((i) => i.id === fork.item && i.kind === it.kind && !i.hidden);
+    if (had && had.label) own.label = had.label;
+    else if (own.label === it.label) own.label = `${own.label}-v`;
+  }
   return out;
 }
 
@@ -681,7 +913,9 @@ async function followVariants(id, slug) {
 /** Change what a stored result shows: pieces {items: [ids] | null for all} and the methods choice
  *  {mode, steps, eq}. Everything is already in the folder, so no module is called and no revision is made; the
  *  choice is kept for Refresh and Update. body: {items?, methods?}. */
-async function repick(id, slug, body = {}) {
+const repick = (id, slug, body = {}) => lock(id, () => repickLocked(id, slug, body));
+
+async function repickLocked(id, slug, body) {
   const man = await readManifest(id, slug);
   const dir = path.join(labDir(id), slug);
   const old = man.pick && typeof man.pick === 'object' ? man.pick : { items: null, values: [], methods: true };
@@ -692,15 +926,16 @@ async function repick(id, slug, body = {}) {
   }
   if ('methods' in body) pick.methods = body.methods && typeof body.methods === 'object' ? methodsChoice({ methods: body.methods }) : body.methods !== false;
   const readRel = (rel) => {
-    if (!/^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,120}$/.test(String(rel || '')) || rel.includes('..')) return '';
+    if (!isBundleRel(rel)) return '';
     try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { return ''; }
   };
   const { items, extra, warnings } = applyPick(man, pick, readRel, { forks: await variantsOf(id, slug) });
-  for (const [rel, t] of Object.entries(extra)) await fsp.writeFile(path.join(dir, rel), t);
+  // each file is replaced whole (temp + rename); the manifest, which says what is shown, is written last
+  for (const [rel, t] of Object.entries(extra)) await writeFileAtomic(path.join(dir, rel), t, stagingRoot(id));
   const files = new Set([...(man.files || []), ...Object.keys(extra)]);
   const out = { ...man, items, pick, files: [...files].sort(), updated: new Date().toISOString() };
-  await fsp.writeFile(path.join(dir, 'bundle.json'), JSON.stringify(out, null, 2));
-  await P.touch?.(id);
+  await writeJsonAtomic(path.join(dir, 'bundle.json'), out, 2, stagingRoot(id));
+  await P.touch(id);
   return { ...out, warnings };
 }
 
@@ -716,17 +951,6 @@ async function revisionNumbers(dir) {
       .sort((a, b) => a - b);
   } catch {
     return [];
-  }
-}
-
-/** Move everything but history/ into history/<rev>/. */
-async function archiveCurrent(dir, rev) {
-  const dest = path.join(dir, HIST, String(rev));
-  await fsp.rm(dest, { recursive: true, force: true });
-  await fsp.mkdir(dest, { recursive: true });
-  for (const e of await fsp.readdir(dir)) {
-    if (e === HIST) continue;
-    await fsp.rename(path.join(dir, e), path.join(dest, e));
   }
 }
 
@@ -807,38 +1031,45 @@ async function compare(id, slug, a, b) {
 }
 
 /** Restore an old revision as a new one; the current one goes to history first, nothing is lost. */
-async function restore(id, slug, rev) {
+const restore = (id, slug, rev) => lock(id, () => restoreLocked(id, slug, rev));
+
+async function restoreLocked(id, slug, rev) {
   const cur = await readManifest(id, slug);
   const curRev = cur.revision || 1;
   if (+rev === curRev) throw new HttpError(400, `Revision ${rev} is already the current one`);
   const { man, dir: src } = await manifestOf(id, slug, rev);
   const target = path.join(labDir(id), slug);
   const nums = await revisionNumbers(target);
-  const tmp = path.join(labDir(id), `.restore-${slug}-${Date.now()}`);
-  await fsp.cp(src, tmp, { recursive: true });
-  await archiveCurrent(target, curRev);
-  for (const e of await fsp.readdir(tmp)) await fsp.rename(path.join(tmp, e), path.join(target, e));
-  await fsp.rm(tmp, { recursive: true, force: true });
-  const out = {
-    ...man, slug, result_id: cur.result_id || man.result_id || crypto.randomUUID(), revision: Math.max(curRev, ...nums) + 1,
-    updated: new Date().toISOString(), issued: null,
-    provenance: { ...(man.provenance || {}), action: 'restore', restored_from: +rev },
-  };
-  await fsp.writeFile(path.join(target, 'bundle.json'), JSON.stringify(out, null, 2));
-  await rebuildReferences(id);
-  return out;
+  const stage = path.join(stagingRoot(id), `restore-${slug}-${Date.now()}`);
+  try {
+    await fsp.cp(src, stage, { recursive: true });
+    const out = {
+      ...man, slug, result_id: cur.result_id || man.result_id || crypto.randomUUID(), revision: Math.max(curRev, ...nums) + 1,
+      updated: new Date().toISOString(), issued: null,
+      provenance: { ...(man.provenance || {}), action: 'restore', restored_from: +rev },
+    };
+    await fsp.writeFile(path.join(stage, 'bundle.json'), JSON.stringify(out, null, 2));
+    // the current revision goes to history/<n>/; if anything fails the folder is put back as it was
+    await swapIn(target, stage, await asideFor(id, slug, target, curRev));
+    await rebuildReferences(id);
+    return out;
+  } finally {
+    await rmRetry(stage).catch(() => {});
+    fsp.rmdir(stagingRoot(id)).catch(() => {});
+  }
 }
 
 /** Mark the current revision issued (fixed); how = 'manual' | 'pdf' | 'zip'. Old bundles get their fields now. */
-async function issue(id, slug, how = 'manual') {
-  const man = await readManifest(id, slug);
-  if (man.issued) return man;
-  man.revision = man.revision || 1;
-  man.result_id = man.result_id || crypto.randomUUID();
-  man.issued = { at: new Date().toISOString(), how };
-  await fsp.writeFile(path.join(labDir(id), slug, 'bundle.json'), JSON.stringify(man, null, 2));
-  return man;
-}
+const issue = (id, slug, how = 'manual') =>
+  lock(id, async () => {
+    const man = await readManifest(id, slug);
+    if (man.issued) return man;
+    man.revision = man.revision || 1;
+    man.result_id = man.result_id || crypto.randomUUID();
+    man.issued = { at: new Date().toISOString(), how };
+    await writeJsonAtomic(path.join(labDir(id), slug, 'bundle.json'), man, 2, stagingRoot(id));
+    return man;
+  });
 
 /** Q22 a): exporting the PDF or ZIP fixes the current revision of every result in the report. */
 async function issueAll(id, how) {
@@ -894,7 +1125,9 @@ async function remove(id, slug, opts = {}) {
   return out;
 }
 
-async function removeResult(id, slug, opts = {}) {
+const removeResult = (id, slug, opts = {}) => lock(id, () => removeResultLocked(id, slug, opts));
+
+async function removeResultLocked(id, slug, opts = {}) {
   await P.readMeta(id);
   const dir = path.join(labDir(id), checkSlug(slug));
   if (!(await exists(dir))) throw new HttpError(404, `Bundle "${slug}" not found`);
@@ -923,7 +1156,7 @@ async function removeResult(id, slug, opts = {}) {
     await fsp.writeFile(path.join(entry, 'removed.json'), JSON.stringify({ slug, at: new Date().toISOString(), issued, kept: issued ? `${REMOVED}/${slug}-${stamp}` : null, section: withSection ? sectionRel(slug) : null }, null, 2));
     await rebuildReferences(id);
     await purgeBin(id).catch(() => {});
-    await P.touch?.(id);
+    await P.touch(id);
     return { kept: issued ? `${REMOVED}/${slug}-${stamp}` : null, undo: `${slug}-${stamp}` };
   }
   let kept = null;
@@ -960,6 +1193,13 @@ async function markRemoved(kept) {
 
 /** Undo of remove(): the result (and its results section) back from the bin entry `undo`. */
 async function restoreRemoved(id, undo) {
+  const out = await lock(id, () => restoreRemovedLocked(id, undo));
+  const back = await readManifest(id, out.slug).catch(() => null);
+  if (back && back.fork && back.fork.of) await followVariants(id, back.fork.of);
+  return out;
+}
+
+async function restoreRemovedLocked(id, undo) {
   await P.readMeta(id);
   if (!/^[a-z0-9][a-z0-9-]{0,59}-\d{4}-\d{2}-\d{2}T[\dZ-]+$/.test(String(undo || ''))) throw new HttpError(400, 'Nothing to restore');
   const entry = path.join(binDir(id), undo);
@@ -984,15 +1224,14 @@ async function restoreRemoved(id, undo) {
   }
   await fsp.rm(entry, { recursive: true, force: true });
   await rebuildReferences(id);
-  const back = await readManifest(id, slug).catch(() => null);
-  if (back && back.fork && back.fork.of) await followVariants(id, back.fork.of);
-  await P.touch?.(id);
+  await P.touch(id);
   return { slug, section: meta.section || null };
 }
 
 /** What the editor needs to take a result out of the text as a unit: its labels, the citation keys only it
- *  provides, its values, the numbers LaTeX gave its labels in the last compile and its results section. */
-async function usesInfo(id, slug) {
+ *  provides, its values, the numbers LaTeX gave its labels in the last compile and its results section.
+ *  opts.ignore: slugs that do not count as other providers of a citation key (they are being deleted too). */
+async function usesInfo(id, slug, opts = {}) {
   const man = await readManifest(id, slug);
   const dir = path.join(labDir(id), slug);
   const labels = new Set();
@@ -1011,7 +1250,7 @@ async function usesInfo(id, slug) {
   const mine = keysOf(await fsp.readFile(path.join(dir, 'refs.bib'), 'utf8').catch(() => ''));
   const others = new Set();
   for (const b of await list(id)) {
-    if (b.slug === slug) continue;
+    if (b.slug === slug || (opts.ignore && opts.ignore.has(b.slug))) continue;
     for (const k of keysOf(await fsp.readFile(path.join(labDir(id), b.slug, 'refs.bib'), 'utf8').catch(() => ''))) others.add(k);
   }
   const walkBib = async (d, rel = '') => {
@@ -1162,4 +1401,4 @@ async function dependencies(id) {
   };
 }
 
-module.exports = { FORMAT, list, save, refresh, repick, fork, preview, forksOf, variantsOf, tableVariant, applyPick, stepScope, composeMethods, methodsChoice, remove, restoreRemoved, usesInfo, cleanPlace, rebuildReferences, readManifest, uniqueSlug, labDir, revisions, compare, restore, issue, issueAll, history, dependencies };
+module.exports = { lock, FORMAT, REMOVED, list, save, refresh, repick, fork, preview, forksOf, variantsOf, followVariants, tableVariant, applyPick, stepScope, composeMethods, methodsChoice, remove, restoreRemoved, usesInfo, cleanPlace, rebuildReferences, mergeBibEntries, prepareBibEntry, protectCapitals, cleanBundleWarnings, readManifest, uniqueSlug, labDir, binDir, purgeBin, sectionRel, wasIssued, revisionNumbers, revisions, compare, restore, issue, issueAll, history, dependencies };

@@ -1,6 +1,8 @@
 {
   "name": "Lab report (English)",
   "description": "Test report with Folio Lab: figures, tables, values and references from your analyses.",
+  "name_de": "Laborbericht (Englisch)",
+  "description_de": "Versuchsbericht auf Englisch mit Folio Lab: Abbildungen, Tabellen, Kennwerte und Quellen aus den Auswertungen.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 1,

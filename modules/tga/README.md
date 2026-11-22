@@ -174,6 +174,19 @@ The functions `m(T)`, `dtg(T)`, `loss(T1, T2)` in own equations are still treate
   file.
 * The search narrows down, it does not identify: many materials decompose in similar ranges, step positions depend
   on heating rate, sample mass, crucible and atmosphere. Model curves are not measurements.
+* Step detection works on the DTG with a noise estimate: a peak must stand out by five noise standard deviations, and a
+  noisy curve widens the DTG window (up to 40 K) and is flagged. Mass gains (oxidation, carbonation) are steps with a
+  negative loss. Overlapping steps are still merged into one; separate them in the deconvolution tab.
+* Composition (ASTM E1131, D7582): with an isothermal hold at T1 or T2 (within 15 K, at least 1 min) the mass is read
+  at the end of the hold; without one it is read on first reaching the temperature, and the D7582 preset warns.
+* Kinetics: the heating rate is measured in the evaluated range (the file header counts only if it agrees within
+  3 %). Replicates at one heating rate are averaged at equal conversion before the regression; at least three
+  different heating rates are still needed.
+* Blank correction and averaging keep gas, segment, programme temperature and heat flow of the first run (the heat
+  flow of an average is dropped); the derived run is written back as text with its origin, which the report states.
+* Language: the page and the report follow the language switch (German or English), including menus, dialogs, table
+  headers, warnings, read notes and composition row names. Error messages raised by the analysis code are still German.
+* Result tables can be sorted by a click on the header and copied or saved as CSV (the "⋯" above each table).
 * DSC: no calibration step of its own (ASTM E967); the instrument calibration is taken over unchecked, and the
   methods text says so. The gas analysis does not yet go into the report.
 

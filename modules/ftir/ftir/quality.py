@@ -106,7 +106,7 @@ def assess(x: np.ndarray, y: np.ndarray, yunit: str = "A") -> dict:
             if s1 > 0:
                 s0 = s1
     out = {"sigma": s0, "noisy": [], "snr": None, "warnings": []}
-    if s0 <= 0 or yunit in ("D1", "D2"):
+    if s0 <= 0 or s0 <= 1e-5 * float(np.ptp(y)) or yunit in ("D1", "D2"):     # no noise at all (synthetic or smoothed): no S/N
         return out
     step = _step(x)
     w = min(101, max(9, int(WINDOW / max(step, 1e-6))))

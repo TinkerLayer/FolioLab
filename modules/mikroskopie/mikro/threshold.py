@@ -86,11 +86,42 @@ def histogram(values: np.ndarray, bitdepth: int) -> tuple[np.ndarray, float, flo
         h = np.bincount(np.clip(v, 0, 255).astype(np.int64), minlength=256)[:256].astype(np.float64)
         return h, 0.0, 1.0
     lo, hi = float(v.min()), float(v.max())
+    lo, hi = robust_range(v, lo, hi)
     if hi <= lo:
         hi = lo + 1.0
     bw = (hi - lo) / 256.0
     idx = np.clip(((v - lo) / bw).astype(np.int64), 0, 255)
     return np.bincount(idx, minlength=256).astype(np.float64), lo, bw
+
+
+# Ausreisser-Schutz fuer 16- und 32-bit: 256 Klassen zwischen Minimum und Maximum, ein heisser Pixel macht daraus eine
+# Klasse mit allen Daten. Liegt der Bereich der 0,1- bis 99,9-Perzentile (etwas aufgeweitet) in weniger als einem Viertel des
+# vollen Bereichs, wird der Histogrammbereich auf diesen gelegt; Werte ausserhalb landen in der ersten/letzten Klasse.
+# Normale Bilder (Perzentilbereich fast so gross wie der volle Bereich) bleiben unveraendert.
+ROBUST_PCT = (0.1, 99.9)
+ROBUST_SHRINK = 0.25
+
+
+def robust_range(v: np.ndarray, lo: float, hi: float) -> tuple[float, float]:
+    if hi <= lo or v.size < 1000:
+        return lo, hi
+    p0, p1 = np.percentile(v, ROBUST_PCT)
+    pad = 0.05 * (p1 - p0)
+    a, b = max(lo, float(p0) - pad), min(hi, float(p1) + pad)
+    if b > a and (b - a) < ROBUST_SHRINK * (hi - lo):
+        return a, b
+    return lo, hi
+
+
+def range_trimmed(values: np.ndarray, bitdepth: int) -> bool:
+    """True, wenn histogram() den Bereich wegen Ausreissern eingeengt hat (die Oberflaeche weist darauf hin)."""
+    if bitdepth == 8:
+        return False
+    v = values[np.isfinite(values)].ravel()
+    if v.size == 0:
+        return False
+    lo, hi = float(v.min()), float(v.max())
+    return robust_range(v, lo, hi) != (lo, hi)
 
 
 def level_to_value(k: int, lo: float, bw: float) -> float:
@@ -370,4 +401,7 @@ def auto_range(values: np.ndarray, bitdepth: int, method: str, dark: bool) -> di
         rng = (t, vmax)
     else:
         rng = (vmin, t - (1.0 if bitdepth == 8 else bw * 1e-6))
-    return {"lo": float(rng[0]), "hi": float(rng[1]), "level": k, "value": float(t), "method": method}
+    out = {"lo": float(rng[0]), "hi": float(rng[1]), "level": k, "value": float(t), "method": method}
+    if range_trimmed(values, bitdepth):
+        out["range_trimmed"] = True        # Histogrammbereich wegen Ausreissern (heisse Pixel) eingeengt
+    return out

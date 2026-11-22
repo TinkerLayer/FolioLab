@@ -18,12 +18,13 @@ Every number in a report can be traced back to its raw file, the software versio
 |---|---|---|---|
 | **Zugversuch** (tensile test) | Force–elongation and stress–strain curves from IMADA Force Logger `.flps` files or datasets: linear range, modulus, yield onset, Rp, Rm, elongation at break, comparison with reference materials, PDF report | [guide](modules/zugversuch/README.md) | [methods](docs/methods/zugversuch.md) |
 | **Mikroskopie** (microscopy) | Micrographs (TIFF incl. stacks and calibration, PNG, JPEG): filters, 13 automatic thresholds, binary operations, watershed, measurements, particle size and shape distributions, scale bar | [guide](modules/mikroskopie/README.md) | [methods](docs/methods/mikroskopie.md) |
-| **Rechner** (calculator) | Calculation with units, 274 equations with sources, equation and system solver, matrices, a graph for functions and large datasets, fits (linearised or direct) with uncertainties | [guide](modules/rechner/README.md) | [methods](docs/methods/rechner.md) |
+| **Rechner** (calculator) | Calculation with units, 365 equations with sources, equation and system solver, matrices, a graph for functions and large datasets, fits (linearised or direct) with uncertainties | [guide](modules/rechner/README.md) | [methods](docs/methods/rechner.md) |
 | **FTIR** | Infrared spectra (JCAMP-DX, SPA, SPC, Agilent `.fir`, Bruker OPUS, CSV): processing, band picking, functional groups, library search, mixtures | [guide](modules/ftir/README.md) | [methods](docs/methods/ftir.md) |
 | **TGA** (thermogravimetry) | Text exports of common instruments: DTG, steps and onsets (ISO 11358-1), composition (ASTM E1131, D7582), kinetics from several heating rates, peak separation, library search | [guide](modules/tga/README.md) | [methods](docs/methods/tga.md) |
 | **Datenaufbereitung** (data purification) | Excel, ODS, CSV and typed tables become datasets with units: parsing, unit conversion, cleaning, outlier tests with recorded exclusions, exports | [guide](modules/datenaufbereitung/README.md) | [methods](docs/methods/datenaufbereitung.md) |
 | **Elementrechner** (chemistry) | Equations and balancing, stoichiometry, thermochemistry, pH and speciation, redox, solution preparation, gases, nuclear chemistry, kinetics, molecule designer | [guide](modules/elementrechner/README.md) | [methods](docs/methods/elementrechner.md) |
 | **Werkstoffe** (materials) | Ashby selection from a sourced materials database, crystallography and XRD files (xy, `.xrdml`, `.brml`, `.raw`, `.ras`), phase diagrams, steel, laminates, fatigue, Weibull and fracture, hardness, corrosion and creep data | [guide](modules/werkstoffe/README.md) | [methods](docs/methods/werkstoffe.md) |
+| **Bibliothek** (library) | One window for your own substances (draw, paste or link a structure), materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Values that follow from your input are calculated with formula and source, and every module uses the same entries | [guide](modules/bibliothek/README.md) | – |
 
 All features are listed on one page in [FEATURES.md](FEATURES.md). The module user interfaces start in German and
 switch to English with **DE | EN** in the header.
@@ -118,11 +119,16 @@ Cite the software as given in [CITATION.cff](CITATION.cff) (GitHub: *Cite this r
 
 ## Customising Folio Lab
 
-- **Own reference materials, spectra and TGA references** with a structured source (authors, title, DOI or pasted
-  BibTeX). They become proper bibliography entries in the report.
-- **Own equations** evaluated on the measured values, with units, in FTIR, TGA and the tensile test. They go to the
-  report as values, a table and display math. Own references and equations are plain JSON files in
-  `outputs/<module>/` that you can edit, share, and keep under version control.
+- **Own library:** the **Library** button in every module opens one window for your own substances, materials,
+  equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Entries are kept in one readable
+  file, `bibliothek.json`, in the suite folder, and can be exported and imported. Reports keep their own copy of the
+  equations, devices, phases and tensile materials they use.
+- **Own devices:** choose a standard device class or configure your own, with citation, certificate, calibration date
+  and uncertainty. The chosen device is named and cited in the report.
+- **Own reference spectra and TGA references** with a structured source (authors, title, DOI or pasted BibTeX). They
+  become proper bibliography entries in the report and are plain JSON files in `outputs/<module>/`.
+- **Own equations** evaluated on the measured values, with units, in FTIR, TGA, Mikroskopie and the tensile test. They
+  go to the report as values, a table and display math.
 - **Own modules:** any program that serves a small local HTTP API and writes result bundles can be a module. See
   [docs/MODULES.md](docs/MODULES.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Settings:**

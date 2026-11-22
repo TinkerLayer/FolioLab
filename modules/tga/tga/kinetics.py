@@ -26,6 +26,7 @@ import math
 
 import numpy as np
 
+from .lang import pick as _pick
 from .tdist import t95 as _t95
 
 R = 8.314462618  # J/(mol K), CODATA 2022
@@ -48,6 +49,7 @@ MODELS = {
     "P2": ("Potenzgesetz n = 1/2", lambda a: 2 * a ** 0.5, lambda a: a ** 0.5),
     "P3": ("Potenzgesetz n = 1/3", lambda a: 3 * a ** (2 / 3), lambda a: a ** (1 / 3)),
 }
+MODELS_EN = {'F1': 'First-order reaction', 'F2': 'Second-order reaction', 'F3': 'Third-order reaction', 'R2': 'Contracting area', 'R3': 'Contracting volume', 'A2': 'Avrami-Erofeev n = 2', 'A3': 'Avrami-Erofeev n = 3', 'A4': 'Avrami-Erofeev n = 4', 'D1': 'One-dimensional diffusion', 'D2': 'Two-dimensional diffusion', 'D3': 'Three-dimensional diffusion (Jander)', 'D4': 'Ginstling-Brounshtein', 'P2': 'Power law n = 1/2', 'P3': 'Power law n = 1/3'}
 ALPHAS = np.round(np.arange(0.05, 0.951, 0.05), 3)
 DOYLE = 1.052          # Doyle-Näherung: d ln p/dx ≈ −1,052 (log₁₀: 0,4567), ASTM E1641 erste Iteration (b = 0,457)
 
@@ -56,7 +58,7 @@ class KinError(ValueError):
     pass
 
 
-def conversion(run, T_lo: float, T_hi: float) -> dict:
+def conversion(run, T_lo: float, T_hi: float, lang: str = "de") -> dict:
     """α(T), α(t), dα/dt eines Laufs zwischen T_lo und T_hi (erster Heizabschnitt)."""
     from .process import savgol
     T = np.asarray(run.T, float)
@@ -77,9 +79,74 @@ def conversion(run, T_lo: float, T_hi: float) -> dict:
     dadi = savgol(a, w, 2, 1)
     dti = savgol(t, w, 1, 1)
     dadt = dadi / np.where(np.abs(dti) < 1e-12, np.nan, dti)
-    beta = run.meta.get("rate") or float(np.median(np.diff(T) / np.diff(t)))
+    # Heizrate aus den Daten im ausgewerteten Bereich (Median von dT/dt). Die Rate aus der Kopfzeile ist nur ein Hinweis:
+    # in Methoden mit mehreren Rampen ist es oft die einer anderen Rampe. Weicht sie um mehr als 3 % ab, gilt die gemessene.
+    dt_ = np.diff(t)
+    ok = dt_ > 1e-12
+    measured = float(np.median((np.diff(T)[ok] / dt_[ok]))) if ok.sum() >= 5 else None
+    header = run.meta.get("rate")
+    warn = []
+    if measured is not None and measured > 0:
+        if header and abs(measured - float(header)) <= 0.03 * float(header):
+            beta = float(header)
+        else:
+            beta = measured
+            if header:
+                warn.append(_pick(lang, f"{run.name}: Heizrate im Kopf der Datei ({float(header):g} K/min) weicht von der im Bereich "
+                                  f"gemessenen ({measured:.3g} K/min) ab; die gemessene wird verwendet.",
+                                  f"{run.name}: the heating rate in the file header ({float(header):g} K/min) differs from the one "
+                                  f"measured in the range ({measured:.3g} K/min); the measured one is used."))
+    elif header:
+        beta = float(header)
+    else:
+        raise KinError(f"{run.name}: Heizrate nicht bestimmbar")
     return {"T": T + 273.15, "t": t, "a": a, "dadt": dadt / 60.0, "beta": float(beta), "loss": m0 - m1,
-            "name": run.name, "m0": run.m0}
+            "name": run.name, "m0": run.m0, "warn": warn}
+
+
+REPLICATE_TOL = 0.03       # Läufe, deren Heizraten sich um weniger als 3 % unterscheiden, gelten als Wiederholungen
+
+
+def merge_replicates(convs: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Wiederholungsläufe derselben Heizrate zu einer Kurve zusammenfassen (Mittel von T, t und dα/dt bei gleichem α).
+
+    Gibt (Kurven je Heizrate, Angaben je Gruppe) zurück. Die Streuung der Temperatur bei gleichem α (Standardabweichung,
+    gemittelt über α = 0,1–0,9) wird mitgegeben. Gruppen mit einem Lauf bleiben unverändert."""
+    order = sorted(convs, key=lambda c: c["beta"])
+    groups: list[list[dict]] = []
+    for c in order:
+        if groups and abs(c["beta"] - groups[-1][0]["beta"]) <= REPLICATE_TOL * groups[-1][0]["beta"]:
+            groups[-1].append(c)
+        else:
+            groups.append([c])
+    merged, info = [], []
+    for g in groups:
+        if len(g) == 1:
+            merged.append(g[0])
+            info.append({"beta": g[0]["beta"], "n": 1, "names": [g[0]["name"]], "T_sd": None})
+            continue
+        lo = max(float(np.min(c["a"])) for c in g)
+        hi = min(float(np.max(c["a"])) for c in g)
+        if hi - lo < 0.5:
+            raise KinError("Wiederholungsläufe bei " + f"{g[0]['beta']:g} K/min decken den Umsatz nicht gemeinsam ab; Stufengrenzen prüfen.")
+        grid = np.linspace(lo, hi, 400)
+        Ts, ts, rs = [], [], []
+        for c in g:
+            a_u, k = np.unique(c["a"], return_index=True)
+            Ts.append(np.interp(grid, a_u, c["T"][k]))
+            ts.append(np.interp(grid, a_u, c["t"][k]))
+            rs.append(np.interp(grid, a_u, c["dadt"][k]))
+        Ts = np.array(Ts)
+        sel = (grid >= 0.1) & (grid <= 0.9)
+        sd = float(np.mean(np.std(Ts[:, sel], axis=0, ddof=1))) if sel.any() else None
+        ms = [c["m0"] for c in g if c.get("m0")]
+        merged.append({"T": Ts.mean(axis=0), "t": np.mean(ts, axis=0), "a": grid, "dadt": np.mean(rs, axis=0),
+                       "beta": float(np.mean([c["beta"] for c in g])), "loss": float(np.mean([c["loss"] for c in g])),
+                       "name": f"{len(g)} × {g[0]['beta']:g} K/min", "m0": float(np.mean(ms)) if len(ms) == len(g) else None,
+                       "warn": [w for c in g for w in c.get("warn", [])], "n": len(g),
+                       "loss_all": [c["loss"] for c in g]})
+        info.append({"beta": merged[-1]["beta"], "n": len(g), "names": [c["name"] for c in g], "T_sd": sd})
+    return merged, info
 
 
 def at_alpha(c: dict, alphas=ALPHAS) -> dict:
@@ -192,7 +259,7 @@ def _vyazovkin(Ts: np.ndarray, betas: np.ndarray, E0: float) -> float | None:
     return (a + c) / 2
 
 
-def isoconversional(convs: list[dict], alphas=ALPHAS, ofw: str = "e1641") -> dict:
+def isoconversional(convs: list[dict], alphas=ALPHAS, ofw: str = "e1641", lang: str = "de") -> dict:
     """ofw: "e1641" (Vorgabe, iterativ verfeinert) oder "doyle" (konstanter Faktor 1,052, unkorrigiert)."""
     if len(convs) < 3:
         raise KinError("Für Isokonversionsverfahren mindestens drei Läufe mit verschiedenen Heizraten laden (ICTAC 2011).")
@@ -237,26 +304,29 @@ def isoconversional(convs: list[dict], alphas=ALPHAS, ofw: str = "e1641") -> dic
             summary[mname] = {"mean": float(Es.mean()), "sd": float(Es.std(ddof=1)) if len(Es) > 1 else 0.0,
                               "min": float(Es.min()), "max": float(Es.max())}
     return {"alphas": [float(a) for a in alphas], "methods": out, "summary": summary, "betas": betas.tolist(),
-            "warnings": checks(convs, summary), "ofw": "doyle" if ofw == "doyle" else "e1641", "t95": t95, "dof": dof}
+            "warnings": checks(convs, summary, lang), "ofw": "doyle" if ofw == "doyle" else "e1641", "t95": t95, "dof": dof}
 
 
-def checks(convs: list[dict], summary: dict) -> list[str]:
+def checks(convs: list[dict], summary: dict, lang: str = "de") -> list[str]:
     w = []
     b = sorted(c["beta"] for c in convs)
     if len(b) < 3:
-        w.append("Weniger als drei Heizraten (ICTAC 2011 empfiehlt drei bis fünf).")
+        w.append(_pick(lang, "Weniger als drei Heizraten (ICTAC 2011 empfiehlt drei bis fünf).", "Fewer than three heating rates (ICTAC 2011 recommends three to five)."))
     if b and b[-1] / max(b[0], 1e-9) < 3:
-        w.append(f"Heizraten liegen eng beieinander ({b[0]:g}–{b[-1]:g} K/min); ein breiterer Bereich macht Eₐ belastbarer (ICTAC 2014).")
+        w.append(_pick(lang, f"Heizraten liegen eng beieinander ({b[0]:g}–{b[-1]:g} K/min); ein breiterer Bereich macht Eₐ belastbarer (ICTAC 2014).",
+                       f"The heating rates are close together ({b[0]:g}–{b[-1]:g} K/min); a wider range makes Eₐ more reliable (ICTAC 2014)."))
     ms = [c.get("m0") for c in convs if c.get("m0")]
     if len(ms) >= 2 and max(ms) / min(ms) > 2:
-        w.append("Probenmassen unterscheiden sich um mehr als den Faktor 2; ICTAC 2014 empfiehlt gleiche, kleine Massen.")
+        w.append(_pick(lang, "Probenmassen unterscheiden sich um mehr als den Faktor 2; ICTAC 2014 empfiehlt gleiche, kleine Massen.", "Sample masses differ by more than a factor of 2; ICTAC 2014 recommends equal, small masses."))
     losses = [c["loss"] for c in convs]
     if max(losses) - min(losses) > 0.1 * max(losses):
-        w.append("Der Massenverlust der Stufe unterscheidet sich zwischen den Läufen um mehr als 10 %; Stufengrenzen prüfen.")
+        w.append(_pick(lang, "Der Massenverlust der Stufe unterscheidet sich zwischen den Läufen um mehr als 10 %; Stufengrenzen prüfen.", "The mass loss of the step differs by more than 10 % between the runs; check the step limits."))
     s = summary.get("friedman") or summary.get("kas")
     if s and s["mean"] > 0 and (s["max"] - s["min"]) > 0.2 * s["mean"]:
-        w.append("Eₐ ändert sich mit dem Umsatz um mehr als 20 % des Mittels: wahrscheinlich mehrstufiger Vorgang; ein einzelnes Eₐ "
-                 "(Kissinger, Coats-Redfern) ist dann nicht aussagekräftig (ICTAC 2011, 2020).")
+        w.append(_pick(lang, "Eₐ ändert sich mit dem Umsatz um mehr als 20 % des Mittels: wahrscheinlich mehrstufiger Vorgang; ein einzelnes Eₐ "
+                       "(Kissinger, Coats-Redfern) ist dann nicht aussagekräftig (ICTAC 2011, 2020).",
+                       "Eₐ changes with conversion by more than 20 % of the mean: probably a multi-step process; a single Eₐ "
+                       "(Kissinger, Coats-Redfern) is then not meaningful (ICTAC 2011, 2020)."))
     return w
 
 
@@ -391,14 +461,18 @@ def lifetime_toop(convs: list[dict], alpha_f: float = 0.05, T_use=None, t_target
     return out
 
 
-def run_all(runs, T_lo: float, T_hi: float, opts: dict | None = None) -> dict:
+def run_all(runs, T_lo: float, T_hi: float, opts: dict | None = None, lang: str = "de") -> dict:
     o = opts or {}
-    convs = [conversion(r, T_lo, T_hi) for r in runs]
-    convs.sort(key=lambda c: c["beta"])
-    res = {"range": [T_lo, T_hi], "runs": [{"name": c["name"], "beta": c["beta"], "loss": c["loss"]} for c in convs],
+    all_convs = [conversion(r, T_lo, T_hi, lang) for r in runs]
+    all_convs.sort(key=lambda c: c["beta"])
+    res = {"range": [T_lo, T_hi], "runs": [{"name": c["name"], "beta": c["beta"], "loss": c["loss"]} for c in all_convs],
            "curves": [{"name": c["name"], "beta": c["beta"], "T": (c["T"] - 273.15)[::max(1, len(c["T"]) // 400)].tolist(),
-                       "a": c["a"][::max(1, len(c["a"]) // 400)].tolist()} for c in convs]}
-    iso = isoconversional(convs, ofw=o.get("ofw") or "e1641")
+                       "a": c["a"][::max(1, len(c["a"]) // 400)].tolist()} for c in all_convs]}
+    convs, rep = merge_replicates(all_convs)           # Wiederholungen derselben Heizrate zu einer Kurve
+    if any(g["n"] > 1 for g in rep):
+        res["replicates"] = rep
+    iso = isoconversional(convs, ofw=o.get("ofw") or "e1641", lang=lang)
+    iso["warnings"] = [w for c in all_convs for w in c.get("warn", [])] + iso["warnings"]
     res["iso"] = iso
     try:
         res["kissinger"] = kissinger(convs)

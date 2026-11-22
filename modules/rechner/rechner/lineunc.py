@@ -16,11 +16,13 @@ gehen als exakte Werte ein (Hinweis an der Zeile).
 """
 from __future__ import annotations
 
+import ast
 import copy
 import math
 import re
 
 import numpy as np
+from labcalc import inlineunits as IU
 from labcalc import uncertainty as UN
 
 from . import expr as E
@@ -320,8 +322,10 @@ def propagate(req, env, sh, q, calc, preps, order, deps, lines, base_vars, funcs
             try:
                 body, name, conv = _body(preps[i]["src"])
                 if body is not None:
+                    # units inside the expression (3 m + 20 cm): same reading as the line itself (labcalc.inlineunits)
+                    body, lits = IU.literalize(body, set(ctx.names) | set(def_at), ctx.angle, lang)
                     node = E.parse(body, callables)
-                    st = {"node": node, "name": name}
+                    st = {"node": node, "name": name, "lits": {k: v["si"] for k, v in lits.items()}}
                     if conv:                                  # -> Einheit: wert = (SI − Nullpunkt)/Faktor
                         tgt, delta = U.split_delta(conv)
                         diff = delta or str(r.get("unit") or "").startswith("Δ")
@@ -351,9 +355,22 @@ def propagate(req, env, sh, q, calc, preps, order, deps, lines, base_vars, funcs
         if any(s is None for s in steps):
             continue
         notes = [T["cards"]] if used_base & card_names else []
+        # own library constants with a standard uncertainty that the chain uses count as inputs (the model is a function,
+        # so labcalc.uncertainty cannot read them from an expression itself)
+        used_all = {a.id for s in steps if s and s.get("node") is not None for a in ast.walk(s["node"]) if isinstance(a, ast.Name)}
+        known = set(def_at) | set(base_in) | {n for x in ins for n in x["names"]} | set(base_vars or {})
+        own = UN.own_constants_among(sorted(used_all), skip=known)
+        own_specs = []
+        for a in own:
+            c = a["c"]
+            src = c.get("source") if isinstance(c.get("source"), dict) else None
+            lab = "uncertainty of the own constant (library)" if lang == "en" else "Unsicherheit der eigenen Konstante (Bibliothek)"
+            own_specs.append({"name": a["name"], "value": a["value"], "unit": a["unit"],
+                              "label": str(c.get("name_en") or c.get("name") or a["name"]) if lang == "en" else str(c.get("name") or a["name"]),
+                              "source": src, "note": "own constant", "parts": [{"kind": "u", "u": a["u_si"], "label": lab, "source": src}]})
 
-        def run(vals, steps=steps, var_ins=var_ins):
-            loc = {}
+        def run(vals, steps=steps, var_ins=var_ins, own=own):
+            loc = {a["name"]: vals[a["name"]] for a in own}
             for x in var_ins:
                 v = x["a"] + x["b"] * vals[x["key"]]
                 for n in x["names"]:
@@ -368,7 +385,7 @@ def propagate(req, env, sh, q, calc, preps, order, deps, lines, base_vars, funcs
                     loc[x["names"][0]] = y
                 else:
                     c = copy.copy(ctx)
-                    c.names = {**ctx.names, **loc}
+                    c.names = {**ctx.names, **loc, **(st.get("lits") or {})}
                     y = E.evaluate(st["node"], c)
                     if st.get("conv"):
                         y = np.asarray(y) * st["conv"][0] + st["conv"][1]
@@ -395,12 +412,15 @@ def propagate(req, env, sh, q, calc, preps, order, deps, lines, base_vars, funcs
         kw = dict(corr=opts.get("corr") or None, p=opts.get("p") or UN.P_DEFAULT, k=opts.get("k") or None, lang=lang,
                   unit=unit, label=str(it.get("src") or r.get("name") or "")[:120],
                   name=r.get("name") or f"l{j + 1}")
-        specs = [x["spec"] for x in ins]
+        specs = [x["spec"] for x in ins] + own_specs
         try:
             res = UN.evaluate(model, specs, method, **kw)
         except (UN.UncError, E.CalcError, U.UnitError, ValueError, TypeError, ZeroDivisionError, OverflowError) as e:
             r["unc_error"] = str(e)
             continue
+        if own:
+            res["own_constants"] = [{"name": a["name"], "value": a["value"], "u": a["u"], "unit": a["unit_u"], "u_si": a["u_si"]} for a in own]
+            res.setdefault("note_texts", []).append(UN.constant_note(res["own_constants"], lang))
         r["unc"] = res
         r["text_pm"] = res.get("text")
         if notes:

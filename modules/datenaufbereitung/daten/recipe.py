@@ -459,7 +459,7 @@ def extract(sh: Sheet, steps, sheet_name: str | None = None) -> dict:
     w = blocks[0][3] - blocks[0][1] + 1
     roles = {j: L["roles"].get(j, {"role": ""}) for j in range(w)}
     keep = [j for j in range(w) if roles[j]["role"] != "ignore"]
-    per_block = []
+    per_block, srcs = [], []                         # srcs: line of the sheet of every data row, per block
     skipped_empty = 0
     for bi, (l0, s0, l1, s1, label) in enumerate(blocks):
         shift_l = l0 - blocks[0][0]                      # header, units and skipped lines move with the block
@@ -523,14 +523,17 @@ def extract(sh: Sheet, steps, sheet_name: str | None = None) -> dict:
                 empty &= ~np.isfinite(c["values"]) & np.array([i not in c["raw"] for i in range(n)])
             else:
                 empty &= np.array([not str(x) for x in c["values"]])
+        src = np.array(lines, dtype=int)
         if empty.any():
             skipped_empty += int(empty.sum())
             keep_i = np.where(~empty)[0]
+            src = src[keep_i]
             remap = {int(o): k for k, o in enumerate(keep_i)}
             for c in cols:
                 c["values"] = c["values"][keep_i]
                 c["raw"] = {remap[i]: t for i, t in c["raw"].items() if i in remap}
         per_block.append((label, cols))
+        srcs.append(src)
         marks.append({"kind": "data", "range": v.range(l0, s0, l1, s1)})
         for h in L["header"]:
             marks.append({"kind": "header", "range": v.range(h + shift_l, s0, h + shift_l, s1)})
@@ -608,6 +611,9 @@ def extract(sh: Sheet, steps, sheet_name: str | None = None) -> dict:
     if L["wide"]:
         out_cols, nrows = _wide(out_cols, L["wide"], v, L, blocks, notes)
     out_cols = _resolve(out_cols, L, conditions, notes)
+    source = None                                    # where every row came from (option "source row" of the dataset)
+    if not L["wide"] and srcs and sum(len(s) for s in srcs) == nrows:
+        source = {"name": "Quellspalte" if v.T else "Quellzeile", "values": np.concatenate(srcs).astype(float) + 1}
     # keys and uncertainty links
     taken: set = set()
     by_j = {}
@@ -639,7 +645,7 @@ def extract(sh: Sheet, steps, sheet_name: str | None = None) -> dict:
                 notes.append(f"GEKÜRZT: {what} in „{c['name']}“ – nur die ersten {MAX_CELL_FLAGS} von {n} Zellen "
                              f"werden im Datensatz markiert (die Werte selbst bleiben vollständig)")
     return {"columns": out_cols, "rows": nrows, "conditions": conditions, "notes": notes, "marks": marks,
-            "blocks": len(per_block), "layout": _layout_json(L), "truncations": truncations}
+            "blocks": len(per_block), "layout": _layout_json(L), "truncations": truncations, "source": source}
 
 
 def _fmt(x) -> str:
@@ -836,8 +842,10 @@ def unit_problem(unit: str) -> str | None:
     return None
 
 
-def to_dataset(tbl: dict, title: str, files: list[dict], steps, module_version: str):
-    """Table → checked dataset. Unknown units are refused (labdataset), never guessed."""
+def to_dataset(tbl: dict, title: str, files: list[dict], steps, module_version: str, source_row: bool = False):
+    """Table → checked dataset. Unknown units are refused (labdataset), never guessed. `source_row`: a last column
+    "Quellzeile" holds the row of the sheet every data row was read from (it survives sorting, filtering and trimming
+    of derived datasets; not possible for tables made by "wide → long")."""
     cols = []
     for c in tbl["columns"]:
         rec = {"key": c["key"], "name": c["name"], "unit": c["unit"] if c["dtype"] == "number" else "",
@@ -851,6 +859,11 @@ def to_dataset(tbl: dict, title: str, files: list[dict], steps, module_version: 
             rec["note"] = f"Zeit seit {c['elapsed']}" + ("" if c.get("tz") == "utc" else
                                                          " (Ortszeit ohne Zeitzone, keine Sommerzeit-Korrektur)")
         cols.append(rec)
+    if source_row and tbl.get("source"):
+        sk = DS.safe_key(tbl["source"]["name"], [c["key"] for c in cols])
+        cols.append({"key": sk, "name": tbl["source"]["name"], "unit": "", "dtype": "number", "role": "",
+                     "cells": "Zeile im Quellblatt" if tbl["source"]["name"] == "Quellzeile" else "Spalte im Quellblatt",
+                     "values": tbl["source"]["values"]})
     uprops = {c["key"]: c["u_props"] for c in tbl["columns"] if c.get("u_props")}
     for c in tbl["columns"]:                        # uncertainty column: the measured column points to it ("u")
         if c.get("role") == "uncertainty" and c.get("of"):

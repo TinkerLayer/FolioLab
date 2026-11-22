@@ -23,7 +23,7 @@ def rows(r: Result):
     t0 = r.t0 + p.t_fine[0]  # Dehnung ab Fusspunkt, in der Setzphase negativ
     for i in range(p.n_total):
         sigma = p.force_abs[i] / a0 if a0 else None
-        eps = (p.t_fine[i] - t0) * v / l0 * 100 if (v and l0) else None
+        eps = (float(r.strain[i]) * 100 if (r.strain is not None and i < len(r.strain)) else (p.t_fine[i] - t0) * v / l0 * 100) if (v and l0) else None
         yield [str(i), p.timestamps[i].strftime("%d.%m.%Y %H:%M:%S"), _n(p.t_coarse[i], 0),
                _n(p.t_fine[i], 4), _n(p.force_raw[i], 3), _n(p.force_abs[i], 3),
                _n(sigma, 3) if sigma is not None else "", _n(eps, 4) if eps is not None else "",
@@ -45,5 +45,6 @@ def write_notes(r: Result, folder: Path) -> Path:
     lines = [f"Hinweise zur Auswertung {r.name}", ""]
     for w in r.warnings:
         lines.append(f"[{w['code']}] {w['text']}")
-    path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8-sig")
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+        fh.write("\r\n".join(lines) + "\r\n")
     return path

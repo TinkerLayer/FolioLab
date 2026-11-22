@@ -295,7 +295,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([x["name"] for x in j["items"]], ["mappe"])
 
     def test_page_and_assets(self):
-        for p in ("/", "/labui.js", "/laboverview.js", "/api/meta"):
+        for p in ("/", "/labui.js", "/laboverview.js", "/labimport.js", "/api/meta"):     # labimport.js: served since all lab*.js are
             with urllib.request.urlopen(self.base + p, timeout=30) as r:
                 self.assertEqual(r.status, 200)
         meta = json.loads(urllib.request.urlopen(self.base + "/api/meta", timeout=30).read())

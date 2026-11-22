@@ -1,6 +1,8 @@
 {
   "name": "Presentation (Beamer)",
   "description": "Slides with images, a plot, columns and overlays.",
+  "name_de": "Präsentation (Beamer)",
+  "description_de": "Folien mit Bildern, einem Diagramm, Spalten und Überblendungen.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 7,

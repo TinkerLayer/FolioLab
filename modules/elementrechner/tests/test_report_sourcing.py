@@ -42,10 +42,13 @@ class Declared(unittest.TestCase):
         self.assertEqual([n.lineno for n in calls if not any(k.arg == "steps" for k in n.keywords)], [])
 
     def test_no_methods_text(self):
-        """If the module gets a methods text, its pieces must name real steps instead of []."""
-        src = (ROOT / "elementrechner" / "bundle.py").read_text(encoding="utf-8")
-        self.assertNotIn(".add_methods(", src)
-
+        """The only methods text is the one that names a chosen measuring device: it has no steps of its own, so no piece
+        needs it. If the module gets a real methods text, its pieces must name real steps instead of []."""
+        tree = ast.parse((ROOT / "elementrechner" / "bundle.py").read_text(encoding="utf-8"))
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                 and n.func.attr == "add_methods"]
+        for n in calls:
+            self.assertTrue(isinstance(n.args[0], ast.List) and not n.args[0].elts, n.lineno)
 
 @skip_unless('pka', 'srd46', 'asd', 'burcat')
 class Bundles(unittest.TestCase):

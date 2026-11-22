@@ -50,7 +50,7 @@ main > * { min-width: 0; }
 .panel h2:first-child { margin-top: 0; }
 label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
 input[type=text], input[type=number], select, textarea { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 /* Messunsicherheit: kleiner ±-Knopf (labunc.js) neben dem Eingabefeld */
 .lu-wrap { display: flex; align-items: center; gap: 2px; }
 .lu-wrap > input { flex: 1; min-width: 0; }
@@ -103,10 +103,11 @@ tr.clk { cursor: pointer; }
 .status-k { color: var(--m-yield); font-weight: 600; }
 .status-z { color: var(--warn-ink); }
 .status-x { color: var(--muted); }
+#drop.on { display: flex; }
 #drop { position: fixed; inset: 0; background: rgba(26,115,232,.18); border: 3px dashed var(--accent); display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 50; }
 #empty { padding: 50px 20px; text-align: center; color: var(--muted); }
 #empty .big { font-size: 18px; color: var(--ink); margin-bottom: 8px; }
-.devgrid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12.5px; }
+.devgrid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; font-size: 12.5px; }
 .devgrid div:nth-child(odd) { color: var(--muted); }
 .flex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .msg { font-size: 13px; }
@@ -147,8 +148,8 @@ dialog textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12.
 /* UR: Dialog auf eine Höhe gezogen: der Inhalt wächst mit statt bei 70vh zu enden */
 dialog.lab-rs[style*="height"] > form { display: flex; flex-direction: column; height: 100%; }
 dialog.lab-rs[style*="height"] .body { flex: 1; min-height: 0; max-height: none; }
-.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.row4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .vars { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .vars button { padding: 1px 7px; font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
 .eqlist .it, .ownlist .it { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -178,7 +179,7 @@ body.lov-board header .lov-only { display: block; flex: 1; }
 #outRoot, #exportMsg { overflow-wrap: anywhere; }   /* lange Ordnerpfade ohne Leerzeichen sprengten schmale Fenster */
 @media (max-width: 900px) {
   main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }   /* UI-08: 1fr wuchs mit breiten Tabellen über 375 px hinaus */
-  .row3, .row4 { grid-template-columns: 1fr 1fr; }
+  .row3, .row4 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 </style>
 </head>
@@ -187,7 +188,7 @@ body.lov-board header .lov-only { display: block; flex: 1; }
   <h1 class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16h18"/><path d="M6 18l3.5-9c1.5-3 5-3.6 7.5-2l2 3.5"/></svg><span data-i18n="zv.title">FLPS Auswertung</span></h1>
   <span id="crumbs"></span>
   <button class="primary" id="openBtn" data-lov-detail data-i18n="zv.open">Datei öffnen …</button>
-  <input type="file" id="fileIn" accept=".flps" multiple hidden>
+  <input type="file" id="fileIn" accept=".flps,.csv,.tsv,.txt" multiple hidden>
   <span class="small" id="envName" hidden></span>
   <div class="chips" id="chips" data-lov-detail></div>
   <span class="hsp lov-only"></span>
@@ -204,93 +205,93 @@ body.lov-board header .lov-only { display: block; flex: 1; }
   <span id="langSw"></span>
   <button id="themeBtn" data-i18n-title="zv.theme" title="Hell / Dunkel">◐</button>
 </header>
-<div id="drop">.flps Dateien hier ablegen</div>
+<div id="drop" data-i18n="zv.drop">.flps Dateien hier ablegen</div>
 
 <main>
   <aside class="panel" id="mask" data-size-col="side">
-    <h2>Probengeometrie</h2>
+    <h2 data-i18n="zv.h_geo">Probengeometrie</h2>
     <div class="seg" id="modeSeg" role="group" aria-label="Abmessungen">
-      <button type="button" data-mode="norm">Normprobe</button>
-      <button type="button" data-mode="manuell">Manuell</button>
+      <button data-i18n="zv.norm" type="button" data-mode="norm">Normprobe</button>
+      <button data-i18n="zv.manual" type="button" data-mode="manuell">Manuell</button>
     </div>
     <div id="normBox">
-      <label for="shape">Normprobe</label>
+      <label data-i18n="zv.norm" for="shape">Normprobe</label>
       <select id="shape"></select>
       <div class="small" id="shapeNote"></div>
     </div>
     <div id="manualBox" hidden>
-      <label>Querschnitt</label>
+      <label data-i18n="zv.section">Querschnitt</label>
       <div class="radio" id="sectionRadio">
-        <label><input type="radio" name="section" value="rechteckig" checked> rechteckig</label>
-        <label><input type="radio" name="section" value="rund"> rund</label>
-        <label><input type="radio" name="section" value="rohr"> Rohr</label>
+        <label><input type="radio" name="section" value="rechteckig" checked> <span data-i18n="zv.s_rect">rechteckig</span></label>
+        <label><input type="radio" name="section" value="rund"> <span data-i18n="zv.s_round">rund</span></label>
+        <label><input type="radio" name="section" value="rohr"> <span data-i18n="zv.s_tube">Rohr</span></label>
       </div>
     </div>
     <div class="row2" id="rectFields">
-      <div><label for="width_mm">Stegbreite b [mm]</label><input id="width_mm" data-k="width_mm" type="text" inputmode="decimal"></div>
-      <div><label for="thickness_mm">Dicke [mm]</label><input id="thickness_mm" data-k="thickness_mm" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_b" for="width_mm">Stegbreite b [mm]</label><input id="width_mm" data-k="width_mm" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_h" for="thickness_mm">Dicke [mm]</label><input id="thickness_mm" data-k="thickness_mm" type="text" inputmode="decimal"></div>
     </div>
     <div id="roundFields" hidden>
-      <label for="diameter_mm">Durchmesser d [mm]</label><input id="diameter_mm" data-k="diameter_mm" type="text" inputmode="decimal">
+      <label data-i18n="zv.l_d" for="diameter_mm">Durchmesser d [mm]</label><input id="diameter_mm" data-k="diameter_mm" type="text" inputmode="decimal">
     </div>
     <div class="row2" id="tubeFields" hidden>
-      <div><label for="outer_d_mm">Aussen-Ø D [mm]</label><input id="outer_d_mm" data-k="outer_d_mm" type="text" inputmode="decimal"></div>
-      <div><label for="wall_mm">Wanddicke t [mm]</label><input id="wall_mm" data-k="wall_mm" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_D" for="outer_d_mm">Aussen-Ø D [mm]</label><input id="outer_d_mm" data-k="outer_d_mm" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_t" for="wall_mm">Wanddicke t [mm]</label><input id="wall_mm" data-k="wall_mm" type="text" inputmode="decimal"></div>
     </div>
     <div class="small" id="hHint"></div>
     <div class="sketch" id="sketch" data-size-h="sketch"></div>
     <div class="a0box">
-      <label for="a0" style="margin-top:0">Querschnittsfläche A₀ [mm²]</label>
-      <input id="a0" type="text" inputmode="decimal" placeholder="fehlt">
-      <div class="src"><span id="a0src">fehlt: Auswertung nur in Kraft</span><button id="a0reset" hidden>aus Geometrie</button></div>
+      <label for="a0" style="margin-top:0" data-i18n="zv.l_a0">Querschnittsfläche A₀ [mm²]</label>
+      <input id="a0" type="text" inputmode="decimal" placeholder="fehlt" data-i18n-placeholder="zv.ph_a0">
+      <div class="src"><span id="a0src">fehlt: Auswertung nur in Kraft</span><button data-i18n="zv.a0_reset" id="a0reset" hidden>aus Geometrie</button></div>
     </div>
-    <label for="l0_mm">Messlänge L₀ [mm]</label><input id="l0_mm" data-k="l0_mm" type="text" inputmode="decimal">
+    <label data-i18n="zv.l_l0" for="l0_mm">Messlänge L₀ [mm]</label><input id="l0_mm" data-k="l0_mm" type="text" inputmode="decimal">
 
-    <h2>Prüfbedingungen</h2>
-    <label for="speed_mm_min">Vorschubgeschwindigkeit v [mm/min]</label>
-    <input id="speed_mm_min" data-k="speed_mm_min" type="text" inputmode="decimal" placeholder="leer: keine Dehnung, kein Modul">
-    <label for="displacement_source">Weg gemessen</label>
+    <h2 data-i18n="zv.h_cond">Prüfbedingungen</h2>
+    <label data-i18n="zv.l_v" for="speed_mm_min">Vorschubgeschwindigkeit v [mm/min]</label>
+    <input id="speed_mm_min" data-k="speed_mm_min" type="text" inputmode="decimal" placeholder="leer: keine Dehnung, kein Modul" data-i18n-placeholder="zv.ph_v">
+    <label data-i18n="zv.l_src" for="displacement_source">Weg gemessen</label>
     <select id="displacement_source" data-k="displacement_source">
-      <option value="">nicht angegeben</option>
-      <option value="probe">an der Probe</option>
-      <option value="traverse">aus dem Traversenweg</option>
+      <option data-i18n="zv.o_src_u" value="">nicht angegeben</option>
+      <option data-i18n="zv.o_src_p" value="probe">an der Probe</option>
+      <option data-i18n="zv.o_src_t" value="traverse">aus dem Traversenweg</option>
     </select>
 
     <h2 data-i18n="zv.h_mat">Werkstoff</h2>
     <div class="row2">
-      <div><label for="material">Bezeichnung (Freitext)</label><input id="material" data-k="material" type="text" placeholder="sonst Referenz"></div>
-      <div><label for="batch">Charge</label><input id="batch" data-k="batch" type="text"></div>
+      <div><label data-i18n="zv.l_mat" for="material">Bezeichnung (Freitext)</label><input id="material" data-k="material" type="text" placeholder="sonst Referenz" data-i18n-placeholder="zv.ph_mat"></div>
+      <div><label data-i18n="zv.l_batch" for="batch">Charge</label><input id="batch" data-k="batch" type="text"></div>
     </div>
     <!-- UI-08: Referenzwerkstoff, eigene Werkstoffe und Vergleichsgruppe auf Abruf; der Titel nennt die gewählte Referenz -->
     <details class="lab-fold" data-fold="ref"><summary><span data-i18n="zv.f_ref">Referenz und Vergleich</span> <span class="small" id="refSum"></span></summary>
-    <label for="material_ref">Referenzwerkstoff (Sollwerte aus der Datenbank)</label>
+    <label data-i18n="zv.l_ref" for="material_ref">Referenzwerkstoff (Sollwerte aus der Datenbank)</label>
     <select id="material_ref"></select>
     <div class="refinfo" id="refInfo"></div>
     <div class="btnrow">
-      <button type="button" id="ownNewBtn" title="Werkstoff mit eigenen Kennwerten (z. B. aus einem Paper oder Datenblatt) und Quelle anlegen">Eigener Werkstoff …</button>
-      <button type="button" id="ownManageBtn" title="Eigene Werkstoffe bearbeiten, löschen, importieren und exportieren">Verwalten …</button>
+      <button data-i18n="zv.b_own" type="button" id="ownNewBtn" data-i18n-title="zv.b_own_t" title="Werkstoff mit eigenen Kennwerten (z. B. aus einem Paper oder Datenblatt) und Quelle anlegen">Eigener Werkstoff …</button>
+      <button data-i18n="zv.b_ownm" type="button" id="ownManageBtn" data-i18n-title="zv.b_ownm_t" title="Eigene Werkstoffe bearbeiten, löschen, importieren und exportieren">Verwalten …</button>
     </div>
-    <label for="compare_group">Vergleichsgruppe der Rangliste</label>
+    <label data-i18n="zv.l_grp" for="compare_group">Vergleichsgruppe der Rangliste</label>
     <select id="compare_group"></select>
-    <label for="extraSel">Zusätzlich im Werkstofffeld zeigen</label>
+    <label data-i18n="zv.l_extra" for="extraSel">Zusätzlich im Werkstofffeld zeigen</label>
     <select id="extraSel"></select>
     <div class="xlist" id="extraList"></div>
     </details>
     <details class="lab-fold" data-fold="meta"><summary><span data-i18n="zv.f_meta">Prüfer und Bemerkung</span> <span class="small" id="metaSum"></span></summary>
-    <label for="operator">Prüfer</label><input id="operator" data-k="operator" type="text">
-    <label for="remark">Bemerkung</label><input id="remark" data-k="remark" type="text">
+    <label data-i18n="zv.l_op" for="operator">Prüfer</label><input id="operator" data-k="operator" type="text">
+    <label data-i18n="zv.l_rem" for="remark">Bemerkung</label><input id="remark" data-k="remark" type="text">
     </details>
 
     <h2 data-i18n="zv.h_par">Auswerteparameter</h2>
-    <label for="elastic_plastic" title="Automatisch: keine Einteilung, wenn die Kurve mindestens 2 Lastspitzen hat (Seil, Faserbündel, Verbund: Teile versagen nacheinander)">Elastisch/plastisch einteilen</label>
+    <label data-i18n="zv.l_ep" for="elastic_plastic" data-i18n-title="zv.l_ep_t" title="Automatisch: keine Einteilung, wenn die Kurve mindestens 2 Lastspitzen hat (Seil, Faserbündel, Verbund: Teile versagen nacheinander)">Elastisch/plastisch einteilen</label>
     <select id="elastic_plastic" data-k="elastic_plastic">
-      <option value="auto">Automatisch (nicht bei mehreren Lastspitzen)</option>
-      <option value="ein">Ein (mit Fliessbeginn)</option>
-      <option value="aus">Aus (Anstieg, Lastspitzen, Abfall)</option>
+      <option data-i18n="zv.ep_auto" value="auto">Automatisch (nicht bei mehreren Lastspitzen)</option>
+      <option data-i18n="zv.ep_on" value="ein">Ein (mit Fliessbeginn)</option>
+      <option data-i18n="zv.ep_off" value="aus">Aus (Anstieg, Lastspitzen, Abfall)</option>
     </select>
     <div class="small" id="epState"></div>
     <div id="yieldBox">
-    <label>Schwelle des Fliessbeginns (Festlegung, keine Norm)</label>
+    <label data-i18n="zv.l_thr">Schwelle des Fliessbeginns (Festlegung, keine Norm)</label>
     <div class="slider">
       <input type="range" id="yieldSlider" min="0" max="3" step="1" value="2">
       <div class="ticks"><span>0,5 %</span><span>1 %</span><span>2 %</span><span>5 %</span></div>
@@ -299,29 +300,29 @@ body.lov-board header .lov-only { display: block; flex: 1; }
     </div>
     <details class="lab-fold" data-fold="params"><summary data-i18n="zv.f_par">Fenster, Toleranz, Bruch- und Halteschwellen</summary>
     <div class="row2">
-      <div><label for="slope_window_s">Fenster Steigung [s]</label><input id="slope_window_s" data-k="slope_window_s" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_win" for="slope_window_s">Fenster Steigung [s]</label><input id="slope_window_s" data-k="slope_window_s" type="text" inputmode="decimal"></div>
       <div><label for="tol" id="tolLabel">Toleranz Fitfenster [N]</label><input id="tol" type="text" inputmode="decimal"></div>
     </div>
     <div class="row2">
-      <div><label for="break_upper">Bruch oben [% von Fmax]</label><input id="break_upper" data-k="break_upper" data-scale="100" type="text" inputmode="decimal"></div>
-      <div><label for="break_lower">Bruch unten [% von Fmax]</label><input id="break_lower" data-k="break_lower" data-scale="100" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_bu" for="break_upper">Bruch oben [% von Fmax]</label><input id="break_upper" data-k="break_upper" data-scale="100" type="text" inputmode="decimal"></div>
+      <div><label data-i18n="zv.l_bl" for="break_lower">Bruch unten [% von Fmax]</label><input id="break_lower" data-k="break_lower" data-scale="100" type="text" inputmode="decimal"></div>
     </div>
-    <label for="hold_threshold">Haltezeitschwelle [% von Fmax]</label>
+    <label data-i18n="zv.l_hold" for="hold_threshold">Haltezeitschwelle [% von Fmax]</label>
     <input id="hold_threshold" data-k="hold_threshold" data-scale="100" type="text" inputmode="decimal">
     </details>
 
     <h2 data-i18n="zv.h_out">Ausgaben</h2>
     <div class="flex">
-      <button class="primary" id="exportBtn" disabled>Ausgaben schreiben</button>
-      <button id="exportAllBtn" disabled>alle Messungen</button>
+      <button data-i18n="zv.b_export" class="primary" id="exportBtn" disabled>Ausgaben schreiben</button>
+      <button data-i18n="zv.b_exportall" id="exportAllBtn" disabled>alle Messungen</button>
     </div>
-    <div class="small" style="margin-top:4px">Je Messung: CSV, Excel, 4 Bilder, Datenblatt, Bildanhang und grafischer Bericht (_Bericht.pdf).</div>
+    <div data-i18n="zv.t_export" class="small" style="margin-top:4px">Je Messung: CSV, Excel, 4 Bilder, Datenblatt, Bildanhang und grafischer Bericht (_Bericht.pdf).</div>
     <div class="flex" style="margin-top:6px">
-      <button id="cmpReportBtn" disabled title="Alle geladenen Messungen in einem grafischen Vergleichsbericht">Vergleichsbericht</button>
-      <button id="copyBtn" disabled title="Geometrie, Werkstoff und Prüfbedingungen der gewählten Messung auf alle übrigen übertragen">Eingaben auf alle übertragen</button>
+      <button data-i18n="zv.b_cmp" id="cmpReportBtn" disabled title="Alle geladenen Messungen in einem grafischen Vergleichsbericht" data-i18n-title="zv.b_cmp_t">Vergleichsbericht</button>
+      <button data-i18n="zv.b_copy" id="copyBtn" disabled title="Geometrie, Werkstoff und Prüfbedingungen der gewählten Messung auf alle übrigen übertragen" data-i18n-title="zv.b_copy_t">Eingaben auf alle übertragen</button>
     </div>
     <div class="flex" style="margin-top:6px" id="labRow" hidden>
-      <button class="primary" id="labBtn" disabled title="Abbildungen, Tabellen, Kennwerte, Messdaten und Quellen in einen Folio Lab Bericht übernehmen">Zum Bericht …</button>
+      <button class="primary" id="labBtn" disabled title="Abbildungen, Tabellen, Kennwerte, Messdaten und Quellen in einen Folio Lab Bericht übernehmen" data-i18n-title="zv.b_lab_t" data-i18n="zv.b_lab">Zum Bericht …</button>
     </div>
     <div class="msg" id="exportMsg"></div>
     <div class="small" id="outRoot"></div>
@@ -333,15 +334,17 @@ body.lov-board header .lov-only { display: block; flex: 1; }
         <button data-tab="verlauf" class="on" data-i18n="zv.tab_verlauf">Verlauf</button>
         <button data-tab="linear" data-i18n="zv.tab_linear">Linearer Abschnitt</button>
         <button data-tab="feld" data-i18n="zv.tab_feld">Werkstofffeld</button>
+        <button data-tab="wahr" data-i18n="zv.tab_wahr">Wahre Kurve</button>
         <button type="button" id="tabMore" class="more" aria-haspopup="menu" data-i18n="zv.tab_more">Mehr ▾</button>
         <span class="sp"></span>
-        <span class="small" id="xaxisSel">x-Achse:
-          <label style="display:inline"><input type="radio" name="xaxis" value="t" checked> Zeit</label>
-          <label style="display:inline"><input type="radio" name="xaxis" value="eps" id="xEps"> Dehnung</label>
+        <span class="btnrow" style="margin:0 8px 0 0"><button type="button" id="plotPng" class="small" data-i18n-title="zv.png_t" title="Diagramm als PNG speichern">PNG</button><button type="button" id="plotSvg" class="small" data-i18n-title="zv.svg_t" title="Diagramm als SVG speichern">SVG</button><button type="button" id="plotReset" class="small" data-i18n-title="zv.zoom_t" title="Ausschnitt zurücksetzen (Taste 0)">⤢</button></span>
+        <span class="small" id="xaxisSel"><span data-i18n="zv.xaxis">x-Achse:</span>
+          <label style="display:inline"><input type="radio" name="xaxis" value="t" checked> <span data-i18n="zv.q_time_c">Zeit</span></label>
+          <label style="display:inline"><input type="radio" name="xaxis" value="eps" id="xEps"> <span data-i18n="zv.q_strain_c">Dehnung</span></label>
         </span>
       </div>
       <div class="chartwrap fitwrap" id="chartwrap" data-size-h="plot">
-        <div id="empty"><div class="big">Keine Messung geladen</div>.flps Datei hierher ziehen oder über „Datei öffnen …“ wählen. Mehrere Dateien werden übereinander dargestellt.</div>
+        <div id="empty"><div class="big" data-i18n="zv.none_loaded">Keine Messung geladen</div><span data-i18n="zv.none_hint">.flps oder CSV Datei hierher ziehen oder über „Datei öffnen …“ wählen. Mehrere Dateien werden übereinander dargestellt.</span></div>
         <svg class="plot" id="plot" viewBox="0 0 900 460" hidden></svg>
         <div class="tip" id="tip"></div>
       </div>
@@ -351,7 +354,7 @@ body.lov-board header .lov-only { display: block; flex: 1; }
     <div class="panel">
       <h2 data-i18n="zv.h_kv">Kennwerte</h2>
       <div class="tablewrap"><table id="kvTable"></table></div>
-      <details><summary>Linearer Abschnitt und Fliessbeginn je Schwelle</summary><div class="tablewrap"><table id="fitTable"></table></div></details>
+      <details class="lab-fold" data-fold="fit"><summary data-i18n="zv.f_fit">Linearer Abschnitt und Fliessbeginn je Schwelle</summary><div class="tablewrap"><table id="fitTable"></table></div></details>
     </div>
 
     <!-- Messunsicherheit: ± an den Eingaben der Maske, hier Verfahren, Messmittelklassen und Budgets (auf Abruf) -->
@@ -376,8 +379,8 @@ body.lov-board header .lov-only { display: block; flex: 1; }
     <div class="panel" id="pkPanel" hidden>
       <details class="lab-fold ph" data-fold="pk"><summary><span data-i18n="zv.f_pk">Lastspitzen</span> <span class="small" id="pkSum"></span></summary>
       <div class="row2" style="max-width:520px">
-        <div><label for="peak_drop_frac">Mindestabfall nach einer Spitze [% von Fmax]</label><input id="peak_drop_frac" data-k="peak_drop_frac" data-scale="100" type="text" inputmode="decimal"></div>
-        <div><label for="pkExcl">Nicht im Ausgleich (Nr.)</label><input id="pkExcl" type="text" placeholder="z. B. 1, 2"></div>
+        <div><label for="peak_drop_frac" data-i18n="zv.l_pkd">Mindestabfall nach einer Spitze [% von Fmax]</label><input id="peak_drop_frac" data-k="peak_drop_frac" data-scale="100" type="text" inputmode="decimal"></div>
+        <div><label for="pkExcl" data-i18n="zv.l_pkx">Nicht im Ausgleich (Nr.)</label><input id="pkExcl" type="text" placeholder="z. B. 1, 2" data-i18n-placeholder="zv.ph_pkx"></div>
       </div>
       <div class="small" id="pkInfo" style="margin:6px 0"></div>
       <div class="tablewrap"><table id="pkTable"></table></div>
@@ -391,15 +394,15 @@ body.lov-board header .lov-only { display: block; flex: 1; }
       <details class="lab-fold ph" data-fold="eq"><summary><span data-i18n="zv.f_eq">Eigene Gleichungen</span> <span class="small" id="eqSum"></span></summary>
       <div id="eqTaken" hidden></div>
       <div class="tablewrap" id="eqRes"></div>
-      <details><summary>Gleichungen und Variablen</summary>
+      <details class="lab-fold" data-fold="eqlist"><summary data-i18n="zv.f_eqlist">Gleichungen und Variablen</summary>
         <div class="eqlist" id="eqList"></div>
-        <div class="small" style="margin-top:8px">Variablen der gewählten Messung (Klick kopiert den Namen):</div>
+        <div data-i18n="zv.t_vars" class="small" style="margin-top:8px">Variablen der gewählten Messung (Klick kopiert den Namen):</div>
         <div class="vars" id="eqVars"></div>
       </details>
       <div class="btnrow">
-        <button type="button" id="eqNewBtn">Neue Gleichung …</button>
-        <button type="button" id="eqImpBtn">Importieren …</button>
-        <button type="button" id="eqExpBtn">Exportieren</button>
+        <button data-i18n="zv.b_eqnew" type="button" id="eqNewBtn">Neue Gleichung …</button>
+        <button data-i18n="zv.b_eqimp" type="button" id="eqImpBtn">Importieren …</button>
+        <button data-i18n="zv.b_eqexp" type="button" id="eqExpBtn">Exportieren</button>
       </div>
       </details>
     </div>
@@ -420,28 +423,30 @@ body.lov-board header .lov-only { display: block; flex: 1; }
   </section>
 </main>
 
-<dialog id="dlg"><form method="dialog"><h3 id="dlgTitle"></h3><div class="body" id="dlgBody"></div><div class="err" id="dlgErr"></div><div class="foot" id="dlgFoot"></div></form></dialog>
-<input type="file" id="jsonIn" accept=".json,application/json" hidden>
 
 <!-- Folio Lab SDK: nur vorhanden, wenn die App über den Folio Lab Hub läuft -->
 <script src="/lab/sdk.js"></script>
-<!-- Gemeinsames Quellenformular (vom Modulserver ausgeliefert, relativ: läuft eigenständig und im Hub) -->
+<!-- Gemeinsame Bausteine (vom Modulserver ausgeliefert, relativ: läuft eigenständig und im Hub); Reihenfolge wie in docs/MODULES.md -->
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
+<script src="labplot.js"></script>
 <script src="labref.js"></script>
 <script src="labenv.js"></script>
 <script src="labindex.js"></script>
-<script src="labui.js"></script>
 <script src="labboard.js"></script>
 <script src="laboverview.js"></script>
 <script src="labimport.js"></script>
 <script src="labunc.js"></script>
-<script>/* Rückfall: Modulserver älter als die Seite (vor einer Aktualisierung gestartet) liefert labenv.js/labindex.js nicht.
-   Die Seite arbeitet dann ohne Umgebungen und Projektindex weiter und meldet, dass ein Neustart nötig ist. */
-(function (g) {
-  const msg = "Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.";
-  if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg, true) }) };
-  const no = (a, t) => { t(msg, true); return Promise.resolve(null); };
-  if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
-})(window);</script>
+<script>/* Modulserver älter als die Seite (vor einer Aktualisierung gestartet): ein Hinweis, dann hält die Seite an. */
+if (!window.LabCore || !window.LabDialog || !window.LabEnv || !window.LabIndex) {
+  if (window.LabUI && LabUI.staleBanner) LabUI.staleBanner();
+  throw new Error("Modulserver älter als die Seite / module server older than this page");
+}</script>
+<script src="static/zvtools.js"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -449,27 +454,22 @@ const $ = (s) => document.querySelector(s);
 const FILE_COLORS = ["#9334e6", "#007b83", "#b06000", "#3949ab", "#c2185b", "#2e7d32"];
 // zusätzlich eingeblendete Werkstoffe (wie im Bericht, flps/export/charts.py EXTRA_COLORS)
 const EXTRA_COLORS = ["#188038", "#e37400", "#a142f4", "#12b5cb", "#c5221f", "#795548", "#f538a0", "#5f6368"];
-const PHASES = ["Setzen", "elastisch", "plastisch", "Abfall (Einschnürung nicht belegt)", "Bruch", "nach Bruch", "Anstieg", "Lastspitzen"];
+const PHASE_NAMES = [["Setzen", "settling"], ["elastisch", "elastic"], ["plastisch", "plastic"], ["Abfall (Einschnürung nicht belegt)", "drop (necking not proven)"], ["Bruch", "fracture"], ["nach Bruch", "after fracture"], ["Anstieg", "rise"], ["Lastspitzen", "load peaks"]];
+const PHASES = new Proxy([], { get: (_t, i) => (/^\d+$/.test(String(i)) && PHASE_NAMES[+i] ? L(...PHASE_NAMES[+i]) : undefined) });   // Sprache zur Laufzeit
 const PHASE_ORDER = [0, 1, 2, 6, 7, 3];                                // Reihenfolge auf der Kurve (wie analyse.PHASE_ORDER)
 let META = null;
 const ENVELOPES = {}, ENVS_DONE = {};   // Hüllkurven je Werkstoffgruppe (nicht mit window.ENVS, den Umgebungen, verwechseln)
 const S = { files: [], sel: -1, tab: "verlauf", xaxis: "t", eqs: [], eqOn: null };
 
 // ---------- Zahlen ----------
-function f(v, nd = 1, unit = "") {
+const { L, esc } = LabCore;
+function f(v, nd = 1, unit = "") {                       // Zahl mit Dezimalkomma (DE) bzw. -punkt (EN)
   if (v === null || v === undefined || !isFinite(v)) return "–";
-  const s = Number(v).toFixed(nd).replace(".", ",").replace("-", "−");
+  const s = LabCore.num.fmt(Number(v), { dec: nd, minus: true });
   return unit ? s + " " + unit : s;
 }
-function num(s) {
-  if (s === null || s === undefined) return null;
-  s = String(s).trim().replace(",", ".");
-  if (s === "") return null;
-  const v = parseFloat(s);
-  return isFinite(v) ? v : null;
-}
+const num = (s) => LabCore.num.parse(s);                  // null statt NaN; „12abc“ ist keine Zahl
 function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
-function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
 // ---------- UI-08: Texte DE/EN (Kopf, Tabs, Aufklapper, Übersicht; Inhalte der Tabellen bleiben vorerst deutsch) ----------
 const ZV_T = {
@@ -510,6 +510,73 @@ const ZV_T = {
     "zv.unc_own": "Eigene Messmittel …", "zv.unc_q": "Kennwert", "zv.unc_r": "Ergebnis", "zv.unc_model": "Modell",
     "zv.unc_src": "Quellen der Modelle: ISO 6892-1:2019, Anhang J; UNCERT Code of Practice 07 (Angaben nicht am Original geprüft). Typ A der Steigung aus der Regression, Fusspunkt t₀ als exakt.",
     "zv.unc_off": "aus",
+        "zv.h_geo": "Probengeometrie",
+    "zv.manual": "Manuell",
+    "zv.section": "Querschnitt",
+    "zv.s_rect": "rechteckig",
+    "zv.s_round": "rund",
+    "zv.s_tube": "Rohr",
+    "zv.l_b": "Stegbreite b [mm]",
+    "zv.l_h": "Dicke [mm]",
+    "zv.l_d": "Durchmesser d [mm]",
+    "zv.l_D": "Aussen-Ø D [mm]",
+    "zv.l_t": "Wanddicke t [mm]",
+    "zv.l_a0": "Querschnittsfläche A₀ [mm²]",
+    "zv.ph_a0": "fehlt",
+    "zv.a0_reset": "aus Geometrie",
+    "zv.l_l0": "Messlänge L₀ [mm]",
+    "zv.h_cond": "Prüfbedingungen",
+    "zv.l_v": "Vorschubgeschwindigkeit v [mm/min]",
+    "zv.ph_v": "leer: keine Dehnung, kein Modul",
+    "zv.l_src": "Weg gemessen",
+    "zv.o_src_u": "nicht angegeben",
+    "zv.o_src_p": "an der Probe",
+    "zv.o_src_t": "aus dem Traversenweg",
+    "zv.l_mat": "Bezeichnung (Freitext)",
+    "zv.ph_mat": "sonst Referenz",
+    "zv.l_batch": "Charge",
+    "zv.l_ref": "Referenzwerkstoff (Sollwerte aus der Datenbank)",
+    "zv.l_grp": "Vergleichsgruppe der Rangliste",
+    "zv.l_extra": "Zusätzlich im Werkstofffeld zeigen",
+    "zv.l_op": "Prüfer",
+    "zv.l_rem": "Bemerkung",
+    "zv.ep_auto": "Automatisch (nicht bei mehreren Lastspitzen)",
+    "zv.ep_on": "Ein (mit Fliessbeginn)",
+    "zv.ep_off": "Aus (Anstieg, Lastspitzen, Abfall)",
+    "zv.l_ep": "Elastisch/plastisch einteilen",
+    "zv.l_ep_t": "Automatisch: keine Einteilung, wenn die Kurve mindestens 2 Lastspitzen hat (Seil, Faserbündel, Verbund: Teile versagen nacheinander)",
+    "zv.b_own_t": "Werkstoff mit eigenen Kennwerten (z. B. aus einem Paper oder Datenblatt) und Quelle anlegen",
+    "zv.b_ownm_t": "Eigene Werkstoffe bearbeiten, löschen, importieren und exportieren",
+    "zv.l_thr": "Schwelle des Fliessbeginns (Festlegung, keine Norm)",
+    "zv.l_win": "Fenster Steigung [s]",
+    "zv.l_bu": "Bruch oben [% von Fmax]",
+    "zv.l_bl": "Bruch unten [% von Fmax]",
+    "zv.l_hold": "Haltezeitschwelle [% von Fmax]",
+    "zv.b_export": "Ausgaben schreiben",
+    "zv.b_exportall": "alle Messungen",
+    "zv.t_export": "Je Messung: CSV, Excel, 4 Bilder, Datenblatt, Bildanhang und grafischer Bericht (_Bericht.pdf).",
+    "zv.b_cmp": "Vergleichsbericht",
+    "zv.b_cmp_t": "Alle geladenen Messungen in einem grafischen Vergleichsbericht",
+    "zv.b_copy": "Eingaben auf alle übertragen",
+    "zv.b_copy_t": "Geometrie, Werkstoff und Prüfbedingungen der gewählten Messung auf alle übrigen übertragen",
+    "zv.b_lab": "Zum Bericht …",
+    "zv.b_lab_t": "Abbildungen, Tabellen, Kennwerte, Messdaten und Quellen in einen Folio Lab Bericht übernehmen",
+    "zv.b_own": "Eigener Werkstoff …",
+    "zv.b_ownm": "Verwalten …",
+    "zv.b_eqnew": "Neue Gleichung …",
+    "zv.b_eqimp": "Importieren …",
+    "zv.b_eqexp": "Exportieren",
+    "zv.xaxis": "x-Achse:",
+    "zv.q_time_c": "Zeit",
+    "zv.q_strain_c": "Dehnung",
+    "zv.t_vars": "Variablen der gewählten Messung (Klick kopiert den Namen):",
+    "zv.norm": "Normprobe",
+    "zv.a0_missing": "fehlt: Auswertung nur in Kraft",
+    "zv.l_pkd": "Mindestabfall nach einer Spitze [% von Fmax]", "zv.l_pkx": "Nicht im Ausgleich (Nr.)", "zv.ph_pkx": "z. B. 1, 2",
+    "zv.png_t": "Diagramm als PNG speichern", "zv.svg_t": "Diagramm als SVG speichern", "zv.zoom_t": "Ausschnitt zurücksetzen (Taste 0); Ziehen zoomt, Umschalt+Ziehen verschiebt, Mausrad zoomt",
+    "zv.tab_wahr": "Wahre Kurve", "zv.tab_h_wahr": "Wahre Spannung über wahrer Dehnung bis zur Höchstkraft, Bereich für n",
+    "zv.drop": ".flps oder CSV Dateien hier ablegen", "zv.f_fit": "Linearer Abschnitt und Fliessbeginn je Schwelle", "zv.f_eqlist": "Gleichungen und Variablen",
+    "zv.none_loaded": "Keine Messung geladen", "zv.none_hint": ".flps oder CSV Datei hierher ziehen oder über „Datei öffnen …“ wählen. Mehrere Dateien werden übereinander dargestellt.",
   },
   en: {
     "zv.title": "FLPS evaluation", "zv.open": "Open file …", "zv.more_t": "Manage environments, project index, values to the index",
@@ -548,6 +615,73 @@ const ZV_T = {
     "zv.unc_own": "Own instruments …", "zv.unc_q": "Key value", "zv.unc_r": "Result", "zv.unc_model": "Model",
     "zv.unc_src": "Sources of the models: ISO 6892-1:2019, Annex J; UNCERT Code of Practice 07 (details not checked against the original). Type A of the slope from the regression, foot point t₀ treated as exact.",
     "zv.unc_off": "off",
+        "zv.h_geo": "Specimen geometry",
+    "zv.manual": "Manual",
+    "zv.section": "Cross-section",
+    "zv.s_rect": "rectangular",
+    "zv.s_round": "round",
+    "zv.s_tube": "tube",
+    "zv.l_b": "Width b [mm]",
+    "zv.l_h": "Thickness [mm]",
+    "zv.l_d": "Diameter d [mm]",
+    "zv.l_D": "Outer diameter D [mm]",
+    "zv.l_t": "Wall thickness t [mm]",
+    "zv.l_a0": "Cross-section area A₀ [mm²]",
+    "zv.ph_a0": "missing",
+    "zv.a0_reset": "from geometry",
+    "zv.l_l0": "Gauge length L₀ [mm]",
+    "zv.h_cond": "Test conditions",
+    "zv.l_v": "Crosshead speed v [mm/min]",
+    "zv.ph_v": "empty: no strain, no modulus",
+    "zv.l_src": "Displacement measured",
+    "zv.o_src_u": "not documented",
+    "zv.o_src_p": "on the specimen",
+    "zv.o_src_t": "from the crosshead",
+    "zv.l_mat": "Designation (free text)",
+    "zv.ph_mat": "otherwise the reference",
+    "zv.l_batch": "Batch",
+    "zv.l_ref": "Reference material (nominal values from the database)",
+    "zv.l_grp": "Comparison group of the ranking",
+    "zv.l_extra": "Also show in the material field",
+    "zv.l_op": "Operator",
+    "zv.l_rem": "Remark",
+    "zv.ep_auto": "Automatic (not with several load peaks)",
+    "zv.ep_on": "On (with yield onset)",
+    "zv.ep_off": "Off (rise, load peaks, drop)",
+    "zv.l_ep": "Divide into elastic and plastic",
+    "zv.l_ep_t": "Automatic: no division when the curve has at least 2 load peaks (rope, fibre bundle, composite: parts fail one after the other)",
+    "zv.b_own_t": "Create a material with your own values (e.g. from a paper or data sheet) and its source",
+    "zv.b_ownm_t": "Edit, delete, import and export own materials",
+    "zv.l_thr": "Threshold of yield onset (a convention, not a standard)",
+    "zv.l_win": "Slope window [s]",
+    "zv.l_bu": "Break upper [% of Fmax]",
+    "zv.l_bl": "Break lower [% of Fmax]",
+    "zv.l_hold": "Hold-time threshold [% of Fmax]",
+    "zv.b_export": "Write outputs",
+    "zv.b_exportall": "all measurements",
+    "zv.t_export": "Per measurement: CSV, Excel, 4 images, data sheet, image appendix and graphical report (_Bericht.pdf).",
+    "zv.b_cmp": "Comparison report",
+    "zv.b_cmp_t": "All loaded measurements in one graphical comparison report",
+    "zv.b_copy": "Apply inputs to all",
+    "zv.b_copy_t": "Transfer geometry, material and test conditions of the selected measurement to all others",
+    "zv.b_lab": "To the report …",
+    "zv.b_lab_t": "Take figures, tables, values, data and sources into a Folio Lab report",
+    "zv.b_own": "Own material …",
+    "zv.b_ownm": "Manage …",
+    "zv.b_eqnew": "New equation …",
+    "zv.b_eqimp": "Import …",
+    "zv.b_eqexp": "Export",
+    "zv.xaxis": "x axis:",
+    "zv.q_time_c": "Time",
+    "zv.q_strain_c": "Strain",
+    "zv.t_vars": "Variables of the selected measurement (click copies the name):",
+    "zv.norm": "Standard specimen",
+    "zv.a0_missing": "missing: evaluation in force only",
+    "zv.l_pkd": "Minimum drop after a peak [% of Fmax]", "zv.l_pkx": "Not in the fit (no.)", "zv.ph_pkx": "e.g. 1, 2",
+    "zv.png_t": "Save the chart as PNG", "zv.svg_t": "Save the chart as SVG", "zv.zoom_t": "Reset the view (key 0); drag zooms, Shift+drag pans, wheel zooms",
+    "zv.tab_wahr": "True curve", "zv.tab_h_wahr": "True stress over true strain up to the maximum force, range for n",
+    "zv.drop": "Drop .flps or CSV files here", "zv.f_fit": "Linear section and yield onset per threshold", "zv.f_eqlist": "Equations and variables",
+    "zv.none_loaded": "No measurement loaded", "zv.none_hint": "Drag a .flps or CSV file here or choose “Open file …”. Several files are shown on top of each other.",
   },
 };
 if (window.LabUI) LabUI.strings(ZV_T);
@@ -556,25 +690,31 @@ const trn = (k, n) => tr(n === 1 ? k + "1" : k, { n });
 let OV = null;
 
 // ---------- Server ----------
-async function api(path, body, raw) {
-  const opt = { method: body === undefined ? "GET" : "POST" };
-  if (body !== undefined) {
-    opt.body = raw ? body : JSON.stringify(body);
-    opt.headers = { "Content-Type": raw ? "application/octet-stream" : "application/json" };
-  }
-  const r = await fetch(path, opt);
-  const j = await r.json().catch(() => ({ error: "Antwort unlesbar" }));
-  j._status = r.status;
-  return j;
+// Fehlertexte des Servers auf Englisch: die Regeln (flps/warn_en.py, ERRORS) kommen mit api/meta; vorher gilt der Text unverändert
+let ERR_EN = [];
+const ERR_TERMS = { "Bruchdehnung A": "Elongation A", "E-Modul": "Young's modulus E" };
+function errEn(m) {                                // wie warn_en.translate_error: Regeln, dann "Name: Meldung" und "a; b" teilweise
+  if (LabCore.lang() !== "en" || typeof m !== "string" || !m) return m;
+  for (const [rx, en] of ERR_EN) if (rx.test(m)) {
+    let o = m.replace(rx, en);
+    const mm = rx.exec(m);
+    if (mm && mm.length > 1 && /\(\$\d\)$/.test(en)) { const g = mm[mm.length - 1]; if (g) o = o.slice(0, o.length - g.length - 1) + errEn(g) + ")"; }     // the part in parentheses is a message itself
+    for (const [de, e2] of Object.entries(ERR_TERMS)) o = o.split(de).join(e2); return o; }
+  if (m.includes("; ")) { const p = m.split("; "), d = p.map(errEn); if (d.some((x, i) => x !== p[i])) return d.join("; "); }
+  const k = /^([^:]{1,90}): ([\s\S]+)$/.exec(m);
+  if (k) { const r = errEn(k[2]); if (r !== k[2]) return k[1] + ": " + r; }
+  return m;
 }
+const api = async (path, body, raw) => { const j = await LabCore.api(path, body, raw ? { raw: true } : undefined); if (j && typeof j.error === "string") j.error = errEn(j.error); return j; };   // wirft nie; Fehler stehen in j.error
 
 // ---------- Dateien ----------
 async function addFiles(list) {
   for (const file of list) {
-    if (!/\.flps$/i.test(file.name)) { flash(`${file.name}: keine .flps Datei`); continue; }
+    if (/\.(csv|tsv|txt)$/i.test(file.name)) { await ZVX.importCsv(file); continue; }       // Maschinendatei direkt
+    if (!/\.flps$/i.test(file.name)) { flash(L(`${file.name}: weder .flps noch CSV/TSV/TXT`, `${file.name}: neither .flps nor CSV/TSV/TXT`), true); continue; }
     const buf = await file.arrayBuffer();
     const j = await api("api/load?name=" + encodeURIComponent(file.name), buf, true);
-    if (j.error) { flash(j.error); continue; }
+    if (j.error) { flash(j.error, true); continue; }
     const cfg = JSON.parse(JSON.stringify(META.defaults));
     const color = FILE_COLORS[S.files.length % FILE_COLORS.length];
     S.files.push({ id: j.id, name: file.name.replace(/\.flps$/i, ""), cfg, res: null, color });
@@ -583,7 +723,7 @@ async function addFiles(list) {
   }
   renderAll();
 }
-function flash(t) { $("#exportMsg").textContent = t; }
+function flash(t, err) { LabCore.toast(t, err ? "err" : "info"); }          // Meldungen als Hinweis; #exportMsg nur für das Ergebnis von Ausgaben
 
 // I-03: ganzer Zugversuch aus einem Datensatz (Kraft + Verlängerung oder Spannung + Dehnung), über das Import-Fenster
 const ZV_IMP = { actions: [{ id: "test", label: () => tr("zv.imp_test"), hint: () => tr("zv.imp_test_t") }],
@@ -592,7 +732,7 @@ const ZV_IMP = { actions: [{ id: "test", label: () => tr("zv.imp_test"), hint: (
 async function zvDsDialog(p) {
   const ver = p.mode === "pin" ? p.version : undefined;
   const j = await api("api/dataset/columns", { id: p.id, mode: p.mode, version: ver });
-  if (j.error) return flash(j.error);
+  if (j.error) return flash(j.error, true);
   const Q = (q) => q ? tr("zv.q_" + q) : "";
   const lab = (c) => `${esc(c.name)}${c.unit ? " [" + esc(c.unit) + "]" : ""}${c.q ? " · " + esc(Q(c.q)) : ""}`;
   const opts = (qs, sel, none) => (none ? `<option value="">${esc(none)}</option>` : "")
@@ -647,7 +787,7 @@ async function zvDsFollow() {
     const x = j.files[o.id]; if (!x || !x.latest || x.latest === x.version) continue;
     if ((o.ds && o.ds.mode) === "pin") { flash(tr("zv.imp_newer", { t: o.name, v: x.latest })); continue; }
     const r = await api("api/dataset/refresh", { file: o.id });
-    if (r.error) { flash(r.error); continue; }
+    if (r.error) { flash(r.error, true); continue; }
     if (r.changed) { o.ds = { ...(o.ds || {}), version: r.version, latest: r.latest }; await analyse(o); n++; }
   }
   if (n) { renderAll(); flash(tr("zv.imp_upd", { n })); }
@@ -664,13 +804,15 @@ async function analyse(fobj) {
   const extV = TK ? TK.ext(S.ext) : (S.ext || []);                    // Indexwerte und Werte anderer Umgebungen (Verbindung)
   fobj.cfg.ext_values = extV.length ? extV : null;
   if (fobj.cfg.unc) fobj.cfg.unc.lang = uiLang();                     // Bezeichnungen der Budgets in der Sprache der Seite
-  const j = await api("api/analyse", { id: fobj.id, config: fobj.cfg });
-  if (j.error) { flash(j.error); return; }
+  const j = await api("api/analyse", { id: fobj.id, config: fobj.cfg, lang: LabCore.lang() });
+  if (j.error) { flash(j.error, true); return; }
   if (fobj === S.files[S.sel] && my !== seq) return; // veraltete Antwort
   fobj.res = j;
 }
 
 // ---------- Maske ----------
+const A0_SRC = { "direkt eingegeben": ["direkt eingegeben", "entered directly"], "fehlt": ["fehlt", "missing"], "b × Dicke": ["b × Dicke", "b × thickness"] };
+const a0Src = (x) => (A0_SRC[x] ? L(...A0_SRC[x]) : x);
 function a0Local(c) {
   if (c.a0_mm2 && c.a0_mm2 > 0) return [c.a0_mm2, "direkt eingegeben"];
   if (c.section === "rund") return c.diameter_mm > 0 ? [Math.PI * c.diameter_mm ** 2 / 4, "π d² / 4"] : [null, "fehlt"];
@@ -694,7 +836,7 @@ function fillMask() {
   $("#normBox").hidden = !norm; $("#manualBox").hidden = norm;
   $("#shape").value = (norm && META.shapes[c.shape] && c.shape !== META.manual_shape) ? c.shape : "";
   const sh = norm ? (META.shapes[c.shape] || {}) : {};
-  const forTxt = sh.werkstoffe && sh.werkstoffe.length ? "für " + sh.werkstoffe.join(", ") : "";
+  const forTxt = sh.werkstoffe && sh.werkstoffe.length ? L("für ", "for ") + sh.werkstoffe.join(", ") : "";
   $("#shapeNote").textContent = [sh.norm, forTxt, sh.note].filter(Boolean).join(" · ");
   document.querySelectorAll("input[name=section]").forEach(r => r.checked = r.value === c.section);
   $("#rectFields").hidden = c.section !== "rechteckig";
@@ -703,14 +845,14 @@ function fillMask() {
   let hint = "";
   if (norm && c.section === "rechteckig" && (sh.h || sh.h_min || sh.h_max)) {
     const parts = [];
-    if (sh.h) parts.push(`empfohlen ${f(sh.h, sh.h < 1 ? 2 : 1, "mm")}`);
+    if (sh.h) parts.push(L(`empfohlen ${f(sh.h, sh.h < 1 ? 2 : 1, "mm")}`, `recommended ${f(sh.h, sh.h < 1 ? 2 : 1, "mm")}`));
     const fh = v => f(v, v < 1 ? 2 : 1);
-    if (sh.h_min && sh.h_max) parts.push(`zulässig ${fh(sh.h_min)} bis ${fh(sh.h_max)} mm`);
-    else if (sh.h_min) parts.push(`mindestens ${fh(sh.h_min)} mm`);
-    else if (sh.h_max) parts.push(`unter ${fh(sh.h_max)} mm`);
-    hint = "Dicke laut Norm: " + parts.join(", ") + ". Gemessene Dicke eintragen.";
+    if (sh.h_min && sh.h_max) parts.push(L(`zulässig ${fh(sh.h_min)} bis ${fh(sh.h_max)} mm`, `permitted ${fh(sh.h_min)} to ${fh(sh.h_max)} mm`));
+    else if (sh.h_min) parts.push(L(`mindestens ${fh(sh.h_min)} mm`, `at least ${fh(sh.h_min)} mm`));
+    else if (sh.h_max) parts.push(L(`unter ${fh(sh.h_max)} mm`, `below ${fh(sh.h_max)} mm`));
+    hint = L("Dicke laut Norm: ", "Thickness per standard: ") + parts.join(", ") + L(". Gemessene Dicke eintragen.", ". Enter the measured thickness.");
   } else if (norm && sh.b !== undefined && sh.b !== null && c.section === "rechteckig") {
-    hint = "Dicke messen und eintragen.";
+    hint = L("Dicke messen und eintragen.", "Measure and enter the thickness.");
   }
   $("#hHint").textContent = hint;
   $("#material_ref").value = c.material_ref || "";
@@ -726,10 +868,10 @@ function fillMask() {
   });
   const [a0, src] = a0Local(c);
   if (document.activeElement !== $("#a0")) $("#a0").value = a0 ? String(+a0.toFixed(5)).replace(".", ",") : "";
-  $("#a0src").textContent = a0 ? src : "fehlt: Auswertung nur in Kraft";
+  $("#a0src").textContent = a0 ? a0Src(src) : tr("zv.a0_missing");
   $("#a0reset").hidden = !(c.a0_mm2 > 0);
   const stress = !!a0;
-  $("#tolLabel").textContent = stress ? "Toleranz Fitfenster [MPa]" : "Toleranz Fitfenster [N]";
+  $("#tolLabel").textContent = stress ? L("Toleranz Fitfenster [MPa]", "Fit-window tolerance [MPa]") : L("Toleranz Fitfenster [N]", "Fit-window tolerance [N]");
   if (document.activeElement !== $("#tol")) $("#tol").value = String(stress ? c.tol_stress_mpa : c.tol_force_n).replace(".", ",");
   const lbl = stress ? "Rm" : "Fmax";
   ["break_upper", "break_lower", "hold_threshold"].forEach(id => {
@@ -747,12 +889,12 @@ function updateYieldVal() {
   const ep = r.kv.ep || { on: true, setting: "auto", progressive: false };
   $("#yieldBox").hidden = !ep.on;
   $("#epState").textContent = ep.on
-    ? (ep.setting === "ein" && ep.progressive ? `erzwungen trotz ${r.kv.peaks.n} Lastspitzen; Fliessbeginn nur vor der ersten` : "")
-    : (ep.setting === "auto" ? `nicht eingeteilt: ${r.kv.peaks.n} Lastspitzen (fortschreitendes Versagen)` : "ausgeschaltet");
+    ? (ep.setting === "ein" && ep.progressive ? L(`erzwungen trotz ${r.kv.peaks.n} Lastspitzen; Fliessbeginn nur vor der ersten`, `forced despite ${r.kv.peaks.n} load peaks; yield onset only before the first`) : "")
+    : (ep.setting === "auto" ? L(`nicht eingeteilt: ${r.kv.peaks.n} Lastspitzen (fortschreitendes Versagen)`, `not divided: ${r.kv.peaks.n} load peaks (progressive failure)`) : L("ausgeschaltet", "switched off"));
   if (!ep.on) { $("#yieldVal").textContent = "–"; return; }
-  if (!y) { $("#yieldVal").innerHTML = `${f(thr * 100, 1)} % von ${ref}: <b>kein Fliessbeginn</b>`; return; }
+  if (!y) { $("#yieldVal").innerHTML = `${f(thr * 100, 1)} ${L("% von", "% of")} ${ref}: <b>${esc(L("kein Fliessbeginn", "no yield onset"))}</b>`; return; }
   const main = r.mode === "Spannung" ? `<b>${f(y.y, 0, "MPa")}</b> (${f(y.F, 1, "N")})` : `<b>${f(y.F, 1, "N")}</b>`;
-  $("#yieldVal").innerHTML = `${f(thr * 100, 1)} % von ${ref} → ${main} bei ${f(y.t, 1, "s")}`;
+  $("#yieldVal").innerHTML = `${f(thr * 100, 1)} ${L("% von", "% of")} ${ref} → ${main} ${L("bei", "at")} ${f(y.t, 1, "s")}`;
 }
 function alloyByName(n) { return META.alloys.find(a => a.name === n) || null; }
 function srcLink(a) {
@@ -762,33 +904,34 @@ function srcLink(a) {
 }
 function renderRefInfo(name) {
   const a = alloyByName(name), el = $("#refInfo");
-  if (!a) { el.textContent = "Keiner gewählt: Rangliste ohne Referenz, Vergleichsgruppe Aluminium."; return; }
+  if (!a) { el.textContent = L("Keiner gewählt: Rangliste ohne Referenz, Vergleichsgruppe Aluminium.", "None selected: ranking without a reference, comparison group aluminium."); return; }
   const span = (a.rm_min !== null && a.rm_max !== null) ? ` (${f(a.rm_min, 0)}–${f(a.rm_max, 0)})` : "";
-  const dec = (META.decoded || {})[a.name];
-  el.innerHTML = `<b>${esc(a.name)}</b>${a.own ? '<span class="ownbadge">eigen</span>' : ""}${a.curve ? '<span class="ownbadge">Kurve aus Quelle</span>' : ""} · ${esc(a.category)}` +
-    (dec ? `<br><span class="small" title="Normbezeichnung entschlüsselt">${esc(dec)}</span>` : "") + `<br>Rm <b>${f(a.rm, 0, "MPa")}</b>${span} · ${a.rp ? "Rp " + f(a.rp, 0, "MPa") : "kein Rp"} · A ${f(a.a_pct, 0, "%")} · E ${f(a.e_gpa, a.e_gpa < 10 ? 2 : 0, "GPa")}` +
-    (a.basis ? `<br>Basis: ${esc(a.basis)}` : "") +
-    (a.source ? `<br><span class="small">Quelle: ${esc(a.source)}${a.year && !a.cite ? " (" + esc(a.year) + ")" : ""}${srcLink(a)}</span>` : "") +
+  const dec = ((LabCore.lang() === "en" && META.decoded_en) || META.decoded || {})[a.name];
+  el.innerHTML = `<b>${esc(a.name)}</b>${a.own ? `<span class="ownbadge">${esc(L("eigen", "own"))}</span>` : ""}${a.curve ? `<span class="ownbadge">${esc(L("Kurve aus Quelle", "curve from source"))}</span>` : ""} · ${esc(catLbl(a.category))}` +
+    (dec ? `<br><span class="small" title="${esc(L("Normbezeichnung entschlüsselt", "designation decoded"))}">${esc(dec)}</span>` : "") + `<br>Rm <b>${f(a.rm, 0, "MPa")}</b>${span} · ${a.rp ? "Rp " + f(a.rp, 0, "MPa") : L("kein Rp", "no Rp")} · A ${f(a.a_pct, 0, "%")} · E ${f(a.e_gpa, a.e_gpa < 10 ? 2 : 0, "GPa")}` +
+    (a.basis ? `<br>${esc(L("Basis", "Basis"))}: ${esc(a.basis)}` : "") +
+    (a.source ? `<br><span class="small">${esc(L("Quelle", "Source"))}: ${esc(a.source)}${a.year && !a.cite ? " (" + esc(a.year) + ")" : ""}${srcLink(a)}</span>` : "") +
     // im Hub: Struktur (Gitter, Zellen, Gefüge, Wärmebehandlung) dieses Werkstoffs im Modul Werkstoffe
-    (!a.own && location.pathname.startsWith("/m/") ? `<br><a href="/m/werkstoffe/?struktur=${encodeURIComponent(a.name)}#umgebung" target="_blank" rel="noopener" title="Gitter, Elementarzellen, Gefüge und Wärmebehandlung dieses Werkstoffs im Modul Werkstoffe">Struktur ansehen ↗</a>` : "");
+    (!a.own && location.pathname.startsWith("/m/") ? `<br><a href="/m/werkstoffe/?struktur=${encodeURIComponent(a.name)}#umgebung" target="_blank" rel="noopener" title="${esc(L("Gitter, Elementarzellen, Gefüge und Wärmebehandlung dieses Werkstoffs im Modul Werkstoffe", "Lattice, unit cells, microstructure and heat treatment of this material in the Materials module"))}">${esc(L("Struktur ansehen", "View structure"))} ↗</a>` : "");
 }
 function fillAlloyOptions() {
   const cats = new Map();
   for (const a of META.alloys) {
-    if (!cats.has(a.category)) cats.set(a.category, []);
-    cats.get(a.category).push([a.name, `${a.name}  —  Rm ${f(a.rm, 0)} MPa${a.own ? "  (eigen)" : ""}`]);
+    const cl = catLbl(a.category);
+    if (!cats.has(cl)) cats.set(cl, []);
+    cats.get(cl).push([a.name, `${a.name}  —  Rm ${f(a.rm, 0)} MPa${a.own ? L("  (eigen)", "  (own)") : ""}`]);
   }
-  optGroups($("#material_ref"), cats, "keiner");
-  optGroups($("#extraSel"), cats, "Werkstoff hinzufügen …");
+  optGroups($("#material_ref"), cats, L("keiner", "none"));
+  optGroups($("#extraSel"), cats, L("Werkstoff hinzufügen …", "Add a material …"));
   const gs = $("#compare_group"); gs.innerHTML = "";
-  [["", "automatisch (Kategorie der Referenz)"], ...META.groups.map(g => [g, g])].forEach(([v, t]) => {
+  [["", L("automatisch (Kategorie der Referenz)", "automatic (category of the reference)")], ...META.groups.map(g => [g, catLbl(g)])].forEach(([v, t]) => {
     const o = document.createElement("option"); o.value = v; o.textContent = t; gs.appendChild(o);
   });
 }
 function renderExtras() {
   const fobj = S.files[S.sel], el = $("#extraList");
   const list = (fobj && fobj.cfg.extra_refs) || [];
-  el.innerHTML = list.map((n, i) => `<span class="chip"${alloyByName(n) ? "" : ' title="nicht (mehr) in der Datenbank"'}>${esc(n)}${alloyByName(n) ? "" : " ⚠"}<button class="x" data-i="${i}" title="entfernen">×</button></span>`).join("");
+  el.innerHTML = list.map((n, i) => `<span class="chip"${alloyByName(n) ? "" : ` title="${esc(L("nicht (mehr) in der Datenbank", "not (any longer) in the database"))}"`}>${esc(n)}${alloyByName(n) ? "" : " ⚠"}<button class="x" data-i="${i}" title="${esc(L("entfernen", "remove"))}">×</button></span>`).join("");
   el.querySelectorAll("[data-i]").forEach(b => b.addEventListener("click", () => {
     fobj.cfg.extra_refs.splice(+b.dataset.i, 1);
     if (!fobj.cfg.extra_refs.length) fobj.cfg.extra_refs = null;
@@ -800,28 +943,42 @@ function optGroups(sel, groups, emptyLabel) {
   if (emptyLabel !== null) { const o = document.createElement("option"); o.value = ""; o.textContent = emptyLabel; sel.appendChild(o); }
   for (const [g, items] of groups) {
     const og = document.createElement("optgroup"); og.label = g;
-    for (const [v, t] of items) { const o = document.createElement("option"); o.value = v; o.textContent = t; const d = (META.decoded || {})[v]; if (d) o.title = d; og.appendChild(o); }
+    for (const [v, t] of items) { const o = document.createElement("option"); o.value = v; o.textContent = t; const d = ((LabCore.lang() === "en" && META.decoded_en) || META.decoded || {})[v]; if (d) o.title = d; og.appendChild(o); }
     sel.appendChild(og);
   }
 }
-function bindMask() {
-  const sel = $("#shape");
+// Standard shapes are stored under their German designation (the key of saved configurations); only the label follows the language.
+const SHAPE_EN = [["Eigene Probenformen", "Own specimen shapes"], ["Elastomer", "Elastomer"], ["Folie", "Film"], ["Kunststoff", "Plastic"],
+  ["Metall flach", "Metal, flat"], ["Metall rund", "Metal, round"], ["Papier und Textil", "Paper and textile"], ["weitere", "Others"],
+  ["Rundprobe", "round specimen"], ["Flachprobe", "flat specimen"], ["Blech", "sheet"], ["Anhang B Typ", "Annex B type"], ["Typ", "type"],
+  ["Papierstreifen", "paper strip"], ["Textilstreifen", "textile strip"], ["Folienstreifen", "film strip"], ["Streifen", "strip"]];
+const shapeLbl = (s) => { if (LabCore.lang() !== "en") return s; let t = String(s); for (const [de, en] of SHAPE_EN) t = t.split(de).join(en); return t; };
+function fillShapes() {
+  const sel = $("#shape"), keep = sel.value;
   const byGroup = new Map();
   for (const [k, sh] of Object.entries(META.shapes)) {
     if (k === META.manual_shape || sh.gruppe === "Manuell") continue;
-    const g = sh.gruppe || "weitere";
+    const g = shapeLbl(sh.gruppe || "weitere");
     if (!byGroup.has(g)) byGroup.set(g, []);
-    const dims = sh.section === "rund" ? `d ${f(sh.d, sh.d < 10 ? 1 : 0)}` : (sh.b !== null ? `b ${f(sh.b, sh.b < 10 ? 1 : 0)}` : "");
-    byGroup.get(g).push([k, k + (dims || sh.L0 ? `  (${[dims, sh.L0 ? "L₀ " + f(sh.L0, 0) : ""].filter(Boolean).join(", ")} mm)` : "")]);
+    const dims = sh.section === "rund" || sh.section === "rohr" ? (sh.d != null ? `d ${f(sh.d, sh.d < 10 ? 1 : 0)}` : "") : (sh.b != null ? `b ${f(sh.b, sh.b < 10 ? 1 : 0)}` : "");
+    byGroup.get(g).push([k, shapeLbl(k) + (dims || sh.L0 ? `  (${[dims, sh.L0 ? "L₀ " + f(sh.L0, 0) : ""].filter(Boolean).join(", ")} mm)` : "")]);
   }
-  optGroups(sel, byGroup, "Normprobe wählen …");
+  optGroups(sel, byGroup, L("Normprobe wählen …", "Choose a standard specimen …"));
+  if (META.shapes[keep]) sel.value = keep;
+}
+function bindMask() {
+  const sel = $("#shape");
+  fillShapes();
   sel.addEventListener("change", () => {
     const c = S.files[S.sel].cfg, sh = META.shapes[sel.value];
     if (!sh) return;
     c.shape = sel.value; c.section = sh.section || "rechteckig"; c.specimen_mode = "norm";
-    if (c.section === "rund") { if (sh.d !== null) c.diameter_mm = sh.d; }
-    else if (sh.b !== null) c.width_mm = sh.b;
-    if (sh.L0 !== null) c.l0_mm = sh.L0;
+    if (c.section === "rund") { if (sh.d != null) c.diameter_mm = sh.d; }
+    else if (c.section === "rohr") { if (sh.d != null) c.outer_d_mm = sh.d; if (sh.wall != null) c.wall_mm = sh.wall; }
+    else if (sh.b != null) c.width_mm = sh.b;
+    if ((c.section === "rund" || c.section === "rohr") && sh.d != null && c.a0_mm2 > 0) c.a0_mm2 = null;   // the diameter of the picked shape decides, not an earlier direct entry
+    if (sh.S0 != null && ((sh.d == null && sh.b == null) || (c.section === "rohr" && sh.wall == null))) c.a0_mm2 = sh.S0;      // a shape given only by its cross-section (a tube without wall thickness has only that)
+    if (sh.L0 != null) c.l0_mm = sh.L0;
     fillMask(); scheduleAnalyse();
   });
   document.querySelectorAll("#modeSeg button").forEach(b => b.addEventListener("click", () => {
@@ -864,7 +1021,7 @@ function bindMask() {
       const [a0, src] = a0Local(c);
       if (["width_mm", "thickness_mm", "diameter_mm", "outer_d_mm", "wall_mm"].includes(k)) {
         $("#a0").value = a0 ? String(+a0.toFixed(5)).replace(".", ",") : "";
-        $("#a0src").textContent = a0 ? src : "fehlt: Auswertung nur in Kraft";
+        $("#a0src").textContent = a0 ? a0Src(src) : tr("zv.a0_missing");
       }
       scheduleAnalyse();
     });
@@ -872,7 +1029,7 @@ function bindMask() {
   $("#a0").addEventListener("input", () => {
     const c = S.files[S.sel].cfg; const v = num($("#a0").value);
     c.a0_mm2 = v; $("#a0reset").hidden = !(v > 0);
-    $("#a0src").textContent = v > 0 ? "direkt eingegeben" : "fehlt: Auswertung nur in Kraft";
+    $("#a0src").textContent = v > 0 ? a0Src("direkt eingegeben") : tr("zv.a0_missing");
     scheduleAnalyse();
   });
   $("#a0reset").addEventListener("click", () => { S.files[S.sel].cfg.a0_mm2 = null; fillMask(); scheduleAnalyse(); });
@@ -922,6 +1079,11 @@ function fitH(svg, h) {
   return b.width > 0 && b.height > 0 ? Math.max(180, Math.round(900 * b.height / b.width)) : h;
 }
 function plot(svg, o) {
+  // Zoom (LabPlot.view): der Ausschnitt gilt für das Hauptdiagramm, solange Reiter, Messung und x-Achse gleich bleiben
+  const zkey = svg._key || "";
+  if (svg._zkey !== zkey) { svg._zoom = null; svg._zkey = zkey; }
+  svg._full = { x0: o.xmin, x1: o.xmax, y0: o.ymin, y1: o.ymax };
+  if (svg._zoom && svg.id === "plot") o = { ...o, xmin: svg._zoom.x0, xmax: svg._zoom.x1, ymin: svg._zoom.y0, ymax: svg._zoom.y1 };
   const W = 900, H = fitH(svg, o.height || 460), m = { l: 62, r: 16, t: 14, b: 46 };
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
@@ -979,7 +1141,7 @@ function plot(svg, o) {
     const key = (svg.id || "plot") + ":" + (o.legendKey || (svg.id === "plot" ? S.tab : "main")), sp = LEGEND_POS[key];
     const lx = Math.max(0, Math.min(W - lw, sp ? sp.fx * W : dx)), ly = Math.max(0, Math.min(H - lh, sp ? sp.fy * H : dy));
     s += `<g class="lgd" data-key="${esc(key)}" data-dx="${dx}" data-dy="${dy}" data-w="${lw}" data-h="${lh}" transform="translate(${lx} ${ly})">` +
-      `<title>Legende: ziehen zum Verschieben, Doppelklick setzt sie zurück</title>` +
+      `<title>${esc(L("Legende: ziehen zum Verschieben, Doppelklick setzt sie zurück", "Legend: drag to move, double-click resets it"))}</title>` +
       `<rect class="lgbg" x="0" y="0" width="${lw}" height="${lh}" rx="5" fill="var(--panel)" opacity=".88" stroke="var(--line)"/>`;
     items.forEach((it, i) => {
       const yy = 16 + 18 * i;
@@ -1038,20 +1200,20 @@ function drawVerlauf(svg) {
     if (best && cv && cv[best]) {
       const ex = xaxis === "t" ? cv.t : cv.t.map(tt => pkStrainAt(r, tt));
       series.push({ x: ex, y: cv[best], color: PK_FIT[best], width: 1.8, dash: "7 4" });
-      legend.push({ label: `Hüllkurve: ${PK_NAME[best]}`, color: PK_FIT[best], dash: "7 4" });
+      legend.push({ label: `${L("Hüllkurve", "Envelope")}: ${PK_NAME[best]}`, color: PK_FIT[best], dash: "7 4" });
     }
     series.push({ kind: "dots", x: pk.list.map(e => xOf(r, e.idx, xaxis)), y: pk.list.map(e => e.y), color: PK_COL, r: 3.5, labels: pk.list.map(e => String(e.nr)) });
-    legend.push({ label: `Lastspitzen (${pk.n}, Abfall ≥ ${f(pk.delta, pk.delta < 1 ? 2 : 1, u)})`, color: PK_COL, kind: "dot" });
+    legend.push({ label: `${L("Lastspitzen", "Load peaks")} (${pk.n}, ${L("Abfall", "drop")} ≥ ${f(pk.delta, pk.delta < 1 ? 2 : 1, u)})`, color: PK_COL, kind: "dot" });
   }
   const marks = [], kv = r.kv;
-  if (kv.yield) marks.push({ x: xOf(r, kv.yield.idx, xaxis), y: kv.yield.y, color: cssv("--m-yield"), text: `${f(kv.yield.y, nd, u)}\n${xaxis === "t" ? f(kv.yield.t, 1, "s") : f(xOf(r, kv.yield.idx, xaxis), 2, "%")}`, label: `Fliessbeginn (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}` });
-  marks.push({ x: xOf(r, kv.max.idx, xaxis), y: kv.max.y, color: cssv("--m-max"), anchor: "end", text: `${f(kv.max.y, nd, u)}\n${xaxis === "t" ? f(kv.max.t, 1, "s") : f(xOf(r, kv.max.idx, xaxis), 2, "%")}`, label: `Maximum: ${f(kv.max.y, nd, u)}` });
-  if (kv.break) marks.push({ x: xOf(r, kv.break.idx, xaxis), y: kv.break.y, color: cssv("--m-break"), anchor: "end", dy: 26, text: `${f(kv.break.y, nd, u)}\n${xaxis === "t" ? f(kv.break.t, 1, "s") : f(xOf(r, kv.break.idx, xaxis), 2, "%")}`, label: `Bruch: ${f(kv.break.y, nd, u)}` });
+  if (kv.yield) marks.push({ x: xOf(r, kv.yield.idx, xaxis), y: kv.yield.y, color: cssv("--m-yield"), text: `${f(kv.yield.y, nd, u)}\n${xaxis === "t" ? f(kv.yield.t, 1, "s") : f(xOf(r, kv.yield.idx, xaxis), 2, "%")}`, label: L(`Fliessbeginn (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}`, `Yield onset (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}`) });
+  marks.push({ x: xOf(r, kv.max.idx, xaxis), y: kv.max.y, color: cssv("--m-max"), anchor: "end", text: `${f(kv.max.y, nd, u)}\n${xaxis === "t" ? f(kv.max.t, 1, "s") : f(xOf(r, kv.max.idx, xaxis), 2, "%")}`, label: L(`Maximum: ${f(kv.max.y, nd, u)}`, `Maximum: ${f(kv.max.y, nd, u)}`) });
+  if (kv.break) marks.push({ x: xOf(r, kv.break.idx, xaxis), y: kv.break.y, color: cssv("--m-break"), anchor: "end", dy: 26, text: `${f(kv.break.y, nd, u)}\n${xaxis === "t" ? f(kv.break.t, 1, "s") : f(xOf(r, kv.break.idx, xaxis), 2, "%")}`, label: L(`Bruch: ${f(kv.break.y, nd, u)}`, `Fracture: ${f(kv.break.y, nd, u)}`) });
   marks.forEach(mk => legend.push({ label: mk.label, color: mk.color, kind: "dot" }));
-  const epsLbl = cur.cfg.displacement_source === "probe" ? "Dehnung ε [%]" : "Dehnung ε [%] (scheinbar)";
+  const epsLbl = cur.cfg.displacement_source === "probe" ? L("Dehnung ε [%]", "Strain ε [%]") : L("Dehnung ε [%] (scheinbar)", "Strain ε [%] (apparent)");
   plot(svg, {
     xmin: 0, xmax: xmax * 1.03, ymin: 0, ymax: ymax * 1.15, series, markers: marks, legend, legendWidth: 290,
-    xlabel: xaxis === "t" ? "Zeit t [s]" : epsLbl, ylabel: stress ? "Spannung σ [MPa]" : "Kraft |F| [N]",
+    xlabel: xaxis === "t" ? L("Zeit t [s]", "Time t [s]") : epsLbl, ylabel: stress ? L("Spannung σ [MPa]", "Stress σ [MPa]") : L("Kraft |F| [N]", "Force |F| [N]"),
   });
   svg._hover = { xs: d.xs, ys: d.ys, fx: v => xaxis === "t" ? f(v, 2, "s") : f(v, 3, "%"), fy: v => f(v, stress ? 1 : 1, u) };
 }
@@ -1074,12 +1236,12 @@ function drawLinear(svg) {
     ],
     markers: marks,
     legend: [
-      { label: "Messpunkte", color: cssv("--muted"), kind: "dot" },
-      { label: `Fitfenster ${f(kv.fit.t_von, 1)}–${f(kv.fit.t_bis, 1, "s")}, n = ${kv.fit.n}`, color: cssv("--ph1"), kind: "dot" },
+      { label: L("Messpunkte", "Data points"), color: cssv("--muted"), kind: "dot" },
+      { label: `${L("Fitfenster", "Fit window")} ${f(kv.fit.t_von, 1)}–${f(kv.fit.t_bis, 1, "s")}, n = ${kv.fit.n}`, color: cssv("--ph1"), kind: "dot" },
       { label: `${sym} = ${f(kv.fit.k, 3)} t − ${f(-kv.fit.q, 2)}, R² = ${f(kv.fit.r2, 5)}`, color: cssv("--m-max") },
-      { label: `t₀ = ${f(r.t0, 2, "s")}, grösste Abweichung ${f(kv.fit.max_dev, 2, u)}`, color: "transparent" },
-    ].concat(kv.yield ? [{ label: `Fliessbeginn ${f(cur.cfg.yield_threshold * 100, 1)} %: ${f(kv.yield.y, 1, u)}`, color: cssv("--m-yield"), kind: "dot" }] : []),
-    legendPos: "tl", legendWidth: 330, xlabel: "Zeit t [s]", ylabel: r.mode === "Spannung" ? "Spannung σ [MPa]" : "Kraft |F| [N]",
+      { label: `t₀ = ${f(r.t0, 2, "s")}, ${L("grösste Abweichung", "largest deviation")} ${f(kv.fit.max_dev, 2, u)}`, color: "transparent" },
+    ].concat(kv.yield ? [{ label: `${L("Fliessbeginn", "Yield onset")} ${f(cur.cfg.yield_threshold * 100, 1)} %: ${f(kv.yield.y, 1, u)}`, color: cssv("--m-yield"), kind: "dot" }] : []),
+    legendPos: "tl", legendWidth: 330, xlabel: L("Zeit t [s]", "Time t [s]"), ylabel: r.mode === "Spannung" ? L("Spannung σ [MPa]", "Stress σ [MPa]") : L("Kraft |F| [N]", "Force |F| [N]"),
   });
   svg._hover = { xs: t, ys: y, fx: v => f(v, 2, "s"), fy: v => f(v, 2, u) };
 }
@@ -1099,19 +1261,19 @@ function drawFeld(svg) {
   series.push({ x: ENV.eps, y: ENV.upper, color: cssv("--ph1"), width: 1.6 });
   series.push({ x: ENV.eps, y: ENV.lower, color: cssv("--ph1"), width: 1.6, dash: "6 4" });
   const allCurves = ENV.curves.length && ENV.curves.every(c => c.curve);
-  const legend = [{ label: `Feld ${r.group} (${allCurves ? "Kurven aus Quellen" : "idealisiert, zur Orientierung"})`, color: cssv("--band"), kind: "box" },
-                  { label: "obere Grenze", color: cssv("--ph1") }, { label: "untere Grenze", color: cssv("--ph1"), dash: "6 4" }];
+  const legend = [{ label: `${L("Feld", "Field")} ${r.group} (${allCurves ? L("Kurven aus Quellen", "curves from sources") : L("idealisiert, zur Orientierung", "idealised, for orientation")})`, color: cssv("--band"), kind: "box" },
+                  { label: L("obere Grenze", "upper limit"), color: cssv("--ph1") }, { label: L("untere Grenze", "lower limit"), color: cssv("--ph1"), dash: "6 4" }];
   let ymax = Math.max(...ENV.upper.filter(v => v !== null)), xmax = Math.max(...ENV.eps);
   const refCurve = refName ? ENV.curves.find(c => c.name === refName) : null;
   const extra = r.field_extra || [];
   if (refCurve) {
     series.push({ x: ENV.eps, y: refCurve.y, color: "#9334e6", width: 2.4, dash: "8 4" });
-    legend.push({ label: `Referenz ${refName}${refCurve.curve ? " (Kurve aus Quelle)" : ""}`, color: "#9334e6", dash: "8 4" });
+    legend.push({ label: `${L("Referenz", "Reference")} ${refName}${refCurve.curve ? L(" (Kurve aus Quelle)", " (curve from source)") : ""}`, color: "#9334e6", dash: "8 4" });
   }
   extra.forEach((c, j) => {
     const ref = c.kind === "ref", col = ref ? "#9334e6" : EXTRA_COLORS[j % EXTRA_COLORS.length];
     series.push({ x: c.x, y: c.y, color: col, width: ref ? 2.4 : 1.8, dash: ref ? "8 4" : null });
-    legend.push({ label: (ref ? `Referenz ${c.name}` : `${c.nr} ${c.name}`) + (c.curve ? " (Kurve aus Quelle)" : " (idealisiert)"), color: col, dash: ref ? "8 4" : null });
+    legend.push({ label: (ref ? `${L("Referenz", "Reference")} ${c.name}` : `${c.nr} ${c.name}`) + (c.curve ? L(" (Kurve aus Quelle)", " (curve from source)") : L(" (idealisiert)", " (idealised)")), color: col, dash: ref ? "8 4" : null });
     const ys = c.y.filter(v => v !== null);
     if (ys.length) ymax = Math.max(ymax, ...ys);
     xmax = Math.max(xmax, ...c.x);
@@ -1125,13 +1287,40 @@ function drawFeld(svg) {
     xmax = Math.max(xmax, ...d.xs);
   }
   plot(svg, { xmin: 0, xmax: xmax * 1.03, ymin: 0, ymax: ymax * 1.08, series, legend, legendWidth: 300,
-    xlabel: cur.cfg.displacement_source === "probe" ? "Dehnung ε [%]" : "Dehnung ε [%] (scheinbar)", ylabel: "Spannung σ [MPa]" });
+    xlabel: cur.cfg.displacement_source === "probe" ? L("Dehnung ε [%]", "Strain ε [%]") : L("Dehnung ε [%] (scheinbar)", "Strain ε [%] (apparent)"), ylabel: L("Spannung σ [MPa]", "Stress σ [MPa]") });
   svg._hover = null;
   return true;
 }
 
+function drawWahr(svg) {
+  const cur = S.files[S.sel], r = cur.res, s = r.series;
+  if (!s.true_stress || !s.strain) return false;
+  const n = s.true_stress.length, E = r.kv.E_fit, nv = r.kv.n_value;
+  const eng = { x: [], y: [], color: cssv("--muted"), width: 1.6, dash: "6 4" }, tru = { x: [], y: [], color: cssv("--ph1"), width: 2.6 }, rng = { kind: "dots", x: [], y: [], color: cssv("--ph2"), r: 2.2 };
+  let xmax = 0, ymax = 0;
+  for (let i = 0; i < n; i++) {
+    const e = s.strain[i] * 100;
+    if (s.strain[i] < 0 || s.true_strain[i] === null) continue;
+    eng.x.push(e); eng.y.push(s.y[i]);
+    const xt = s.true_strain[i] * 100, yt = s.true_stress[i];
+    tru.x.push(xt); tru.y.push(yt); xmax = Math.max(xmax, xt, e); ymax = Math.max(ymax, yt);
+    if (nv && E) { const pl = (s.true_strain[i] - yt / E) * 100; if (pl >= nv.lo_pct && pl <= nv.hi_pct) { rng.x.push(xt); rng.y.push(yt); } }
+  }
+  const last = tru.x.length - 1;
+  const legend = [{ label: L("wahre Spannung / wahre Dehnung", "true stress / true strain"), color: cssv("--ph1") }, { label: L("technische Spannung / Dehnung", "engineering stress / strain"), color: cssv("--muted"), dash: "6 4" }];
+  const series = [eng, tru];
+  if (rng.x.length) { series.push(rng); legend.push({ label: L(`Bereich für n (n = ${f(nv.n, 3)}, R² = ${f(nv.r2, 4)})`, `range for n (n = ${f(nv.n, 3)}, R² = ${f(nv.r2, 4)})`), color: cssv("--ph2"), kind: "dot" }); }
+  const marks = last >= 0 ? [{ x: tru.x[last], y: tru.y[last], color: cssv("--m-max"), anchor: "end", text: `${f(tru.y[last], 0, "MPa")}\n${f(tru.x[last], 2, "%")}` }] : [];
+  const app = cur.cfg.displacement_source === "probe" ? "" : L(" (scheinbar)", " (apparent)");
+  plot(svg, { xmin: 0, xmax: xmax * 1.05, ymin: 0, ymax: ymax * 1.12, series, markers: marks, legend, legendWidth: 300, legendPos: "tl",
+    xlabel: L("Dehnung ε [%]", "Strain ε [%]") + app, ylabel: L("Spannung σ [MPa]", "Stress σ [MPa]") });
+  const xs = tru.x, ys = tru.y;
+  svg._hover = { xs, ys, fx: v => f(v, 3, "%"), fy: v => f(v, 1, "MPa") };
+  return true;
+}
 function drawChart() {
   const svg = $("#plot"), cur = S.files[S.sel];
+  svg._key = [S.tab, S.sel, S.xaxis].join("|");
   $("#empty").hidden = !!cur; svg.hidden = !cur;
   const notes = $("#chartNotes"); notes.innerHTML = "";
   if (!cur || !cur.res) return;
@@ -1142,17 +1331,20 @@ function drawChart() {
   $("#xaxisSel").style.visibility = S.tab === "verlauf" ? "visible" : "hidden";
   if (S.tab === "verlauf") drawVerlauf(svg);
   else if (S.tab === "linear") drawLinear(svg);
-  else if (!drawFeld(svg)) {
+  else if (S.tab === "wahr" ? !drawWahr(svg) : !drawFeld(svg)) {
     svg.hidden = true; $("#empty").hidden = false;
-    $("#empty").innerHTML = `<div class="big">Werkstofffeld nicht verfügbar</div>${r.mode !== "Spannung" ? "A₀ fehlt: ohne Querschnitt keine Spannung." : "Vorschubgeschwindigkeit oder L₀ fehlt: keine Dehnungsachse."}`;
+    const why = r.mode !== "Spannung" ? L("A₀ fehlt: ohne Querschnitt keine Spannung.", "A₀ is missing: no stress without a cross-section.")
+      : (S.tab === "wahr" ? L("Keine Dehnung oder keine Einteilung elastisch/plastisch: keine wahre Kurve.", "No strain or no elastic/plastic division: no true curve.") : L("Vorschubgeschwindigkeit oder L₀ fehlt: keine Dehnungsachse.", "Test speed or L₀ is missing: no strain axis."));
+    $("#empty").innerHTML = `<div class="big">${esc(S.tab === "wahr" ? L("Wahre Kurve nicht verfügbar", "True curve not available") : L("Werkstofffeld nicht verfügbar", "Material field not available"))}</div>${esc(why)}`;
     return;
   }
   // Pflichthinweise neben der Phaseneinteilung
-  const codes = S.tab === "verlauf" ? ["7.3", "7.4", "7.5"] : S.tab === "linear" ? ["7.4", "4.4"] : ["7.2"];
+  const codes = S.tab === "verlauf" ? ["7.3", "7.4", "7.5"] : S.tab === "linear" ? ["7.4", "4.4"] : S.tab === "wahr" ? ["6.2", "7.2"] : ["7.2"];
   if (S.tab === "feld") {
     const ENV = ENVS_DONE[r.group] || { curves: [] };
     const own = [...ENV.curves, ...(r.field_extra || [])].filter(c => c.curve).map(c => c.name);
-    notes.innerHTML = `<div class="w info"><b>5.2</b>Werkstoffkurven sind idealisiert aus Rp, Rm, A und E (elastisch mit E, dann Ramberg-Osgood durch Rp0,2 und Rm), nur zur Orientierung, keine Messwerte${own.length ? `; aus der jeweiligen Quelle übernommen sind die Kurven von ${esc(own.join(", "))}` : ""}. Vergleichsgruppe: ${esc(r.group)}${(r.extras || []).length ? `; zusätzlich gezeigt (farbig, nicht Teil des Felds): ${esc(r.extras.join(", "))}` : ""}.</div>`;
+    notes.innerHTML = `<div class="w info"><b>5.2</b>${esc(L(`Werkstoffkurven sind idealisiert aus Rp, Rm, A und E (elastisch mit E, dann Ramberg-Osgood durch Rp0,2 und Rm), nur zur Orientierung, keine Messwerte${own.length ? `; aus der jeweiligen Quelle übernommen sind die Kurven von ${own.join(", ")}` : ""}. Vergleichsgruppe: ${r.group}${(r.extras || []).length ? `; zusätzlich gezeigt (farbig, nicht Teil des Felds): ${r.extras.join(", ")}` : ""}.`,
+      `Material curves are idealised from Rp, Rm, A and E (elastic with E, then Ramberg-Osgood through Rp0.2 and Rm), for orientation only, not measured values${own.length ? `; the curves of ${own.join(", ")} are taken from their source` : ""}. Comparison group: ${r.group}${(r.extras || []).length ? `; also shown (coloured, not part of the field): ${r.extras.join(", ")}` : ""}.`))}</div>`;
   }
   for (const w of r.warnings.filter(w => codes.includes(w.code))) notes.innerHTML += `<div class="w ${w.level}"><b>${w.code}</b>${esc(w.text)}</div>`;
 }
@@ -1219,47 +1411,63 @@ function drawChart() {
 // ---------- Tabellen ----------
 function renderKV() {
   const t = $("#kvTable");
-  if (!S.files.length) { t.innerHTML = `<tr><td class="small">Noch keine Messung.</td></tr>`; $("#fitTable").innerHTML = ""; return; }
-  let h = `<tr><th>Messung</th><th>Modus</th><th class="n">A₀ [mm²]</th><th class="n">Fliessbeginn</th><th class="n">Fmax / Rm</th>
-    <th class="n">vor Bruch</th><th class="n">Abfall</th><th class="n" title="zusammenhängend über der Halteschwelle um das Maximum">Haltezeit [s]</th><th class="n" title="Maximum / Fliessbeginn (Schwelle, keine Rp0,2)">Max / Fliessb.</th><th class="n">E scheinbar</th></tr>`;
+  if (!S.files.length) { t.innerHTML = `<tr><td class="small">${esc(L("Noch keine Messung.", "No measurement yet."))}</td></tr>`; $("#fitTable").innerHTML = ""; return; }
+  let h = `<tr><th>${esc(L("Messung", "Measurement"))}</th><th>${esc(L("Modus", "Mode"))}</th><th class="n">A₀ [mm²]</th><th class="n">${esc(L("Fliessbeginn", "Yield onset"))}</th><th class="n">Fmax / Rm</th>
+    <th class="n">${esc(L("vor Bruch", "before fracture"))}</th><th class="n">${esc(L("Abfall", "Drop"))}</th><th class="n" title="${esc(L("zusammenhängend über der Halteschwelle um das Maximum", "contiguous above the hold threshold around the maximum"))}">${esc(L("Haltezeit [s]", "Hold time [s]"))}</th><th class="n" title="${esc(L("Maximum / Fliessbeginn (Schwelle, keine Rp0,2)", "Maximum / yield onset (threshold, not Rp0.2)"))}">${esc(L("Max / Fliessb.", "Max / yield"))}</th><th class="n">${esc(L("E scheinbar", "E apparent"))}</th></tr>`;
   S.files.forEach((o, i) => {
     const r = o.res; if (!r) return;
     const kv = r.kv, st = r.mode === "Spannung";
     const both = (F, y) => st ? `${f(y, 0, "MPa")}<br><span class="small">${f(F, 1, "N")}</span>` : f(F, 1, "N");
-    const e = r.e_schein_gpa !== null ? `${f(r.e_schein_gpa, 1, "GPa")}${shrI("E", i)}${uncPm(r, "E")} <span class="badge warn" title="Weg aus der Traverse: enthält die Nachgiebigkeit von Einspannung und Rahmen (7.2)">scheinbar</span>` : `<span class="small">entfällt</span>`;
+    const e = r.e_schein_gpa !== null ? `${f(r.e_schein_gpa, 1, "GPa")}${shrI("E", i)}${uncPm(r, "E")} <span class="badge warn" title="${esc(L("Weg aus der Traverse: enthält die Nachgiebigkeit von Einspannung und Rahmen (7.2)", "Displacement from the crosshead: includes the compliance of the grips and frame (7.2)"))}">${esc(L("scheinbar", "apparent"))}</span>` : `<span class="small">${esc(L("entfällt", "n/a"))}</span>`;
     h += `<tr class="clk ${i === S.sel ? "sel" : ""}" data-i="${i}">
       <td><span class="chip" style="padding:2px 8px;cursor:inherit"><span class="dot" style="background:${o.color}"></span>${esc(o.name)}</span></td>
-      <td>${r.mode}</td><td class="n">${r.a0 ? f(r.a0, 4) : "fehlt"}</td>
-      <td class="n">${kv.yield ? both(kv.yield.F, kv.yield.y) + `<br><span class="small">Schwelle ${f(kv.yield.schwelle * 100, 1)} %</span>` : "–"}</td>
+      <td>${esc(r.mode === "Spannung" ? L("Spannung", "Stress") : L("Kraft", "Force"))}</td><td class="n">${r.a0 ? f(r.a0, 4) : esc(L("fehlt", "missing"))}</td>
+      <td class="n">${kv.yield ? both(kv.yield.F, kv.yield.y) + `<br><span class="small">${esc(L("Schwelle", "threshold"))} ${f(kv.yield.schwelle * 100, 1)} %</span>` : "–"}</td>
       <td class="n key">${both(kv.max.F, kv.max.y)}${shrI(st && r.a0 ? "Rm" : "Fmax", i)}${uncPm(r, st && r.a0 ? "Rm" : "Fmax")}</td>
-      <td class="n">${kv.break ? both(kv.break.F, kv.break.y) : "kein Bruch"}</td>
-      <td class="n">${kv.drop ? `${f(kv.drop.abs_F, 1, "N")}<br><span class="small">${f(kv.drop.pct, 1, "%")} in ${f(kv.drop.dauer, 1, "s")}</span>` : "–"}</td>
+      <td class="n">${kv.break ? both(kv.break.F, kv.break.y) : esc(L("kein Bruch", "no fracture"))}</td>
+      <td class="n">${kv.drop ? `${f(kv.drop.abs_F, 1, "N")}<br><span class="small">${f(kv.drop.pct, 1, "%")} ${L("in", "in")} ${f(kv.drop.dauer, 1, "s")}</span>` : "–"}</td>
       <td class="n">${f(kv.hold.dauer, 1)}</td><td class="n">${f(kv.ratio, 2)}</td><td class="n">${e}</td></tr>`;
   });
   t.innerHTML = h;
   t.querySelectorAll("tr.clk").forEach(tr => tr.addEventListener("click", () => select(+tr.dataset.i)));
+  if (window.LabTable) LabTable.enhance(t, { sort: true, tool: true, csv: "kennwerte.csv" });
   const cur = S.files[S.sel]; if (!cur || !cur.res) return;
   const r = cur.res, k = r.kv, u = r.unit, fit = k.fit;
-  let g = `<tr><th>Grösse</th><th class="n">Wert</th></tr>
-    <tr><td>Fitfenster</td><td class="n">${f(fit.t_von, 1)} – ${f(fit.t_bis, 1, "s")}, ${fit.n} Messpunkte (Index ${fit.lo}–${fit.hi})</td></tr>
-    <tr><td>Ausgleichsgerade</td><td class="n">${r.mode === "Spannung" ? "σ" : "F"} = ${f(fit.k, 3)} t − ${f(-fit.q, 2)} (${u})</td></tr>
-    <tr><td>Steigung</td><td class="n">${f(fit.k_N_s, 3, "N/s")}${r.mode === "Spannung" ? " = " + f(fit.k, 2, "MPa/s") : ""}</td></tr>
+  let g = `<tr><th>${esc(L("Grösse", "Quantity"))}</th><th class="n">${esc(L("Wert", "Value"))}</th></tr>
+    <tr><td>${esc(L("Fitfenster", "Fit window"))}</td><td class="n">${f(fit.t_von, 1)} – ${f(fit.t_bis, 1, "s")}, ${fit.n} ${esc(L("Messpunkte", "data points"))} (${esc(L("Index", "index"))} ${fit.lo}–${fit.hi})</td></tr>
+    <tr><td>${esc(L("Ausgleichsgerade", "Regression line"))}</td><td class="n">${r.mode === "Spannung" ? "σ" : "F"} = ${f(fit.k, 3)} t − ${f(-fit.q, 2)} (${u})</td></tr>
+    <tr><td>${esc(L("Steigung", "Slope"))}</td><td class="n">${f(fit.k_N_s, 3, "N/s")}${r.mode === "Spannung" ? " = " + f(fit.k, 2, "MPa/s") : ""}</td></tr>
     <tr><td>R²</td><td class="n">${f(fit.r2, 5)}</td></tr>
-    <tr><td>Grösste Abweichung / Toleranz</td><td class="n">${f(fit.max_dev, 2, u)} / ${f(fit.tol, 2, u)}</td></tr>
-    <tr><td>Fusspunkt t₀</td><td class="n">${f(r.t0, 2, "s")}</td></tr>
-    <tr><td>Abtastrate</td><td class="n">${f(k.rate_hz, 1, "Hz")} (Fenster der Steigung ${r.window_points} Punkte)</td></tr>
-    <tr><td>Plateau-Mittel 80–100 % der Zeit von t₀ bis Maximum</td><td class="n">${f(k.plateau.mittel, 1, u)}</td></tr>
-    <tr><td>Haltezeit (zusammenhängend um das Maximum)</td><td class="n">${f(k.hold.dauer, 1, "s")}${k.hold.abschnitte > 1 ? ` <span class="small">(${k.hold.abschnitte} Abschnitte über der Schwelle, zusammen ${f(k.hold.summe, 1, "s")})</span>` : ""}</td></tr>
-    ${k.At_pct !== undefined && k.At_pct !== null ? `<tr><td>Dehnung Agt / Ag · At / A${r.config && r.config.displacement_source !== "probe" ? " (scheinbar)" : ""}</td><td class="n">${f(k.Agt_pct, 2)} / ${f(k.Ag_pct, 2)} · ${f(k.At_pct, 2)} / ${f(k.A_pct, 2, "%")}</td></tr>` : ""}
-    <tr><td>Bruchdauer</td><td class="n">${esc(k.break_duration_text)}</td></tr>`;
-  for (const y of r.yield_table) g += `<tr><td>Fliessbeginn bei ${f(y.schwelle * 100, 1)} %</td><td class="n">${y.F === null ? "–" : f(y.F, 1, "N") + (r.mode === "Spannung" ? " / " + f(y.y, 0, "MPa") : "") + " bei " + f(y.t, 1, "s")}</td></tr>`;
-  g += `<tr><td>Phasen</td><td class="n">${k.phases.map(p => `${p.phase} ${p.von}–${p.bis}`).join(" · ")}</td></tr>`;
+    <tr><td>${esc(L("Grösste Abweichung / Toleranz", "Largest deviation / tolerance"))}</td><td class="n">${f(fit.max_dev, 2, u)} / ${f(fit.tol, 2, u)}</td></tr>
+    <tr><td>${esc(L("Fusspunkt t₀", "Foot point t₀"))}</td><td class="n">${f(r.t0, 2, "s")}</td></tr>
+    <tr><td>${esc(L("Abtastrate", "Sampling rate"))}</td><td class="n">${f(k.rate_hz, 1, "Hz")} (${esc(L("Fenster der Steigung", "slope window"))} ${r.window_points} ${esc(L("Punkte", "points"))})</td></tr>
+    <tr><td>${esc(L("Plateau-Mittel 80–100 % der Zeit von t₀ bis Maximum", "Plateau mean 80–100 % of the time from t₀ to the maximum"))}</td><td class="n">${f(k.plateau.mittel, 1, u)}</td></tr>
+    <tr><td>${esc(L("Haltezeit (zusammenhängend um das Maximum)", "Hold time (contiguous around the maximum)"))}</td><td class="n">${f(k.hold.dauer, 1, "s")}${k.hold.abschnitte > 1 ? ` <span class="small">(${k.hold.abschnitte} ${esc(L("Abschnitte über der Schwelle, zusammen", "sections above the threshold, together"))} ${f(k.hold.summe, 1, "s")})</span>` : ""}</td></tr>
+    ${k.At_pct !== undefined && k.At_pct !== null ? `<tr><td>${esc(L("Dehnung", "Strain"))} Agt / Ag · At / A${r.config && r.config.displacement_source !== "probe" ? esc(L(" (scheinbar)", " (apparent)")) : ""}</td><td class="n">${f(k.Agt_pct, 2)} / ${f(k.Ag_pct, 2)} · ${f(k.At_pct, 2)} / ${f(k.A_pct, 2, "%")}</td></tr>` : ""}
+    <tr><td>${esc(L("Bruchdauer", "Fracture duration"))}</td><td class="n">${esc(k.break_duration_text)}</td></tr>`;
+  for (const y of r.yield_table) g += `<tr><td>${esc(L("Fliessbeginn bei", "Yield onset at"))} ${f(y.schwelle * 100, 1)} %</td><td class="n">${y.F === null ? "–" : f(y.F, 1, "N") + (r.mode === "Spannung" ? " / " + f(y.y, 0, "MPa") : "") + " " + L("bei", "at") + " " + f(y.t, 1, "s")}</td></tr>`;
+  g += `<tr><td>${esc(L("Phasen", "Phases"))}</td><td class="n">${k.phases.map(p => { const pn = PHASE_NAMES.find(n => n[0] === p.phase || n[0].startsWith(p.phase + " ")); return `${pn ? L(pn[0].replace(/ \(.*$/, ""), pn[1].replace(/ \(.*$/, "")) : p.phase} ${p.von}–${p.bis}`; }).join(" · ")}</td></tr>`;
   $("#fitTable").innerHTML = g;
+  if (window.LabTable) LabTable.enhance($("#fitTable"), { sort: false, tool: true, csv: "fitfenster.csv" });
 }
 
 // ---------- Lastspitzen (fortschreitendes Versagen, Hinweis 4.9) ----------
+const SRV_EN = { "Kandidat": "candidate", "zurückgestuft (Verfestigungsverhältnis)": "downgraded (hardening ratio)", "unwahrscheinlich": "unlikely", "ausgeschlossen": "excluded",
+  "schliesst ein": "includes", "Werkstoff darüber": "material above", "Werkstoff darunter": "material below", "Spanne": "range", "Mittelwert": "mean", "Spanne unvollständig": "range incomplete",
+  "Mittelwert der Spanne": "middle of the range", "Mitte der Spanne": "middle of the range", "Mindestwert": "minimum", "Höchstwert": "maximum", "Typwert": "typical", "unklar": "unclear" };
+// Category names of the material database are stored in German (keys of saved configurations); the label follows the language.
+const CAT_EN = { "Stahl": "Steel", "Edelstahl": "Stainless steel", "Gusseisen": "Cast iron", "Kupfer": "Copper", "Titan": "Titanium", "Kunststoff": "Plastics", "Kunststoff verstärkt": "Reinforced plastics", "Folie": "Film", "Papier": "Paper", "Holz": "Wood", "Faserverbund": "Fibre composite", "Eigene Werkstoffe": "Own materials", "alle Metalle": "all metals", "alle Werkstoffe": "all materials" };
+const catLbl = (c) => (LabCore.lang() === "en" && CAT_EN[c]) || c;
+const SRV_KEYS = Object.keys(SRV_EN).sort((a, b) => b.length - a.length);
+const srv = (x) => {
+  if (!x || LabCore.lang() !== "en") return x;
+  if (SRV_EN[x]) return SRV_EN[x];
+  let s = String(x);                          // compound texts such as "Rm Mitte der Spanne, Rp Mindestwert"
+  for (const k of SRV_KEYS) s = s.split(k).join(SRV_EN[k]);
+  return s;
+};
 const PK_COL = "#7b1fa2", PK_FIT = { line: "#1a73e8", exp: "#e8710a" };
-const PK_NAME = { line: "Gerade y = a + b·x", exp: "Exponentialfunktion y = a·exp(b·x)" };
+const PK_NAME = { get line() { return L("Gerade y = a + b·x", "Line y = a + b·x"); }, get exp() { return L("Exponentialfunktion y = a·exp(b·x)", "Exponential y = a·exp(b·x)"); } };
 function pkStrainAt(r, tt) {                    // Dehnung [%] der Messung zur Zeit tt (nächster Messpunkt)
   const t = r.series.t; let lo = 0, hi = t.length - 1;
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid] < tt) lo = mid; else hi = mid; }
@@ -1270,7 +1478,7 @@ function fsig(v, n = 4) {                        // n signifikante Stellen, deut
   if (v === null || v === undefined || !isFinite(v)) return "–";
   const a = Math.abs(v);
   const s = (a !== 0 && (a < 1e-3 || a >= 1e6)) ? Number(v).toExponential(n - 1) : String(Number(Number(v).toPrecision(n)));
-  return s.replace(".", ",").replace(/e([+-])(\d+)/, (m0, sg, d) => " · 10^" + (sg === "-" ? "−" : "") + d).replace(/^-/, "−");
+  return (LabCore.lang() === "en" ? s : s.replace(".", ",")).replace(/e([+-])(\d+)/, (m0, sg, d) => " · 10^" + (sg === "-" ? "−" : "") + d).replace(/^-/, "−");
 }
 function pkIsDefault(c) {
   const d = META.defaults.peak_drop_frac;
@@ -1291,28 +1499,35 @@ function renderPeaks() {
   const fit = pk.fit || {}, best = fit.best;
   $("#pkSum").textContent = [tr("zv.n_pk", { n: pk.n }), best ? tr("zv.pk_best", { m: tr("zv.pk_" + best) }) : ""].filter(Boolean).join(" · ");
   const ref = st ? "Rm" : "Fmax";
-  $("#pkInfo").innerHTML = esc(`Lastspitze: lokales Maximum, nach dem die Last um mindestens Δ = ${f(pk.delta, pk.delta < 1 ? 3 : 2, u)} fällt` +
+  const xl = LabCore.lang() === "en" && pk.x_label_en ? pk.x_label_en : pk.x_label;
+  $("#pkInfo").innerHTML = esc(L(`Lastspitze: lokales Maximum, nach dem die Last um mindestens Δ = ${f(pk.delta, pk.delta < 1 ? 3 : 2, u)} fällt` +
     ` (grösser von ${f(pk.frac * 100, 1)} % von ${ref} und 3 × Anzeigeauflösung${pk.delta_basis === "aufloesung" ? ", hier massgebend" : ""}),` +
     ` bevor sie wieder um Δ steigt. x: ${pk.x_label} [${xu}]${pk.x_apparent ? " (scheinbar, Weg der Traverse)" : ""}` +
     (pk.x_kind === "time" ? "; ohne Prüfgeschwindigkeit keine Verlängerung." : ".") +
-    ` Zeiten ±${pk.dt ? f(pk.dt, 3, "s") : "1 Abtastintervall"}.`);
+    ` Zeiten ±${pk.dt ? f(pk.dt, 3, "s") : "1 Abtastintervall"}.`,
+    `Load peak: a local maximum after which the load falls by at least Δ = ${f(pk.delta, pk.delta < 1 ? 3 : 2, u)}` +
+    ` (the larger of ${f(pk.frac * 100, 1)} % of ${ref} and 3 × display resolution${pk.delta_basis === "aufloesung" ? ", governing here" : ""}),` +
+    ` before it rises by Δ again. x: ${xl} [${xu}]${pk.x_apparent ? " (apparent, crosshead displacement)" : ""}` +
+    (pk.x_kind === "time" ? "; without a test speed there is no extension." : ".") +
+    ` Times ±${pk.dt ? f(pk.dt, 3, "s") : "1 sampling interval"}.`));
   // Tabelle der Spitzen
   const hasX = pk.x_kind !== "time", hasW = pk.list.some(e => e.W_J !== null && e.W_J !== undefined);
   const kmm = pk.list.some(e => e.k_N_mm !== null && e.k_N_mm !== undefined);
   let h = `<tr><th class="n">Nr.</th><th class="n">t [s]</th>${hasX ? `<th class="n">x [${esc(xu)}]</th>` : ""}<th class="n">${st ? "σ [MPa]" : "F [N]"}</th>` +
-    `<th class="n">Tal [${u}]</th><th class="n">Abfall [%]</th><th class="n">Dauer [s]</th><th class="n" title="Spitzenkraft / vorherige Spitzenkraft">Verh.</th>` +
-    `<th class="n" title="Steigung des Wiederanstiegs zwischen 20 und 80 % des Anstiegs vom vorherigen Tal">Steifigkeit [${kmm ? "N/mm" : "N/s"}]</th>` +
-    (hasW ? `<th class="n" title="∫F dx vom vorherigen Tal bis zum Tal nach der Spitze (${esc(pk.work_basis || "")})">Arbeit [J]</th>` : "") +
-    `<th>Ausgleich</th></tr>`;
+    `<th class="n">${L("Tal", "Valley")} [${u}]</th><th class="n">${L("Abfall", "Drop")} [%]</th><th class="n">${L("Dauer", "Duration")} [s]</th><th class="n" title="${esc(L("Spitzenkraft / vorherige Spitzenkraft", "peak force / previous peak force"))}">${L("Verh.", "Ratio")}</th>` +
+    `<th class="n" title="${esc(L("Steigung des Wiederanstiegs zwischen 20 und 80 % des Anstiegs vom vorherigen Tal", "slope of the re-rise between 20 and 80 % of the rise from the previous valley"))}">${L("Steifigkeit", "Stiffness")} [${kmm ? "N/mm" : "N/s"}]</th>` +
+    (hasW ? `<th class="n" title="${esc(L("∫F dx vom vorherigen Tal bis zum Tal nach der Spitze", "∫F dx from the previous valley to the valley after the peak"))} (${esc(pk.work_basis || "")})">${L("Arbeit", "Work")} [J]</th>` : "") +
+    `<th>${L("Ausgleich", "Fit")}</th></tr>`;
   for (const e of pk.list) {
     h += `<tr${e.y === r.kv.max.y ? ' class="sel"' : ""}><td class="n"><b style="color:${PK_COL}">${e.nr}</b></td><td class="n">${f(e.t, 1)}</td>` +
       (hasX ? `<td class="n">${f(e.x, xnd)}</td>` : "") +
       `<td class="n">${f(e.y, nd)}${st ? `<br><span class="small">${f(e.F, 1, "N")}</span>` : ""}</td><td class="n">${f(e.valley_y, nd)}</td>` +
       `<td class="n">${f(e.drop_pct, 1)}</td><td class="n">${f(e.dauer, 1)}</td><td class="n">${e.ratio === null ? "–" : f(e.ratio, 3)}</td>` +
       `<td class="n">${kmm ? f(e.k_N_mm, 1) : f(e.k_N_s, 2)}</td>` + (hasW ? `<td class="n">${fsig(e.W_J, 3)}</td>` : "") +
-      `<td>${e.excluded ? '<span class="small">nein</span>' : "ja"}</td></tr>`;
+      `<td>${e.excluded ? `<span class="small">${L("nein", "no")}</span>` : L("ja", "yes")}</td></tr>`;
   }
   $("#pkTable").innerHTML = h;
+  if (window.LabTable) LabTable.enhance($("#pkTable"), { sort: true, tool: true, csv: "lastspitzen.csv" });
   // kleines Diagramm: Spitzenlast über x mit beiden Ausgleichen
   const svg = $("#pkPlot"), xs = pk.list.map(e => e.x), ys = pk.list.map(e => e.y);
   const inc = pk.list.filter(e => !e.excluded), exc = pk.list.filter(e => e.excluded);
@@ -1321,37 +1536,42 @@ function renderPeaks() {
   for (const m of ["line", "exp"]) {
     if (!fit[m] || !fit[m].ok || !cv || !cv[m]) continue;
     series.push({ x: cv.x, y: cv[m], color: PK_FIT[m], width: m === best ? 3 : 1.4, dash: m === best ? null : "6 4", opacity: m === best ? 1 : .8 });
-    legend.push({ label: `${PK_NAME[m]}, R² = ${f(fit[m].r2, 4)}${m === best ? " (besser)" : ""}`, color: PK_FIT[m], dash: m === best ? null : "6 4" });
+    legend.push({ label: `${PK_NAME[m]}, R² = ${f(fit[m].r2, 4)}${m === best ? L(" (besser)", " (better)") : ""}`, color: PK_FIT[m], dash: m === best ? null : "6 4" });
   }
   series.push({ kind: "dots", x: inc.map(e => e.x), y: inc.map(e => e.y), color: PK_COL, r: 4, labels: inc.map(e => String(e.nr)) });
-  legend.push({ label: "Spitzen im Ausgleich", color: PK_COL, kind: "dot" });
+  legend.push({ label: L("Spitzen im Ausgleich", "Peaks in the fit"), color: PK_COL, kind: "dot" });
   if (exc.length) series.push({ kind: "dots", x: exc.map(e => e.x), y: exc.map(e => e.y), color: PK_COL, r: 4, hollow: true, labels: exc.map(e => String(e.nr)) });
   const x0 = Math.min(...xs), x1 = Math.max(...xs), pad = (x1 - x0) * .06 || 1;
   const yAll = ys.concat(...series.filter(s => !s.kind).map(s => s.y.filter(v => isFinite(v))));
   const y1 = Math.max(...ys) * 1.15;
   plot(svg, { height: 300, xmin: x0 - pad, xmax: x1 + pad, ymin: Math.min(0, ...yAll), ymax: y1, series, legend, legendWidth: 360, legendPos: "tr",
-    xlabel: `${pk.x_label} [${xu}]${pk.x_apparent ? " (scheinbar)" : ""}`, ylabel: `Spitzenlast ${st ? "σ" : "F"} [${u}]` });
+    xlabel: `${xl} [${xu}]${pk.x_apparent ? L(" (scheinbar)", " (apparent)") : ""}`, ylabel: `${L("Spitzenlast", "Peak load")} ${st ? "σ" : "F"} [${u}]` });
   svg._hover = null;
   // Ausgleich
   const ft = $("#pkFit"), note = $("#pkFitNote");
-  if (!best) { ft.innerHTML = ""; note.textContent = `Kein Ausgleich: ${fit.reason || "keine Anpassung möglich"}.`; return; }
+  if (!best) { ft.innerHTML = ""; note.textContent = L("Kein Ausgleich: ", "No fit: ") + (fit.reason || L("keine Anpassung möglich", "no fit possible")) + "."; return; }
   const yu = u, xun = xu;
-  let g = `<tr><th>Modell</th><th class="n">a</th><th class="n">b</th><th class="n">R²</th><th class="n">SSE [${yu}²]</th><th class="n">n</th></tr>`;
+  let g = `<tr><th>${L("Modell", "Model")}</th><th class="n">a</th><th class="n">b</th><th class="n">R²</th><th class="n">SSE [${yu}²]</th><th class="n">n</th></tr>`;
   for (const m of ["line", "exp"]) {
     const q = fit[m];
     if (!q) continue;
-    if (!q.ok) { g += `<tr><td>${PK_NAME[m]}</td><td colspan="5" class="small">${esc(q.error || "nicht angepasst")}</td></tr>`; continue; }
+    if (!q.ok) { g += `<tr><td>${PK_NAME[m]}</td><td colspan="5" class="small">${esc(q.error || L("nicht angepasst", "not fitted"))}</td></tr>`; continue; }
     const pm = (v, uu, ci, unit) => `${fsig(v)} ± ${fsig(uu, 2)}<br><span class="small">±95 %: ${fsig(ci, 2)} ${esc(unit || "")}</span>`;
-    g += `<tr${m === best ? ' class="key"' : ""}><td>${PK_NAME[m]}${m === best ? ' <span class="badge">besser</span>' : ""}</td>` +
+    g += `<tr${m === best ? ' class="key"' : ""}><td>${PK_NAME[m]}${m === best ? ` <span class="badge">${L("besser", "better")}</span>` : ""}</td>` +
       `<td class="n">${pm(q.a, q.a_u, q.a_ci, q.a_unit)}</td><td class="n">${pm(q.b, q.b_u, q.b_ci, q.b_unit)}</td>` +
       `<td class="n">${f(q.r2, 4)}</td><td class="n">${fsig(q.sse, 4)}</td><td class="n">${q.n}</td></tr>`;
   }
   ft.innerHTML = g;
+  if (window.LabTable) LabTable.enhance(ft, { sort: false, tool: true, csv: "ausgleich.csv" });
   const q = fit[best];
-  note.textContent = `Beide Modelle direkt nach kleinsten Quadraten in y angepasst (Exponentialfunktion nicht linearisiert). Besser passend: ${PK_NAME[best]}` +
+  note.textContent = L(`Beide Modelle direkt nach kleinsten Quadraten in y angepasst (Exponentialfunktion nicht linearisiert). Besser passend: ${PK_NAME[best]}` +
     ` (kleinere Summe der Fehlerquadrate, bei gleichen y und je 2 Parametern gleichbedeutend mit grösserem R²).` +
     ` ± ist die Standardunsicherheit, ±95 % das Vertrauensintervall mit Student-t (n − 2 = ${q.dof} Freiheitsgrade${q.t95 ? `, t = ${f(q.t95, 3)}` : ""}).` +
-    ` x in ${xun}${exc.length ? `; nicht im Ausgleich: Nr. ${exc.map(e => e.nr).join(", ")}` : ""}.`;
+    ` x in ${xun}${exc.length ? `; nicht im Ausgleich: Nr. ${exc.map(e => e.nr).join(", ")}` : ""}.`,
+    `Both models fitted directly by least squares in y (the exponential is not linearised). Better fit: ${PK_NAME[best]}` +
+    ` (smaller sum of squared residuals, equivalent to a larger R² for the same y and 2 parameters each).` +
+    ` ± is the standard uncertainty, ±95 % the confidence interval with Student t (n − 2 = ${q.dof} degrees of freedom${q.t95 ? `, t = ${f(q.t95, 3)}` : ""}).` +
+    ` x in ${xun}${exc.length ? `; not in the fit: no. ${exc.map(e => e.nr).join(", ")}` : ""}.`);
 }
 
 function refCard(r) {
@@ -1364,57 +1584,60 @@ function refCard(r) {
     return `<div class="bar"><i style="width:${(pct / scale * 100).toFixed(1)}%;background:${pct >= 80 && pct <= 120 ? "var(--m-yield)" : "var(--ph2)"}"></i><span class="ref" style="left:${(100 / scale * 100).toFixed(1)}%"></span></div>`;
   };
   if (st) {
-    cells.push(["Rm gemessen / Soll", `${f(r.kv.Rm, 0)} / ${f(ref.Rm, 0)} MPa`, ref.d_rm_pct !== undefined ? `${f(ref.d_rm_pct, 1, "%")} · ${esc(ref.rm_class || "")}` : "", bar(r.kv.Rm, ref.Rm)]);
-    if (ref.Rp && r.kv.yield) cells.push(["Fliessbeginn / Rp", `${f(r.kv.yield.y, 0)} / ${f(ref.Rp, 0)} MPa`, ref.d_rp_pct !== undefined ? `${f(ref.d_rp_pct, 1, "%")} · Schwelle ist keine Rp0,2` : "", bar(r.kv.yield.y, ref.Rp)]);
+    cells.push([L("Rm gemessen / Soll", "Rm measured / nominal"), `${f(r.kv.Rm, 0)} / ${f(ref.Rm, 0)} MPa`, ref.d_rm_pct !== undefined ? `${f(ref.d_rm_pct, 1, "%")} · ${esc(srv(ref.rm_class) || "")}` : "", bar(r.kv.Rm, ref.Rm)]);
+    const rpm = r.kv.Rp02 && !r.kv.Rp02.apparent && r.config && r.config.displacement_source === "probe" ? r.kv.Rp02.y : null;
+    if (ref.Rp && (rpm || r.kv.yield)) cells.push([rpm ? L("Rp0,2 / Rp Soll", "Rp0.2 / Rp nominal") : L("Fliessbeginn / Rp", "Yield onset / Rp"), `${f(rpm || r.kv.yield.y, 0)} / ${f(ref.Rp, 0)} MPa`, ref.d_rp_pct !== undefined ? `${f(ref.d_rp_pct, 1, "%")}${rpm ? "" : " · " + L("Schwelle ist keine Rp0,2", "threshold is not Rp0.2")}` : "", bar(rpm || r.kv.yield.y, ref.Rp)]);
   } else if (ref.A_needed_mm2) {
-    cells.push(["Ohne A₀: nötige Fläche", f(ref.A_needed_mm2, 4, "mm²"), `Fmax bei Rm ${f(ref.Rm, 0)} MPa, Rund-Ø ${f(ref.d_equiv_mm, 2, "mm")}`, ""]);
+    cells.push([L("Ohne A₀: nötige Fläche", "Without A₀: required area"), f(ref.A_needed_mm2, 4, "mm²"), L(`Fmax bei Rm ${f(ref.Rm, 0)} MPa, Rund-Ø ${f(ref.d_equiv_mm, 2, "mm")}`, `Fmax at Rm ${f(ref.Rm, 0)} MPa, round diameter ${f(ref.d_equiv_mm, 2, "mm")}`), ""]);
   }
-  if (r.e_schein_gpa !== null && r.e_schein_gpa !== undefined) cells.push(["E scheinbar / Soll", `${f(r.e_schein_gpa, 1)} / ${f(ref.E, ref.E < 10 ? 2 : 0)} GPa`, "Nachgiebigkeit des Aufbaus enthalten (7.2)", bar(r.e_schein_gpa, ref.E)]);
-  cells.push(["Bruchdehnung A (Soll)", f(ref.A, 0, "%"), [ref.basis, ref.value_type ? "Wertart: " + ref.value_type : ""].filter(Boolean).map(esc).join(" · "), ""]);
-  return `<div class="small" style="margin-bottom:4px">Referenzwerkstoff <b style="color:#9334e6">${esc(ref.name)}</b> (${esc(ref.category)}) · Sollwerte, nicht gemessen${ref.check_note ? ` · <span class="badge warn" title="${esc(ref.check_note)}">nicht geprüft</span> ${esc(ref.check_note)}` : ""}</div>
+  if (r.e_schein_gpa !== null && r.e_schein_gpa !== undefined) cells.push([L("E scheinbar / Soll", "E apparent / nominal"), `${f(r.e_schein_gpa, 1)} / ${f(ref.E, ref.E < 10 ? 2 : 0)} GPa`, L("Nachgiebigkeit des Aufbaus enthalten (7.2)", "includes the compliance of the set-up (7.2)"), bar(r.e_schein_gpa, ref.E)]);
+  cells.push([L("Bruchdehnung A (Soll)", "Elongation after fracture A (nominal)"), f(ref.A, 0, "%"), [ref.basis, ref.value_type ? L("Wertart: ", "value type: ") + srv(ref.value_type) : ""].filter(Boolean).map(esc).join(" · "), ""]);
+  return `<div class="small" style="margin-bottom:4px">${L("Referenzwerkstoff", "Reference material")} <b style="color:#9334e6">${esc(ref.name)}</b> (${esc(catLbl(ref.category))}) · ${L("Sollwerte, nicht gemessen", "nominal values, not measured")}${ref.check_note ? ` · <span class="badge warn" title="${esc(ref.check_note)}">${L("nicht geprüft", "not checked")}</span> ${esc(ref.check_note)}` : ""}</div>
     <div class="refcard">${cells.map(([l, v, s, b]) => `<div class="c"><div class="l">${l}</div><div class="v">${v}</div>${b}<div class="s">${s}</div></div>`).join("")}</div>`;
 }
 function renderCmp() {
   const cur = S.files[S.sel], body = $("#cmpBody");
   $("#cmpSum").textContent = "";
-  if (!cur || !cur.res) { body.innerHTML = `<div class="small">Noch keine Messung.</div>`; $("#cmpTitle").textContent = tr("zv.f_cmp"); return; }
+  if (!cur || !cur.res) { body.innerHTML = `<div class="small">${esc(L("Noch keine Messung.", "No measurement yet."))}</div>`; $("#cmpTitle").textContent = tr("zv.f_cmp"); return; }
   const r = cur.res;
-  $("#cmpTitle").textContent = `${tr("zv.f_cmp")} · ${r.group}`;
+  $("#cmpTitle").textContent = `${tr("zv.f_cmp")} · ${catLbl(r.group)}`;
   const top = r.comparison && r.comparison.rows.find(x => x.rank === 1);
   $("#cmpSum").textContent = [r.reference ? `${tr("zv.ref")} ${r.reference.name}` : "", top ? `${tr("zv.top")} ${top.name}` : ""].filter(Boolean).join(" · ");
   if (r.mode !== "Spannung" || !r.comparison) {
     const w = r.warnings.find(w => w.code === "7.1");
-    body.innerHTML = refCard(r) + `<div class="w warn"><b>7.1</b>${esc(w ? w.text : "A₀ fehlt.")}</div>`; return;
+    body.innerHTML = refCard(r) + `<div class="w warn"><b>7.1</b>${esc(w ? w.text : L("A₀ fehlt.", "A₀ is missing."))}</div>`; return;
   }
   const c = r.comparison, multi = new Set(c.rows.map(x => x.category)).size > 1, refName = r.reference ? r.reference.name : null;
-  let h = refCard(r) + `<div class="w info" style="margin-bottom:8px"><b>Kandidaten</b>${esc(c.hinweis)} Gemessen: Rm ${f(r.kv.Rm, 0, "MPa")}${c.measured_ratio ? `, Verhältnis Rm/Fliessbeginn ${f(c.measured_ratio, 2)}` : ""}, Fmax ${f(r.kv.max.F, 1, "N")}.</div>
-  <div class="tablewrap"><table><tr><th class="n">Rang</th><th>Werkstoff</th>${multi ? "<th>Kategorie</th>" : ""}<th class="n">Rm [MPa]</th><th>Einordnung nach Rm</th><th class="n">Rp0,2 [MPa]</th>
-  <th class="n">Rm/Rp</th><th class="n">ΔRm</th><th class="n">ΔVerh.</th><th>Status</th><th class="n">A₀ nötig [mm²]</th><th class="n">d gleichw. [mm]</th></tr>`;
+  let h = refCard(r) + `<div class="w info" style="margin-bottom:8px">${esc(c.hinweis)}${L("Gemessen: Rm", "Measured: Rm")} ${f(r.kv.Rm, 0, "MPa")}${c.measured_ratio ? `, ${c.ratio_like ? L("Verhältnis Rm/Rp0,2", "ratio Rm/Rp0.2") : L("Verhältnis Rm/Fliessbeginn", "ratio Rm/yield onset")} ${f(c.measured_ratio, 2)}` : ""}, Fmax ${f(r.kv.max.F, 1, "N")}.</div>
+  <div class="tablewrap"><table id="cmpTable"><tr><th class="n">${L("Rang", "Rank")}</th><th>${L("Werkstoff", "Material")}</th>${multi ? `<th>${L("Kategorie", "Category")}</th>` : ""}<th class="n">Rm [MPa]</th><th>${L("Einordnung nach Rm", "Classification by Rm")}</th><th class="n">${L("Rp0,2", "Rp0.2")} [MPa]</th>
+  <th class="n">Rm/Rp</th><th class="n">ΔRm</th><th class="n">${L("ΔVerh.", "Δratio")}</th><th>Status</th><th class="n">${L("A₀ nötig [mm²]", "A₀ needed [mm²]")}</th><th class="n">${L("d gleichw. [mm]", "d equiv. [mm]")}</th></tr>`;
   for (const row of c.rows) {
     const cls = row.status === "Kandidat" ? "status-k" : row.status.startsWith("zurück") ? "status-z" : "status-x";
     const isRef = row.name === refName;
-    h += `<tr${isRef ? ' style="box-shadow: inset 3px 0 0 #9334e6"' : ""}><td class="n">${row.rank}<span class="small"> (Rm: ${row.rank_rm})</span></td><td title="${esc(row.source)}${row.value_type ? " · Wertart: " + esc(row.value_type) : ""}${row.check_note ? " · nicht geprüft: " + esc(row.check_note) : ""}">${esc(row.name)}${row.check_note ? ' <span class="badge warn">nicht geprüft</span>' : ""}${isRef ? ' <span class="badge" style="color:#9334e6">Referenz</span>' : ""}</td>
-      ${multi ? `<td class="small">${esc(row.category)}</td>` : ""}<td class="n">${f(row.Rm, 0)}</td><td>${esc(row.rm_class)} <span class="small">(${esc(row.rm_basis)})</span></td><td class="n">${f(row.Rp, 0)}</td>
+    h += `<tr${isRef ? ' style="box-shadow: inset 3px 0 0 #9334e6"' : ""}><td class="n">${row.rank}<span class="small"> (Rm: ${row.rank_rm})</span></td><td title="${esc(row.source)}${row.value_type ? L(" · Wertart: ", " · value type: ") + esc(srv(row.value_type)) : ""}${row.check_note ? L(" · nicht geprüft: ", " · not checked: ") + esc(row.check_note) : ""}">${esc(row.name)}${row.check_note ? ` <span class="badge warn">${L("nicht geprüft", "not checked")}</span>` : ""}${isRef ? ` <span class="badge" style="color:#9334e6">${L("Referenz", "Reference")}</span>` : ""}</td>
+      ${multi ? `<td class="small">${esc(catLbl(row.category))}</td>` : ""}<td class="n">${f(row.Rm, 0)}</td><td>${esc(srv(row.rm_class))} <span class="small">(${esc(srv(row.rm_basis))})</span></td><td class="n">${f(row.Rp, 0)}</td>
       <td class="n">${f(row.ratio, 2)}</td><td class="n">${f(row.d_rm_pct, 1, "%")}</td><td class="n">${row.d_ratio_pct === null ? "–" : f(row.d_ratio_pct, 0, "%")}</td>
-      <td class="${cls}">${esc(row.status)}</td><td class="n">${f(row.A_needed_mm2, 4)}</td><td class="n">${f(row.d_equiv_mm, 2)}</td></tr>`;
+      <td class="${cls}">${esc(srv(row.status))}</td><td class="n">${f(row.A_needed_mm2, 4)}</td><td class="n">${f(row.d_equiv_mm, 2)}</td></tr>`;
   }
-  h += `</table></div><div class="small" style="margin-top:6px">${esc(c.criterion || "")} In Klammern der Rang nach |ΔRm| allein. ΔRm und ΔVerh. = (Messung − Werkstoff) / Werkstoff. ${esc(c.ratio_basis || "")} Rückrechnung: Fläche, bei der die gemessene Fmax genau dem Rm der Legierung entspräche, und Durchmesser der gleichwertigen Rundprobe. Quellen je Zeile im Tooltip des Namens.</div>`;
+  h += `</table></div><div class="small" style="margin-top:6px">${esc(c.criterion || "")} ${esc(L("In Klammern der Rang nach |ΔRm| allein. ΔRm und ΔVerh. = (Messung − Werkstoff) / Werkstoff.", "In brackets the rank by |ΔRm| alone. ΔRm and Δratio = (measurement − material) / material."))} ${esc(c.ratio_basis || "")} ${esc(L("Rückrechnung: Fläche, bei der die gemessene Fmax genau dem Rm der Legierung entspräche, und Durchmesser der gleichwertigen Rundprobe. Quellen je Zeile im Tooltip des Namens.", "Back-calculation: the area at which the measured Fmax would equal Rm of the alloy, and the diameter of the equivalent round specimen. Sources per row in the tooltip of the name."))}</div>`;
   body.innerHTML = h;
+  if (window.LabTable) LabTable.enhance($("#cmpTable"), { sort: true, tool: true, csv: "vergleich.csv" });
 }
 
 function renderDev() {
   const cur = S.files[S.sel];
   if (!cur || !cur.res) { $("#devGrid").innerHTML = ""; $("#warnList").innerHTML = ""; return; }
   const r = cur.res, d = r.device, k = r.kv;
-  const unc = ok => ok ? "" : ` <span class="badge warn">unbestätigt</span>`;
+  const unc = ok => ok ? "" : ` <span class="badge warn">${L("unbestätigt", "unconfirmed")}</span>`;
+  const empty = L("leer", "empty");
   const rows = [
-    ["Datei", esc(cur.name) + ".flps"], ["Gerät", `${esc(d.model)}, SN ${esc(d.serial)}`],
-    ["Zeitraum", `${d.start} bis ${d.end.slice(-8)}`],
-    ["Kommentar / Bediener / Abteilung / Bedingung", [d.comment || "leer", d.operator_name || "leer", d.operator_dept || "leer", d.condition || "leer"].map(esc).join(" / ")],
-    ["Krafteinheit", `${esc(d.force_unit)} (Code ${d.force_unit_code})${unc(d.force_unit_confirmed)}`],
-    ["Wegeinheit", `${esc(d.displacement_unit)} (Code ${d.displacement_unit_code})${unc(d.displacement_unit_confirmed)}${d.displacement_all_zero ? " · Weg durchgehend 0" : ""}`],
-    ["Messpunkte", `${k.n_total} gesamt, ${k.n_active} aktiv, <b>${k.n_cut} Leerwerte nach dem Bruch abgeschnitten</b>`],
-    ["Abtastrate", `${f(k.rate_hz, 1, "Hz")} (gerechnet)`], ["Versuchsart", `${k.test_type}versuch (Vorzeichen der Maximalkraft)`],
+    [L("Datei", "File"), esc(cur.name) + (d.origin ? "" : ".flps")], [L("Gerät", "Device"), `${esc(d.model === "Datensatz" ?L("Datensatz", "Dataset") : d.model)}${d.serial ? ", SN " + esc(d.serial) : ""}`],
+    [L("Zeitraum", "Period"), `${d.start} ${L("bis", "to")} ${d.end.slice(-8)}`],
+    [L("Kommentar / Bediener / Abteilung / Bedingung", "Comment / operator / department / condition"), [d.comment || empty, d.operator_name || empty, d.operator_dept || empty, d.condition || empty].map(esc).join(" / ")],
+    [L("Krafteinheit", "Force unit"), `${esc(d.force_unit)} (code ${d.force_unit_code})${unc(d.force_unit_confirmed)}`],
+    [L("Wegeinheit", "Displacement unit"), `${esc(d.displacement_unit)} (code ${d.displacement_unit_code})${unc(d.displacement_unit_confirmed)}${d.displacement_all_zero ? L(" · Weg durchgehend 0", " · displacement 0 throughout") : ""}`],
+    [L("Messpunkte", "Data points"), L(`${k.n_total} gesamt, ${k.n_active} aktiv, <b>${k.n_cut} Leerwerte nach dem Bruch abgeschnitten</b>`, `${k.n_total} in total, ${k.n_active} active, <b>${k.n_cut} blank values after the fracture cut off</b>`)],
+    [L("Abtastrate", "Sampling rate"), `${f(k.rate_hz, 1, "Hz")} ${L("(gerechnet)", "(calculated)")}`], [L("Versuchsart", "Type of test"), L(`${k.test_type}versuch (Vorzeichen der Maximalkraft)`, `${{ Zug: "tension", Druck: "compression" }[k.test_type] || k.test_type} test (sign of the maximum force)`)],
   ];
   $("#devGrid").innerHTML = rows.map(([a, b]) => `<div>${a}</div><div>${b}</div>`).join("");
   $("#warnList").innerHTML = r.warnings.map(w => `<div class="w ${w.level}"><b>${w.code}</b>${esc(w.text)}</div>`).join("");
@@ -1425,7 +1648,7 @@ function renderChips() {
   S.files.forEach((o, i) => {
     const el = document.createElement("span");
     el.className = "chip" + (i === S.sel ? " sel" : "");
-    el.innerHTML = `<span class="dot" style="background:${o.color}"></span>${esc(o.name)}<button class="x" title="entfernen">×</button>`;
+    el.innerHTML = `<span class="dot" style="background:${o.color}"></span>${esc(o.name)}<button class="x" title="${esc(L("entfernen", "remove"))}">×</button>`;
     el.addEventListener("click", (ev) => { if (ev.target.classList.contains("x")) return; select(i); });
     el.querySelector(".x").addEventListener("click", async () => {
       await api("api/remove", { id: o.id }); S.files.splice(i, 1);
@@ -1440,32 +1663,29 @@ function renderAll(mask = true) {
   if (OV && OV.changed) OV.changed();                                 // ausgehende Verbindungen nachführen
   renderChips(); if (mask) fillMask(); else updateYieldVal();
   if (!mask) { // Anzeige der Quelle von A0 nachziehen
-    const fobj = S.files[S.sel]; if (fobj && fobj.res) { $("#a0src").textContent = fobj.res.a0 ? fobj.res.a0_source : "fehlt: Auswertung nur in Kraft"; }
+    const fobj = S.files[S.sel]; if (fobj && fobj.res) { $("#a0src").textContent = fobj.res.a0 ? a0Src(fobj.res.a0_source) : tr("zv.a0_missing"); }
   }
-  drawChart(); renderKV(); renderUnc(); renderPeaks(); renderEq(); renderCmp(); renderDev();
+  drawChart(); renderKV(); renderUnc(); renderPeaks(); renderEq(); renderCmp(); renderDev(); ZVX.render();
   const fobj = S.files[S.sel];
   $("#sketch").innerHTML = fobj && fobj.res && fobj.res.sketch_svg ? fobj.res.sketch_svg : "";
   renderTabs(); updateFoldSums();
 }
 // UI-08: Werkstofffeld auf Abruf (unter „Mehr“, bleibt sichtbar, solange offen); Titel der Aufklapper nennen den Stand
-const TABS = ["verlauf", "linear", "feld"];
-const TAB_MAIN = window.LabUI ? ["verlauf", "linear"] : TABS;
-const tabShown = (t) => TAB_MAIN.includes(t) || t === S.tab;
-function renderTabs() {
-  document.querySelectorAll("#tabs button[data-tab]").forEach(b => { b.hidden = !tabShown(b.dataset.tab); b.classList.toggle("on", b.dataset.tab === S.tab); });
-  $("#tabMore").hidden = TABS.every(tabShown);
-}
-function switchTab(t) {
-  S.tab = t; renderTabs();
-  $("#empty").innerHTML = `<div class="big">Keine Messung geladen</div>.flps Datei hierher ziehen oder über „Datei öffnen …“ wählen.`;
-  drawChart();
-}
-function openTabMenu() {
-  const rest = TABS.filter(t => !tabShown(t));
-  const p = LabUI.popover($("#tabMore"), `<div class="tabmenu" role="menu">${rest.map(t =>
-    `<button type="button" role="menuitem" data-go="${t}"><b>${esc(tr("zv.tab_" + t))}</b><small>${esc(tr("zv.tab_h_" + t))}</small></button>`).join("")}</div>`);
-  p.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { LabUI.closePop(); switchTab(b.dataset.go); } });
-  p.querySelector("button")?.focus();
+const TABS = ["verlauf", "linear", "feld", "wahr"];
+let TABS_UI = null;
+function renderTabs() { if (TABS_UI) TABS_UI.render(); }
+function switchTab(t) { if (TABS_UI) TABS_UI.set(t); }
+function initTabs() {
+  TABS_UI = LabTabs.create($("#tabs"), {
+    tabs: TABS.map(id => ({ id, label: () => tr("zv.tab_" + id), hint: () => tr("zv.tab_h_" + id) })),
+    main: ["verlauf", "linear"], active: S.tab, selClass: "on",
+    onSwitch: (id, changed) => {
+      S.tab = id;
+      if (!changed) return;
+      $("#empty").innerHTML = `<div class="big">${esc(tr("zv.none_loaded"))}</div>${esc(tr("zv.none_hint"))}`;
+      drawChart();
+    },
+  });
 }
 function updateFoldSums() {
   const fobj = S.files[S.sel], c = fobj ? fobj.cfg : null;
@@ -1473,7 +1693,7 @@ function updateFoldSums() {
   $("#refSum").textContent = c ? [c.material_ref && opt ? opt.textContent : tr("zv.none"), nx ? tr("zv.n_extra", { n: nx }) : ""].filter(Boolean).join(" · ") : "";
   $("#metaSum").textContent = c && c.operator ? c.operator : "";
   $("#eqSum").textContent = S.eqs.length ? trn("zv.n_eq", activeEqs().length) : "";
-  $("#devSum").textContent = fobj && fobj.res && fobj.res.device ? fobj.res.device.model : "";
+  $("#devSum").textContent = fobj && fobj.res && fobj.res.device ? (fobj.res.device.model === "Datensatz" ? L("Datensatz", "Dataset") : fobj.res.device.model) : "";
 }
 function envSummary() {          // Kasten der Umgebung in der Übersicht
   const tags = [trn("zv.n_meas", S.files.length)];
@@ -1593,6 +1813,7 @@ function renderUnc() {
   $("#uncTable").innerHTML = names.length ? `<tr><th>${esc(tr("zv.unc_q"))}</th><th class="n">${esc(tr("zv.unc_r"))}</th></tr>` +
     names.map(n => `<tr class="clk${n === UNC_SEL ? " sel" : ""}" data-n="${esc(n)}"><td>${esc(res[n].label || n)}</td><td class="n">${esc(LabUnc.text(res[n]))}</td></tr>`).join("") : "";
   $("#uncTable").querySelectorAll("tr.clk").forEach(row => row.addEventListener("click", () => { UNC_SEL = row.dataset.n; renderUnc(); }));
+  if (window.LabTable && names.length) LabTable.enhance($("#uncTable"), { sort: false, tool: true, csv: "unsicherheit.csv" });
   const cur = res[UNC_SEL];
   const el = $("#uncRes");
   if (ru && ru.error) el.innerHTML = `<div class="small">⚠ ${esc(ru.error)}</div>`;
@@ -1609,22 +1830,22 @@ function renderUnc() {
 
 // ---------- Export ----------
 async function exportOne(fobj, overwrite = false) {
-  const j = await api("api/export", { id: fobj.id, config: fobj.cfg, overwrite });
+  const j = await api("api/export", { id: fobj.id, config: fobj.cfg, overwrite, ...LabUI.deviceBody() });
   if (j._status === 409) {
-    if (confirm(`Der Ordner\n${j.folder}\nexistiert bereits. Vorhandene Ausgaben überschreiben?`)) return exportOne(fobj, true);
+    if (await LabDialog.confirm(L(`Der Ordner\n${j.folder}\nexistiert bereits. Vorhandene Ausgaben überschreiben?`, `The folder\n${j.folder}\nalready exists. Overwrite the existing outputs?`), { danger: true, okLabel: L("Überschreiben", "Overwrite") })) return exportOne(fobj, true);
     return { skipped: true, folder: j.folder };
   }
   return j;
 }
 async function doExport(all) {
   const list = all ? S.files : [S.files[S.sel]];
-  const msg = $("#exportMsg"); msg.textContent = "schreibe …";
+  const msg = $("#exportMsg"); msg.textContent = L("schreibe …", "writing …");
   const out = [];
   for (const o of list) {
     const j = await exportOne(o);
     if (j.error) out.push(`<div class="w error"><b>${esc(o.name)}</b>${esc(j.error)}</div>`);
-    else if (j.skipped) out.push(`<div class="small">${esc(o.name)}: übersprungen, nichts überschrieben.</div>`);
-    else out.push(`<div class="small">${esc(o.name)}: ${j.files.length} Dateien geschrieben. <a href="#" data-f="${esc(j.folder)}">Ordner öffnen</a></div>`);
+    else if (j.skipped) out.push(`<div class="small">${esc(o.name)}: ${esc(L("übersprungen, nichts überschrieben.", "skipped, nothing overwritten."))}</div>`);
+    else out.push(`<div class="small">${esc(o.name)}: ${j.files.length} ${esc(L("Dateien geschrieben.", "files written."))} <a href="#" data-f="${esc(j.folder)}">${esc(L("Ordner öffnen", "Open folder"))}</a></div>`);
   }
   msg.innerHTML = out.join("");
   bindOpenLinks(msg);
@@ -1633,14 +1854,14 @@ function bindOpenLinks(el) {
   el.querySelectorAll("a[data-f]").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); api("api/open", { folder: a.dataset.f }); }));
 }
 async function doCompareReport(overwrite = false) {
-  const msg = $("#exportMsg"); msg.textContent = "schreibe Vergleichsbericht …";
-  const j = await api("api/compare_report", { items: S.files.map(o => ({ id: o.id, config: o.cfg })), overwrite });
+  const msg = $("#exportMsg"); msg.textContent = L("schreibe Vergleichsbericht …", "writing comparison report …");
+  const j = await api("api/compare_report", { items: S.files.map(o => ({ id: o.id, config: o.cfg, ...(o.excl ? { exclude: true } : {}) })), overwrite });
   if (j._status === 409) {
-    if (confirm(`Die Datei\n${j.file}\nexistiert bereits. Überschreiben?`)) return doCompareReport(true);
-    msg.innerHTML = `<div class="small">Vergleichsbericht übersprungen, nichts überschrieben.</div>`; return;
+    if (await LabDialog.confirm(L(`Die Datei\n${j.file}\nexistiert bereits. Überschreiben?`, `The file\n${j.file}\nalready exists. Overwrite?`), { danger: true, okLabel: L("Überschreiben", "Overwrite") })) return doCompareReport(true);
+    msg.innerHTML = `<div class="small">${esc(L("Vergleichsbericht übersprungen, nichts überschrieben.", "Comparison report skipped, nothing overwritten."))}</div>`; return;
   }
-  if (j.error) { msg.innerHTML = `<div class="w error"><b>Vergleich</b>${esc(j.error)}</div>`; return; }
-  msg.innerHTML = `<div class="small">Vergleichsbericht geschrieben: ${esc(j.file.split(/[\\/]/).pop())}. <a href="#" data-f="${esc(j.folder)}">Ordner öffnen</a></div>`;
+  if (j.error) { msg.innerHTML = `<div class="w error"><b>${esc(L("Vergleich", "Comparison"))}</b>${esc(j.error)}</div>`; return; }
+  msg.innerHTML = `<div class="small">${esc(L("Vergleichsbericht geschrieben:", "Comparison report written:"))} ${esc(j.file.split(/[\\/]/).pop())}. <a href="#" data-f="${esc(j.folder)}">${esc(L("Ordner öffnen", "Open folder"))}</a></div>`;
   bindOpenLinks(msg);
 }
 
@@ -1648,76 +1869,46 @@ async function doCompareReport(overwrite = false) {
 function sendToReport() {
   const cur = S.files[S.sel];
   if (!cur || !window.Lab) return;
-  const scopes = [{ id: "sel", label: `Gewählte Messung (${cur.name})` }];
-  if (S.files.length > 1) scopes.push({ id: "all", label: `Alle ${S.files.length} Messungen als Vergleich` });
+  const stem0 = cur.name.replace(/\.flps$/i, "");
+  const one = (lg) => (lg === "en" ? "Tensile test " : "Zugversuch ") + stem0;           // the default title follows the language chosen in the dialog
+  const scopes = [{ id: "sel", title: one, label: L(`Gewählte Messung (${cur.name})`, `Selected measurement (${cur.name})`) }];
+  if (S.files.length > 1) scopes.push({ id: "all", title: (lg) => (lg === "en" ? `Tensile test comparison (${S.files.length} measurements)` : `Zugversuch Vergleich (${S.files.length} Messungen)`), label: L(`Alle ${S.files.length} Messungen als Vergleich`, `All ${S.files.length} measurements as a comparison`) });
   window.Lab.sendToReport({
     module: "zugversuch",
-    title: "Zugversuch " + cur.name.replace(/\.flps$/i, ""),
+    title: one,
     scopes,
     include: [
-      { id: "figures", label: "Abbildungen (PDF + Vorschau)" },
-      { id: "tables", label: "Tabellen (booktabs)" },
-      { id: "values", label: "Kennwerte als \\labval" },
-      { id: "data", label: "Messdaten (CSV, für pgfplots)" },
-      { id: "citations", label: "Quellen (Norm, Werkstoff, Messdatei)" },
-      { id: "text", label: "Textbausteine (Methodik, Ergebnisse)" },
+      { id: "figures", label: L("Abbildungen (PDF + Vorschau)", "Figures (PDF + preview)") },
+      { id: "tables", label: L("Tabellen (booktabs)", "Tables (booktabs)") },
+      { id: "values", label: L("Kennwerte als \\labval", "Values as \\labval") },
+      { id: "data", label: L("Messdaten (CSV, für pgfplots)", "Measurement data (CSV, for pgfplots)") },
+      { id: "citations", label: L("Quellen (Norm, Werkstoff, Messdatei)", "Sources (standard, material, data file)") },
+      { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
     build: ({ scope, lang, include, title }) => {
       const list = scope === "all" ? S.files : [cur];
-      return api("api/bundle", { items: list.map(o => ({ id: o.id, config: o.cfg })), lang, include, title });
+      return api("api/bundle", { items: list.map(o => ({ id: o.id, config: o.cfg, ...(o.excl ? { exclude: true } : {}) })), lang, include, title, ...LabUI.deviceBody() });
     },
   });
 }
 
 // ---------- Dialoge ----------
-const store = {
-  get(k, d) { try { const v = localStorage.getItem("folio.zug." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem("folio.zug." + k, JSON.stringify(v)); } catch (e) { /* ohne Speicher */ } },
-};
-function download(name, text, type = "application/json") {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+const store = LabCore.store("folio.zug.");                                       // gleiche Schlüssel wie bisher
+const download = (name, text, type = "application/json") => LabCore.download(name, text, { type });
+async function pickJson(cb) {
+  const [file] = await LabFile.pick({ accept: ".json,application/json" });
+  if (!file) return;
+  try { cb(await LabFile.readJson(file)); } catch (e) { flash(`${file.name}: ${e.message}`, true); }
 }
-function pickJson(cb) {
-  const inp = $("#jsonIn");
-  inp.onchange = async () => {
-    const file = inp.files[0]; inp.value = "";
-    if (!file) return;
-    try { cb(JSON.parse(await file.text())); } catch (e) { flash(`${file.name}: kein gültiges JSON (${e.message})`); }
-  };
-  inp.click();
+// Dialog, der beim Bestätigen prüft und bei Fehlern mit allen Eingaben offen bleibt (LabDialog); Ergebnis null bei Abbruch
+let DLG = null;                                                                  // Steuerung des offenen Dialogs (close, error)
+function dialog(title, html, { ok = L("Speichern", "Save"), cancel = L("Abbrechen", "Cancel"), check = null, onOpen = null, wide = false, left = "" } = {}) {
+  return LabDialog.open({ title, body: html, ok: ok || null, cancel, wide, left, dirty: false,
+    onOpen: (b, ctl) => { DLG = ctl; if (onOpen) onOpen(b, ctl); },
+    check: check ? (b) => check(b) : undefined });
 }
-// Dialog, der beim Bestätigen prüft und bei Fehlern mit allen Eingaben offen bleibt
-function dialog(title, html, { ok = "Speichern", cancel = "Abbrechen", check = null, onOpen = null, wide = false, left = "" } = {}) {
-  const d = $("#dlg"), body = $("#dlgBody");
-  d.classList.toggle("wide", wide);
-  $("#dlgTitle").textContent = title; body.innerHTML = html; $("#dlgErr").textContent = "";
-  $("#dlgFoot").innerHTML = (left ? `<div class="left">${left}</div>` : "") +
-    `<button type="button" id="dlgCancel">${esc(cancel)}</button>` + (ok ? `<button type="button" class="primary" id="dlgOk">${esc(ok)}</button>` : "");
-  if (window.LabRef && body.querySelector("[data-labref]")) LabRef.wire(body);
-  if (onOpen) onOpen(body);
-  return new Promise((resolve) => {
-    let result = null;
-    const form = d.querySelector("form");
-    form.onsubmit = (ev) => { ev.preventDefault(); const b = $("#dlgOk"); if (b) b.click(); };
-    $("#dlgCancel").onclick = () => d.close("cancel");
-    const okb = $("#dlgOk");
-    if (okb) okb.onclick = async () => {
-      $("#dlgErr").textContent = ""; okb.disabled = true;
-      try {
-        const r = check ? await check(body) : true;
-        if (r && r.error) { $("#dlgErr").textContent = r.error; return; }
-        result = r; d.close("ok");
-      } catch (e) { $("#dlgErr").textContent = String(e.message || e); }
-      finally { okb.disabled = false; }
-    };
-    const done = () => { d.removeEventListener("close", done); resolve(d.returnValue === "ok" ? result : null); };
-    d.returnValue = ""; d.addEventListener("close", done); d.showModal();
-    const first = body.querySelector("input,select,textarea"); if (first) first.focus();
-  });
-}
+const dlgClose = () => { if (DLG) DLG.close(null); };
+const dlgError = (t) => { if (DLG) DLG.error(t); };
 const hasSrc = (c) => !!(c && (c.title || c.doi || c.url || c.authors));
 
 // ---------- Eigene Werkstoffe ----------
@@ -1733,22 +1924,22 @@ async function ownDialog(item) {
   const cats = [...new Set([META.own_category, ...META.categories])];
   const v = (x) => (x === null || x === undefined) ? "" : String(x).replace(".", ",");
   const curveTxt = (e.curve || []).map(p => `${v(p[0])};${v(p[1])}`).join("\n");
-  const html = `<div class="row2"><div><label>Name (eindeutig)</label><input id="owName" value="${esc(e.name || "")}" placeholder="z. B. AlMg3 H22, Charge 2025"></div>
-      <div><label>Kategorie (Vergleichsgruppe)</label><input id="owCat" list="owCats" value="${esc(e.category || META.own_category)}"><datalist id="owCats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div></div>
-    <div class="row4"><div><label>Rp0,2 [MPa]</label><input id="owRp" value="${v(e.rp)}" placeholder="leer: keine"></div>
+  const html = `<div class="row2"><div><label>${L("Name (eindeutig)", "Name (unique)")}</label><input id="owName" value="${esc(e.name || "")}" placeholder="${esc(L("z. B. AlMg3 H22, Charge 2025", "e.g. AlMg3 H22, batch 2025"))}"></div>
+      <div><label>${L("Kategorie (Vergleichsgruppe)", "Category (comparison group)")}</label><input id="owCat" list="owCats" value="${esc(e.category || META.own_category)}"><datalist id="owCats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div></div>
+    <div class="row4"><div><label>${L("Rp0,2", "Rp0.2")} [MPa]</label><input id="owRp" value="${v(e.rp)}" placeholder="${esc(L("leer: keine", "empty: none"))}"></div>
       <div><label>Rm [MPa]</label><input id="owRm" value="${v(e.rm)}"></div>
-      <div><label>Bruchdehnung A [%]</label><input id="owA" value="${v(e.a_pct)}"></div>
-      <div><label>E-Modul [GPa]</label><input id="owE" value="${v(e.e_gpa)}"></div></div>
-    <div class="row3"><div><label>Rm min [MPa]</label><input id="owLo" value="${v(e.rm_min)}" placeholder="optional"></div>
+      <div><label>${L("Bruchdehnung A [%]", "Elongation after fracture A [%]")}</label><input id="owA" value="${v(e.a_pct)}"></div>
+      <div><label>${L("E-Modul [GPa]", "Young's modulus [GPa]")}</label><input id="owE" value="${v(e.e_gpa)}"></div></div>
+    <div class="row3"><div><label>Rm min [MPa]</label><input id="owLo" value="${v(e.rm_min)}" placeholder="${esc(L("optional", "optional"))}"></div>
       <div><label>Rm max [MPa]</label><input id="owHi" value="${v(e.rm_max)}" placeholder="optional"></div>
-      <div><label>Basis der Werte</label><input id="owBasis" value="${esc(e.basis || "")}" placeholder="z. B. Mindestwerte, Mittel aus 5 Proben"></div></div>
-    <details${curveTxt ? " open" : ""}><summary>Eigene Kurve (optional): Dehnung in %, Spannung in MPa</summary>
+      <div><label>${L("Basis der Werte", "Basis of the values")}</label><input id="owBasis" value="${esc(e.basis || "")}" placeholder="${esc(L("z. B. Mindestwerte, Mittel aus 5 Proben", "e.g. minimum values, mean of 5 specimens"))}"></div></div>
+    <details${curveTxt ? " open" : ""}><summary>${L("Eigene Kurve (optional): Dehnung in %, Spannung in MPa", "Own curve (optional): strain in %, stress in MPa")}</summary>
       <textarea id="owCurve" rows="6" placeholder="0;0&#10;0,2;45&#10;5;120&#10;…">${esc(curveTxt)}</textarea>
-      <div class="btnrow"><button type="button" id="owCurveFile">Aus CSV/TXT laden …</button><span class="small">Zwei Spalten, Trenner ; oder Tab, Dezimalkomma erlaubt. Mit Kurve sind Rm, A und E optional und werden aus der Kurve genommen; die Kurve ersetzt die idealisierte.</span></div>
+      <div class="btnrow"><button type="button" id="owCurveFile">${L("Aus CSV/TXT laden …", "Load from CSV/TXT …")}</button><span class="small">${L("Zwei Spalten, Trenner ; oder Tab, Dezimalkomma erlaubt. Mit Kurve sind Rm, A und E optional und werden aus der Kurve genommen; die Kurve ersetzt die idealisierte.", "Two columns, delimiter ; or tab, decimal comma allowed. With a curve Rm, A and E are optional and taken from the curve; the curve replaces the idealised one.")}</span></div>
       <input type="file" id="owCurveIn" accept=".csv,.txt,.tsv,.dat" hidden></details>
-    <h4 style="margin:12px 0 4px">Quelle der Kennwerte (Pflicht)</h4>${LabRef.form(e.cite || { type: "article" })}
-    ${S.files[S.sel] && !item ? `<label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px;margin-top:10px"><input type="checkbox" id="owUse" checked style="width:auto"> als Referenzwerkstoff der gewählten Messung verwenden</label>` : ""}`;
-  const res = await dialog(item ? "Eigenen Werkstoff bearbeiten" : "Eigener Werkstoff", html, {
+    <h4 style="margin:12px 0 4px">${L("Quelle der Kennwerte (Pflicht)", "Source of the values (required)")}</h4>${LabRef.form(e.cite || { type: "article" })}
+    ${S.files[S.sel] && !item ? `<label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px;margin-top:10px"><input type="checkbox" id="owUse" checked style="width:auto"> ${L("als Referenzwerkstoff der gewählten Messung verwenden", "use as the reference material of the selected measurement")}</label>` : ""}`;
+  const res = await dialog(item ? L("Eigenen Werkstoff bearbeiten", "Edit own material") : L("Eigener Werkstoff", "Own material"), html, {
     wide: true,
     onOpen: (b) => {
       b.querySelector("#owCurveFile").addEventListener("click", () => b.querySelector("#owCurveIn").click());
@@ -1759,8 +1950,8 @@ async function ownDialog(item) {
     },
     check: async (b) => {
       const cite = LabRef.read(b);
-      if (!hasSrc(cite)) return { error: "Quelle fehlt: Titel, DOI oder URL angeben (z. B. Paper, Datenblatt, Norm)." };
-      const errs = LabRef.errors(cite); if (errs.length) return { error: "Quelle: " + errs.join(" · ") };
+      if (!hasSrc(cite)) return { error: L("Quelle fehlt: Titel, DOI oder URL angeben (z. B. Paper, Datenblatt, Norm).", "Source missing: give a title, DOI or URL (e.g. paper, data sheet, standard).") };
+      const errs = LabRef.errors(cite); if (errs.length) return { error: L("Quelle: ", "Source: ") + errs.join(" · ") };
       const g = (id) => b.querySelector(id).value.trim();
       const it = { id: e.id, name: g("#owName"), category: g("#owCat"), rp: g("#owRp"), rm: g("#owRm"), a_pct: g("#owA"),
                    e_gpa: g("#owE"), rm_min: g("#owLo"), rm_max: g("#owHi"), basis: g("#owBasis"), curve: g("#owCurve") || null, cite };
@@ -1779,44 +1970,46 @@ async function ownDialog(item) {
       if (o.cfg.extra_refs) o.cfg.extra_refs = o.cfg.extra_refs.map(n => n === item.name ? res.item.name : n);
     }
   }
-  flash(`Eigener Werkstoff „${res.item.name}“ gespeichert.`);
+  flash(L(`Eigener Werkstoff „${res.item.name}“ gespeichert.`, `Own material “${res.item.name}” saved.`));
   await afterOwnChange(res.meta);
 }
 function ownListHtml() {
   const own = META.own || [];
-  const errs = (META.own_errors || []).map(e => `<div class="w warn">${esc(e)}</div>`).join("");
-  return errs + (own.length ? own.map(x => {
+  const errs = (META.own_errors || []).map(e => `<div class="w warn">${esc(errEn(e))}</div>`).join("");
+  const MISS = { rm: ["Rm", "Rm"], a_pct: ["Bruchdehnung A", "elongation A"], e_gpa: ["E-Modul", "Young's modulus E"] };
+  const hid = (META.own_hidden || []).map(h => `<div class="w warn">${esc(L(`„${h.name}“ steht nicht im Zugvergleich: es fehlt ${h.missing.map(k => MISS[k][0]).join(", ")}. Ergänzen Sie den Wert in der Bibliothek.`, `“${h.name}” is not in the tensile comparison: missing ${h.missing.map(k => MISS[k][1]).join(", ")}. Add the value in the library.`))}</div>`).join("");
+  return errs + hid + (own.length ? own.map(x => {
     const src = hasSrc(x.cite) && window.LabRef ? LabRef.short(x.cite) : (x.source || "");
-    return `<div class="it"><span class="nm"><b>${esc(x.name)}</b> <span class="small">${esc(x.category || "")} · Rm ${x.rm ? f(x.rm, 0, "MPa") : "aus Kurve"}${x.curve ? " · Kurve" : ""}${src ? " · " + esc(src) : ""}</span></span><button type="button" data-ed="${esc(x.id)}">✎</button><button type="button" data-rm="${esc(x.id)}" title="löschen">×</button></div>`;
-  }).join("") : `<div class="small" style="padding:8px 0">Noch keine eigenen Werkstoffe. Sie liegen als lesbare Datei eigene_werkstoffe.json im Ausgabeordner und lassen sich exportieren und weitergeben.</div>`);
+    return `<div class="it"><span class="nm"><b>${esc(x.name)}</b> <span class="small">${esc(x.category || "")} · Rm ${x.rm ? f(x.rm, 0, "MPa") : L("aus Kurve", "from curve")}${x.curve ? L(" · Kurve", " · curve") : ""}${src ? " · " + esc(src) : ""}</span></span><button type="button" data-ed="${esc(x.id)}">✎</button><button type="button" data-rm="${esc(x.id)}" title="${esc(L("löschen", "delete"))}">×</button></div>`;
+  }).join("") : `<div class="small" style="padding:8px 0">${L("Noch keine eigenen Werkstoffe. Sie stehen in der Bibliothek, gelten in allen Modulen und lassen sich exportieren und weitergeben.", "No own materials yet. They live in the library, apply in all modules and can be exported and shared.")}</div>`);
 }
 async function ownManage() {
   const wire = (b) => {
     b.querySelectorAll("[data-ed]").forEach(x => x.addEventListener("click", () => {
       const it = (META.own || []).find(o => o.id === x.dataset.ed);
-      $("#dlg").close("cancel"); setTimeout(() => ownDialog(it), 0);
+      dlgClose(); setTimeout(() => ownDialog(it), 0);
     }));
     b.querySelectorAll("[data-rm]").forEach(x => x.addEventListener("click", async () => {
       const it = (META.own || []).find(o => o.id === x.dataset.rm);
-      if (!it || !confirm(`„${it.name}“ löschen? Bereits erstellte Berichte behalten ihre Werte und Quelle.`)) return;
+      if (!it || !(await LabDialog.confirm(L(`„${it.name}“ löschen? Bereits erstellte Berichte behalten ihre Werte und Quelle.`, `Delete “${it.name}”? Reports already made keep their values and source.`), { danger: true, okLabel: L("Löschen", "Delete") }))) return;
       const j = await api("api/own/delete", { id: it.id });
-      if (j.error) { $("#dlgErr").textContent = j.error; return; }
+      if (j.error) { dlgError(j.error); return; }
       META = j.meta; b.querySelector("#ownList").innerHTML = ownListHtml(); wire(b);
       await afterOwnChange(j.meta);
     }));
   };
-  await dialog("Eigene Werkstoffe", `<div class="ownlist" id="ownList">${ownListHtml()}</div>`, {
-    ok: null, cancel: "Schliessen", wide: true,
-    left: `<button type="button" id="ownNew2">Neu …</button><button type="button" id="ownImp">Importieren …</button><button type="button" id="ownExp">Exportieren</button>`,
+  await dialog(L("Eigene Werkstoffe", "Own materials"), `<div class="ownlist" id="ownList">${ownListHtml()}</div>`, {
+    ok: null, cancel: L("Schliessen", "Close"), wide: true,
+    left: `<button type="button" id="ownNew2">${L("Neu …", "New …")}</button><button type="button" id="ownImp">${L("Importieren …", "Import …")}</button><button type="button" id="ownExp">${L("Exportieren", "Export")}</button>`,
     onOpen: (b) => {
       wire(b);
-      $("#ownNew2").onclick = () => { $("#dlg").close("cancel"); setTimeout(() => ownDialog(null), 0); };
+      $("#ownNew2").onclick = () => { dlgClose(); setTimeout(() => ownDialog(null), 0); };
       $("#ownExp").onclick = async () => { const j = await api("api/own/export", {}); if (!j.error) download(j.filename, j.text); };
       $("#ownImp").onclick = () => pickJson(async (data) => {
         const j = await api("api/own/import", { data });
-        if (j.error) { $("#dlgErr").textContent = j.error; return; }
-        $("#dlgErr").textContent = [j.skipped.length ? `${j.added} übernommen, übersprungen: ${j.skipped.join("; ")}` : "",
-          (j.no_source || []).length ? `ohne Quelle übernommen und so gekennzeichnet: ${j.no_source.join(", ")}` : ""].filter(Boolean).join(" · ");
+        if (j.error) { dlgError(j.error); return; }
+        dlgError([j.skipped.length ? L(`${j.added} übernommen, übersprungen: ${j.skipped.join("; ")}`, `${j.added} imported, skipped: ${j.skipped.join("; ")}`) : "",
+          (j.no_source || []).length ? L(`ohne Quelle übernommen und so gekennzeichnet: ${j.no_source.join(", ")}`, `imported without a source and marked as such: ${j.no_source.join(", ")}`) : ""].filter(Boolean).join(" · "));
         META = j.meta; b.querySelector("#ownList").innerHTML = ownListHtml(); wire(b);
         await afterOwnChange(j.meta);
       });
@@ -1839,36 +2032,36 @@ const TK = window.LabIndex && LabIndex.taker ? LabIndex.taker({ api: (p, b) => a
 async function refreshAllEq() { for (const o of S.files) await analyse(o); renderAll(false); }
 function renderEq() {
   const fobj = S.files[S.sel], r = fobj && fobj.res;
-  $("#eqList").innerHTML = S.eqs.map(e => `<div class="it"><input type="checkbox" style="width:auto" data-on="${esc(e.id)}"${S.eqOn.includes(e.id) ? " checked" : ""}><span class="nm"><code>${esc(e.sym)} = ${esc(e.expr)}</code> ${esc(e.label || "")}${e.unit ? " [" + esc(e.unit) + "]" : ""}${hasSrc(e.source) && window.LabRef ? ` <span class="small">(${esc(LabRef.short(e.source))})</span>` : ""}</span><button type="button" data-ed="${esc(e.id)}">✎</button><button type="button" data-rm="${esc(e.id)}" title="löschen">×</button></div>`).join("")
-    || `<div class="small" style="padding:6px 0">Noch keine eigenen Gleichungen. Beispiel: <code>Rrel = Rm/Rm_ref*100</code> (Zugfestigkeit in % der Referenz).</div>`;
+  $("#eqList").innerHTML = S.eqs.map(e => `<div class="it"><input type="checkbox" style="width:auto" data-on="${esc(e.id)}"${S.eqOn.includes(e.id) ? " checked" : ""}><span class="nm"><code>${esc(e.sym)} = ${esc(e.expr)}</code> ${esc(e.label || "")}${e.unit ? " [" + esc(e.unit) + "]" : ""}${hasSrc(e.source) && window.LabRef ? ` <span class="small">(${esc(LabRef.short(e.source))})</span>` : ""}</span><button type="button" data-ed="${esc(e.id)}">✎</button><button type="button" data-rm="${esc(e.id)}" title="${esc(L("löschen", "delete"))}">×</button></div>`).join("")
+    || `<div class="small" style="padding:6px 0">${L("Noch keine eigenen Gleichungen. Beispiel:", "No own equations yet. Example:")} <code>Rrel = Rm/Rm_ref*100</code> ${L("(Zugfestigkeit in % der Referenz).", "(tensile strength in % of the reference).")}</div>`;
   $("#eqList").querySelectorAll("[data-on]").forEach(c => c.addEventListener("change", async () => {
     S.eqOn = [...$("#eqList").querySelectorAll("[data-on]")].filter(x => x.checked).map(x => x.dataset.on); store.set("eqOn", S.eqOn); await refreshAllEq();
   }));
   $("#eqList").querySelectorAll("[data-ed]").forEach(b => b.addEventListener("click", () => eqDialog(S.eqs.find(e => e.id === b.dataset.ed))));
   $("#eqList").querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", async () => {
-    if (!confirm("Gleichung löschen?")) return;
-    const j = await api("api/equations/delete", { id: b.dataset.rm }); if (j.error) return flash(j.error);
+    if (!(await LabDialog.confirm(L("Gleichung löschen?", "Delete the equation?"), { danger: true, okLabel: L("Löschen", "Delete") }))) return;
+    const j = await api("api/equations/delete", { id: b.dataset.rm }); if (j.error) return flash(j.error, true);
     S.eqs = j.items; await refreshAllEq();
   }));
   const res = TK ? TK.own(r && r.equations) : (r && r.equations) || [];
   if (TK) TK.render();
-  $("#eqRes").innerHTML = res.length ? `<table><tr><th>Name</th><th>Bedeutung</th><th class="n">Wert</th><th>Einheit</th></tr>${res.map(x => `<tr><td><code>${esc(x.sym)}</code></td><td>${esc(x.label || "")}</td><td class="n">${x.error ? `<span style="color:var(--err-ink)">${esc(x.error)}</span>` : `<b>${esc(x.text)}</b>${shrI(x.sym, S.sel)}`}</td><td>${esc(x.unit || "")}</td></tr>`).join("")}</table>`
-    : `<div class="small">${S.eqs.length ? "Keine Gleichung aktiv." : "Eigene Formeln über die Kennwerte der Messung, z. B. Verhältnis zur Referenz oder Arbeit je Volumen; sie gehen mit Quelle in den Bericht."}</div>`;
-  $("#eqVars").innerHTML = ((r && r.variables) || []).map(x => `<button type="button" title="${esc(x.label)}: ${f(x.value, 4)} ${esc(x.unit || "")}" data-v="${esc(x.name)}"${x.ext ? ' style="border-style:dashed"' : ""}>${x.ext ? "← " : ""}${esc(x.name)}</button>`).join("") || `<span class="small">Erst eine Messung laden.</span>`;
+  $("#eqRes").innerHTML = res.length ? `<table id="eqResTable"><tr><th>Name</th><th>${L("Bedeutung", "Meaning")}</th><th class="n">${L("Wert", "Value")}</th><th>${L("Einheit", "Unit")}</th></tr>${res.map(x => `<tr><td><code>${esc(x.sym)}</code></td><td>${esc(x.label || "")}</td><td class="n">${x.error ? `<span style="color:var(--err-ink)">${esc(x.error)}</span>` : `<b>${esc(x.text)}</b>${shrI(x.sym, S.sel)}`}</td><td>${esc(x.unit || "")}</td></tr>`).join("")}</table>`
+    : `<div class="small">${S.eqs.length ? L("Keine Gleichung aktiv.", "No equation active.") : L("Eigene Formeln über die Kennwerte der Messung, z. B. Verhältnis zur Referenz oder Arbeit je Volumen; sie gehen mit Quelle in den Bericht.", "Own formulas over the values of the measurement, e.g. ratio to the reference or work per volume; they go into the report with their source.")}</div>`;
+  $("#eqVars").innerHTML = ((r && r.variables) || []).map(x => `<button type="button" title="${esc(x.label)}: ${f(x.value, 4)} ${esc(x.unit || "")}" data-v="${esc(x.name)}"${x.ext ? ' style="border-style:dashed"' : ""}>${x.ext ? "← " : ""}${esc(x.name)}</button>`).join("") || `<span class="small">${L("Erst eine Messung laden.", "Load a measurement first.")}</span>`;
   $("#eqVars").querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(b.dataset.v); flash(`„${b.dataset.v}“ kopiert.`); } catch (e) { /* ohne Zwischenablage */ }
+    await LabCore.copy(b.dataset.v, { toast: true });
   }));
 }
 async function eqDialog(e) {
   const fobj = S.files[S.sel], vars = (fobj && fobj.res && fobj.res.variables) || [];
   e = e || { sym: "", label: "", expr: "", unit: "", digits: 4 };
-  const html = `<div class="row3"><div><label>Name</label><input id="eqSym" value="${esc(e.sym)}" placeholder="z. B. Rrel"></div><div><label>Einheit</label><input id="eqUnit" value="${esc(e.unit || "")}" placeholder="%, MPa, J …"></div><div><label>Stellen</label><input type="number" id="eqDig" min="1" max="10" value="${e.digits ?? 4}"></div></div>
-    <label>Bedeutung</label><input id="eqLab" value="${esc(e.label || "")}" placeholder="z. B. Zugfestigkeit in % der Referenz">
-    <label>Formel</label><input id="eqExpr" value="${esc(e.expr)}" placeholder="z. B. Rm/Rm_ref*100" style="font-family:ui-monospace,Consolas,monospace">
+  const html = `<div class="row3"><div><label>Name</label><input id="eqSym" value="${esc(e.sym)}" placeholder="${esc(L("z. B. Rrel", "e.g. Rrel"))}"></div><div><label>${L("Einheit", "Unit")}</label><input id="eqUnit" value="${esc(e.unit || "")}" placeholder="%, MPa, J …"></div><div><label>${L("Stellen", "Digits")}</label><input type="number" id="eqDig" min="1" max="10" value="${e.digits ?? 4}"></div></div>
+    <label>${L("Bedeutung", "Meaning")}</label><input id="eqLab" value="${esc(e.label || "")}" placeholder="${esc(L("z. B. Zugfestigkeit in % der Referenz", "e.g. tensile strength in % of the reference"))}">
+    <label>${L("Formel", "Formula")}</label><input id="eqExpr" value="${esc(e.expr)}" placeholder="${esc(L("z. B. Rm/Rm_ref*100", "e.g. Rm/Rm_ref*100"))}" style="font-family:ui-monospace,Consolas,monospace">
     <div class="vars">${vars.map(x => `<button type="button" data-ins="${esc(x.name)}" title="${esc(x.label)} = ${f(x.value, 4)} ${esc(x.unit || "")}">${esc(x.name)}</button>`).join("")}${["sqrt(", "ln(", "exp(", "pi"].map(t => `<button type="button" data-ins="${t}">${t}</button>`).join("")}</div>
-    <div class="small" style="margin-top:4px">Variablen in den Einheiten der Anzeige (Kraft N, Spannung MPa, E GPa, A₀ mm², Längen mm, Dehnung %). Spätere Gleichungen dürfen frühere verwenden.</div>
-    <details${hasSrc(e.source) ? " open" : ""}><summary>Quelle der Gleichung (empfohlen)</summary>${LabRef.form(e.source || { type: "book" })}</details>`;
-  const res = await dialog(e.id ? "Gleichung bearbeiten" : "Neue Gleichung", html, {
+    <div class="small" style="margin-top:4px">${L("Variablen in den Einheiten der Anzeige (Kraft N, Spannung MPa, E GPa, A₀ mm², Längen mm, Dehnung %). Spätere Gleichungen dürfen frühere verwenden.", "Variables in the display units (force N, stress MPa, E GPa, A₀ mm², lengths mm, strain %). Later equations may use earlier ones.")}</div>
+    <details${hasSrc(e.source) ? " open" : ""}><summary>${L("Quelle der Gleichung (empfohlen)", "Source of the equation (recommended)")}</summary>${LabRef.form(e.source || { type: "book" })}</details>`;
+  const res = await dialog(e.id ? L("Gleichung bearbeiten", "Edit equation") : L("Neue Gleichung", "New equation"), html, {
     wide: true,
     onOpen: (b) => b.querySelectorAll("[data-ins]").forEach(x => x.addEventListener("click", () => {
       const i = b.querySelector("#eqExpr"), p = i.selectionStart ?? i.value.length;
@@ -1876,7 +2069,7 @@ async function eqDialog(e) {
     })),
     check: async (b) => {
       const src = LabRef.read(b);
-      if (hasSrc(src)) { const er = LabRef.errors(src); if (er.length) return { error: "Quelle: " + er.join(" · ") }; }
+      if (hasSrc(src)) { const er = LabRef.errors(src); if (er.length) return { error: L("Quelle: ", "Source: ") + er.join(" · ") }; }
       const g = (id) => b.querySelector(id).value.trim();
       const item = { id: e.id, sym: g("#eqSym"), unit: g("#eqUnit"), digits: +g("#eqDig") || 4, label: g("#eqLab"), expr: g("#eqExpr"), source: hasSrc(src) ? src : null };
       const j = await api("api/equations/save", { item });
@@ -1893,29 +2086,56 @@ async function eqDialog(e) {
 async function init() {
   if (window.Lab) { $("#labRow").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
   META = await api("api/meta");
-  $("#outRoot").textContent = "Ausgabeordner: " + META.out_root;
+  LabUI.syncNote(META);
+  ERR_EN = (META.err_en || []).map(([p, t]) => [new RegExp(p, "s"), t.replace(/\\(\d)/g, "$$$1")]);       // Python-Vorlage \1 wird $1
+  if (LabUI.onLibrary) LabUI.onLibrary(async (d) => {             // Änderung im Sammelfenster
+    if (d.type && !["material", "equation", "unit", "constant", "specimen"].includes(d.type)) return;
+    const m = await api("api/meta");
+    if (m.error) return;
+    LabUI.syncNote(m);
+    const had = new Set((S.eqs || []).map(e => e.id));
+    S.eqs = m.equations || [];
+    S.eqOn = [...(S.eqOn || []).filter(id => S.eqs.some(e => e.id === id)), ...S.eqs.filter(e => !e.anywhere && !had.has(e.id)).map(e => e.id)];
+    store.set("eqOn", S.eqOn);
+    META.shapes = m.shapes;
+    fillShapes();
+    await afterOwnChange(m);
+  });
+  $("#outRoot").textContent = L("Ausgabeordner: ", "Output folder: ") + META.out_root;
   S.eqs = META.equations || [];
   S.eqOn = store.get("eqOn", null);
-  if (!Array.isArray(S.eqOn)) S.eqOn = S.eqs.map(e => e.id);
-  if ((META.own_errors || []).length) flash("Eigene Werkstoffe: " + META.own_errors.join("; "));
+  if (!Array.isArray(S.eqOn)) S.eqOn = S.eqs.filter(e => !e.anywhere).map(e => e.id);
+  if ((META.own_errors || []).length) flash(L("Eigene Werkstoffe: ", "Own materials: ") + META.own_errors.map(errEn).join("; "), true);
   bindMask();
   bindUnc();
   $("#eqNewBtn").addEventListener("click", () => eqDialog(null));
   $("#eqExpBtn").addEventListener("click", async () => { const j = await api("api/equations/export", {}); if (!j.error) download(j.filename, j.text); });
   $("#eqImpBtn").addEventListener("click", () => pickJson(async (data) => {
-    const j = await api("api/equations/import", { data }); if (j.error) return flash(j.error);
+    const j = await api("api/equations/import", { data }); if (j.error) return flash(j.error, true);
     S.eqs = j.items; S.eqOn = [...new Set([...S.eqOn, ...j.items.map(e => e.id)])]; store.set("eqOn", S.eqOn);
-    flash(`${j.added} Gleichungen importiert.`); await refreshAllEq();
+    flash(L(`${j.added} Gleichungen importiert.`, `${j.added} equations imported.`)); await refreshAllEq();
   }));
   $("#openBtn").addEventListener("click", () => $("#fileIn").click());
   $("#fileIn").addEventListener("change", (e) => { addFiles([...e.target.files]); e.target.value = ""; });
-  let depth = 0;
-  window.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; $("#drop").style.display = "flex"; });
-  window.addEventListener("dragleave", (e) => { depth--; if (depth <= 0) { depth = 0; $("#drop").style.display = "none"; } });
-  window.addEventListener("dragover", (e) => e.preventDefault());
-  window.addEventListener("drop", (e) => { e.preventDefault(); depth = 0; $("#drop").style.display = "none"; addFiles([...e.dataTransfer.files]); });
-  document.querySelectorAll("#tabs button[data-tab]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-  $("#tabMore").addEventListener("click", openTabMenu);
+  LabFile.drop($("#drop"), { window: true, cls: "on", onFiles: (files) => addFiles(files) });
+  initTabs();
+  const pl = $("#plot"), wrapEl = $("#chartwrap");
+  const ZV_VIEW = LabPlot.view(wrapEl, {
+    tools: ["zoom", "pan"], axes: "xy",
+    plotArea: () => {
+      const mp = pl._map; if (!mp) return { l: 0, t: 0, r: 0, b: 0 };
+      const r = pl.getBoundingClientRect(), w = wrapEl.getBoundingClientRect(), k = r.width / 900;
+      return { l: r.left - w.left + mp.m.l * k, t: r.top - w.top + mp.m.t * k, r: r.left - w.left + (mp.m.l + mp.pw) * k, b: r.top - w.top + (mp.m.t + mp.ph) * k };
+    },
+    get: () => pl._zoom || pl._full || { x0: 0, x1: 1, y0: 0, y1: 1 },
+    set: (v) => { const fl = pl._full; pl._zoom = fl && v.x0 <= fl.x0 + 1e-9 && v.x1 >= fl.x1 - 1e-9 && v.y0 <= fl.y0 + 1e-9 && v.y1 >= fl.y1 - 1e-9 ? null : v; drawChart(); },
+    bounds: () => pl._full || null,
+  });
+  const plotName = () => { const c = S.files[S.sel]; return (c ? c.name : "zugversuch") + "_" + S.tab; };
+  $("#plotPng").addEventListener("click", () => { if (!pl.hidden) LabPlot.exportSvgAsPng(pl, plotName() + ".png", { scale: 2 }); });
+  $("#plotSvg").addEventListener("click", () => { if (!pl.hidden) LabPlot.exportSvg(pl, plotName() + ".svg"); });
+  $("#plotReset").addEventListener("click", () => ZV_VIEW.reset());
+  LabKeys.bind({ "mod+o": () => $("#openBtn").click(), "0": () => ZV_VIEW.reset() });
   // UI-08: Kopfmenü „⋯“ schliesst nach der Wahl und bei Klick daneben
   const hm = $("#hMore");
   hm.addEventListener("click", (e) => { if (e.target.closest(".hmenu button")) hm.open = false; });
@@ -1927,32 +2147,29 @@ async function init() {
   $("#cmpReportBtn").addEventListener("click", () => doCompareReport(false));
   $("#copyBtn").addEventListener("click", async () => {
     const src = S.files[S.sel].cfg;
-    const keys = ["specimen_mode", "shape", "section", "width_mm", "thickness_mm", "diameter_mm", "outer_d_mm", "wall_mm", "a0_mm2", "l0_mm", "speed_mm_min", "displacement_source", "material", "material_ref", "compare_group", "extra_refs", "batch", "operator", "slope_window_s", "tol_stress_mpa", "tol_force_n", "yield_threshold", "elastic_plastic", "break_upper", "break_lower", "hold_threshold", "unc"];
+    const keys = ["specimen_mode", "shape", "section", "width_mm", "thickness_mm", "diameter_mm", "outer_d_mm", "wall_mm", "a0_mm2", "l0_mm", "speed_mm_min", "displacement_source", "material", "material_ref", "compare_group", "extra_refs", "batch", "operator", "slope_window_s", "tol_stress_mpa", "tol_force_n", "yield_threshold", "elastic_plastic", "break_upper", "break_lower", "hold_threshold", "unc", "rp_offset_pct", "rt_strain_pct", "break_fall_pct", "modulus_method", "modulus_lo", "modulus_hi", "compliance_mm_kn", "n_lo_pct", "n_hi_pct"];
     for (const o of S.files) { if (o.cfg === src) continue; keys.forEach(k => o.cfg[k] = Array.isArray(src[k]) ? [...src[k]] : (src[k] && typeof src[k] === "object" ? JSON.parse(JSON.stringify(src[k])) : src[k])); await analyse(o); }
     renderAll();
   });
-  $("#themeBtn").addEventListener("click", () => {
-    const root = document.documentElement, dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    root.dataset.theme = dark ? "light" : "dark";
-    try { localStorage.setItem("flps-theme", root.dataset.theme); } catch (e) {}
-    drawChart();
-  });
-  try { const t = localStorage.getItem("flps-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  LabUI.theme();                                                       // liest folio.theme (und einmalig flps-theme)
+  LabUI.themeToggle($("#themeBtn"));
+  LabUI.onTheme(() => drawChart());
   renderAll();
   // A2: Messungen und Einstellungen der Umgebung wiederherstellen
   window.ENVS = LabEnv.create({
     api, toast: (m) => flash(m), label: $("#envName"),
-    keep: ["name", "cfg", "color", "ds"],
+    keep: ["name", "cfg", "color", "ds", "excl"],
     list: () => S.files, sel: () => S.sel,
     reset: () => { S.files = []; S.sel = -1; S.ext = []; S.taken = []; },
     add: async (d, saved) => {
+      if (d.error) { flash(d.error, true); return; }                      // nicht lesbare Datei: melden statt still auslassen
       const o = { id: d.id, name: d.name.replace(/\.flps$/i, ""), cfg: JSON.parse(JSON.stringify(META.defaults)), res: null,
         color: FILE_COLORS[S.files.length % FILE_COLORS.length], ...saved };
       S.files.push(o); await analyse(o);
     },
     summary: envSummary,
     // Berichtsauftrag (alle Messungen der Umgebung), damit „Import“ im Bericht diese Umgebung lesen kann
-    report: () => S.files.length ? { items: S.files.map(o => ({ id: o.id, config: o.cfg })), lang: "de", include: {},
+    report: () => S.files.length ? { items: S.files.map(o => ({ id: o.id, config: o.cfg, ...(o.excl ? { exclude: true } : {}) })), lang: "de", include: {},
       title: "Zugversuch " + (S.files.length === 1 ? S.files[0].name : `${S.files.length} Messungen`) } : null,
     extra: () => ({ ext: S.ext || [], taken: S.taken || [] }),
     done: (sel, extra) => { S.ext = (extra && Array.isArray(extra.ext)) ? extra.ext : []; S.taken = (extra && Array.isArray(extra.taken)) ? extra.taken : []; S.extDirty = S.ext.length > 0; S.sel = sel; renderAll(); if (S.taken.length) refreshAllEq(); if (OV) setTimeout(() => OV.sync(), 0); zvDsFollow(); },
@@ -1963,17 +2180,17 @@ async function init() {
   $("#indexBtn").addEventListener("click", () => LabIndex.browse(api, fl, TK ? TK.take : undefined));
   $("#indexAdd").addEventListener("click", () => {
     const cur = S.files[S.sel];
-    if (!cur || !cur.res) return flash("Zuerst eine Messung laden und auswählen.", true);
+    if (!cur || !cur.res) return flash(L("Zuerst eine Messung laden und auswählen.", "Load and select a measurement first."), true);
     const k = cur.res.kv, e = [], prov = { item: cur.id, item_name: cur.name };
     if (k.max && Number.isFinite(k.max.F)) e.push({ key: `${cur.name}: Fmax`, label: "Höchstkraft Fmax", type: "measured", quantity: { value: +k.max.F.toPrecision(6), unit: "N" }, provenance: prov });
     if (Number.isFinite(k.Rm)) e.push({ key: `${cur.name}: Rm`, label: "Zugfestigkeit Rm", type: "measured", quantity: { value: +k.Rm.toPrecision(5), unit: "MPa" }, provenance: prov });
-    if (!e.length) return flash("Diese Messung hat noch keine Kennwerte.", true);
+    if (!e.length) return flash(L("Diese Messung hat noch keine Kennwerte.", "This measurement has no values yet."), true);
     LabIndex.addMany(api, fl, e, "Kennwerte in den Projektindex");
   });
   await ENVS.open();
   if (window.LabUI) {
-    LabUI.langSwitch($("#langSw")); LabUI.apply(); LabUI.folds("zugversuch");
-    LabUI.onLang(() => { renderTabs(); updateFoldSums(); renderCmp(); uncInstr(); const o = S.files[S.sel]; if (o && o.cfg.unc) scheduleAnalyse(); });
+    LabUI.langSwitch($("#langSw")); LabUI.deviceSlot({ category: "force" }); LabUI.apply(); LabUI.folds("zugversuch");
+    LabUI.onLang(() => { fillShapes(); { const keep = [$("#material_ref").value, $("#compare_group").value]; fillAlloyOptions(); $("#material_ref").value = keep[0]; $("#compare_group").value = keep[1]; } refreshAllEq(); renderTabs(); updateFoldSums(); renderCmp(); uncInstr(); const o = S.files[S.sel]; if (o && o.cfg.unc) scheduleAnalyse(); });
     // UR: Maske, Diagramme und Skizze ziehbar; Diagramme mit gezogener Höhe (oder eben zurückgesetzt) neu zeichnen
     LabUI.sizes("zugversuch");
     const fit = (w, fn) => LabUI.onResize(w, () => { const s = w.querySelector("svg.plot"); if (w.style.height || (s && s._fit)) fn(); });

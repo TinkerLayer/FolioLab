@@ -22,6 +22,31 @@
   "korrosion": ["Korrosion", "Corrosion", "Tafel-Auswertung, Korrosionsrate", "Tafel analysis, corrosion rate"],
   "kriechen": ["Kriechen", "Creep", "Larson–Miller, Norton", "Larson–Miller, Norton"]
  },
+ "terms": {
+  "auswahl": "Ashby Kennzahl performance index Materialindex Rangliste ranking Leichtbau lightweight",
+  "karten": "Kennwertkarte property card Bezeichnung designation Werkstoffnummer decode entschlüsseln Norm standard",
+  "laminat": "Klassische Laminattheorie CLT classical laminate theory Tsai-Hill Tsai-Wu Hashin Erstversagen first-ply failure Schichtaufbau layup Faserverbund fibre composite",
+  "struktur": "Wärmebehandlung heat treatment Gefüge microstructure Anlassen tempering Auslagern ageing Härten quench Mechanismen mechanisms Atlas",
+  "phasen": "Hebelgesetz lever rule Liquidus Solidus Eutektikum eutectic Zustandsdiagramm phase diagram Abkühlung cooling",
+  "gitter": "Debye Gitterschwingung lattice vibration Leerstellen vacancies Fremdatome solutes Gitterfehler defects Elementarzelle unit cell",
+  "kristall": "Bragg Netzebenen lattice planes Millersche Indizes Miller indices Pulvermuster powder pattern CIF Strukturfaktor structure factor Gitterkonstante lattice parameter Pseudo-Voigt",
+  "stahl": "Kohlenstoffäquivalent carbon equivalent CE CET Pcm Vorwärmtemperatur preheat Andrews Ms Ac1 Ac3 Martensitstart Hollomon-Jaffe Anlassparameter tempering parameter Aufkohlen carburising Fick Diffusion EN 1011-2",
+  "xrd": "Scherrer Kristallitgrösse crystallite size Williamson-Hall Mikrodehnung microstrain Nelson-Riley Pseudo-Voigt Caglioti Indizierung indexing Phasensuche phase search RIR Untergrund background SNIP Reflexe peaks Röntgen X-ray diffraction Diffraktometrie",
+  "haerte": "Vickers HV Brinell HBW Knoop HK Korngrösse grain size ASTM E112 Hall-Petch Streckgrenze yield strength Eindruck indent Eindruckdiagonale",
+  "ermuedung": "Basquin Wöhler S-N Goodman Gerber Soderberg Morrow SWT Smith-Watson-Topper Marin Haigh Rainflow Miner Dauerfestigkeit endurance limit fatigue strength Mittelspannung mean stress Schädigung damage Durchläufer runout",
+  "weibull": "Weibull-Modul Weibull modulus Benard Rangregression rank regression Maximum-Likelihood MLE Vertrauensbereich confidence Grösseneffekt size effect Ausfallwahrscheinlichkeit failure probability Festigkeit strength",
+  "bruch": "K_Ic K_Q E399 Bruchzähigkeit fracture toughness Risslänge crack length kritische Risslänge critical crack SENB CT Kompaktprobe compact tension",
+  "korrosion": "Tafel Stern-Geary Polarisationswiderstand polarization resistance Korrosionsstrom i_corr E_corr Korrosionsrate corrosion rate Polarisationskurve",
+  "kriechen": "Larson-Miller LMP Norton Arrhenius Zeitstand creep rupture Kriechrate creep rate Aktivierungsenergie activation energy Spannungsexponent stress exponent"
+ },
+ "view_terms": {
+  "xrd": {"pattern": "Pseudo-Voigt Scherrer Reflexe peaks Untergrund SNIP", "wh": "Williamson-Hall Scherrer Kristallitgrösse crystallite size Mikrodehnung microstrain", "nr": "Nelson-Riley Gitterkonstante lattice parameter"},
+  "ermuedung": {"sn": "Basquin Wöhlerlinie S-N curve ASTM E739 Durchläufer runout", "haigh": "Goodman Gerber Soderberg Morrow SWT Dauerfestigkeit Mittelspannung mean stress", "rf": "Rainflow Miner Schädigungssumme damage sum ASTM E1049"},
+  "haerte": {"ind": "Vickers Brinell Knoop Eindruck indent", "hp": "Hall-Petch Streckgrenze yield strength Korngrösse grain size"},
+  "kriechen": {"lmp": "Larson-Miller Zeitstand creep rupture", "norton": "Norton Arrhenius Kriechrate creep rate Aktivierungsenergie"},
+  "phasen": {"diagram": "Zustandsdiagramm Hebelgesetz lever rule Liquidus Solidus", "cooling": "Abkühlkurve cooling curve"},
+  "laminat": {"s1": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "s2": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "t12": "Tsai-Hill Tsai-Wu Hashin Erstversagen"}
+ },
  "views": {
   "kristall": {"lines": ["Linien", "Lines"], "cell": ["Zelle", "Cell"]},
   "gitter": {"3d": ["Gitter", "Lattice"], "cell": ["Elementarzelle", "Unit cell"], "slice": ["Schnitt", "Slice"]},

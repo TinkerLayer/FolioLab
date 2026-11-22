@@ -166,6 +166,8 @@ def has(node, x) -> bool:
             return any(has(v, x) for v in a[2:])
         if fn in ("diff", NUMERIC) and len(a) >= 2 and isinstance(a[1], ast.Name):
             return a[1].id == x or has(a[0], x) or any(has(v, x) for v in a[2:])
+        if fn == "integral" and len(a) < 3:                # ohne Grenzen: x ist nicht gebunden
+            return any(has(v, x) for v in a)
         if fn in _BOUND and len(a) >= 2 and isinstance(a[1], ast.Name):
             if a[1].id == x:
                 return any(has(v, x) for v in a[2:])
@@ -658,6 +660,8 @@ def _dcall(n, x, C):
             C.depth -= 1
     if fn in ("if", "if_") and len(a) == 3:
         return _call(fn, a[0], _dd(a[1], x, C), _dd(a[2], x, C))
+    if fn == "integral" and len(a) == 2 and isinstance(a[1], ast.Name) and a[1].id == x:
+        return a[0]                                        # d/dx ∫f dx = f
     if fn == "integral" and len(a) == 4 and isinstance(a[1], ast.Name):
         tv = a[1].id
         if tv != x and has(a[0], x):

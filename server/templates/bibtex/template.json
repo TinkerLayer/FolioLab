@@ -1,6 +1,8 @@
 {
   "name": "Paper with BibTeX (natbib)",
   "description": "Classic BibTeX workflow with natbib, \\citep / \\citet and a numbered reference list.",
+  "name_de": "Arbeit mit BibTeX (natbib)",
+  "description_de": "Klassischer BibTeX-Ablauf mit natbib, \\citep / \\citet und nummeriertem Literaturverzeichnis.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 4,

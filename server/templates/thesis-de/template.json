@@ -1,0 +1,10 @@
+{
+  "name": "Thesis / report (multi-file, Deutsch)",
+  "name_de": "Abschlussarbeit / Bericht (mehrere Dateien, Deutsch)",
+  "description": "Chapters in their own files, German hyphenation and captions, lists of contents, appendix and bibliography.",
+  "description_de": "Kapitel in eigenen Dateien, deutsche Silbentrennung und Beschriftungen, Verzeichnisse, Anhang und Literaturverzeichnis.",
+  "mainFile": "main.tex",
+  "engine": "pdflatex",
+  "order": 6.5,
+  "icon": "layers"
+}

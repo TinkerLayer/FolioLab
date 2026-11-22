@@ -17,15 +17,9 @@ from __future__ import annotations
 
 import math
 import re
-import sys
 from fractions import Fraction
-from pathlib import Path
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-from labcalc import chem as C  # noqa: E402
+from labcalc import chem as C
 
 
 def collection_match(sp) -> dict:
@@ -130,6 +124,10 @@ def equilibrium_call(r: dict) -> dict:
     if q.get("lnQ") is not None:
         out["direction"] = EQ.direction(q["lnQ"], th["lnK_T"])
     out.update(EQ.solve(species, th["lnK_T"], p, V))
+    for row, src in zip(out.get("rows") or [], th["species"]):       # LaTeX name and index for the report
+        row["i"] = src["i"]
+        row["tex"] = eq.terms[src["i"]].species.latex()
+    out["equation"] = str(r.get("equation") or "")
     return out
 
 
@@ -515,6 +513,10 @@ def nuclear_call(kind: str, r: dict) -> dict:
     raise C.ChemError(f"Unbekannte Kernrechnung „{kind}“")
 
 
+# a section that fails for any ordinary reason is reported as "not calculated"; it never takes the whole report down
+_ERR = (ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError)
+
+
 def run(state: dict) -> dict:
     out = {"errors": []}
     eqs = (state.get("equation") or "").strip()
@@ -522,7 +524,7 @@ def run(state: dict) -> dict:
         try:
             out["equation"] = equation_result(eqs, state.get("amounts"), state.get("actual"), state.get("thermo"),
                                               state.get("redox"))
-        except C.ChemError as e:
+        except _ERR as e:
             out["errors"].append({"where": "equation", "error": str(e)})
     cards = []
     for s in state.get("species") or []:
@@ -531,7 +533,7 @@ def run(state: dict) -> dict:
             continue
         try:
             cards.append(species_card(s))
-        except C.ChemError as e:
+        except _ERR as e:
             cards.append({"text": s, "error": str(e)})
     out["species"] = cards
     phs = state.get("ph") or {}
@@ -542,7 +544,7 @@ def run(state: dict) -> dict:
             if phs.get("activity") in ("davies", "edh"):                    # ER-S01
                 from labcalc import activity as ACT
                 out["ph"]["activity"] = ACT.ph_corrected(phs["mixture"], float(phs.get("T") or 25), phs["activity"])
-        except C.ChemError as e:
+        except _ERR as e:
             out["errors"].append({"where": "ph", "error": str(e)})
     ti = state.get("titration") or {}
     if (ti.get("analyte") or "").strip() and (ti.get("titrant") or "").strip():
@@ -551,8 +553,14 @@ def run(state: dict) -> dict:
             out["titration"] = AB.titration(ti["analyte"], float(ti.get("V0") or 25), ti["titrant"],
                                             float(ti.get("c") or 0.1), float(ti.get("Vmax") or 50),
                                             T_C=float(ti.get("T") or 25))
-        except (C.ChemError, ValueError) as e:
+        except _ERR as e:
             out["errors"].append({"where": "titration", "error": str(e)})
+    teq = state.get("equilibrium") or {}
+    if (teq.get("equation") or "").strip():
+        try:
+            out["equilibrium"] = equilibrium_call(teq)
+        except _ERR as e:
+            out["errors"].append({"where": "equilibrium", "error": str(e)})
     prep = []
     for item in state.get("prep") or []:
         kind = (item or {}).get("kind")
@@ -564,7 +572,7 @@ def run(state: dict) -> dict:
                 rq["lang"] = state["lang"]
             prep.append({"kind": kind, "label": item.get("label") or "", "req": item.get("req") or {},
                          "result": prep_call(kind, rq)})
-        except (C.ChemError, ValueError, TypeError) as e:
+        except _ERR as e:
             out["errors"].append({"where": f"prep:{kind}", "error": str(e)})
     if prep:
         out["prep"] = prep
@@ -573,7 +581,7 @@ def run(state: dict) -> dict:
         try:
             plans.append({"label": item.get("label") or "", "result": prep_call("reaction", dict(item.get("req") or {},
                                                                                               terms_only=False))})
-        except (C.ChemError, ValueError, TypeError) as e:
+        except _ERR as e:
             out["errors"].append({"where": "plans", "error": str(e)})
     if plans:
         out["plans"] = plans
@@ -584,7 +592,7 @@ def run(state: dict) -> dict:
             continue
         try:
             nuc.append({"kind": kind, "req": item.get("req") or {}, "result": nuclear_call(kind, item.get("req") or {})})
-        except (C.ChemError, ValueError, TypeError, KeyError) as e:
+        except _ERR as e:
             out["errors"].append({"where": f"nuclear:{kind}", "error": str(e)})
     if nuc:
         out["nuclear"] = nuc
@@ -595,7 +603,7 @@ def run(state: dict) -> dict:
             continue
         try:
             kin.append({"kind": kind, "req": item.get("req") or {}, "result": kinetics_call(kind, item.get("req") or {})})
-        except (ValueError, TypeError, KeyError) as e:
+        except _ERR as e:
             out["errors"].append({"where": f"kinetics:{kind}", "error": str(e)})
     if kin:
         out["kinetics"] = kin
@@ -603,26 +611,26 @@ def run(state: dict) -> dict:
     if (vp.get("solvent") or "").strip():
         try:
             out["vapor"] = vapor_call(vp)
-        except (ValueError, TypeError) as e:
+        except _ERR as e:
             out["errors"].append({"where": "vapor", "error": str(e)})
     sat = state.get("saturation") or {}
     if (sat.get("salt") or "").strip():
         try:
             out["saturation"] = saturation_call(sat)
-        except (ValueError, TypeError) as e:
+        except _ERR as e:
             out["errors"].append({"where": "saturation", "error": str(e)})
     sp = state.get("speciation") or {}
     if (sp.get("metal") or "").strip() and (sp.get("ligand") or "").strip():
         try:
             out["speciation"] = speciation_call(sp)
-        except (ValueError, TypeError) as e:
+        except _ERR as e:
             out["errors"].append({"where": "speciation", "error": str(e)})
     emp = state.get("empirical")
     if emp and emp.get("fractions"):
         try:
             fr = {k: float(v) for k, v in emp["fractions"].items() if str(v).strip() not in ("", "None")}
             out["empirical"] = C.empirical_formula(fr, float(emp["M"]) if emp.get("M") else None)
-        except (C.ChemError, ValueError) as e:
+        except _ERR as e:
             out["errors"].append({"where": "empirical", "error": str(e)})
     if isinstance(state.get("unc"), dict):                  # Runde U: Ausbeute, molare Massen, pH mit Unsicherheit
         from . import uncert as UC

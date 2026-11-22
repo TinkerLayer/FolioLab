@@ -15,7 +15,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { HttpError, readText, walk } = require('./util');
+const { HttpError, readText, walk, writeJsonAtomic } = require('./util');
 const P = require('./projects');
 const lab = require('./lab');
 const suite = require('./suite');
@@ -28,9 +28,8 @@ const STAGING = path.join(P.PROJECTS_DIR, '.staging');
 const MODES = ['live', 'pin', 'copy'];
 const SHARE_RE = /^s-[0-9a-f]{8}$/;
 const INDEX_RE = /^g-[0-9a-f]{8}$/;
-const PID_RE = /^[a-f0-9]{12}$/;
+const { PID_RE, isBundleRel } = require('./util');
 const SUITE_PID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const FILE_OK = /^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,120}$/;
 
 const b64 = (data) => Buffer.from(data).toString('base64');
 const texEsc = (s) => String(s ?? '').replace(/[\\&%$#_{}~^]/g, (c) => ({ '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' })[c] || '\\' + c);
@@ -98,7 +97,7 @@ async function sourceDir(desc) {
     return { dir: P.filesDir(desc.project), name: meta.name, engine: meta.engine, title: meta.name };
   }
   if (desc.type === 'zip') {
-    if (!/^[a-f0-9]{12}$/.test(String(desc.stage || ''))) throw new HttpError(400, 'Bad stage id');
+    if (!PID_RE.test(String(desc.stage || ''))) throw new HttpError(400, 'Bad stage id');
     const dir = path.join(STAGING, desc.stage);
     const info = JSON.parse((await readText(path.join(dir, 'stage.json'))) || 'null');
     if (!info) throw new HttpError(410, 'The uploaded ZIP has expired. Please add it again.');
@@ -478,7 +477,7 @@ class Builder {
   async bundle({ title, summary, link, lang }) {
     const files = {};
     for (const [rel, data] of Object.entries(this.files)) {
-      if (!FILE_OK.test(rel) || rel.includes('..')) throw new HttpError(400, `Cannot store ${rel}`);
+      if (!isBundleRel(rel)) throw new HttpError(400, `Cannot store ${rel}`);
       files[rel] = b64(data && data.abs ? await fsp.readFile(data.abs) : data);
     }
     const slug = this.slug;
@@ -749,13 +748,15 @@ async function update(id, slug, opts = {}) {
 async function setMode(id, slug, mode) {
   const m = checkMode(mode);
   const dir = path.join(lab.labDir(id), slug);
-  const man = await lab.readManifest(id, slug);
-  if (!man.link) throw new HttpError(400, 'This result is not linked to a source');
-  man.link.mode = m;
-  if (man.source && man.source.request && man.module === 'import') man.source.request.mode = m;
-  if (man.link.refs) for (const r of man.link.refs) if (r.id) r.mode = m;
-  await fsp.writeFile(path.join(dir, 'bundle.json'), JSON.stringify(man, null, 2));
-  return man;
+  return lab.lock(id, async () => {
+    const man = await lab.readManifest(id, slug);
+    if (!man.link) throw new HttpError(400, 'This result is not linked to a source');
+    man.link.mode = m;
+    if (man.source && man.source.request && man.module === 'import') man.source.request.mode = m;
+    if (man.link.refs) for (const r of man.link.refs) if (r.id) r.mode = m;
+    await writeJsonAtomic(path.join(dir, 'bundle.json'), man, 2, path.join(P.projectDir(id), '.staging'));
+    return man;
+  });
 }
 
 module.exports = { sources, pieces, sourceFile, importPieces, linkStates, linkState, update, setMode, readNpy, fmtQuantity, langOf };

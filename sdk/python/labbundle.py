@@ -17,12 +17,18 @@ Format: see docs/MODULES.md ("folio-lab-bundle/1"). Typical use in a module::
 from __future__ import annotations
 
 import base64
+import csv
 import io
+import math
+import os
 import re
 import unicodedata
 from datetime import datetime
 
 FORMAT = "folio-lab-bundle/1"
+# Process-wide switch for Bundle.strict_ids. Off for users: a duplicate id is a warning and never blocks a report. The test runner sets
+# FOLIO_STRICT_IDS=1 so that a duplicate id in any module fails its suite.
+STRICT_IDS = os.environ.get("FOLIO_STRICT_IDS", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 # ----------------------------------------------------------------------------- text helpers
@@ -44,6 +50,7 @@ _UNI = {
     "₄": r"$_4$", "₅": r"$_5$", "₆": r"$_6$", "₇": r"$_7$", "₈": r"$_8$", "₉": r"$_9$", "⁰": r"$^0$", "⁴": r"$^4$",
     "⁵": r"$^5$", "⁶": r"$^6$", "⁷": r"$^7$", "⁸": r"$^8$", "⁹": r"$^9$", "⁺": r"$^+$", "⇌": r"$\rightleftharpoons$",
     "<": r"$<$", ">": r"$>$",
+    "≡": r"$\equiv$", "ł": r"\l{}", "Ł": r"\L{}", "ø": r"\o{}", "Ø": r"\O{}",
 }
 _SPECIAL = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
             "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
@@ -103,13 +110,105 @@ def num(v, nd: int = 1, lang: str = "de", unit: str = "") -> str:
         f = float(v)
     except (TypeError, ValueError):
         return tex_escape(v)
-    if f != f:
+    if not math.isfinite(f):                # NaN and +-infinity have no digits to print
         return "--"
     s = f"{f:.{nd}f}"
+    if s.startswith("-") and not s.strip("-0."):     # -0.00 (a small negative rounded to zero) is printed as 0.00
+        s = s[1:]
     if lang == "de":
         s = s.replace(".", ",")
     s = s.replace("-", r"$-$")
     return s + (r"\," + tex_escape(unit) if unit else "")
+
+
+def tx(s) -> str:
+    """Report text to LaTeX: `tex_escape` (None gives an empty string). The one text function of every module; it handles
+    Greek letters, sub- and superscripts, combining accents (nu with tilde), the identical-to sign and Polish/Nordic
+    letters. Never encodes to Latin-1, so no character becomes `?`."""
+    return "" if s is None else tex_escape(s)
+
+
+def num_or_dash(v, nd: int = 1, lang: str = "de", unit: str = "") -> str:
+    """`num`, but `--` for None, NaN and infinity (also numpy scalars)."""
+    try:
+        if v is None or not math.isfinite(float(v)):
+            return "--"
+    except (TypeError, ValueError):
+        pass
+    return num(v, nd, lang, unit)
+
+
+def _loc_num(s: str, lang: str) -> str:
+    s = s.replace("-", r"$-$")
+    return s.replace(".", ",") if lang == "de" else s
+
+
+def fmt_pm(v, u, lang: str = "de", unit: str = "", sig: int = 2, sig_v: int = 6, sci: bool = True,
+           math_mode: bool = False) -> tuple[str, str]:
+    """Value with its uncertainty as `(latex, plain)`, rounded by the GUM rule (labcalc.uncertainty.round_pm): the
+    uncertainty to `sig` significant digits (GUM 7.2.6: 2), the value to the same decimal place; no (or zero, or
+    non-finite) uncertainty gives the value alone with `sig_v` significant digits.
+
+        fmt_pm(12.3456, 0.0567, "de", "mm")  ->  ("12,346 $\\pm$ 0,057\\,mm", "12,346 ± 0,057 mm")
+
+    sci: values of 1e5 and above, or below 1e-3, are written with a common power of ten, `(m ± s)·10^e`.
+    math_mode: the LaTeX part is math-mode source without `$` signs (`12{,}346 \\pm 0{,}057`), for formula text.
+    None for v gives `("--", "--")`."""
+    from labcalc.uncertainty import round_pm
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "--", "--"
+    if not math.isfinite(v):
+        return "--", "--"
+    try:
+        u = None if u is None else float(u)
+    except (TypeError, ValueError):
+        u = None
+    has_u = u is not None and u > 0 and math.isfinite(u)
+    unit_tex = (r"\," + tex_escape(unit)) if unit else ""
+    unit_txt = (" " + unit) if unit else ""
+
+    def loc(s):
+        if math_mode:
+            return s.replace(".", "{,}" if lang == "de" else ".")
+        return _loc_num(s, lang)
+    pm_tex = r" \pm " if math_mode else r" $\pm$ "
+    if not has_u:
+        s = f"{v:.{sig_v}g}"
+        plain = s.replace(".", ",") if lang == "de" else s
+        if "e" in s:
+            mant, ex = s.split("e")
+            e = int(ex)
+            lx = loc(mant) + (r" \cdot 10^{%d}" % e if math_mode else r"$\cdot 10^{%d}$" % e)
+        else:
+            lx = loc(s)
+        return lx + ("" if math_mode else unit_tex), plain + unit_txt
+    if sci and (abs(v) >= 1e5 or (0 < abs(v) < 1e-3)):
+        last = math.floor(math.log10(u)) - (sig - 1)
+        ev = max(math.floor(math.log10(abs(v))), last + 1)
+        d = max(0, ev - last)
+        m, mu = v / 10.0 ** ev, u / 10.0 ** ev
+        ms, us = f"{m:.{d}f}", f"{mu:.{d}f}"
+        lx = f"({loc(ms)}{pm_tex}{loc(us)})" + (r"\cdot 10^{%d}" % ev if math_mode else r"$\cdot 10^{%d}$" % ev)
+        pl =f"({ms.replace('.', ',') if lang == 'de' else ms} ± {us.replace('.', ',') if lang == 'de' else us})·10^{ev}"
+        return lx + ("" if math_mode else unit_tex), pl + unit_txt
+    ys, us, d = round_pm(v, u, sig)
+    lx = loc(ys) + pm_tex + loc(us)
+    pl = f"{ys} ± {us}"
+    if lang == "de":
+        pl = pl.replace(".", ",")
+    return lx + ("" if math_mode else unit_tex), pl + unit_txt
+
+
+def eq_needs(b, at: tuple, steps) -> None:
+    """User-defined equations: the tables, values and budgets added since `at` (= `b.added_mark()`) need the equation
+    block of the methods text. Was `_eq_needs` in the TGA and Zugversuch bundle modules."""
+    steps = [str(s) for s in steps]
+    for it in b.items[at[0]:]:
+        if it.get("kind") == "table":
+            it["needs"] = {"steps": list(steps)}
+    b.needs_since(at, steps)
 
 
 def cite_keys(*groups) -> list[str]:
@@ -411,6 +510,25 @@ class Bundle:
         self._pending: set = set()      # figure ids whose files to_dict still has to write
         self._lazy: dict = {}           # figure id -> function that draws it (add_figure with a function)
         self._capdef: dict = {}         # figure id -> caption, cites and parts, to set them again for what is shown
+        self.device: dict | None = None  # the user's own measuring device (labdevice), named in the methods
+        self.device_cites: list = []
+        self.device_named = False       # the module's own text already names the device
+        self.warnings: list[dict] = []  # things left out or doubtful while building (see warn); in to_dict only when any
+        self._cite_sig: dict = {}       # citation key -> (title, doi) of the first entry
+
+    def use_device(self, raw, cite: bool = True):
+        """The device chosen on the page (a copy kept in source.request, so Refresh does not depend on the library)."""
+        import labdevice
+        self.device = labdevice.clean_copy(raw)
+        self.device_cites = labdevice.cite(self, self.device) if self.device and cite else []
+        return self.device
+
+    def device_phrase(self) -> str:
+        """The device with its certificate, calibration date and citation, for a sentence of the methods."""
+        import labdevice
+        if not self.device:
+            return ""
+        return labdevice.sentence(self.device, self.lang) + (cite(self.device_cites) if self.device_cites else "")
 
     # ---- pieces
     def add_figure(self, fig, id: str, caption: str, width: str = "0.9", dpi: int = 130, close: bool = True,
@@ -433,6 +551,8 @@ class Bundle:
         or "parts": {id: {"hidden": true}}) drops its fragment, note, citations and steps.
         Passing steps or parts (even []) declares the figure: the hub then knows which methods steps it needs."""
         cites = cite_keys(cites)
+        if id in self._figs or any(it.get("kind") == "figure" and it.get("id") == id for it in self.items):
+            self._duplicate(f"figure id used twice: {id!r}")
         declared_parts = parts is not None          # no parts given: the figure stays undeclared
         parts = clean_parts(parts)
         self._capdef[id] = {"caption": caption, "cites": cites, "parts": parts, "lead": parts_lead}
@@ -463,10 +583,44 @@ class Bundle:
               "caption": caption, "label": f"fig:{self.slug}-{id}", "width": width, "cites": all_cites}
         self.items.append(_declare(it, steps, parts if declared_parts else None))
 
+    strict_ids = False      # True: a duplicate figure, table, data or value id raises ValueError instead of a warning
+
+    def _duplicate(self, msg: str) -> None:
+        """Two pieces with one id: the later file replaces the earlier one while both items are listed, and two
+        `\\labset` lines make the later value win. Raises when `strict_ids` is set (turn it on once a module has no
+        collisions); otherwise the old behaviour stays and the bundle carries a warning."""
+        if self.strict_ids or STRICT_IDS:
+            raise ValueError(msg)
+        self.warn(msg, where="duplicate id")
+
+    def warn(self, msg: str, *, where: str = "") -> None:
+        """Record that something was left out or is doubtful while the bundle was built (a figure that failed to draw,
+        a source that could not be resolved). Replaces a silent `except: pass`. The list goes into the bundle as
+        `warnings` (only when there are any) and into stderr; a module may also show it on its page."""
+        import sys
+        item = {"msg": str(msg), **({"where": str(where)} if where else {})}
+        if item not in self.warnings:
+            self.warnings.append(item)
+            print(f"[{self.module}] bundle warning{f' ({where})' if where else ''}: {msg}", file=sys.stderr)
+
+    def try_figure(self, id: str, draw, caption: str, **kw) -> bool:
+        """`add_figure` for a figure that may fail to draw. `draw` is a function without arguments that returns the
+        matplotlib figure (called now). On an exception no figure is added, a warning names the figure and the
+        error, and False is returned; a duplicate id still raises ValueError (that is a programming error)."""
+        try:
+            fig = draw()
+        except Exception as e:                                       # noqa: BLE001 - the point is to report any failure
+            self.warn(f"figure {id!r} was not drawn: {type(e).__name__}: {e}", where="try_figure")
+            return False
+        self.add_figure(fig, id, caption, **kw)
+        return True
+
     def add_table(self, id: str, tabular: str, caption: str, notes: str = "", cites=None, steps=None):
         """A LaTeX tabular with its caption. cites: sources of the data shown; steps: ids of the methods steps the
         table needs (declares it, see add_figure)."""
         cites = cite_keys(cites)
+        if any(it.get("kind") == "table" and it.get("id") == id for it in self.items):
+            self._duplicate(f"table id used twice: {id!r}")
         self.files[f"{id}.tex"] = tabular.encode("utf-8")
         it = {"kind": "table", "id": id, "file": f"{id}.tex", "caption": cite_caption(caption, cites),
               "label": f"tab:{self.slug}-{id}", "notes": notes, "cites": cites}
@@ -479,33 +633,65 @@ class Bundle:
         labels: column -> axis label as LaTeX (e.g. {"F_N": r"Force $F$ [N]"}); plot: default {"x": col, "y": col}
         for the editor's "Plot" action, optionally "style": "marks" for a scatter plot instead of a line.
         Non-numeric columns should be last and have no label."""
+        if any(it.get("kind") == "data" and it.get("id") == id for it in self.items):
+            self._duplicate(f"data id used twice: {id!r}")
         buf = io.StringIO()
-        buf.write(",".join(header) + "\n")
+        w = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)      # a text cell with , " or a newline is quoted
+        w.writerow([str(h) for h in header])
+        n = 0
         for row in rows:
-            buf.write(",".join("" if v is None else (f"{v:.{nd}g}" if isinstance(v, float) else str(v)) for v in row) + "\n")
+            w.writerow(["" if v is None else (f"{v:.{nd}g}" if isinstance(v, float) else str(v)) for v in row])
+            n += 1
         self.files[f"data/{id}.csv"] = buf.getvalue().encode("utf-8")
         self.items.append({"kind": "data", "id": id, "file": f"data/{id}.csv", "columns": header,
                            "labels": labels or {}, "plot": plot or {},
-                           "description": description, "rows": sum(1 for _ in buf.getvalue().splitlines()) - 1})
+                           "description": description, "rows": n})
 
     def add_values(self, values, needs: dict | None = None):
         """values: iterable of (key, label, latex_text, plain_text). Usable as \\labval{slug}{key}.
         needs: {key: [methods step ids]}: the steps a single imported value needs (its evaluation)."""
         needs = needs or {}
+        have = {v["key"] for v in self.values}
         for key, label, latex, plain in values:
             if not re.fullmatch(r"[A-Za-z0-9-]+", key):
                 raise ValueError(f"value key must be alphanumeric/hyphen: {key!r}")
+            if key in have:
+                self._duplicate(f"value key used twice: {key!r}")      # two \labset lines: the later one wins in LaTeX
+            have.add(key)
             v = {"key": key, "label": label, "latex": latex, "text": plain}
             if needs.get(key):
                 v["needs"] = [str(s) for s in needs[key]]
             self.values.append(v)
 
     def add_citation(self, key: str, entry_type: str = "misc", **fields):
-        if any(key == c["key"] for c in self.items if c["kind"] == "citation"):
+        """Add a bibliography entry; the first entry for a key wins. When the same key comes again with a different
+        title or DOI, the later one is dropped and a warning is recorded (see `warn`), because two sources under one key
+        mean one of them would be cited as the other."""
+        sig = (str(fields.get("title", key)), str(fields.get("doi", "")))
+        if key in self._cite_sig:
+            if self._cite_sig[key] != sig:
+                self.warn(f"citation key {key!r} used for two different sources; the first one is kept",
+                          where="add_citation")
             return
+        self._cite_sig[key] = sig
         entry = bib_entry(key, entry_type, **fields)
         self.bib.append(entry)
         self.items.append({"kind": "citation", "key": key, "title": fields.get("title", key)})
+
+    def add_bib_alias(self, alias: str, key: str) -> bool:
+        """Make `\\cite{alias}` resolve to the entry of `key`: the same bibliography entry is written a second time
+        under the old name, without a citation item (the editor lists the source once). Used when a source got a new
+        key but saved reports still cite the old one (labcite.ALIASES). Returns False when `key` is unknown or the alias
+        name is taken."""
+        if alias == key or alias in self._cite_sig:
+            return False
+        for e in self.bib:
+            m = re.match(r"@(\w+)\{" + re.escape(key) + r",\n", e)
+            if m:
+                self.bib.append(f"@{m.group(1)}{{{alias},\n" + e[m.end():])
+                self._cite_sig[alias] = self._cite_sig.get(key, ("", ""))
+                return True
+        return False
 
     def add_text(self, id: str, latex: str, title: str, steps=None):
         """A text block. steps: ids of the methods steps it needs (declares it; an undeclared text counts as needing
@@ -585,7 +771,11 @@ class Bundle:
         steps = [s for s in steps if s]
         if software and not any(_SOFT_RE.search(s if isinstance(s, str) else str(s.get("text") or "")) for s in steps):
             steps.append({"id": "software", "title": "Software", "text": self.software_sentence()})
-        texts = [_untag(s)[0] if isinstance(s, str) else str(s.get("text") or "") for s in steps if s]
+        if self.device and not self.device_named:     # at the end: the running ids of saved picks stay valid
+            de = self.lang == "de"
+            steps.append({"id": "geraet", "title": "Messgerät" if de else "Measuring device",
+                          "text": ("Gemessen wurde mit " if de else "Measured with ") + self.device_phrase() + "."})
+        texts =[_untag(s)[0] if isinstance(s, str) else str(s.get("text") or "") for s in steps if s]
         full = sep.join(texts)
         if eq:
             full = full.rstrip("\n") + "\n\n" + eq.strip()
@@ -741,7 +931,7 @@ class Bundle:
             self.items.append({"kind": "values", "file": "values.tex", "values": self.values})
         if self.bib:
             files["refs.bib"] = "\n".join(self.bib).encode("utf-8")
-        return {
+        out = {
             "format": FORMAT, "module": self.module, "module_name": self.module_name, "title": self.title,
             "slug": self.slug, "lang": self.lang, "summary": self.summary,
             "created": datetime.now().isoformat(timespec="seconds"),
@@ -749,3 +939,6 @@ class Bundle:
             "files": {k: base64.b64encode(v).decode("ascii") for k, v in files.items()},
             "source": self.source,
         }
+        if self.warnings:
+            out["warnings"] = list(self.warnings)
+        return out

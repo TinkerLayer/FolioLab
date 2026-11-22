@@ -22,6 +22,17 @@ class Antoine(unittest.TestCase):
         self.assertAlmostEqual(VP.vapour_pressure("Ethanol", 298.15)["p_kPa"], 7.87, delta=0.05)
         self.assertAlmostEqual(VP.boiling_point("ethanol", 1.01325)["T"], 351.44, delta=0.3)
 
+    def test_ethanol_set_as_listed_by_nist(self):
+        """NIST WebBook: A = 5,37229 gilt für 273–351,70 K (Kretschmer & Wiebe 1949), nicht für 292,77–366,63 K."""
+        r = VP.vapour_pressure("Ethanol", 280.0)
+        self.assertEqual(r["range"], [273.0, 351.70])
+        self.assertEqual(r["orig"], "Kretschmer & Wiebe 1949")
+        self.assertFalse(r["out_of_range"])
+        self.assertTrue(VP.vapour_pressure("Ethanol", 360.0)["out_of_range"])
+
+    def test_colligative_constants_stay_marked_unchecked(self):
+        self.assertIn("bitte gegen die Quelle prüfen", VP.colligative("Wasser", 0.05)["notes"][0])
+
     def test_out_of_range(self):
         r = VP.vapour_pressure("Ethanol", 250.0)
         self.assertTrue(r["out_of_range"])

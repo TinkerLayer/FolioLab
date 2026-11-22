@@ -1,11 +1,13 @@
 // "Combine projects" window: collect ZIPs / existing projects, order them, merge them into one project.
-import { api, esc, h, icon, modal, toast } from './ui.js';
+import { api, esc, h, icon, modal, toast, ENGINE_NAMES } from './ui.js';
+import { L, plural as pl, lang } from './i18n.js';
 
-const ENGINE = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' };
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const ENGINE = ENGINE_NAMES;
+// "3 Dateien" / "3 files": word forms as [de singular, de plural, en singular, en plural]
+const plural = (n, de1, deN, en1, enN) => `${n} ${pl(n, de1, deN, en1, enN)}`;
 
 async function uploadStage(file) {
-  const r = await fetch(`/api/combine/stage?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-Folio': '1' }, body: file });
+  const r = await fetch(`/api/combine/stage?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-Folio': '1', 'X-Folio-Lang': lang() }, body: file });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || r.statusText);
   return d;
@@ -17,24 +19,23 @@ export async function openCombine({ projects = [] } = {}) {
   let result = null;
 
   const body = h(`<div class="cmb-root">
-    <p class="cmb-intro">Add the <b>.zip</b> exports of the projects you want to merge, then drag them into the order they should appear in.
-      Images, data and bibliographies are merged into one folder tree; the text of each project becomes one part of the new document.</p>
+    <p class="cmb-intro">${L('Füge die <b>.zip</b>-Exporte der Projekte hinzu, die zusammengeführt werden sollen, und ziehe sie in die gewünschte Reihenfolge.\n      Bilder, Daten und Literatur werden in einem Ordnerbaum vereint; der Text jedes Projekts wird ein Teil des neuen Dokuments.', 'Add the <b>.zip</b> exports of the projects you want to merge, then drag them into the order they should appear in.\n      Images, data and bibliographies are merged into one folder tree; the text of each project becomes one part of the new document.')}</p>
     <div class="cmb-drop" tabindex="0">
       ${icon('upload')}
-      <div><b>Drop .zip files here</b> <span class="muted">or</span> <button type="button" class="btn sm" data-browse>Browse…</button></div>
+      <div><b>${esc(L('.zip-Dateien hier ablegen', 'Drop .zip files here'))}</b> <span class="muted">${esc(L('oder', 'or'))}</span> <button type="button" class="btn sm" data-browse>${esc(L('Durchsuchen…', 'Browse…'))}</button></div>
       <input type="file" accept=".zip,application/zip" multiple hidden>
     </div>
     <div class="cmb-existing">
-      <span class="muted">Or add a project from this computer:</span>
-      <select class="input"><option value="">Choose a project…</option>${projects
+      <span class="muted">${esc(L('Oder ein Projekt von diesem Rechner hinzufügen:', 'Or add a project from this computer:'))}</span>
+      <select class="input"><option value="">${esc(L('Projekt wählen…', 'Choose a project…'))}</option>${projects
         .map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`)
         .join('')}</select>
     </div>
-    <div class="cmb-list" aria-label="Parts in order"></div>
+    <div class="cmb-list" aria-label="${esc(L('Teile in Reihenfolge', 'Parts in order'))}"></div>
     <div class="cmb-options">
-      <label class="field"><span>Name of the combined project</span><input class="input" data-name placeholder="Combined document"></label>
-      <label class="check"><input type="checkbox" data-newpage checked><span>Start each part on a new page</span></label>
-      <label class="check"><input type="checkbox" data-authors checked><span>List the authors of all parts on the title page</span></label>
+      <label class="field"><span>${esc(L('Name des zusammengeführten Projekts', 'Name of the combined project'))}</span><input class="input" data-name placeholder="${esc(L('Zusammengeführtes Dokument', 'Combined document'))}"></label>
+      <label class="check"><input type="checkbox" data-newpage checked><span>${esc(L('Jeden Teil auf einer neuen Seite beginnen', 'Start each part on a new page'))}</span></label>
+      <label class="check"><input type="checkbox" data-authors checked><span>${esc(L('Autoren aller Teile auf der Titelseite nennen', 'List the authors of all parts on the title page'))}</span></label>
     </div>
   </div>`);
   const list = body.querySelector('.cmb-list');
@@ -55,19 +56,19 @@ export async function openCombine({ projects = [] } = {}) {
   function render() {
     list.innerHTML = '';
     if (!items.length) {
-      list.innerHTML = `<div class="cmb-empty">No projects added yet. Add at least two.</div>`;
+      list.innerHTML = `<div class="cmb-empty">${esc(L('Noch keine Projekte hinzugefügt. Füge mindestens zwei hinzu.', 'No projects added yet. Add at least two.'))}</div>`;
     }
     items.forEach((it, idx) => {
       const card = h(`<div class="cmb-card ${it.status}" draggable="${it.status !== 'loading'}" data-key="${it.key}"></div>`);
       const num = `<div class="cmb-num">${idx + 1}</div>`;
-      const handle = `<div class="cmb-grip" title="Drag to reorder">${icon('grip')}</div>`;
+      const handle = `<div class="cmb-grip" title="${esc(L('Ziehen zum Umsortieren', 'Drag to reorder'))}">${icon('grip')}</div>`;
       const controls = `<div class="cmb-ctrl">
-        <button type="button" class="btn ghost icon sm" data-up title="Move up" ${idx === 0 ? 'disabled' : ''}>${icon('chevron-up')}</button>
-        <button type="button" class="btn ghost icon sm" data-down title="Move down" ${idx === items.length - 1 ? 'disabled' : ''}>${icon('chevron-down')}</button>
-        <button type="button" class="btn ghost icon sm danger" data-remove title="Remove">${icon('x')}</button></div>`;
+        <button type="button" class="btn ghost icon sm" data-up title="${esc(L('Nach oben', 'Move up'))}" aria-label="${esc(L('Nach oben', 'Move up'))}" ${idx === 0 ? 'disabled' : ''}>${icon('chevron-up')}</button>
+        <button type="button" class="btn ghost icon sm" data-down title="${esc(L('Nach unten', 'Move down'))}" aria-label="${esc(L('Nach unten', 'Move down'))}" ${idx === items.length - 1 ? 'disabled' : ''}>${icon('chevron-down')}</button>
+        <button type="button" class="btn ghost icon sm danger" data-remove title="${esc(L('Entfernen', 'Remove'))}" aria-label="${esc(L('Entfernen', 'Remove'))}">${icon('x')}</button></div>`;
       let main;
       if (it.status === 'loading') {
-        main = `<div class="cmb-main"><div class="cmb-title">${esc(it.label)}</div><div class="cmb-meta">${icon('loader', 'spin')} Reading project…</div></div>`;
+        main = `<div class="cmb-main"><div class="cmb-title">${esc(it.label)}</div><div class="cmb-meta">${icon('loader', 'spin')} ${esc(L('Projekt wird gelesen…', 'Reading project…'))}</div></div>`;
       } else if (it.status === 'error') {
         main = `<div class="cmb-main"><div class="cmb-title">${esc(it.label)}</div><div class="cmb-meta err">${icon('alert')} ${esc(it.error)}</div></div>`;
       } else {
@@ -75,10 +76,10 @@ export async function openCombine({ projects = [] } = {}) {
         const facts = [
           s.mainFile,
           ENGINE[s.engine] || s.engine,
-          s.docClass && `class ${s.docClass}`,
-          plural(s.counts.files + 1, 'file'),
-          s.counts.images && plural(s.counts.images, 'image'),
-          s.counts.references && plural(s.counts.references, 'reference'),
+          s.docClass && `${L('Klasse', 'class')} ${s.docClass}`,
+          plural(s.counts.files + 1, 'Datei', 'Dateien', 'file', 'files'),
+          s.counts.images && plural(s.counts.images, 'Bild', 'Bilder', 'image', 'images'),
+          s.counts.references && plural(s.counts.references, 'Quelle', 'Quellen', 'reference', 'references'),
         ].filter(Boolean);
         const chips = s.sections
           .slice(0, 6)
@@ -86,8 +87,8 @@ export async function openCombine({ projects = [] } = {}) {
           .join('');
         const more = s.sectionCount > 6 ? `<span class="cmb-chip more">+${s.sectionCount - 6}</span>` : '';
         main = `<div class="cmb-main">
-          <div class="cmb-title">${esc(s.name)} ${idx === 0 ? '<span class="cmb-base" title="The first part provides the document class, page layout, preamble and title page">Base: layout &amp; title</span>' : ''}
-            <span class="cmb-src">${esc(s.project ? 'project on this computer' : s.source || '')}</span></div>
+          <div class="cmb-title">${esc(s.name)} ${idx === 0 ? `<span class="cmb-base" title="${esc(L('Der erste Teil liefert Dokumentklasse, Seitenlayout, Vorspann und Titelseite', 'The first part provides the document class, page layout, preamble and title page'))}">${L('Basis: Layout &amp; Titel', 'Base: layout &amp; title')}</span>` : ''}
+            <span class="cmb-src">${esc(s.project ? L('Projekt auf diesem Rechner', 'project on this computer') : s.source || '')}</span></div>
           ${s.title || s.author ? `<div class="cmb-doc">${s.title ? `<b>${esc(s.title)}</b>` : ''}${s.title && s.author ? ' · ' : ''}${s.author ? esc(s.author) : ''}</div>` : ''}
           <div class="cmb-meta">${facts.map(esc).join(' · ')}</div>
           ${chips || more ? `<div class="cmb-chips">${chips}${more}</div>` : ''}
@@ -117,13 +118,13 @@ export async function openCombine({ projects = [] } = {}) {
     if (base && !base.classHasChapters && chapterParts.length) {
       const fix = items.find((i) => i.status === 'ready' && i.info.classHasChapters);
       list.appendChild(
-        h(`<div class="cmb-warn">${icon('alert')}<div><b>${chapterParts.map((i) => esc(i.info.name)).join(', ')}</b> use${chapterParts.length === 1 ? 's' : ''} chapters, but the first project's class
-          (<code>${esc(base.docClass || 'unknown')}</code>) has none.${fix ? ` Move <b>${esc(fix.info.name)}</b> to the top to use its class.` : ' The combined document will not compile until those chapters become sections.'}</div></div>`)
+        h(`<div class="cmb-warn">${icon('alert')}<div><b>${chapterParts.map((i) => esc(i.info.name)).join(', ')}</b> ${L(chapterParts.length === 1 ? 'verwendet' : 'verwenden', chapterParts.length === 1 ? 'uses' : 'use')} ${L('Kapitel, aber die Klasse des ersten Projekts', 'chapters, but the first project\'s class')}
+          (<code>${esc(base.docClass || L('unbekannt', 'unknown'))}</code>) ${L('hat keine.', 'has none.')}${fix ? L(` Schiebe <b>${esc(fix.info.name)}</b> nach oben, um dessen Klasse zu verwenden.`, ` Move <b>${esc(fix.info.name)}</b> to the top to use its class.`) : L(' Das zusammengeführte Dokument lässt sich nicht kompilieren, bis diese Kapitel zu Abschnitten werden.', ' The combined document will not compile until those chapters become sections.')}</div></div>`)
       );
     }
     if (combineBtn) {
       combineBtn.disabled = ready < 2 || busy;
-      combineBtn.title = ready < 2 ? 'Add at least two projects' : busy ? 'Waiting for uploads…' : '';
+      combineBtn.title = ready < 2 ? L('Füge mindestens zwei Projekte hinzu', 'Add at least two projects') : busy ? L('Warte auf das Hochladen…', 'Waiting for uploads…') : '';
     }
     suggestName();
   }
@@ -177,7 +178,7 @@ export async function openCombine({ projects = [] } = {}) {
   // ---- adding parts
   function addFiles(files) {
     const zips = [...files].filter((f) => /\.zip$/i.test(f.name));
-    if (zips.length < files.length) toast('Only .zip files can be combined; other files were ignored.', 'error');
+    if (zips.length < files.length) toast(L('Nur .zip-Dateien lassen sich zusammenführen; andere Dateien wurden ignoriert.', 'Only .zip files can be combined; other files were ignored.'), 'error');
     for (const file of zips) {
       const it = { key: 'k' + ++seq, status: 'loading', label: file.name };
       items.push(it);
@@ -190,7 +191,7 @@ export async function openCombine({ projects = [] } = {}) {
   }
   async function addProject(id) {
     const p = projects.find((x) => x.id === id);
-    const it = { key: 'k' + ++seq, status: 'loading', label: p ? p.name : 'Project' };
+    const it = { key: 'k' + ++seq, status: 'loading', label: p ? p.name : L('Projekt', 'Project') };
     items.push(it);
     render();
     try {
@@ -217,17 +218,17 @@ export async function openCombine({ projects = [] } = {}) {
   };
 
   const choice = await modal({
-    title: 'Combine projects',
+    title: L('Projekte zusammenführen', 'Combine projects'),
     body,
     wide: true,
     buttons: [
-      { label: 'Cancel', value: null },
-      { label: 'Combine', value: 'go', cls: 'primary' },
+      { label: L('Abbrechen', 'Cancel'), value: null },
+      { label: L('Zusammenführen', 'Combine'), value: 'go', cls: 'primary' },
     ],
     onOpen(m) {
       m.classList.add('cmb-modal');
       combineBtn = m.querySelector('footer .btn.primary');
-      combineBtn.innerHTML = `${icon('merge')}Combine`;
+      combineBtn.innerHTML = `${icon('merge')}${esc(L('Zusammenführen', 'Combine'))}`;
       // File drops anywhere on the dialog add ZIPs here instead of importing them as projects.
       const back = m.closest('.modal-backdrop');
       back.classList.add('cmb-backdrop');
@@ -252,11 +253,11 @@ export async function openCombine({ projects = [] } = {}) {
     async validate(v, m) {
       const parts = items.filter((i) => i.status === 'ready');
       if (parts.length < 2) {
-        toast('Add at least two projects to combine.', 'error');
+        toast(L('Füge mindestens zwei Projekte zum Zusammenführen hinzu.', 'Add at least two projects to combine.'), 'error');
         return false;
       }
       combineBtn.disabled = true;
-      combineBtn.innerHTML = `${icon('loader', 'spin')}Combining…`;
+      combineBtn.innerHTML = `${icon('loader', 'spin')}${esc(L('Führe zusammen…', 'Combining…'))}`;
       try {
         result = await api('POST', '/api/combine', {
           name: nameInput.value.trim(),
@@ -265,8 +266,8 @@ export async function openCombine({ projects = [] } = {}) {
         });
         return true;
       } catch (e) {
-        toast('Combining failed: ' + e.message, 'error');
-        combineBtn.innerHTML = `${icon('merge')}Combine`;
+        toast(L('Zusammenführen fehlgeschlagen: ', 'Combining failed: ') + e.message, 'error');
+        combineBtn.innerHTML = `${icon('merge')}${esc(L('Zusammenführen', 'Combine'))}`;
         render();
         return false;
       }
@@ -281,32 +282,32 @@ async function showReport({ project, report: R }) {
   const sec = (title, rows, cls = '') =>
     rows.length ? `<details class="cmb-sec ${cls}" ${cls === 'warn' ? 'open' : ''}><summary>${esc(title)} <span class="cmb-count">${rows.length}</span></summary><ul>${rows.map((r) => `<li>${r}</li>`).join('')}</ul></details>` : '';
   const code = (s) => `<code>${esc(s)}</code>`;
-  const pn = (n) => `<span class="muted">part ${n}</span>`;
+  const pn = (n) => `<span class="muted">${esc(L('Teil', 'part'))} ${n}</span>`;
   const warnings = [
     ...R.skipped.map((r) => `${pn(r.part)} ${code(r.what)} — ${esc(r.why)}`),
     ...R.notes.map((n) => esc(n)),
   ];
   const body = h(`<div class="cmb-report">
-    <div class="cmb-ok">${icon('check')}<div><b>${esc(project.name)}</b> was created from ${R.parts.length} projects.
-      <div class="muted">Compiler ${esc(ENGINE[R.engine] || R.engine)} · ${R.stats.copied} files copied, ${R.stats.shared} identical files stored once${R.bibSystem ? ` · ${R.stats.references} references in ${esc(R.bibPath)}` : ''}</div></div></div>
+    <div class="cmb-ok">${icon('check')}<div><b>${esc(project.name)}</b> ${L(`wurde aus ${R.parts.length} Projekten erstellt.`, `was created from ${R.parts.length} projects.`)}
+      <div class="muted">${L('Compiler', 'Compiler')} ${esc(ENGINE[R.engine] || R.engine)} · ${L(`${R.stats.copied} Dateien kopiert, ${R.stats.shared} identische Dateien nur einmal gespeichert`, `${R.stats.copied} files copied, ${R.stats.shared} identical files stored once`)}${R.bibSystem ? ` · ${L(`${R.stats.references} Quellen in`, `${R.stats.references} references in`)} ${esc(R.bibPath)}` : ''}</div></div></div>
     <ol class="cmb-order">${R.parts.map((p) => `<li><b>${esc(p.name)}</b> <span class="muted">→ parts/${String(p.num).padStart(2, '0')}-…tex</span></li>`).join('')}</ol>
-    ${sec('Please check', warnings, 'warn')}
-    ${sec('Files renamed because the name was taken by different content', R.renamedFiles.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
-    ${sec('Citation keys renamed (same key, different source)', R.renamedKeys.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
-    ${sec('Labels renamed (already used by an earlier part)', R.renamedLabels.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
-    ${sec('File references updated', R.rewrittenRefs.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
-    ${sec('Packages added to the preamble', R.addedPackages.map((r) => `${code(r.pkg)} ${pn(r.part)}`))}
-    ${sec('Commands moved or removed from the parts', R.removed.map((r) => `${pn(r.part)} ${code(r.cmd)}`))}
-    ${R.stats.duplicateReferences ? `<p class="muted">${plural(R.stats.duplicateReferences, 'duplicate reference')} merged.</p>` : ''}
-    <p class="hint">Everything above is also saved in <b>merge-report.txt</b> inside the new project. To change the order later, move the <code>\\input</code> lines in <b>main.tex</b>.</p>
+    ${sec(L('Bitte prüfen', 'Please check'), warnings, 'warn')}
+    ${sec(L('Dateien umbenannt, weil der Name schon für anderen Inhalt vergeben war', 'Files renamed because the name was taken by different content'), R.renamedFiles.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
+    ${sec(L('Zitatschlüssel umbenannt (gleicher Schlüssel, andere Quelle)', 'Citation keys renamed (same key, different source)'), R.renamedKeys.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
+    ${sec(L('Labels umbenannt (von einem früheren Teil schon verwendet)', 'Labels renamed (already used by an earlier part)'), R.renamedLabels.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
+    ${sec(L('Dateiverweise angepasst', 'File references updated'), R.rewrittenRefs.map((r) => `${pn(r.part)} ${code(r.from)} → ${code(r.to)}`))}
+    ${sec(L('Dem Vorspann hinzugefügte Pakete', 'Packages added to the preamble'), R.addedPackages.map((r) => `${code(r.pkg)} ${pn(r.part)}`))}
+    ${sec(L('Aus den Teilen verschobene oder entfernte Befehle', 'Commands moved or removed from the parts'), R.removed.map((r) => `${pn(r.part)} ${code(r.cmd)}`))}
+    ${R.stats.duplicateReferences ? `<p class="muted">${L(`${plural(R.stats.duplicateReferences, 'doppelte Quelle', 'doppelte Quellen', 'duplicate reference', 'duplicate references')} zusammengeführt.`, `${plural(R.stats.duplicateReferences, 'doppelte Quelle', 'doppelte Quellen', 'duplicate reference', 'duplicate references')} merged.`)}</p>` : ''}
+    <p class="hint">${L('Alles oben steht auch in <b>merge-report.txt</b> im neuen Projekt. Um die Reihenfolge später zu ändern, verschiebe die <code>\\input</code>-Zeilen in <b>main.tex</b>.', 'Everything above is also saved in <b>merge-report.txt</b> inside the new project. To change the order later, move the <code>\\input</code> lines in <b>main.tex</b>.')}</p>
   </div>`);
   const open = await modal({
-    title: 'Projects combined',
+    title: L('Projekte zusammengeführt', 'Projects combined'),
     body,
     wide: true,
     buttons: [
-      { label: 'Close', value: null },
-      { label: 'Open project', value: 'open', cls: 'primary' },
+      { label: L('Schliessen', 'Close'), value: null },
+      { label: L('Projekt öffnen', 'Open project'), value: 'open', cls: 'primary' },
     ],
   });
   if (open) location.href = `/project/${project.id}`;

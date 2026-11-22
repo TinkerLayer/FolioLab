@@ -324,7 +324,8 @@ class ReportFixes(unittest.TestCase):
             items.append((raw, f"ox{b:g}.csv", None, {}))
             a = analyse(RD.load_bytes(raw, f"ox{b:g}.csv")[0], {})
             vals.append(a.st["residue"]["end"])
-        bd = B.build(items, {"items": [{"name": x[1]} for x in items]}, lang="en")
+        # the mean row is only written for runs the user marks as replicates (different materials get no mean)
+        bd = B.build(items, {"items": [{"name": x[1]} for x in items], "unc_replicates": True}, lang="en")
         tab = bfile(bd, "vergleich.tex")
         # Expected: mean and s of the unrounded residues.
         self.assertIn(f"{num(np.mean(vals), 2, 'en')} ± {num(np.std(vals, ddof=1), 2, 'en')}".replace("±", ""), tab.replace(r"$\pm$", "").replace("±", ""))

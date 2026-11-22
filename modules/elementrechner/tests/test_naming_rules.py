@@ -1,4 +1,4 @@
-"""ER-403: Regelnamen für Heteromonocyclen, sekundäre/tertiäre Amine und N-substituierte Amide.
+"""Regelnamen für Heteromonocyclen, sekundäre/tertiäre Amine und N-substituierte Amide.
 
 Sollwerte nach Favre & Powell 2014 (IUPAC-Empfehlungen 2013), von Hand geprüft:
 - Heterocyclen: beibehaltene bzw. Hantzsch-Widman-Namen mit fester Bezifferung (P-22.2, P-25.2), Indikator-Wasserstoff
@@ -21,7 +21,7 @@ from labcalc import molgraph as G  # noqa: E402
 from labcalc import naming as N  # noqa: E402
 
 
-class NamingER403(unittest.TestCase):
+class NamingRules(unittest.TestCase):
     HETEROCYCLES = {
         "c1ccncc1": "pyridine",
         "C1=CC=NC=C1": "pyridine",                         # Kekulé-Schreibweise

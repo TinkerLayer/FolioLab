@@ -136,7 +136,7 @@ class _Fix(ast.NodeTransformer):
             node.args = node.args[:2] + [self.visit(a) for a in node.args[2:]]   # f'(x): Name und Ordnung bleiben
             return node
         bound = None
-        if fn in _BINDING and len(node.args) >= 2 and isinstance(node.args[1], ast.Name):
+        if fn in _BINDING and not (fn == "integral" and len(node.args) < 3) and len(node.args) >= 2 and isinstance(node.args[1], ast.Name):
             bound = node.args[1].id                      # integral(f(x), x, 0, 1): x ist hier gebunden
         if bound is None:
             node.args = [self.visit(a) for a in node.args]

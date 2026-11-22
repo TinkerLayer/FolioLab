@@ -270,10 +270,27 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
             b.add_citation(key, "misc", title=f"{number}: {title}", author="{" + number.split()[0] + "}",
                            year=year, note="" if year else ("Ausgabe prüfen" if lang == "de" else "check edition"))
             cites["norm"] = key
-        if r.kv.get("A_pct") is not None:       # A = At − elastischer Anteil (Extensometerverfahren, ISO 6892-1)
+        else:                                   # eigene Probenform mit Quelle aus der Bibliothek
+            from .analyse import SHAPES
+            own = SHAPES.get(r.config.shape, {}) if r.config.specimen_mode == "norm" else {}
+            if own.get("own") and own.get("source"):
+                import labcite
+                cites["norm"] = labcite.to_bib(b, labcite.key_for("shape", own["source"]), own["source"])
+        iso_new = _iso_items(r, lang)
+        if r.kv.get("A_pct") is not None or iso_new:       # A = At − elastischer Anteil (Extensometerverfahren, ISO 6892-1)
             key, number, title, year = NORMS["ISO 6892-1"]
-            b.add_citation(key, "misc", title=f"{number}: {title}", author="{" + number.split()[0] + "}", year=year)
+            b.add_citation(key, "misc", title=f"{number}: {title}", author="{" + number.split()[0] + "}", year=year,
+                           **({"note": "Verfahren nicht am Original geprüft" if lang == "de" else "procedures not checked against the original"}
+                              if iso_new else {}))
             cites["iso6892"] = key
+        if r.kv.get("n_value") and any(x[0] == "nhard" for x in iso_new):
+            import labcite
+            from . import iso6892
+            cites["iso10275"] = labcite.to_bib(b, "iso10275", iso6892.source("iso10275", lang))
+        if any(x[0] == "rval" for x in iso_new):
+            import labcite
+            from . import iso6892
+            cites["iso10113"] = labcite.to_bib(b, "iso10113", iso6892.source("iso10113", lang))
         if r.reference is not None:
             cites["mat"] = _mat_cite(b, r.reference, lang)
         if st and r.comparison and r.strain is not None:
@@ -305,10 +322,13 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
             where = ", ".join(x for x in ("Folio Lab", p.get("env_name"), p.get("item_name")) if x)
             b.add_citation(key, "misc", title=tex_escape(f"{'Datensatz' if lang == 'de' else 'Dataset'} {o.get('title') or r.name}"),
                            howpublished=tex_escape(where), year=d["date"][-4:],
-                           note=tex_escape(f"{o.get('share') or ''}, Version {o.get('version') or '?'}"))
+                           note=tex_escape((f"{'CSV-Datei' if lang == 'de' else 'CSV file'} {o.get('file') or ''}".strip()
+                                            if o.get("mode") == "csv" else
+                                            f"{o.get('share') or ''}, Version {o.get('version') or '?'}")))
         else:
+            import labdevice
             b.add_citation(key, "misc", title=tex_escape(f"{'Rohdaten' if lang == 'de' else 'Raw data'} {r.name}.flps"),
-                           howpublished=tex_escape(f"IMADA {d['model']}, SN {d['serial']}"),
+                           howpublished=tex_escape(labdevice.label(b.device) if b.device else f"IMADA {d['model']}, SN {d['serial']}"),
                            year=d["date"][-4:], note=tex_escape(f"{d['start']} – {d['end']}"))
         cites["data"] = key
 
@@ -339,6 +359,8 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
             vals.append((key, L["rows"][rk], num(kv[kk], 2, lang, "%"), f"{kv[kk]:.2f} %"))
     if r.e_schein_gpa is not None:
         vals.append(("E", L["rows"]["e"], num(r.e_schein_gpa, 1, lang, "GPa"), f"{r.e_schein_gpa:.1f} GPa"))
+    iso_items = _iso_items(r, lang)
+    vals += [(k, lbl, tex, plain) for k, lbl, tex, plain, _nd, _u in iso_items]
     if r.a0:
         vals.append(("A0", L["rows"]["a0"], num(r.a0, 4, lang, "mm²"), f"{r.a0:.4f} mm²"))
     if r.l0:
@@ -360,6 +382,9 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
     vneeds["E"] = ["linear", "modul"]
     vneeds.update({k: ["haltezeit"] for k in ("hold", "holdthr")})
     vneeds.update({k: ["dehnung"] for k in ("Agt", "Ag", "At", "A")})
+    vneeds.update({"Rp02": ["linear", "dehngrenze"], "Rt05": ["linear", "dehngrenze"], "ReH": ["linear", "streckgrenze"],
+                   "ReL": ["linear", "streckgrenze"], "Z": ["einschnuerung"], "Alu": ["einschnuerung"],
+                   "nhard": ["linear", "verfestigung"], "sigt": ["linear", "verfestigung"], "epst": ["linear", "verfestigung"], "rval": ["rwert"]})
     vneeds.update({k: ["referenz"] for k in ("refRm", "refdRm")})
     vneeds.update({k: ["lastspitzen"] for k in ("npk", "pkthr", "pkdelta")})
     vneeds.update({v[0]: ["lastspitzen", "ausgleich"] for v in vals if v[0].startswith("pk") and v[0] not in vneeds})
@@ -417,8 +442,9 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
             b.add_figure(_fig(lambda ax: C.chart4(r, ax, title=False), lang, keep), "kandidaten",
                          L["fig_cand"].format(g=tex_escape(r.group)), cites=cites.get("cand"),
                          steps=["vergleich", "rangfolge"] + (["referenz"] if r.reference is not None else []))
-        b.add_figure(_fig(lambda ax: C.specimen_sketch(r, ax), lang, keep, (5.0, 2.0)), "probe",
-                     L["fig_sketch"].format(s=tex_escape(specimen_label(r))), width="0.6", steps=[])
+        if C.sketch_known(r):                       # free geometry without width or diameter: no placeholder figure
+            b.add_figure(_fig(lambda ax: C.specimen_sketch(r, ax), lang, keep, (5.0, 2.0)), "probe",
+                         L["fig_sketch"].format(s=tex_escape(specimen_label(r, lang))), width="0.6", steps=[])
         if has_pk:
             _peak_figures(b, r, lang, keep)
 
@@ -448,10 +474,14 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
         for rk, kk in (("agt", "Agt_pct"), ("ag", "Ag_pct"), ("at", "At_pct"), ("a", "A_pct")):
             if kv.get(kk) is not None:
                 rows.append([R[rk] + app, num(kv[kk], 2, lang, "%")])
+        for k_, lbl_, tex_, _plain, nd_, u_ in iso_items:
+            rows.append([lbl_, tex_])
         rows.append([R["k"], num(kv["fit"]["k_N_s"], 3, lang, "N/s")])
         rows.append([R["r2"], num(kv["fit"]["r2"], 5, lang)])
         b.add_table("kennwerte", booktabs([L["col_q"], L["col_v"]], rows), L["tab_kv"].format(n=n),
-                    steps=["linear", "haltezeit", "dehnung", "modul"])
+                    steps=["linear", "haltezeit", "dehnung", "modul"]
+                    + [sid for _k, sid in (("Rp02", "dehngrenze"), ("ReH", "streckgrenze"), ("Z", "einschnuerung"), ("nhard", "verfestigung"), ("rval", "rwert"))
+                       if any(x[0] == _k for x in iso_items)])
         if r.reference is not None and st:
             ref = r.reference
             rr = [[R["max_s"], num(kv["Rm"], 0, lang), num(ref.rm, 0, lang), num(100 * (kv["Rm"] - ref.rm) / ref.rm, 1, lang, "%")]]
@@ -551,6 +581,185 @@ def _source_tables(b: Bundle, r: Result, lang: str, cites: dict, per_table: int 
                     steps=["vergleich"] + (["zusatz"] if r.extras else []) + (["referenz"] if r.reference is not None else []))
 
 
+def _iso_items(r: Result, lang: str) -> list[tuple]:
+    """Kennwerte nach ISO 6892-1, die in den Bericht kommen: (Schlüssel, Label, LaTeX, Klartext, Stellen, Einheit).
+    Dehnungsbasierte Werte (Rp, Rt, ReH/ReL, n) nur, wenn die Dehnung an der Probe gemessen wurde (Weg: Probe);
+    aus der Traverse sind sie scheinbar und stehen nur auf der Seite. Z und A(Lu) brauchen nur die Angaben nach dem Bruch."""
+    kv, de = r.kv, lang == "de"
+    out = []
+    dec = lambda v, nd: f"{v:.{nd}f}"  # noqa: E731
+    if r.mode == "Spannung" and r.config.displacement_source == "probe":
+        rp = kv.get("Rp02")
+        if rp:
+            pc = num(rp["pct"], 1, lang)
+            out.append(("Rp02", ("Dehngrenze" if de else "Proof strength") + f" $R_{{p{pc}}}$", num(rp["y"], 0, lang, "MPa"),
+                        dec(rp["y"], 0) + " MPa", 0, "MPa"))
+        rt = kv.get("Rt05")
+        if rt:
+            out.append(("Rt05", ("Gesamtdehnungsgrenze" if de else "Total-strain strength") + f" $R_{{t{num(rt['strain'] * 100, 1, lang)}}}$",
+                        num(rt["y"], 0, lang, "MPa"), dec(rt["y"], 0) + " MPa", 0, "MPa"))
+        yp = kv.get("ReH_ReL")
+        if yp:
+            out.append(("ReH", "Obere Streckgrenze $R_{eH}$" if de else "Upper yield strength $R_{eH}$", num(yp["ReH"], 0, lang, "MPa"),
+                        dec(yp["ReH"], 0) + " MPa", 0, "MPa"))
+            out.append(("ReL", "Untere Streckgrenze $R_{eL}$" if de else "Lower yield strength $R_{eL}$", num(yp["ReL"], 0, lang, "MPa"),
+                        dec(yp["ReL"], 0) + " MPa", 0, "MPa"))
+        nv = kv.get("n_value")
+        if nv:
+            out.append(("nhard", "Verfestigungsexponent $n$" if de else "Strain hardening exponent $n$", num(nv["n"], 3, lang),
+                        dec(nv["n"], 3), 3, ""))
+        tm = kv.get("true_max")
+        if tm:
+            out.append(("sigt", "Wahre Spannung bei Höchstkraft" if de else "True stress at maximum force",
+                        num(tm["stress"], 0, lang, "MPa"), dec(tm["stress"], 0) + " MPa", 0, "MPa"))
+            out.append(("epst", "Wahre Dehnung bei Höchstkraft" if de else "True strain at maximum force",
+                        num(tm["strain"] * 100, 2, lang, "%"), dec(tm["strain"] * 100, 2) + " %", 2, "%"))
+    if kv.get("Z_pct") is not None:
+        out.append(("Z", "Brucheinschnürung $Z$" if de else "Reduction of area $Z$", num(kv["Z_pct"], 1, lang, "%"),
+                    dec(kv["Z_pct"], 1) + " %", 1, "%"))
+    if kv.get("A_lu_pct") is not None:
+        out.append(("Alu", "Bruchdehnung $A$ aus $L_u$" if de else "Elongation after fracture $A$ from $L_u$",
+                    num(kv["A_lu_pct"], 1, lang, "%"), dec(kv["A_lu_pct"], 1) + " %", 1, "%"))
+    if kv.get("r_value"):                      # nur mit eingegebenen Massen nach dem Versuch
+        out.append(("rval", "$r$-Wert (plastisches Dehnungsverhältnis)" if de else "$r$ value (plastic strain ratio)",
+                    num(kv["r_value"]["r"], 2, lang), dec(kv["r_value"]["r"], 2), 2, ""))
+    return out
+
+
+def _protocol_text(r: Result, lang: str, V) -> str:
+    """Was von Hand oder abweichend vom Standard gesetzt wurde (Protokoll, Bruchkriterium, Modul, Nachgiebigkeit)."""
+    c, de = r.config, lang == "de"
+    from .analyse import ops_state
+    ops = ops_state(c)
+    parts = []
+    if ops["trim_start"] is not None or ops["trim_end"] is not None:
+        a = ops["trim_start"] or 0
+        e = ops["trim_end"]
+        parts.append((f"Der Verlauf wurde auf die Messpunkte {a} bis {e if e is not None else 'Ende'} zugeschnitten" if de else
+                      f"The record was trimmed to data points {a} to {e if e is not None else 'end'}"))
+    if ops["fit"] is not None:
+        parts.append((f"das Fitfenster für Steigung und Modul wurde von Hand auf die Messpunkte {ops['fit'][0]} bis {ops['fit'][1]} gesetzt" if de else
+                      f"the fit window for slope and modulus was set by hand to data points {ops['fit'][0]} to {ops['fit'][1]}"))
+    if ops["break"] is not None:
+        parts.append((f"der Bruchpunkt wurde von Hand auf den Messpunkt {ops['break']} gesetzt" if de else
+                      f"the fracture point was set by hand to data point {ops['break']}"))
+    elif c.break_fall_pct:
+        parts.append((f"als Bruch gilt der erste Punkt nach dem Maximum unter {num(c.break_fall_pct, 0, lang)}\\,\\% der Höchstkraft" if de else
+                      f"fracture is the first point after the maximum below {num(c.break_fall_pct, 0, lang)}\\,\\% of the maximum force"))
+    if c.modulus_method == "stress":
+        parts.append((f"der Modul wurde aus dem Spannungsbereich {num(c.modulus_lo or 10, 0, lang)} bis {num(c.modulus_hi or 40, 0, lang)}\\,\\% von $R_m$ bestimmt" if de else
+                      f"the modulus was determined from the stress range {num(c.modulus_lo or 10, 0, lang)} to {num(c.modulus_hi or 40, 0, lang)}\\,\\% of $R_m$"))
+    elif c.modulus_method == "strain":
+        parts.append((f"der Modul wurde als Sehne im Dehnungsbereich {num(c.modulus_lo if c.modulus_lo is not None else 0.05, 2, lang)} bis {num(c.modulus_hi if c.modulus_hi is not None else 0.25, 2, lang)}\\,\\% bestimmt" if de else
+                      f"the modulus was determined as a chord in the strain range {num(c.modulus_lo if c.modulus_lo is not None else 0.05, 2, lang)} to {num(c.modulus_hi if c.modulus_hi is not None else 0.25, 2, lang)}\\,\\%"))
+    if c.compliance_mm_kn:
+        parts.append((f"von der Dehnung wurde die Nachgiebigkeit des Aufbaus von {num(c.compliance_mm_kn, 4, lang)}\\,mm/kN abgezogen (Verlängerung minus Kraft mal Nachgiebigkeit)" if de else
+                      f"the compliance of the set-up of {num(c.compliance_mm_kn, 4, lang)}\\,mm/kN was subtracted from the strain (extension minus force times compliance)"))
+    if not parts:
+        return ""
+    if de:
+        s = "Abweichend vom Standardverfahren: " + "; ".join(parts) + "."
+    else:
+        s = "Deviating from the default procedure: " + "; ".join(parts) + "."
+    return s
+
+
+def _iso_steps(r: Result, lang: str, V, cites: dict) -> tuple[list, list]:
+    """Neue Methodenschritte und Ergebnissätze (hinten angehängt, damit die laufenden Nummern gespeicherter Auswahlen gültig bleiben)."""
+    kv, c, de = r.kv, r.config, lang == "de"
+    items = {x[0] for x in _iso_items(r, lang)}
+    ic = (("~" + _cite_cmd([cites["iso6892"]])) if "iso6892" in cites else "")
+    m, res = [], []
+    if items & {"Rp02", "Rt05"}:
+        pc = num((kv.get("Rp02") or {}).get("pct", c.rp_offset_pct), 1, lang)
+        tc = num(c.rt_strain_pct, 1, lang)
+        if de:
+            m.append(("dehngrenze", f"Die Dehngrenze ist die Spannung am ersten Schnittpunkt der Kurve mit der Parallelen zur Ausgleichsgeraden "
+                      f"im Abstand von {pc}\\,\\% Dehnung, $R_t$ die Spannung bei {tc}\\,\\% Gesamtdehnung{ic}. Die Dehnung stammt aus der an der "
+                      "Probe gemessenen Verlängerung und ist ab dem Fusspunkt der Ausgleichsgeraden gezählt; die Verfahrensbeschreibung ist nicht am Original der Norm geprüft."))
+        else:
+            m.append(("dehngrenze", f"The proof strength is the stress at the first intersection of the curve with the line parallel to the regression "
+                      f"line at an offset of {pc}\\,\\% strain, $R_t$ the stress at {tc}\\,\\% total strain{ic}. The strain is the extension measured on the "
+                      "specimen, counted from the foot point of the regression line; the description of the procedure was not checked against the original of the standard."))
+        if "Rp02" in items:
+            res.append((f"Die Dehngrenze betrug {V('Rp02')}" if de else f"The proof strength was {V('Rp02')}")
+                       + ((f" und $R_t$ {V('Rt05')}." if de else f" and $R_t$ was {V('Rt05')}.") if "Rt05" in items else "."))
+    if "ReH" in items:
+        if de:
+            m.append(("streckgrenze", "Als obere Streckgrenze $R_{eH}$ gilt die höchste Spannung vor dem ersten Kraftabfall nach dem elastischen Teil, "
+                      "als untere Streckgrenze $R_{eL}$ die niedrigste Spannung danach, bis die Spannung wieder die obere Streckgrenze erreicht; "
+                      "ein anfängliches Einschwingen wird nicht abgetrennt."))
+            res.append(f"Die Probe zeigte eine ausgeprägte Streckgrenze mit $R_{{eH}} = $ {V('ReH')} und $R_{{eL}} = $ {V('ReL')}.")
+        else:
+            m.append(("streckgrenze", "The upper yield strength $R_{eH}$ is the highest stress before the first drop in force after the elastic part, "
+                      "the lower yield strength $R_{eL}$ the lowest stress after it until the stress reaches the upper yield strength again; "
+                      "an initial transient is not separated."))
+            res.append(f"The specimen showed a distinct yield point with $R_{{eH}} = $ {V('ReH')} and $R_{{eL}} = $ {V('ReL')}.")
+    if items & {"Z", "Alu"}:
+        if de:
+            m.append(("einschnuerung", "Nach dem Bruch wurden "
+                      + ("der Querschnitt $S_u$ an der Bruchstelle (Brucheinschnürung $Z = (S_0 - S_u)/S_0$)" if "Z" in items else "")
+                      + (" und " if items >= {"Z", "Alu"} else "")
+                      + ("die Messlänge $L_u$ der zusammengesetzten Probe (Bruchdehnung $A = (L_u - L_0)/L_0$)" if "Alu" in items else "")
+                      + f" von Hand gemessen und eingegeben{ic}."))
+            if "Z" in items:
+                res.append(f"Die Brucheinschnürung betrug $Z = $ {V('Z')}.")
+            if "Alu" in items:
+                res.append(f"Die an der gebrochenen Probe gemessene Bruchdehnung betrug {V('Alu')}.")
+        else:
+            m.append(("einschnuerung", "After fracture "
+                      + ("the cross-section $S_u$ at the fracture (reduction of area $Z = (S_0 - S_u)/S_0$)" if "Z" in items else "")
+                      + (" and " if items >= {"Z", "Alu"} else "")
+                      + ("the gauge length $L_u$ of the reassembled specimen (elongation after fracture $A = (L_u - L_0)/L_0$)" if "Alu" in items else "")
+                      + f" were measured by hand and entered{ic}."))
+            if "Z" in items:
+                res.append(f"The reduction of area was $Z = $ {V('Z')}.")
+            if "Alu" in items:
+                res.append(f"The elongation after fracture measured on the broken specimen was {V('Alu')}.")
+    if "nhard" in items:
+        nv = kv["n_value"]
+        key = cites.get("iso10275")
+        nc = ("~" + _cite_cmd([key])) if key else ""
+        rng = f"{num(nv['lo_pct'], 1, lang)} bis {num(nv['hi_pct'], 1, lang)}" if de else f"{num(nv['lo_pct'], 1, lang)} to {num(nv['hi_pct'], 1, lang)}"
+        if de:
+            m.append(("verfestigung", "Wahre Spannung $\\sigma(1+\\varepsilon)$ und wahre Dehnung $\\ln(1+\\varepsilon)$ gelten nur bis zur Höchstkraft (gleichmässige Dehnung). "
+                      f"Der Verfestigungsexponent $n$ ist die Steigung von $\\ln\\sigma_w$ über $\\ln\\varepsilon_{{w,pl}}$ im Bereich der wahren plastischen Dehnung von {rng}\\,\\%{nc}; "
+                      "der Bereich ist eine Festlegung der Auswertung, das Verfahren ist nicht am Original der Norm geprüft."))
+            res.append(f"Der Verfestigungsexponent betrug $n = $ {V('nhard')}.")
+        else:
+            m.append(("verfestigung", "True stress $\\sigma(1+\\varepsilon)$ and true strain $\\ln(1+\\varepsilon)$ are valid only up to the maximum force (uniform elongation). "
+                      f"The strain hardening exponent $n$ is the slope of $\\ln\\sigma_t$ against $\\ln\\varepsilon_{{t,pl}}$ over the true plastic strain range {rng}\\,\\%{nc}; "
+                      "the range is a choice of the evaluation, the procedure was not checked against the original of the standard."))
+            res.append(f"The strain hardening exponent was $n = $ {V('nhard')}.")
+    if "rval" in items:
+        rv = kv["r_value"]
+        key = cites.get("iso10113")
+        rc = ("~" + _cite_cmd([key])) if key else ""
+        if rv["method"] == "thickness":
+            how_de = "der Dicke vor und nach dem Versuch ($\\varepsilon_t = \\ln(t_1/t_0)$)"
+            how_en = "the thickness before and after the test ($\\varepsilon_t = \\ln(t_1/t_0)$)"
+        else:
+            how_de = "der Messlänge vor und nach dem Versuch (Dickendehnung aus der Volumenkonstanz, $\\varepsilon_t = -(\\varepsilon_l + \\varepsilon_b)$)"
+            how_en = "the gauge length before and after the test (thickness strain from constancy of volume, $\\varepsilon_t = -(\\varepsilon_l + \\varepsilon_b)$)"
+        el = rv.get("elong_pct")
+        at_de = f" (Dehnung bei der Messung {num(el, 1, lang)}\\,\\%)" if el is not None else ""
+        at_en = f" (strain at the measurement {num(el, 1, lang)}\\,\\%)" if el is not None else ""
+        if de:
+            m.append(("rwert", "Der $r$-Wert ist das Verhältnis der wahren Breitendehnung $\\varepsilon_b = \\ln(b_1/b_0)$ zur wahren Dickendehnung $\\varepsilon_t$"
+                      f"{rc}; die Dickendehnung folgt aus {how_de}. Breite und Länge wurden nach dem Versuch von Hand gemessen und eingegeben"
+                      f"{at_de}; die Definition ist nicht am Original der Norm geprüft."))
+            res.append(f"Der $r$-Wert betrug $r = $ {V('rval')}.")
+        else:
+            m.append(("rwert", "The $r$ value is the ratio of the true width strain $\\varepsilon_b = \\ln(b_1/b_0)$ to the true thickness strain $\\varepsilon_t$"
+                      f"{rc}; the thickness strain follows from {how_en}. Width and length were measured by hand after the test and entered"
+                      f"{at_en}; the definition was not checked against the original of the standard."))
+            res.append(f"The $r$ value was $r = $ {V('rval')}.")
+    pt = _protocol_text(r, lang, V)
+    if pt:
+        m.append(("protokoll", pt))
+    return m, res
+
+
 def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: dict | None = None):
     st = r.mode == "Spannung"
     s, c = b.slug, r.config
@@ -558,7 +767,7 @@ def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: 
     d = r.device
     norm_c = (" " + _cite_cmd([cites["norm"]])) if "norm" in cites else ""
     data_c = (" " + _cite_cmd([cites["data"]])) if "data" in cites else ""
-    spec = tex_escape(specimen_label(r))
+    spec = tex_escape(specimen_label(r, lang))
     o = d.get("origin")                           # I-03: aus einem Datensatz – kein Gerät, Zeitachse ggf. aus dem Weg
     rl = (o or {}).get("roles") or {}
     unit_of = lambda x: tex_escape(x.get("unit") or "1")  # noqa: E731
@@ -575,8 +784,12 @@ def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: 
             elif c.speed_mm_min:
                 m.append(("geschwindigkeit", f"Die Prüfgeschwindigkeit betrug {V('v')}."))
         else:
-            m = [("messung", f"Die Zugprüfung erfolgte an einer Probe {spec}{norm_c} auf einem Kraftmessgerät IMADA {tex_escape(d['model'])}"
-                 f" (SN {tex_escape(d['serial'])}){data_c}.")]
+            if b.device:                               # eigenes Gerät aus der Bibliothek statt der Angabe aus der Datei
+                b.device_named = True
+                m = [("messung", f"Die Zugprüfung erfolgte an einer Probe {spec}{norm_c} auf dem Gerät {b.device_phrase()}{data_c}.")]
+            else:
+                m = [("messung", f"Die Zugprüfung erfolgte an einer Probe {spec}{norm_c} auf einem Kraftmessgerät IMADA {tex_escape(d['model'])}"
+                     f" (SN {tex_escape(d['serial'])}){data_c}.")]
             if c.speed_mm_min:
                 m.append(("geschwindigkeit", f"Die Prüfgeschwindigkeit betrug {V('v')}, die Kraft wurde mit {V('rate')} aufgezeichnet."))
             else:
@@ -602,15 +815,20 @@ def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: 
                      "berechnete Modul ist ein scheinbarer Wert."))
         if cites.get("field"):
             ro_c = ("~" + _cite_cmd([cites["ro"]])) if "ro" in cites else ""
-            m.append(("vergleich", f"Verglichen wurde mit den {len(r.alloys)} Werkstoffen der Gruppe {tex_escape(r.group)}; "
-                     "ihre Spannungs-Dehnungs-Kurven sind aus den Kennwerten $R_{p0,2}$, $R_m$, $A$ und $E$ "
+            one = len(r.alloys) == 1                  # one candidate only: singular
+            m.append(("vergleich", ("Verglichen wurde mit dem einen Werkstoff" if one else f"Verglichen wurde mit den {len(r.alloys)} Werkstoffen")
+                     + f" der Gruppe {tex_escape(r.group)}; "
+                     + ("seine Spannungs-Dehnungs-Kurve ist" if one else "ihre Spannungs-Dehnungs-Kurven sind")
+                     + " aus den Kennwerten $R_{p0,2}$, $R_m$, $A$ und $E$ "
                      "idealisiert (elastisch mit $E$, dann die Beziehung nach Ramberg und Osgood" + ro_c + " durch "
                      "$R_{p0,2}$ und $R_m$ bei $0{,}55\\,A$, danach ein linearer Abfall um 7\\,\\% bis $A$; ohne "
-                     "$R_{p0,2}$ elastisch bis $R_m$). Sie dienen nur der Orientierung und sind keine Messkurven "
-                     f"(Kennwerte nach{cite(grp)})."))
+                     "$R_{p0,2}$ elastisch bis $R_m$). " + ("Sie dient" if one else "Sie dienen") + " nur der Orientierung und "
+                     + ("ist keine Messkurve " if one else "sind keine Messkurven ")
+                     + f"(Kennwerte nach{cite(grp)})."))
             m.append(("rangfolge", "Rangfolge der Kandidaten: zuerst nach Status, bei gleichem Status nach der Abweichung in $R_m$ "
-                     "bezogen auf den Wert des Werkstoffs; das Verhältnis von Maximum zu Fliessbeginn senkt nur den "
-                     "Status, weil der Fliessbeginn eine Schwelle und keine $R_{p0,2}$ ist."))
+                     "bezogen auf den Wert des Werkstoffs; " + ("das Verhältnis $R_m/R_{p0,2}$ der Messung senkt nur den Status, wenn es von dem des Werkstoffs abweicht."
+                     if (r.comparison or {}).get("ratio_like") else "das Verhältnis von Maximum zu Fliessbeginn geht nicht in den Status ein, "
+                     "weil der Fliessbeginn eine Schwelle und keine gemessene $R_{p0,2}$ ist.")))
             if r.extras and cites.get("extra"):
                 lst = ", ".join(tex_escape(a.name) for a in r.extras)
                 m.append(("zusatz", f"Zusätzlich eingeblendet, aber nicht Teil des Vergleichs, sind {lst}; ihre Kurven sind "
@@ -650,8 +868,12 @@ def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: 
             elif c.speed_mm_min:
                 m.append(("geschwindigkeit", f"The test speed was {V('v')}."))
         else:
-            m = [("messung", f"The tensile test was carried out on a specimen {spec}{norm_c} using an IMADA {tex_escape(d['model'])} force "
-                 f"gauge (SN {tex_escape(d['serial'])}){data_c}.")]
+            if b.device:
+                b.device_named = True
+                m = [("messung", f"The tensile test was carried out on a specimen {spec}{norm_c} using the device {b.device_phrase()}{data_c}.")]
+            else:
+                m = [("messung", f"The tensile test was carried out on a specimen {spec}{norm_c} using an IMADA {tex_escape(d['model'])} force "
+                     f"gauge (SN {tex_escape(d['serial'])}){data_c}.")]
             if c.speed_mm_min:
                 m.append(("geschwindigkeit", f"The test speed was {V('v')}; force was recorded at {V('rate')}."))
             else:
@@ -677,14 +899,21 @@ def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: 
                      "modulus calculated from it is an apparent value."))
         if cites.get("field"):
             ro_c = ("~" + _cite_cmd([cites["ro"]])) if "ro" in cites else ""
-            m.append(("vergleich", f"The measurement was compared with the {len(r.alloys)} materials of the group "
-                     f"{tex_escape(r.group)}; their stress--strain curves are idealised from $R_{{p0.2}}$, $R_m$, $A$ and $E$ "
+            one = len(r.alloys) == 1                  # one candidate only: singular
+            m.append(("vergleich", ("The measurement was compared with the single material" if one
+                                    else f"The measurement was compared with the {len(r.alloys)} materials")
+                     + f" of the group {tex_escape(r.group)}; "
+                     + ("its stress--strain curve is" if one else "their stress--strain curves are")
+                     + " idealised from $R_{p0.2}$, $R_m$, $A$ and $E$ "
                      "(elastic with $E$, then the Ramberg--Osgood relation" + ro_c + " through $R_{p0.2}$ and $R_m$ at "
-                     "$0.55\\,A$, then a linear drop of 7\\,\\% to $A$; without $R_{p0.2}$ elastic up to $R_m$). They are "
-                     f"for orientation only and are not measured curves (property values from{cite(grp)})."))
+                     "$0.55\\,A$, then a linear drop of 7\\,\\% to $A$; without $R_{p0.2}$ elastic up to $R_m$). "
+                     + ("It is" if one else "They are")
+                     + " for orientation only and " + ("is not a measured curve" if one else "are not measured curves")
+                     + f" (property values from{cite(grp)})."))
             m.append(("rangfolge", "Candidates are ranked first by status and, within the same status, by the deviation in $R_m$ "
-                     "relative to the material value; the ratio of maximum to yield onset only lowers the status, because "
-                     "the yield onset is a threshold, not $R_{p0.2}$."))
+                     "relative to the material value; " + ("the ratio $R_m/R_{p0.2}$ of the measurement only lowers the status when it differs from that of the material."
+                     if (r.comparison or {}).get("ratio_like") else "the ratio of maximum to yield onset does not enter the status, "
+                     "because the yield onset is a threshold, not a measured $R_{p0.2}$.")))
             if r.extras and cites.get("extra"):
                 lst = ", ".join(tex_escape(a.name) for a in r.extras)
                 m.append(("zusatz", f"Also shown, but not part of the comparison: {lst}; their curves are idealised in the "
@@ -720,6 +949,9 @@ def _texts(b: Bundle, r: Result, lang: str, cites: dict, eq_text: str = "", uo: 
     # jeder Satz ein Schritt mit laufender id (s1, s2, ...: gespeicherte Auswahl und Satzänderungen bleiben gültig),
     # "of" nennt die Auswertung, zu der er gehört; neue Schritte (zusatz, referenz) stehen deshalb hinten
     m = [x for x in m if x[0] not in ("zusatz", "referenz")] + [x for x in m if x[0] in ("zusatz", "referenz")]
+    im, ir = _iso_steps(r, lang, V, cites)                 # ISO 6892-1: Rp, Rt, ReH/ReL, Z, n, Protokoll (ganz hinten)
+    m += im
+    res += ir
     steps = []
     for sid, txt in m:
         for sent in split_sentences(txt.replace("$ \\labval", "$\\labval")):
@@ -1005,44 +1237,102 @@ def _peak_texts(r: Result, lang: str, V) -> tuple[list[tuple[str, str]], list[st
 
 
 # ----------------------------------------------------------------------------- Mehrere Messungen
-def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str]):
+def _unique_key(k: str, used: set) -> str:
+    """Value key that is unique within the bundle: the first specimen keeps the key it always had, later ones with the
+    same first 20 characters get -2, -3, ... (names of a series often differ only in the tail)."""
+    out, i = k, 1
+    while out in used:
+        i += 1
+        out = f"{k}-{i}"
+    used.add(out)
+    return out
+
+
+def _num_s(v, nd, lang):
+    return num(v, nd, lang) if v is not None else "--"
+
+
+def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str], excluded: set | None = None):
+    from . import iso6892
     L = T[lang]
+    de = lang == "de"
+    excluded = set(excluded or ())
     st = results[0].mode == "Spannung"
     u = results[0].unit
     nd = 0 if st else 1
     names = ", ".join(tex_escape(r.name) for r in results)
     vals = []
-    for r in results:
-        k = slugify(r.name, 20)
+    used: set[str] = set()
+    for i, r in enumerate(results):
+        k = _unique_key(slugify(r.name, 20), used)
         vals.append((f"{k}-max", f"{r.name} max", num(r.kv["max"]["y"], nd, lang, u), ""))
         if r.kv["yield"]:
             vals.append((f"{k}-yield", f"{r.name} yield", num(r.kv["yield"]["y"], nd, lang, u), ""))
         if r.a0:
             vals.append((f"{k}-A0", f"{r.name} A0", num(r.a0, 4, lang, "mm²"), ""))
+        for key, _de, _en, unit, dg in iso6892.PROPS:           # E, A, Rp, ReH ... je Probe, wenn vorhanden
+            if key in ("Rm", "sy", "Fmax"):
+                continue
+            v = iso6892.property_value(r, key)
+            if v is not None:
+                vals.append((f"{k}-{key}", f"{r.name} {key}", num(v, dg, lang, unit), ""))
+    stats_ = iso6892.series_stats(results, excluded, 0.05, lang)
+    srows = [x for x in stats_["rows"] if x["n"] >= 1 and x["key"] != "sy"]
+    n_used = stats_["n_used"]
     if inc.get("values", True):
-        b.add_values(vals)
+        for x in srows:                                      # Serie: n, Mittelwert, s, VK je Kennwert
+            if x["n"] < 1:
+                continue
+            kk = f"serie-{x['key']}"
+            vals.append((f"{kk}-n", f"{x['label']} n", str(x["n"]), ""))
+            vals.append((f"{kk}-mean", f"{x['label']} mean", num(x["mean"], x["digits"], lang, x["unit"]), ""))
+            if x["s"] is not None:
+                vals.append((f"{kk}-s", f"{x['label']} s", num(x["s"], x["digits"] + 1, lang, x["unit"]), ""))
+            if x["cv"] is not None:
+                vals.append((f"{kk}-cv", f"{x['label']} CV", num(x["cv"], 1, lang, "%"), ""))
+        b.add_values(vals, needs={v[0]: ["serie"] for v in vals if v[0].startswith("serie-")})
+    steps_all = ["messung"]
     if inc.get("figures", True):
         b.add_figure(_fig(lambda ax: C.overlay_time(results, ax), lang, keep), "verlauf", L["fig_ov_time"].format(n=names),
-                     steps=[])          # mehrere Messungen: das Bundle hat keinen Methodentext
+                     steps=["messung"])
         if st and any(r.strain is not None for r in results):
             b.add_figure(_fig(lambda ax: C.overlay_strain(results, ax), lang, keep), "dehnung", L["fig_ov_strain"].format(n=names),
-                         steps=[])
+                         steps=["messung"])
         b.add_figure(_fig(lambda ax: C.grouped_kpis(results, ax), lang, keep), "kennwerte", L["fig_kpis"].format(n=names),
-                     steps=[])
+                     steps=["messung"])
     if inc.get("tables", True):
         R = L["rows"]
         head = [L["col_name"], "$A_0$ [mm$^2$]", ("Fliessbeginn" if lang == "de" else "Yield onset") + f" [{u}]",
                 f"{'$R_m$' if st else '$F_{max}$'} [{u}]", f"{R['brk']} [{u}]", f"{R['drop']} [\\%]"]
         rows = []
-        for r in results:
+        for i, r in enumerate(results):
             kv = r.kv
-            rows.append([tex_escape(r.name), num(r.a0, 4, lang) if r.a0 else "--",
+            rows.append([tex_escape(r.name) + ("*" if i in excluded else ""), num(r.a0, 4, lang) if r.a0 else "--",
                          num(kv["yield"]["y"], nd, lang) if kv["yield"] else "--", num(kv["max"]["y"], nd, lang),
                          num(kv["break"]["y"], nd, lang) if kv["break"] else "--",
                          num(kv["drop"]["pct"], 1, lang) if kv["drop"] else "--"])
-        b.add_table("vergleich", booktabs(head, rows, "lrrrrr", small=True, escape_header=False), L["tab_cmp"], steps=[])
+        cap = L["tab_cmp"] + ((" Mit * markierte Proben gehen nicht in die Serienstatistik ein." if de else
+                              " Specimens marked * are not included in the series statistics.") if excluded else "")
+        b.add_table("vergleich", booktabs(head, rows, "lrrrrr", small=True, escape_header=False), cap, steps=["messung"])
+        if srows and len(results) >= 2:
+            head = ["", "$n$", ("Mittelwert" if de else "Mean"), "$s$", "CV [\\%]", "Min", "Max"]
+            trs = []
+            for x in srows:
+                nm = x["label"] + (f" [{x['unit']}]" if x["unit"] else "")
+                flag = ""
+                if x["outlier"] is not None:
+                    flag = ("; Ausreisser (Grubbs): " if de else "; outlier (Grubbs): ") + results[x["outlier"]].name   # escaped once with the label below
+                apparent = (x["key"] in ("E", "Agt", "Ag", "At", "A") and any(r.config.displacement_source != "probe" for r in results))
+                trs.append([tex_escape(nm) + (" (scheinbar)" if de and apparent else " (apparent)" if apparent else "") + tex_escape(flag),
+                            str(x["n"]), _num_s(x["mean"], x["digits"], lang), _num_s(x["s"], x["digits"] + 1, lang),
+                            _num_s(x["cv"], 1, lang), _num_s(x["min"], x["digits"], lang), _num_s(x["max"], x["digits"], lang)])
+            b.add_table("serie", booktabs(head, trs, "lrrrrrr", small=True, escape_header=False),
+                        (f"Serie aus {n_used} Proben: Mittelwert, Standardabweichung $s$ und Variationskoeffizient je Kennwert." if de else
+                         f"Series of {n_used} specimens: mean, standard deviation $s$ and coefficient of variation for each property."),
+                        steps=["serie"])
     if inc.get("values", True) and any(r.unc for r in results):
         _series_unc(b, results, lang)
+    cites = {}
     if inc.get("citations", True):
         for r in results:
             nm = _norm(r)
@@ -1050,7 +1340,88 @@ def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str
                 key, number, title, year = nm
                 b.add_citation(key, "misc", title=f"{number}: {title}", author="{" + number.split()[0] + "}", year=year,
                                note="" if year else ("Ausgabe prüfen" if lang == "de" else "check edition"))
+                cites.setdefault("norm", key)
+        if any(r.kv.get("A_pct") is not None or r.kv.get("Rp02") for r in results):
+            key, number, title, year = NORMS["ISO 6892-1"]
+            b.add_citation(key, "misc", title=f"{number}: {title}", author="{" + number.split()[0] + "}", year=year)
+            cites["iso6892"] = key
+        if len(results) - len(excluded) >= 3:
+            import labcite
+            cites["grubbs"] = labcite.to_bib(b, "grubbs1969", iso6892.source("grubbs1969", lang))
+    if inc.get("text", True):
+        _multi_methods(b, results, lang, cites, excluded, n_used)
 
+
+def _multi_methods(b: Bundle, results: list[Result], lang: str, cites: dict, excluded: set, n_used: int):
+    """Methodentext einer Serie aus den Einstellungen der ersten Probe (Abweichungen unter den Proben werden genannt)."""
+    de = lang == "de"
+    r0, c0 = results[0], results[0].config
+    names = ", ".join(tex_escape(r.name) for r in results)
+    norm_c = (" " + _cite_cmd([cites["norm"]])) if "norm" in cites else ""
+    iso_c = (" " + _cite_cmd([cites["iso6892"]])) if "iso6892" in cites else ""
+    speeds = {r.config.speed_mm_min for r in results}
+    same_speed = len(speeds) == 1 and c0.speed_mm_min
+    o = r0.device.get("origin")
+    m = []
+    if o:
+        what = ("Ausgewertet wurden Datensätze" if de else "The datasets evaluated were")
+        m.append(("messung", f"{what} von {len(results)} Proben ({names}){norm_c}." if de else
+                  f"{what} of {len(results)} specimens ({names}){norm_c}."))
+    elif b.device:
+        b.device_named = True
+        m.append(("messung", f"Die Zugprüfung erfolgte an {len(results)} Proben ({names}){norm_c} auf dem Gerät {b.device_phrase()}." if de else
+                  f"The tensile test was carried out on {len(results)} specimens ({names}){norm_c} using the device {b.device_phrase()}."))
+    else:
+        d = r0.device
+        m.append(("messung", f"Die Zugprüfung erfolgte an {len(results)} Proben ({names}){norm_c} auf einem Kraftmessgerät IMADA "
+                  f"{tex_escape(d['model'])} (SN {tex_escape(d['serial'])})." if de else
+                  f"The tensile test was carried out on {len(results)} specimens ({names}){norm_c} using an IMADA {tex_escape(d['model'])} "
+                  f"force gauge (SN {tex_escape(d['serial'])})."))
+    if same_speed:
+        m.append(("geschwindigkeit", f"Die Prüfgeschwindigkeit betrug {num(c0.speed_mm_min, 2, lang, 'mm/min')}." if de else
+                  f"The test speed was {num(c0.speed_mm_min, 2, lang, 'mm/min')}."))
+    elif any(speeds - {None}):
+        m.append(("geschwindigkeit", "Die Prüfgeschwindigkeit ist in der Tabelle der Einzelwerte nicht gleich für alle Proben; sie steht je Probe in den Einstellungen." if de else
+                  "The test speed is not the same for all specimens; it is given per specimen in the settings."))
+    if r0.mode == "Spannung":
+        m.append(("spannung", "Die Spannung bezieht sich je Probe auf den Ausgangsquerschnitt $A_0$ (Tabelle)." if de else
+                  "Stress refers to the initial cross-section $A_0$ of each specimen (table)."))
+    m.append(("linear", ("Der lineare Abschnitt jeder Probe wurde ausgehend von der Stelle der grössten Steigung schrittweise erweitert, solange alle "
+                         "Messpunkte des Fensters um weniger als die Toleranz von ihrer Ausgleichsgeraden abweichen; Fliessbeginn ist die erste "
+                         f"Abweichung von mehr als {num(c0.yield_threshold * 100, 1, lang)}\\,\\% von $R_m$ unter dieser Geraden, keine $R_{{p0,2}}$." if de else
+                         "The linear section of each specimen was found by growing a window from the point of steepest slope as long as all points "
+                         "of the window deviate from their regression line by less than the tolerance; yield onset is the first deviation of more than "
+                         f"{num(c0.yield_threshold * 100, 1, lang)}\\,\\% of $R_m$ below this line, not an $R_{{p0.2}}$.")))
+    ex = ""
+    if excluded:
+        lst = ", ".join(tex_escape(results[i].name) for i in sorted(excluded))
+        ex = (f" Von der Statistik ausgeschlossen (auf Wunsch des Anwenders, die Messung bleibt im Bericht): {lst}." if de else
+              f" Excluded from the statistics (at the user's request; the measurement stays in the report): {lst}.")
+    gb = (("~" + _cite_cmd([cites["grubbs"]])) if "grubbs" in cites else "")
+    if de:
+        m.append(("serie", f"Für jeden Kennwert wurden aus den {n_used} berücksichtigten Proben der Mittelwert, die Standardabweichung $s$ "
+                  "der Stichprobe (Nenner $n-1$) und der Variationskoeffizient $s/\\bar{x}$ gebildet." + ex
+                  + (f" Ausreisser wurden mit dem zweiseitigen Grubbs-Test ($\\alpha = 0{{,}}05$){gb} nur markiert und nicht entfernt."
+                     if "grubbs" in cites else "")))
+    else:
+        m.append(("serie", f"For each property the mean, the sample standard deviation $s$ (denominator $n-1$) and the coefficient of "
+                  f"variation $s/\\bar{{x}}$ were calculated from the {n_used} specimens included." + ex
+                  + (f" Outliers were only flagged, not removed, with the two-sided Grubbs test ($\\alpha = 0.05$){gb}."
+                     if "grubbs" in cites else "")))
+    if any(r.kv.get("Rp02") and r.config.displacement_source == "probe" for r in results):
+        m.append(("dehngrenze", (f"Die Dehngrenze ist die Spannung am Schnittpunkt der Kurve mit der Parallelen zur Ausgleichsgeraden im Abstand "
+                                 f"von {num(c0.rp_offset_pct, 1, lang)}\\,\\% Dehnung{iso_c}; das Verfahren ist nicht am Original der Norm geprüft." if de else
+                                 f"The proof strength is the stress at the intersection of the curve with the line parallel to the regression line at an "
+                                 f"offset of {num(c0.rp_offset_pct, 1, lang)}\\,\\% strain{iso_c}; the procedure was not checked against the original of the standard.")))
+    pt = _protocol_text(r0, lang, None)
+    if pt:
+        m.append(("protokoll", pt + (" (Einstellungen der ersten Probe)" if de else " (settings of the first specimen)")))
+    steps = []
+    for sid, txt in m:
+        for sent in split_sentences(txt):
+            steps.append({"of": sid, "text": sent})
+    brief = m[0][1].rstrip().rstrip(".") + "; " + b.software_clause() + "."
+    b.add_methods(steps, T[lang]["methods_t"], sep=" ", brief=brief)
 
 def _series_unc(b: Bundle, results: list[Result], lang: str):
     """Serie: Mittelwert ± Unsicherheit je Kennwert (Typ A aus der Streuung der Proben plus mittleres Einzelbudget)."""
@@ -1065,7 +1436,7 @@ def _series_unc(b: Bundle, results: list[Result], lang: str):
     at = b.added_mark()
     uo = UN.to_report(b, list(ser.values()), lang, prefix="serie-")
     b.needs_since(at, [])
-    keys = [labcite.to_bib(b, k, rec) for k, rec in UNC.SOURCES.items()]
+    keys = [labcite.to_bib(b, k, UNC.source(k, lang)) for k in UNC.SOURCES]
     de = lang == "de"
     n = len([r for r in results if r.unc])
     head = (f"Serie aus {n} Proben: Mittelwert der Kennwerte mit der Standardunsicherheit des Mittelwerts aus der "
@@ -1096,11 +1467,13 @@ def build(results: list[Result], raw: dict[str, bytes], request: dict, lang: str
         for r in results)
     b = Bundle(module="zugversuch", module_name="Zugversuch" if lang == "de" else "Tensile test", title=title,
                lang=lang, slug=request.get("slug") or None, summary=summary)
+    b.use_device(request.get("device"), cite=inc.get("citations", True))
     if len(results) == 1:
         _single(b, results[0], lang, inc, keep)
     else:
         if len({r.mode for r in results}) > 1:
             raise ValueError("Messungen in Kraft und in Spannung lassen sich nicht in einem Bundle vergleichen.")
-        _multi(b, results, lang, inc, keep)
+        _multi(b, results, lang, inc, keep,
+               {i for i, it in enumerate(request.get("items") or []) if it.get("exclude")})
     b.set_source({**request, "slug": b.slug}, raw)
     return b.to_dict()

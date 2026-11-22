@@ -4,14 +4,8 @@ Darstellung mit 18 Gruppen (IUPAC); Lanthanoide (57–71) und Actinoide (89–10
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-from labcalc.chem import NAMES_DE, NAMES_EN, SYMBOLS  # noqa: E402
+from labcalc.chem import NAMES_DE, NAMES_EN, SYMBOLS
 
 PERIOD_STARTS = [1, 3, 11, 19, 37, 55, 87, 119]
 

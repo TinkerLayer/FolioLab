@@ -109,8 +109,8 @@
     "}",
     "",
     "@misc{er-reed2020,",
-    "  author = {Reed, Laura},",
-    "  title = {Digitized NBS Tables of Chemical Thermodynamic Properties},",
+    "  author = {Reed, Janiel J.},",
+    "  title = {The NBS Tables of Chemical Thermodynamic Properties: Selected Values for Inorganic and C1 and C2 Organic Substances in SI Units},",
     "  howpublished = {National Institute of Standards and Technology},",
     "  year = {2020},",
     "  doi = {10.18434/M32124},",
@@ -325,9 +325,9 @@
     "",
     "Where the table gives no $\\Delta_\\mathrm{f}G^\\circ$, it is calculated from $\\Delta_\\mathrm{f}G^\\circ = \\Delta_\\mathrm{f}H^\\circ - T\\,\\Delta_\\mathrm{f}S^\\circ$ with $\\Delta_\\mathrm{f}S^\\circ = S^\\circ - \\sum S^\\circ_\\mathrm{elements}$ (elements in their reference state).",
     "",
-    "\\textit{Zn: Phase nicht angegeben: (cr) angenommen, die bei 298,15 K und 1 bar stabile Phase (kleinstes $\\Delta$fG\\textdegree{} unter (cr), (g))}",
+    "\\textit{Zn: phase not given: (cr) assumed, the phase stable at 298.15 K and 1 bar (smallest $\\Delta$fG\\textdegree{} among (cr), (g))}",
     "",
-    "\\textit{Cu: Phase nicht angegeben: (cr) angenommen, die bei 298,15 K und 1 bar stabile Phase (kleinstes $\\Delta$fG\\textdegree{} unter (cr), (g))}",
+    "\\textit{Cu: phase not given: (cr) assumed, the phase stable at 298.15 K and 1 bar (smallest $\\Delta$fG\\textdegree{} among (cr), (g))}",
     "",
     "For the extent $\\xi = 0.09942$\\,mol the heat of reaction at constant pressure is $Q = \\xi\\,\\Delta_\\mathrm{r}H^\\circ = -21.02$\\,kJ."
    ],
@@ -475,7 +475,7 @@
   {
    "key": "er-reed2020",
    "kind": "citation",
-   "title": "Digitized NBS Tables of Chemical Thermodynamic Properties"
+   "title": "The NBS Tables of Chemical Thermodynamic Properties: Selected Values for Inorganic and C1 and C2 Organic Substances in SI Units"
   },
   {
    "caption": "Standard formation quantities at 298.15 K and 1 bar; * $\\Delta_\\mathrm{f}G^\\circ$ calculated from $\\Delta_\\mathrm{f}H^\\circ$ and $S^\\circ$~\\cite{er-cox1989,er-wagman1982,er-reed2020}.",

@@ -1,7 +1,7 @@
 """Weibull-Statistik von Festigkeitswerten und linear-elastische Bruchmechanik.
 
 Weibull (zweiparametrig): P_f(σ) = 1 − exp(−(σ/σ₀)^m).
-- Rangregression: F_i = (i − 0,3)/(n + 0,4) (Bernard), Gerade ln ln(1/(1−F)) = m ln σ − m ln σ₀ (kleinste Quadrate in
+- Rangregression: F_i = (i − 0,3)/(n + 0,4) (Benard), Gerade ln ln(1/(1−F)) = m ln σ − m ln σ₀ (kleinste Quadrate in
   y, wie in ISO 20501 als Alternative beschrieben)
 - Maximum Likelihood (ASTM C1239): Σ σ_i^m ln σ_i / Σ σ_i^m − 1/m − (1/n) Σ ln σ_i = 0, σ₀ = (Σ σ_i^m / n)^(1/m);
   m wird ohne Korrekturfaktor angegeben (für kleine n systematisch zu gross; C1239 gibt Faktoren)

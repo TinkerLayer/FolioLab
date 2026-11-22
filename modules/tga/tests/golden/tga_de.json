@@ -17,16 +17,16 @@
    "type": "csv"
   },
   "fig/tg.pdf": {
-   "size": 30231,
+   "size": 30163,
    "type": "pdf"
   },
   "fig/tg.png": {
-   "size": 75784,
+   "size": 75636,
    "type": "png"
   },
   "gleichungen.tex": {
    "lines": [
-    "\\begin{tabular}{lrr}",
+    "\\begin{tabular}{p{4.2cm}p{6.2cm}r}",
     "\\toprule",
     "Grösse & Gleichung & Wert \\\\",
     "\\midrule",
@@ -108,18 +108,26 @@
     "  },",
     "  {",
     "   \"id\": \"s4\",",
-    "   \"title\": \"Gehalte aus Stufen wurden über die theoretischen …\",",
+    "   \"title\": \"Tx% ist die Temperatur, bei der der …\",",
     "   \"short\": false,",
     "   \"par\": 0,",
     "   \"file\": \"methods/s4.tex\",",
-    "   \"of\": \"stoechiometrie\"",
+    "   \"of\": \"stufen\"",
     "  },",
     "  {",
     "   \"id\": \"s5\",",
+    "   \"title\": \"Gehalte aus Stufen wurden über die theoretischen …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s5.tex\",",
+    "   \"of\": \"stoechiometrie\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s6\",",
     "   \"title\": \"Zusätzlich wurden folgende eigene Gleichungen ausgewertet: [ …\",",
     "   \"short\": false,",
     "   \"par\": 1,",
-    "   \"file\": \"methods/s5.tex\",",
+    "   \"file\": \"methods/s6.tex\",",
     "   \"of\": \"gleichungen\"",
     "  },",
     "  {",
@@ -154,17 +162,23 @@
   },
   "methods/s3.tex": {
    "lines": [
-    "Stufen wurden aus den Spitzen der Massenverlustrate bestimmt; die extrapolierte Onset- und Endtemperatur ist der Schnittpunkt der Tangente im Wendepunkt der TG-Kurve über der Temperatur (örtliche Steigung dm/dT) mit der verlängerten Basislinie vor bzw. nach der Stufe."
+    "Stufen wurden aus den Spitzen der Massenverlustrate bestimmt (Spitzen von Verlust und Zunahme mit mindestens 3~\\% der höchsten Spitze und dem 5-fachen Rauschen der DTG; Mindestmassenänderung 0,3~\\%; Grenzen im Minimum der Rate zwischen zwei Spitzen bzw. am Rand dort, wo die Rate auf 5~\\% der Spitze fällt); die extrapolierte Onset- und Endtemperatur ist der Schnittpunkt der Tangente im Wendepunkt der TG-Kurve über der Temperatur (örtliche Steigung dm/dT) mit der verlängerten Basislinie vor bzw. nach der Stufe."
    ],
    "type": "tex"
   },
   "methods/s4.tex": {
    "lines": [
-    "Gehalte aus Stufen wurden über die theoretischen Massenverluste der Zersetzung berechnet (Atomgewichte nach IUPAC~\\cite{tga-ciaaw2021,tga-brown2001})."
+    "$T_{x\\%}$ ist die Temperatur, bei der der Massenverlust $x$~\\% der Bezugsmasse (100~\\%) erreicht (lineare Interpolation); der Rückstand ist der Median der letzten drei Messpunkte."
    ],
    "type": "tex"
   },
   "methods/s5.tex": {
+   "lines": [
+    "Gehalte aus Stufen wurden über die theoretischen Massenverluste der Zersetzung berechnet (Atomgewichte nach IUPAC~\\cite{tga-ciaaw2021,tga-brown2001})."
+   ],
+   "type": "tex"
+  },
+  "methods/s6.tex": {
    "lines": [
     "Zusätzlich wurden folgende eigene Gleichungen ausgewertet:",
     "\\[ n = \\frac{\\frac{L_{1}}{100} \\cdot 146{,}11}{18{,}015} = 0{,}9851 \\] \\cite{eq-brown-2001-69f95}"
@@ -240,7 +254,7 @@
   "stoechiometrie.tex": {
    "lines": [
     "\\small",
-    "\\begin{tabular}{lrrr}",
+    "\\begin{tabular}{p{6.5cm}rrr}",
     "\\toprule",
     "Zersetzung & Stufe & theor. Verlust [\\%] & Gehalt [\\%] \\\\",
     "\\midrule",
@@ -273,7 +287,7 @@
   },
   "text-methodik.tex": {
    "lines": [
-    "Der Lauf Calciumoxalat-Monohydrat (synthetisch)~\\cite{data-tga-calciumoxalat-monohydrat-synthetisch} (Einwaage 10,000~mg, Heizrate 10,0~K/min, Atmosphäre N$_2$, Tiegel Al2O3) wurde nach ISO~11358-1~\\cite{tga-iso11358-1} ausgewertet. Die DTG wurde mit einem Savitzky-Golay-Filter~\\cite{tga-savgol} über etwa 4~K berechnet. Stufen wurden aus den Spitzen der Massenverlustrate bestimmt; die extrapolierte Onset- und Endtemperatur ist der Schnittpunkt der Tangente im Wendepunkt der TG-Kurve über der Temperatur (örtliche Steigung dm/dT) mit der verlängerten Basislinie vor bzw. nach der Stufe. Gehalte aus Stufen wurden über die theoretischen Massenverluste der Zersetzung berechnet (Atomgewichte nach IUPAC~\\cite{tga-ciaaw2021,tga-brown2001}).",
+    "Der Lauf Calciumoxalat-Monohydrat (synthetisch)~\\cite{data-tga-calciumoxalat-monohydrat-synthetisch} (Einwaage 10,000~mg, Heizrate 10,0~K/min, Atmosphäre N$_2$, Tiegel Al2O3) wurde nach ISO~11358-1~\\cite{tga-iso11358-1} ausgewertet. Die DTG wurde mit einem Savitzky-Golay-Filter~\\cite{tga-savgol} über etwa 4~K berechnet. Stufen wurden aus den Spitzen der Massenverlustrate bestimmt (Spitzen von Verlust und Zunahme mit mindestens 3~\\% der höchsten Spitze und dem 5-fachen Rauschen der DTG; Mindestmassenänderung 0,3~\\%; Grenzen im Minimum der Rate zwischen zwei Spitzen bzw. am Rand dort, wo die Rate auf 5~\\% der Spitze fällt); die extrapolierte Onset- und Endtemperatur ist der Schnittpunkt der Tangente im Wendepunkt der TG-Kurve über der Temperatur (örtliche Steigung dm/dT) mit der verlängerten Basislinie vor bzw. nach der Stufe. $T_{x\\%}$ ist die Temperatur, bei der der Massenverlust $x$~\\% der Bezugsmasse (100~\\%) erreicht (lineare Interpolation); der Rückstand ist der Median der letzten drei Messpunkte. Gehalte aus Stufen wurden über die theoretischen Massenverluste der Zersetzung berechnet (Atomgewichte nach IUPAC~\\cite{tga-ciaaw2021,tga-brown2001}).",
     "",
     "Zusätzlich wurden folgende eigene Gleichungen ausgewertet:",
     "\\[ n = \\frac{\\frac{L_{1}}{100} \\cdot 146{,}11}{18{,}015} = 0{,}9851 \\] \\cite{eq-brown-2001-69f95}",
@@ -523,14 +537,22 @@
     {
      "file": "methods/s4.tex",
      "id": "s4",
+     "of": "stufen",
+     "par": 0,
+     "short": false,
+     "title": "Tx% ist die Temperatur, bei der der …"
+    },
+    {
+     "file": "methods/s5.tex",
+     "id": "s5",
      "of": "stoechiometrie",
      "par": 0,
      "short": false,
      "title": "Gehalte aus Stufen wurden über die theoretischen …"
     },
     {
-     "file": "methods/s5.tex",
-     "id": "s5",
+     "file": "methods/s6.tex",
+     "id": "s6",
      "of": "gleichungen",
      "par": 1,
      "short": false,

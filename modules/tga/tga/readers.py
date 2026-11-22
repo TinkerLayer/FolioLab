@@ -1,6 +1,6 @@
 """TGA-Läufe einlesen.
 
-Unterstützt (aus den dokumentierten Textexporten; echte Gerätedateien folgen ab 18.11.2026 als Tests):
+Unterstützt (aus den dokumentierten Textexporten; noch nicht an echten Gerätedateien geprüft):
 - allgemeines CSV/TXT: Trennzeichen ; , Tab oder Leerzeichen, Dezimalkomma, Kopfzeilen mit Metadaten, Spaltennamen mit
   Einheit in Klammern, eckigen Klammern, nach "/" oder in einer eigenen Einheitenzeile;
 - NETZSCH Proteus ASCII-Export (Kopf "#SCHLÜSSEL: Wert", Tabellenkopf "##Temp./°C;Time/min;Mass/%");
@@ -21,6 +21,8 @@ import re
 from dataclasses import dataclass, field
 
 import numpy as np
+
+from .lang import pair as _pair
 
 
 class ReadError(ValueError):
@@ -83,8 +85,13 @@ class Run:
     def mg(self) -> np.ndarray | None:
         if self.unit == "mg":
             return self.m
-        ref = self.meta.get("ref_mg") or self.m0
+        ref = self.ref_mass()
         return self.m * ref / 100.0 if ref else None
+
+    def ref_mass(self) -> float | None:
+        """Masse in mg, auf die sich 100 % beziehen: Bezugsmasse aus dem Protokoll, sonst die Einwaage."""
+        v = self.meta.get("ref_mg") or self.m0
+        return float(v) if v else None
 
     def describe(self) -> dict:
         T = self.T[np.isfinite(self.T)] if self.has_T else np.array([np.nan])
@@ -232,7 +239,7 @@ def parse_meta(lines: list[str]) -> dict:
             v = _mass_mg(val + (" mg" if "/mg" in key.replace(" ", "") and not re.search(r"m?g\b", val) else ""))
             if v and "m0" not in meta and 0 < v < 1e5:
                 meta["m0"] = v
-        if "rate" not in meta:
+        if "rate" not in meta and key not in ("herkunft", "hinweis", "bezug", "ableitung"):
             m = re.search(r"(\d+(?:[.,]\d+)?)\s*\(?\s*(?:k|°c|°|c|deg\.?\s*c)\s*/\s*min", low)
             if m and ("rate" in low or "heiz" in low or "range" in low or "ramp" in low or "segment" in low or "method" in low
                       or re.search(r"\bto\b|bis|→|/\d", low)):
@@ -257,6 +264,21 @@ def parse_meta(lines: list[str]) -> dict:
             m = re.search(r"(\d+(?:[.,]\d+)?)\s*ml/min", val, re.I)
             if m:
                 meta.setdefault("flow", float(m.group(1).replace(",", ".")))
+        # Kopfzeilen, die to_csv für abgeleitete Läufe schreibt (Leerkurve, Mittel): nichts davon darf verloren gehen
+        if key == "herkunft":
+            meta.setdefault("origin", val[:300])
+        elif key == "ableitung":
+            meta.setdefault("derived", val[:300])
+        elif key == "einwaage-herkunft":
+            meta.setdefault("m0_from", val[:80])
+        elif key == "bezugsmasse":
+            v = _mass_mg(val)
+            if v and v > 0:
+                meta.setdefault("ref_mg", v)
+        elif key == "bezug":
+            meta.setdefault("ref", val[:200])
+        elif key == "hinweis":
+            meta.setdefault("read_notes", []).append(val[:300])
     if gases:
         meta["gas"] = gases[0]
         if len(gases) > 1:
@@ -405,14 +427,19 @@ def build_run(data, cols, roles, meta, name, texts=None, unit_over=None) -> Run:
         start = float(np.median(fin[:5])) if len(fin) else float("nan")
         if re.search(r"(^|[\s_/\[(-])k($|[\s\])])|kelvin", tname):
             kelvin_guess = True
-            notes.append(f"Temperaturspalte „{cols[roles[T_role]][0]}“ ohne Einheit, Name nennt K: als Kelvin gelesen.")
+            notes.append(_pair(f"Temperaturspalte „{cols[roles[T_role]][0]}“ ohne Einheit, Name nennt K: als Kelvin gelesen.",
+                               f"Temperature column “{cols[roles[T_role]][0]}” without unit, its name says K: read as kelvin."))
         elif 250 <= start <= 330:
             kelvin_guess = True
-            notes.append(f"Temperaturspalte ohne Einheit beginnt bei {start:.1f}: als Kelvin gelesen (Raumtemperatur in K). "
-                         "Falls das °C sind, die Einheit in der Spaltenzuordnung wählen.")
+            notes.append(_pair(f"Temperaturspalte ohne Einheit beginnt bei {start:.1f}: als Kelvin gelesen (Raumtemperatur in K). "
+                               "Falls das °C sind, die Einheit in der Spaltenzuordnung wählen.",
+                               f"Temperature column without unit starts at {start:.1f}: read as kelvin (room temperature in K). "
+                               "If these are °C, choose the unit in the column assignment."))
         elif start > 330:
-            notes.append(f"Temperaturspalte ohne Einheit beginnt bei {start:.1f}: als °C gelesen. Falls das Kelvin sind, "
-                         "die Einheit in der Spaltenzuordnung wählen.")
+            notes.append(_pair(f"Temperaturspalte ohne Einheit beginnt bei {start:.1f}: als °C gelesen. Falls das Kelvin sind, "
+                               "die Einheit in der Spaltenzuordnung wählen.",
+                               f"Temperature column without unit starts at {start:.1f}: read as °C. If these are kelvin, "
+                               "choose the unit in the column assignment."))
 
     def temp(a, u):
         if a is None:
@@ -435,21 +462,30 @@ def build_run(data, cols, roles, meta, name, texts=None, unit_over=None) -> Run:
     if roles.get("m", -1) < len(cols):
         meta["m_column"] = cols[roles["m"]][0] + (f" [{cols[roles['m']][1]}]" if cols[roles["m"]][1] else "")
         if "unsubtracted" in mname or "uncorrected" in mname:
-            notes.append(f"Masse aus der Spalte „{cols[roles['m']][0]}“ (ohne Leerkurvenkorrektur); die Datei enthält "
-                         "keine korrigierte Massenspalte.")
+            notes.append(_pair(f"Masse aus der Spalte „{cols[roles['m']][0]}“ (ohne Leerkurvenkorrektur); die Datei enthält "
+                               "keine korrigierte Massenspalte.",
+                               f"Mass from column “{cols[roles['m']][0]}” (without blank correction); the file has no "
+                               "corrected mass column."))
         elif meta.get("format") == "PerkinElmer Pyris":
-            notes.append(f"Masse aus der korrigierten Spalte „{cols[roles['m']][0]}“ (nicht „Unsubtracted Weight“).")
+            notes.append(_pair(f"Masse aus der korrigierten Spalte „{cols[roles['m']][0]}“ (nicht „Unsubtracted Weight“).",
+                               f"Mass from the corrected column “{cols[roles['m']][0]}” (not “Unsubtracted Weight”)."))
     m0 = meta.get("m0")
     if unit == "mg" and re.search(r"change|loss|verlust|delta|änderung", mname) and abs(np.nanmedian(m[:5])) < 0.05 * abs(np.nanmax(np.abs(m)) or 1):
         if not m0:
             raise ReadError(f"{name}: Spalte enthält Massenänderung; Einwaage fehlt im Kopf")
         m = m0 + m
-    if unit == "%" and m0:
+    if unit == "%" and m0 and not meta.get("ref_mg"):
         m = m * m0 / 100.0
         unit = "mg"
     if unit == "mg" and not m0:
         m0 = float(np.nanmedian(m[: max(1, min(5, len(m)))]))
         meta["m0_from"] = "erster Messwert"
+    if t is not None and np.any(np.diff(t[np.isfinite(t)]) < 0):
+        # Zeit läuft zurück (mehrere Segmente mit eigener Zeit, Zyklen): nichts wird umsortiert, aber der Bericht sagt es
+        notes.append(_pair("Die Zeitspalte ist nicht monoton (läuft zurück); Auswertungen über der Zeit (DTG, Heizraten, Segmente) "
+                           "können dadurch falsch sein. Temperaturachse und Bereich ausschneiden prüfen.",
+                           "The time column is not monotonic (it runs backwards); evaluations over time (DTG, heating rates, "
+                           "segments) may be wrong. Check the temperature axis and cut the range."))
     extra = {}
     for r in ("Tprog", "dtg", "hf", "flow", "seg"):
         a = _col(data, roles, r)
@@ -543,8 +579,10 @@ def _xlsx(data: bytes, name: str) -> list[Run]:
         notes = [n for r in runs for n in (r.meta.get("read_notes") or [])]
         if any(offsets):
             offs = ", ".join("%.3g" % o for o in offsets)
-            notes.append("Blätter mit eigener Zeitachse: Zeit je Blatt um das Ende des vorigen Blatts verschoben "
-                         f"(Versatz {offs} min).")
+            notes.append(_pair("Blätter mit eigener Zeitachse: Zeit je Blatt um das Ende des vorigen Blatts verschoben "
+                               f"(Versatz {offs} min).",
+                               "Sheets with their own time axis: time of each sheet shifted by the end of the previous sheet "
+                               f"(offset {offs} min)."))
         if notes:
             meta["read_notes"] = list(dict.fromkeys(notes))
         return [Run(first.name, T, m, first.unit, t, first.m0, meta, {"seg": seg})]
@@ -709,19 +747,56 @@ def load_bytes(data: bytes, name: str, mapping: dict | None = None) -> list[Run]
 # ----------------------------------------------------------------------------- Schreiben
 def to_csv(run: Run, extra_meta: dict | None = None) -> str:
     """Eigenes Textformat (liest dieses Modul wieder ein): Kopf mit '#', dann Zeit;Temperatur;Masse."""
+    meta = run.meta
     lines = [f"# Probe: {run.name}"]
     if run.m0:
         lines.append(f"# Einwaage: {run.m0:.5g} mg")
+    if meta.get("m0_from"):                             # die Einwaage ist geraten (kein Wert in der Datei)
+        lines.append(f"# Einwaage-Herkunft: {meta['m0_from']}")
+    if meta.get("ref_mg"):                              # Prozentwerte beziehen sich auf diese Bezugsmasse
+        lines.append(f"# Bezugsmasse: {float(meta['ref_mg']):.6g} mg")
+    if meta.get("ref"):
+        lines.append(f"# Bezug: {meta['ref']}")
     for k in ("rate", "gas", "crucible", "instrument", "origin"):
-        v = run.meta.get(k)
+        v = meta.get(k)
         if v not in (None, ""):
             lab = {"rate": "Heizrate", "gas": "Gas", "crucible": "Tiegel", "instrument": "Gerät", "origin": "Herkunft"}[k]
             lines.append(f"# {lab}: {v}{' K/min' if k == 'rate' else ''}")
+    if meta.get("derived"):                             # abgeleiteter Lauf (Leerkurve abgezogen, Mittel): wird im Bericht genannt
+        lines.append(f"# Ableitung: {meta['derived']}")
+    notes = list(meta.get("read_notes") or [])
+    if meta.get("guessed"):
+        notes.append(_pair("Spaltenzuordnung der Ursprungsdatei war geraten.", "The column assignment of the original file was guessed."))
+    for nt in notes[:12]:
+        lines.append(f"# Hinweis: {' '.join(str(nt).split())}")
     for k, v in (extra_meta or {}).items():
         lines.append(f"# {k}: {v}")
     t = run.time()
     unit = run.unit
-    lines.append(f"Zeit/min;Temperatur/°C;Masse/{unit}")
-    for a, b, c in zip(t, run.T, run.m):
-        lines.append(f"{a:.5f};{'' if not math.isfinite(b) else f'{b:.4f}'};{c:.6g}")
+    # Zusatzspalten (Programmtemperatur, Wärmestrom, Gasfluss, Segment, Gas) bleiben erhalten, damit abgeleitete Läufe
+    # (Leerkurvenkorrektur, Mittel) dieselben Auswertungen erlauben wie das Original.
+    cols = [("Zeit/min", [f"{a:.5f}" for a in t]),
+            ("Temperatur/°C", ["" if not math.isfinite(b) else f"{b:.4f}" for b in run.T]),
+            (f"Masse/{unit}", [f"{c:.6g}" for c in run.m])]
+    ex = run.extra
+    if "Tprog" in ex:
+        cols.append(("Programmtemperatur [°C]", ["" if not math.isfinite(v) else f"{v:.4f}" for v in ex["Tprog"]]))
+    if "hf" in ex:
+        hu = meta.get("hf_unit")
+        cols.append((f"Wärmestrom [{hu}]" if hu else "Wärmestrom", ["" if not math.isfinite(v) else f"{v:.6g}" for v in ex["hf"]]))
+    if "flow" in ex:
+        cols.append(("Gasfluss [ml/min]", ["" if not math.isfinite(v) else f"{v:.6g}" for v in ex["flow"]]))
+    if "seg" in ex:
+        cols.append(("Segment", ["" if not math.isfinite(v) else f"{v:.6g}" for v in ex["seg"]]))
+    names = list(meta.get("gas_names") or [])
+    if "gas" in ex and any(str(x).strip() for x in names):
+        col = []
+        for v in ex["gas"]:
+            k = int(v) if math.isfinite(v) else -1
+            col.append(str(names[k]).replace(";", ",") if 0 <= k < len(names) else "")
+        if any(col):
+            cols.append(("Gas", col))
+    lines.append(";".join(c[0] for c in cols))
+    for row in zip(*(c[1] for c in cols)):
+        lines.append(";".join(row))
     return "\n".join(lines) + "\n"

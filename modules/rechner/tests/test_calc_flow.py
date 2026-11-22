@@ -127,6 +127,158 @@ class CardButtons(unittest.TestCase):
         self.assertIn('class="vbtn f" data-tgt=', html)
 
 
+class IntegralWithoutLimits(unittest.TestCase):
+    def test_line_shows_the_antiderivative_with_constant(self):
+        r = page(["integral(x^2, x)"])["lines"]["l0"]
+        self.assertEqual(r["kind"], "symbolic")
+        self.assertIn(r"\frac{{x}^{3}}{3}", r["partial_tex"])
+        self.assertTrue(r["partial_tex"].endswith("+ C"))
+
+    def test_sheet_value_of_x_does_not_turn_it_into_a_number(self):
+        r = page(["x = 2", "integral(x^2, x)"])["lines"]["l1"]
+        self.assertEqual(r["kind"], "symbolic")
+
+    def test_no_constant_under_a_derivative(self):
+        r = page(["diff(integral(x^3, x), x)"])["lines"]["l0"]
+        self.assertEqual(r["partial_tex"], "{x}^{3}")
+
+    def test_later_lines_use_c_zero(self):
+        e = page(["F(t) = integral(t^2, t)", "F(3)"])
+        self.assertAlmostEqual(value(e, 1), 9)
+
+
+class SpecifiedNames(unittest.TestCase):
+    """Vor dem Unterstrich steht die Grösse, dahinter nur die Präzisierung."""
+
+    def rec(self, name, unit=""):
+        from rechner import recognize as RC
+        return RC.recognize(name, unit)
+
+    def test_specification_keeps_the_quantity(self):
+        for name in ("v_f", "v_end", "v_Probe"):
+            r = self.rec(name)
+            self.assertEqual((r["best"]["sym"], r["best"]["kind"]), ("v", "velocity"), name)
+            self.assertTrue(r["confident"], name)
+            self.assertTrue(r["best"]["spec"], name)
+
+    def test_standard_symbol_after_the_underscore_wins(self):
+        self.assertEqual(self.rec("v_corr")["best"]["sym"], "v_corr")
+        self.assertEqual(self.rec("E_a")["best"]["sym"], "E_a")
+        self.assertEqual(self.rec("v_0")["best"]["sym"], "v0")
+        self.assertFalse(self.rec("v_0")["best"]["spec"])
+
+    def test_other_letters_follow_the_unit(self):
+        self.assertEqual(self.rec("x_F", "m/s")["kind_guess"], "velocity")
+        self.assertEqual(self.rec("V_F", "m/s")["best"]["kind"], "velocity")
+        self.assertIn(("v", "velocity"), [(c["sym"], c["kind"]) for c in self.rec("V_F")["cands"]])
+
+    def test_two_velocities_stay_separate(self):
+        vals = [{"id": "1", "sym": "v_0", "as": "v0", "kind": "velocity", "value": "30", "unit": "m/s"},
+                {"id": "2", "sym": "v_f", "kind": "velocity", "value": "50", "unit": "m/s"}]
+        e = page(["v_f - v_0"], vals, cards=[{"id": "K", "type": "card", "eq": "en_kin",
+                                             "vars": {"m": {"value": "2", "unit": "kg"}}}])
+        self.assertAlmostEqual(value(e, 0), 20)
+        c = e["cards"][0]
+        field = next(v for v in c["vars"] if v["sym"] == "v")
+        self.assertEqual(c["status"], "missing")                     # welche von beiden, entscheidet der Benutzer
+        self.assertEqual(field["choices"], ["v_0", "v_f"])
+
+    def test_chosen_name_fills_the_field(self):
+        vals = [{"id": "1", "sym": "v_0", "as": "v0", "kind": "velocity", "value": "30", "unit": "m/s"},
+                {"id": "2", "sym": "v_f", "kind": "velocity", "value": "50", "unit": "m/s"}]
+        card = {"id": "K", "type": "card", "eq": "en_kin", "vars": {"m": {"value": "2", "unit": "kg"}, "v": {"value": "v_f"}}}
+        c = page([], vals, cards=[card])["cards"][0]
+        self.assertAlmostEqual(c["result"]["si"], 2500)
+
+
+class NamesInCardFields(unittest.TestCase):
+    """Any name of the sheet can be typed into a field of a formula card."""
+
+    @staticmethod
+    def field(card, sym):
+        return next(v for v in card["vars"] if v["sym"] == sym)
+
+    def card(self, lines, values=(), **fields):
+        spec = {k: ({"value": v} if isinstance(v, str) else {"value": v[0], "unit": v[1]}) for k, v in fields.items()}
+        return page(lines, values, cards=[newton(vars=spec)])["cards"][0]
+
+    def test_own_names_for_every_input(self):
+        c = self.card(["Probenmasse = 2 kg", "Beschl_1 = 3 m/s^2"], m="Probenmasse", a="Beschl_1")
+        self.assertEqual((c["status"], c["target"]), ("ok", "F"))
+        self.assertAlmostEqual(c["result"]["si"], 6)
+        self.assertEqual(self.field(c, "m")["src"], "line:Probenmasse")
+        self.assertTrue(self.field(c, "m")["ref_unit"])
+
+    def test_typo_is_reported_and_never_calculated(self):
+        c = self.card(["F = 6 N", "Beschl = 3 m/s^2", "Probenmasse = 2 kg"], m="Probenmase", a="Beschl")
+        self.assertNotEqual(c["target"], "m")
+        self.assertEqual(c["status"], "missing")
+        self.assertIn("Probenmasse", self.field(c, "m")["msg"])
+        self.assertNotIn("result", c)
+
+    def test_field_message_follows_the_page_language(self):
+        items = [calc(0, "Probenmasse = 2 kg"), newton(vars={"m": {"value": "Probenmase"}})]
+        req = {"values": [], "envs": [{"id": "e", "items": items}], "lang": "de", "angle": "rad"}
+        en = W.evaluate({**req, "unc_lang": "en"})["envs"]["e"]["cards"][0]
+        de = W.evaluate({**req, "unc_lang": "de"})["envs"]["e"]["cards"][0]
+        self.assertIn("is not on this sheet", self.field(en, "m")["msg"])
+        self.assertIn("steht nicht auf diesem Blatt", self.field(de, "m")["msg"])
+
+    def test_the_lines_unit_wins_over_the_field(self):
+        c = self.card(["w = 500 g"], m=("w", "t"), a=("2", "m/s²"))
+        self.assertAlmostEqual(c["result"]["si"], 1)
+
+    def test_plain_number_takes_the_fields_unit(self):
+        c = self.card(["w = 500"], m=("w", "g"), a=("2", "m/s²"))
+        self.assertAlmostEqual(c["result"]["si"], 1)
+        self.assertFalse(self.field(c, "m")["ref_unit"])
+
+    def test_expression_of_names(self):
+        c = self.card(["w = 500 g", "q = 2"], m="q*w", a=("3", "m/s²"))
+        self.assertAlmostEqual(c["result"]["si"], 3)
+
+    def test_sheet_variable_is_not_read_in_the_fields_unit(self):
+        val = [{"id": "v1", "sym": "Laenge", "kind": "length", "value": "2", "unit": "mm", "scope": "all"}]
+        st = {"id": "K", "type": "card", "eq": "kin_s_t", "target": "s",
+              "vars": {"v0": {"value": "Laenge", "unit": "m/s"}, "t": {"value": "1", "unit": "s"}, "a": {"value": "0", "unit": "m/s^2"}}}
+        c = page([], val, cards=[st])["cards"][0]
+        self.assertEqual(c["status"], "missing")
+        self.assertIn("m", self.field(c, "v0")["msg"])
+
+    def test_own_variable_name_with_a_role(self):
+        val = [{"id": "v1", "sym": "Masse_Auto", "as": "m", "kind": "mass", "value": "1500", "unit": "g", "scope": "all"}]
+        c = self.card([], val, m="Masse_Auto", a=("2", "m/s²"))
+        self.assertAlmostEqual(c["result"]["si"], 3)
+
+    def test_unknown_name_says_so_and_leaves_the_card_open(self):
+        c = self.card(["Probenmasse = 2 kg"], m="Probenmase", a=("3", "m/s²"))
+        self.assertEqual(c["status"], "missing")
+        msg = self.field(c, "m")["msg"]
+        self.assertIn("Probenmase", msg)
+        self.assertIn("Probenmasse", msg)
+
+    def test_wrong_dimension_is_refused(self):
+        c = self.card(["w = 2 s"], m="w", a=("3", "m/s²"))
+        self.assertEqual(c["status"], "missing")
+        self.assertIn("kg", self.field(c, "m")["msg"])
+
+    def test_line_after_a_card_feeds_a_second_card(self):
+        one = newton(id="K1", vars={"m": {"value": "w"}, "a": {"value": "3", "unit": "m/s²"}})
+        two = {"id": "K2", "type": "card", "eq": "dyn_newton", "target": "a",
+               "vars": {"F": {"value": "doppelt"}, "m": {"value": "w"}}}
+        e = page(["w = 2 kg", "doppelt = 2*F"], cards=[one, two])
+        self.assertAlmostEqual(e["cards"][1]["result"]["si"], 6)
+
+    def test_decimal_comma_is_still_a_number(self):
+        c = self.card([], m=("2,5", "kg"), a=("2", "m/s²"))
+        self.assertAlmostEqual(c["result"]["si"], 5)
+        self.assertEqual(self.field(c, "m")["src"], "manual")
+
+    def test_constant_keeps_working(self):
+        c = self.card([], m=("2*pi", "kg"), a=("1", "m/s²"))
+        self.assertAlmostEqual(c["result"]["si"], 2 * np.pi)
+
+
 class PageValues(unittest.TestCase):
     def test_unit_lines(self):
         e = page(["L = 2 km", "v = 72 km/h", "T = 20 °C", "t = L/v"])

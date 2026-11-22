@@ -38,6 +38,12 @@ def write_all(r: Result, root: Path, overwrite: bool = False, formats=None) -> l
         written: list[Path] = []
         if "csv" in formats:
             written += [write_csv(r, work), write_notes(r, work)]
+            from .iso_export import iso_rows, write_iso_csv, write_true_csv
+            if iso_rows(r):
+                written.append(write_iso_csv(r, work))
+            tc = write_true_csv(r, work)
+            if tc is not None:
+                written.append(tc)
         if "xlsx" in formats:
             written.append(write_xlsx(r, work))
         if "png" in formats:
@@ -65,7 +71,7 @@ def comparison_path(results: list[Result], root: Path) -> Path:
     return Path(root) / "Vergleiche" / f"Vergleich {names}.pdf"
 
 
-def write_comparison(results: list[Result], root: Path, overwrite: bool = False) -> Path:
+def write_comparison(results: list[Result], root: Path, overwrite: bool = False, exclude: set | None = None) -> Path:
     """Vergleichsbericht mehrerer Messungen unter <root>/Vergleiche. Ueberschreibt nur mit overwrite=True."""
     from .report import write_comparison_report
     if len({r.mode for r in results}) > 1:
@@ -75,4 +81,7 @@ def write_comparison(results: list[Result], root: Path, overwrite: bool = False)
     if path.exists() and not overwrite:
         raise FileExistsError(str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    return write_comparison_report(results, path)
+    out = write_comparison_report(results, path)
+    from .iso_export import write_series
+    write_series(results, path, exclude)               # Serienstatistik als CSV und Mappe neben dem Bericht
+    return out

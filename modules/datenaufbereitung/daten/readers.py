@@ -19,9 +19,11 @@ import zipfile
 from pathlib import PurePath
 from xml.etree import ElementTree as ET
 
+import numpy as np
+
 import labtable as LT
 
-from .sheet import MAX_COLS, Builder, Err, Formula, ReadError, Sheet, parse_ref
+from .sheet import EMPTY, MAX_CELLS, MAX_COLS, NUM, Builder, Err, Formula, ReadError, Sheet, classify, parse_ref
 
 PARQUET_MISSING = "Parquet braucht das Python-Paket pyarrow (pip install pyarrow)."
 MAX_ODS_REPEAT = 100_000           # a filled ODS row repeated more often is read this many times (noted, see read_ods)
@@ -36,7 +38,32 @@ def _ext(name: str) -> str:
     return PurePath(name or "").suffix.lower()
 
 
-def load_bytes(data: bytes, name: str) -> list[Sheet]:
+def _stem(name: str) -> str:
+    return (PurePath(name or "Tabelle").stem or "Tabelle")[:60]
+
+
+# ----------------------------------------------------------------------------- text
+ENCODINGS = {"utf-8": "utf-8-sig", "utf8": "utf-8-sig", "cp1252": "cp1252", "windows-1252": "cp1252", "latin-1": "latin-1",
+             "latin1": "latin-1", "iso-8859-1": "latin-1", "utf-16": "utf-16"}
+_SEP_LINE = re.compile(r"^sep=(.)\s*$", re.I)           # first line of an Excel CSV: "sep=;"
+
+
+def decode_text(data: bytes, encoding: str | None = None) -> str:
+    """Bytes to text; `encoding` (import option) overrides the automatic choice of labtable."""
+    if encoding in (None, "", "auto"):
+        return LT.decode(data)
+    enc = ENCODINGS.get(str(encoding).lower())
+    if enc is None:
+        raise ReadError(f"Zeichenkodierung „{encoding}“ unbekannt ({', '.join(sorted(set(ENCODINGS.values())))})")
+    try:
+        return data.decode(enc)
+    except UnicodeDecodeError as e:
+        raise ReadError(f"Datei lässt sich nicht als {encoding} lesen: {e.reason}") from None
+
+
+def load_bytes(data: bytes, name: str, opts: dict | None = None) -> list[Sheet]:
+    """`opts` (text files only): {"sep": "tab"|"semicolon"|"comma"|"space"|"auto", "decimal": "comma"|"point"|"auto",
+    "encoding": "utf-8"|"cp1252"|"latin-1"|"utf-16"|"auto"}."""
     if not data:
         raise ReadError("Datei ist leer")
     ext = _ext(name)
@@ -54,39 +81,157 @@ def load_bytes(data: bytes, name: str) -> list[Sheet]:
             return Manual.from_bytes(data).sheets_view()
         return read_json(data, name)
     if ext in TEXT_EXT or not ext:
-        return read_text(LT.decode(data), name)
+        o = opts or {}
+        return read_text(decode_text(data, o.get("encoding")), name, sep=o.get("sep"), decimal=o.get("decimal"))
     raise ReadError(f"Format {ext} wird nicht gelesen (möglich: {', '.join(ACCEPT)})")
 
 
-def _stem(name: str) -> str:
-    return (PurePath(name or "Tabelle").stem or "Tabelle")[:60]
+def is_text_file(name: str, data: bytes = b"") -> bool:
+    """True when `load_bytes` reads the file as delimited text (import options apply)."""
+    ext = _ext(name)
+    if ext in EXCEL_EXT or ext in (".xls", ".ods", ".parquet", ".json") or data[:4] == b"PAR1" or data[:2] == b"PK":
+        return False
+    return ext in TEXT_EXT or not ext
 
 
-# ----------------------------------------------------------------------------- text
-def read_text(text: str, name: str) -> list[Sheet]:
-    text = text.lstrip("﻿")
+_FAST_POINT = re.compile(r"-?(?:0|[1-9]\d{0,14})(?:\.\d+)?(?:[eE][+-]?\d{1,3})?")
+_FAST_COMMA = re.compile(r"-?(?:0|[1-9]\d{0,14})(?:,\d+)?")
+
+
+def _fast_column(col: list, comma: bool):
+    """Numbers of the plain cells of a text column at once: (values with NaN elsewhere, indices of the other filled
+    cells), or None when the column is mostly something else. Plain = `1.5`, `-3`, `2e-5` (decimal comma: `1,5`)
+    without grouping, markers or leading zeros; such a cell gets the same value `classify` gives it."""
+    fm = (_FAST_COMMA if comma else _FAST_POINT).fullmatch
+    ok = [bool(s) and fm(s) is not None for s in col]
+    n_ok = sum(ok)
+    if n_ok * 2 < sum(1 for s in col if s):
+        return None
+    x = np.full(len(col), np.nan)
+    sel = np.array(ok, bool)
+    try:
+        x[sel] = np.array([s.replace(",", ".") for s, o in zip(col, ok) if o], dtype=float)
+    except ValueError:
+        return None
+    if not np.isfinite(x[sel]).all():
+        return None
+    return x, [i for i, (s, o) in enumerate(zip(col, ok)) if s and not o]
+
+
+def _bulk(b: Builder, rows: list, comma: bool | None) -> None:
+    """Fill the builder from all rows of a text file, column by column (numbers of plain cells without a per-cell
+    call). Other cells go through `classify` exactly as in `Builder.row`."""
+    n = len(rows)
+    w = max((len(r) for r in rows), default=0)
+    if w > MAX_COLS:
+        raise ReadError(f"{b.name}: mehr als {MAX_COLS} Spalten")
+    if n * w > MAX_CELLS:
+        raise ReadError(f"{b.name}: zu viele Zellen (höchstens {MAX_CELLS:,})".replace(",", "'"))
+    num = np.full((n, w), np.nan)
+    typ = np.zeros((n, w), np.uint8)
+    for c in range(w):
+        col = [r[c] if c < len(r) else "" for r in rows]
+        fast = _fast_column(col, comma) if comma is not None else None
+        if fast is not None:
+            x, todo = fast
+            num[:, c] = x
+            typ[:, c] = np.where(np.isfinite(x), NUM, EMPTY)
+        else:
+            todo = [i for i, s in enumerate(col) if s]
+        for i in todo:
+            t, v, txt = classify(col[i], b.dec, b.tn, b.decimal)
+            if t == EMPTY:
+                continue
+            typ[i, c], num[i, c] = t, v
+            if txt is not None:
+                b.text[(i, c)] = txt
+    _finish(b, num, typ)
+
+
+def _finish(b: Builder, num, typ) -> None:
+    n, w = typ.shape
+    b.num_chunks, b.typ_chunks, b.n = [num], [typ], n
+    filled = typ != 0
+    if filled.any():
+        b.last_row = int(np.nonzero(filled.any(axis=1))[0][-1])
+        b.used_cols = int(np.nonzero(filled.any(axis=0))[0][-1]) + 1
+    b.width = max(w, 1)
+
+
+def _bulk_values(b: Builder, rows: list) -> None:
+    """Fill the builder from rows of Python values (xlsx, ods …), column by column: a column of only numbers and
+    empty cells becomes one array without a call per cell; every other cell goes through `classify`."""
+    n = len(rows)
+    w = max((len(r) for r in rows), default=0)
+    if w > MAX_COLS:
+        raise ReadError(f"{b.name}: mehr als {MAX_COLS} Spalten")
+    if n * w > MAX_CELLS:
+        raise ReadError(f"{b.name}: zu viele Zellen (höchstens {MAX_CELLS:,})".replace(",", "'"))
+    num = np.full((n, w), np.nan)
+    typ = np.zeros((n, w), np.uint8)
+    for c in range(w):
+        col = [r[c] if c < len(r) else None for r in rows]
+        if set(map(type, col)) <= {float, int, type(None)}:
+            x = np.array([np.nan if v is None else v for v in col], dtype=float)
+            fin = np.isfinite(x)
+            num[:, c] = np.where(fin, x, np.nan)
+            typ[:, c] = np.where(fin, NUM, EMPTY)
+            continue
+        for i, v in enumerate(col):
+            if v is None or (isinstance(v, str) and not v.strip()):
+                continue
+            t, x, s = classify(v, b.dec, b.tn, b.decimal)
+            if t == EMPTY:
+                continue
+            typ[i, c], num[i, c] = t, x
+            if s is not None:
+                b.text[(i, c)] = s
+    _finish(b, num, typ)
+
+
+_QUOTED = re.compile(r'"[^"]*(?:""[^"]*)*"')
+
+
+def _flat_quotes(text: str) -> str:
+    """The text with line breaks inside quoted cells replaced by a space, so that every line is one row (the sniffing
+    of labtable works line by line)."""
+    if '"' not in text:
+        return text
+    return _QUOTED.sub(lambda m: re.sub(r"\r?\n|\r", " ", m.group(0)) if "\n" in m.group(0) or "\r" in m.group(0) else m.group(0), text)
+
+
+def read_text(text: str, name: str, sep: str | None = None, decimal: str | None = None) -> list[Sheet]:
+    """Delimited text. `sep` / `decimal` (import options) override the guess; quoted cells may span lines."""
+    text = text.lstrip("\ufeff")
     if not text.strip():
         raise ReadError("Datei ist leer")
-    lines = text.splitlines()
-    g = LT.sniff(text)
-    sep = g["sep"]
-    if sep == " " and not g["ncol"]:
-        sep = "\t" if "\t" in text else ";" if text.count(";") > text.count(",") else ","
-    b = Builder(_stem(name), dec_comma=g["dec_comma"], text_numbers=True)
-    if sep == " ":
-        for ln in lines:
-            b.row(ln.split())
+    try:
+        flat = _flat_quotes(text)
+        g = LT.sniff(flat, sep=sep, decimal=decimal)
+    except ValueError as e:
+        raise ReadError(str(e)) from None
+    sep_c = g["sep"]
+    if sep_c == " " and not g["ncol"] and g["sep_guessed"]:
+        sep_c = "\t" if "\t" in text else ";" if text.count(";") > text.count(",") else ","
+    dec_o = LT.resolve_decimal(decimal)
+    comma = bool(g["dec_comma"]) if sep_c != "," or dec_o else False
+    b = Builder(_stem(name), dec_comma=g["dec_comma"], text_numbers=True, decimal=dec_o)
+    if sep_c == " ":
+        rows = [ln.split() for ln in text.splitlines()]
     else:
-        for row in csv.reader(lines, delimiter=sep):
-            b.row([c.strip() for c in row])
-    b.meta = {"sep": {"\t": "tab", " ": "space"}.get(sep, sep), "dec_comma": g["dec_comma"],
-              "header": g["header"], "units": g["units"], "start": g["start"], "end": g["end"], "ncol": g["ncol"]}
+        rows = [[c.strip() for c in row] for row in csv.reader(io.StringIO(text, newline=""), delimiter=sep_c)]
+        if rows and _SEP_LINE.match(sep_c.join(rows[0])):
+            rows[0] = []                              # "sep=;" of an Excel CSV is not data (the row stays empty)
+    _bulk(b, rows, comma)
+    # the sniffed lines of `flat` are the rows of the sheet (a quoted cell with line breaks is one row)
+    b.meta = {"sep": {"\t": "tab", " ": "space"}.get(sep_c, sep_c), "dec_comma": g["dec_comma"],
+              "header": g["header"], "units": g["units"], "start": g["start"], "end": g["end"], "ncol": g["ncol"],
+              "sep_guessed": g["sep_guessed"], "decimal_guessed": g["decimal_guessed"]}
     return [b.sheet()]
 
 
 def read_paste(text: str, name: str = "Eingefügt") -> list[Sheet]:
     return read_text(text, name)
-
 
 # ----------------------------------------------------------------------------- xlsx
 _NS_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -153,12 +298,9 @@ def read_xlsx(data: bytes, name: str) -> list[Sheet]:
                     pass
             if state != "visible":
                 b.notes.append("Blatt ist in Excel ausgeblendet")
-            for r, row in enumerate(ws.iter_rows(values_only=True)):
-                vals = list(row)
-                for j, v in enumerate(vals):
-                    if isinstance(v, str) and v.startswith("#") and v.strip() in _ERRS:
-                        vals[j] = Err(v.strip())
-                b.row(vals)
+            rows = [[Err(v.strip()) if v.__class__ is str and v[:1] == "#" and v.strip() in _ERRS else v for v in row]
+                    for row in ws.iter_rows(values_only=True)]
+            _bulk_values(b, rows)
             b.merged = merged
             sh = b.sheet()
             if formulas:

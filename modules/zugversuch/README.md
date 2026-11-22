@@ -178,8 +178,51 @@ column are marked "Does not fit" (Passt nicht).
 * A₀ and L₀ are taken from the conditions of the dataset if present, and are fixed for this test. Stress and strain
   are converted into force and elongation with them.
 * The evaluation runs as for a `.flps` file.
+* The strain comes from the measured extension channel (zero at the foot point of the fit line), not from the time
+  axis. The time axis is only an increasing helper axis: it follows the running maximum of the extension, so noise of
+  an extensometer no longer adds to the strain (the earlier sum of |ΔL| inflated Agt, At and A). Without a speed the
+  speed is averaged from the time column over the loading part (up to Fmax) only.
 * The report cites the dataset (title, origin, share ID, version, columns). **Refresh** takes the latest version when
   the dataset is followed live ("always the latest") and the remembered version when it is kept ("keep vN").
+
+## Machine file (CSV, TSV, TXT) directly
+
+**Open file …** and drag and drop accept `.csv`, `.tsv` and `.txt` next to `.flps`. The table is read with the shared
+reader (delimiter, decimal sign, header row and units are detected; *Import options* overrides them), then the same
+window as for a dataset assigns force or stress, extension or strain and time, and A₀, L₀ and v (suggested from lines
+such as `Querschnitt: 20 mm²` above the table). The measurement is stored in the environment like a dataset, with the
+CSV file name as its origin (not refreshable).
+
+## Evaluation after ISO 6892-1 (since 1.7.0)
+
+The procedures follow the description in ISO 6892-1:2019 (ISO 10275 for n); the standards were **not checked against the
+original**, which the report states. Strain-based values need a strain: they are marked **apparent** unless the
+displacement is measured on the specimen, and only then do they enter the report.
+
+* **Rp** (offset line parallel to the fit line, default 0.2 % strain, settable) and **Rt** (stress at 0.5 % total
+  strain, settable). The old 2 % threshold stays labelled as the threshold "yield onset": it is not Rp0.2.
+* **ReH / ReL**: highest stress before the first drop in force after the elastic part and the lowest stress after it.
+  An initial transient is not separated.
+* **Z** and **A from Lu** from the dimensions and the gauge length measured by hand after the fracture (fold *After
+  fracture*). **n** and the true stress and strain (up to maximum force) from the strain; the range of the true plastic
+  strain is a setting (default from 5 % to the strain at maximum force), not a value of the standard. **r** (needs a
+  transverse strain channel) is not evaluated.
+* **Compliance** of the set-up in mm/kN is subtracted from the extension. **Modulus** from the steepest window
+  (default), from a stress range (% of Rm) or from a strain range (chord).
+* **Fracture criterion**: besides the jump below "break lower" the fracture can be the first point after Fmax below a
+  given percentage of Fmax (as machines with a switch-off threshold), or be set by hand.
+* **Protocol** (fold *Protocol and manual evaluation*): trim start, trim end, set the fit window and the fracture point
+  by clicking in the chart; every step is listed, can be undone and redone, goes into the report and is stored with the
+  settings (`ops`).
+* **Series** (two or more measurements): mean, standard deviation s (n − 1), coefficient of variation, 95 % interval
+  of the mean (Student t), minimum and maximum per property; the Grubbs test (two-sided, 5 %) only **flags** an outlier.
+  A specimen unticked there is left out of the statistics but stays in the report (marked *). The series report has a
+  methods text, the values per specimen (E, A, Rp, ...) and `serie-<property>-n/mean/s/cv` values.
+* Several specimens whose names agree in the first 20 characters now get distinct value keys (`...-2`); the first keeps
+  its old key.
+* Ranking of the material comparison: the ratio Rm/Rp0.2 only lowers the status when a Rp0.2 was measured on the
+  specimen. Before, the ratio from the 2 % threshold was compared with Rm/Rp0.2 of the database and downgraded the right
+  material.
 
 ## Batch processing
 

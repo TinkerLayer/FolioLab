@@ -18,7 +18,7 @@ shared core `sdk/python/labcalc/`. The module code is in `modules/elementrechner
 ## How to cite results from this module
 
 State the Folio Lab version and the Elementrechner version. The module version is the `version` field in
-`modules/elementrechner/module.json`, also `elementrechner.__version__`; it is currently 0.11.0. When you send a
+`modules/elementrechner/module.json`, also `elementrechner.__version__`; it is currently 0.14.1. When you send a
 result to a report, the hub writes a `bundle.json` with a `provenance` block that records the Folio Lab version
 (`suite_version`) and the module version (`module_version`).
 
@@ -1047,11 +1047,11 @@ The name always stays editable.
 | Test | Checks | Reference as stated |
 |---|---|---|
 | `modules/elementrechner/tests/test_design.py::Naming::test_english` | 22 structures, exact names | "Sollwerte nach Favre & Powell 2014 … von Hand geprüft" |
-| `modules/elementrechner/tests/test_naming_er403.py::NamingER403::test_heterocycles` | 46 structures | Same |
-| `modules/elementrechner/tests/test_naming_er403.py::NamingER403::test_amines` | 16 structures | Same |
-| `modules/elementrechner/tests/test_naming_er403.py::NamingER403::test_amides` | 13 structures | Same |
-| `modules/elementrechner/tests/test_naming_er403.py::NamingER403::test_german`, `test_design.py::Naming::test_german` | 17 + 4 German names | Same |
-| `modules/elementrechner/tests/test_naming_er403.py::NamingER403::test_refusals`, `test_design.py::Naming::test_refusals` | 17 + 3 structures refused | — |
+| `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_heterocycles` | 46 structures | Same |
+| `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_amines` | 16 structures | Same |
+| `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_amides` | 13 structures | Same |
+| `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_german`, `test_design.py::Naming::test_german` | 17 + 4 German names | Same |
+| `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_refusals`, `test_design.py::Naming::test_refusals` | 17 + 3 structures refused | — |
 
 The structure matching in the browser and the PubChem query have no automated test.
 
@@ -1155,9 +1155,13 @@ own earlier output. It detects changes; it is not a check against an outside ref
 
 **Data typed in from reference knowledge:** the code marks these as still to be checked against the printed source:
 * the indicator table;
-* Antoine and Kf/Kb constants;
+* Kf/Kb constants;
 * Shannon radii;
 * mean bond enthalpies.
+
+The Antoine coefficients were compared with the NIST Chemistry WebBook on 21.11.2026: all 12 sets match. The Joback group
+values were compared with the Wikipedia table they were taken from: all 615 cells match. Joback & Reid 1987 itself was
+not read. See [SOURCE_CHECKS.md](../SOURCE_CHECKS.md).
 
 **Doubtful values:**
 * The crystal radius is computed as ionic radius + 0.14 Å for anions as well. Shannon's convention for anions differs.
@@ -1316,8 +1320,9 @@ used by the methods above. They are reproduced field by field. German edition la
 * **pubchem_pt:** Kim, Sunghwan; Gindulyte, Asta; Zhang, Jian; Thiessen, Paul A.; Bolton, Evan E. PubChem Periodic
   Table and Element pages: improving access to information on chemical elements from authoritative sources. Chemistry
   Teacher International 3(1) (2021) 57-65. doi:10.1515/cti-2020-0006
-* **reed2020:** Reed, Laura. Digitized NBS Tables of Chemical Thermodynamic Properties. National Institute of
-  Standards and Technology, 2020. doi:10.18434/M32124
+* **reed2020:** Reed, Janiel J. The NBS Tables of Chemical Thermodynamic Properties: Selected Values for Inorganic
+  and C1 and C2 Organic Substances in SI Units. National Institute of Standards and Technology, 2020.
+  doi:10.18434/M32124
 * **sander2015:** Sander, Thomas; Freyss, Joel; von Korff, Modest; Rufener, Christian. DataWarrior: An Open-Source
   Program For Chemistry Aware Data Visualization And Analysis. Journal of Chemical Information and Modeling 55(2)
   (2015) 460-473. doi:10.1021/ci500588j

@@ -7,6 +7,8 @@ lg σf′ = −A/B − b lg 2. Mit Durchläufern (zensiert) Maximum-Likelihood m
 Mittelspannung (σar = gleichwertige Wechselspannungsamplitude):
     Goodman σar = σa / (1 − σm/Rm), Gerber σar = σa / (1 − (σm/Rm)²), Soderberg σar = σa / (1 − σm/Re),
     Morrow σar = σa / (1 − σm/σf′), SWT σar = √(σmax σa) (σmax > 0)                       (Dowling, Kap. 9–10)
+    Goodman, Gerber und Soderberg rechnen eine Druckmittelspannung nicht an (σm < 0: σar = σa). Das ist eine
+    konservative Festlegung dieses Programms; die Formeln allein würden bei Goodman und Soderberg σar < σa ergeben.
 """
 from __future__ import annotations
 
@@ -14,11 +16,12 @@ import math
 
 import numpy as np
 
-from .fit import FitError, linreg, nelder_mead, predict_band
+from .fit import linreg, nelder_mead, predict_band
 
 REFS = {"sn": ["basquin1910", "astme739"], "mle": ["nelson1990"], "mean": ["dowling"], "swt": ["swt1970"],
         "marin": ["shigley"], "rainflow": ["astme1049"], "miner": ["miner1945"]}
 MEAN_MODELS = ("none", "goodman", "gerber", "soderberg", "morrow", "swt")
+NO_COMPRESSIVE_CREDIT = ("goodman", "gerber", "soderberg")
 
 # Marin-Faktoren nach Shigley (10. Aufl.), Rm in MPa: ka = a·Rm^b
 SURFACE = {"geschliffen": (1.58, -0.085), "bearbeitet": (4.51, -0.265), "warmgewalzt": (57.7, -0.718),
@@ -102,12 +105,9 @@ def equivalent(sa: float, sm: float, model: str, Rm: float | None = None, Re: fl
     if not lim:
         raise FatigueError({"goodman": "Goodman braucht Rm", "gerber": "Gerber braucht Rm",
                             "soderberg": "Soderberg braucht Re", "morrow": "Morrow braucht σf′"}.get(model, "Modell unbekannt"))
-    if model == "gerber":
-        d = 1 - (sm / lim) ** 2
-    else:
-        d = 1 - sm / lim
-    if model == "gerber" and sm < 0:
-        return sa                       # Gerber gilt nur für Zugmittelspannung; Druck: konservativ σar = σa
+    if model in NO_COMPRESSIVE_CREDIT and sm < 0:
+        return sa                       # Druckmittelspannung wird nicht angerechnet (konservativ): σar = σa
+    d = 1 - (sm / lim) ** 2 if model == "gerber" else 1 - sm / lim
     return sa / d if d > 0 else None
 
 
@@ -242,4 +242,5 @@ def miner(cycles: list[dict], fit: dict, model: str = "goodman", Rm=None, Re=Non
         D += d
         rows.append({**c, "sar": sar, "N": Nf, "d": d})
     return {"D": D, "blocks_to_failure": (1 / D) * repeats if D > 0 and math.isfinite(D) else None,
-            "rows": rows, "below_Se": skipped}
+            "rows": rows, "below_Se": skipped,
+            "compressive": sum(1 for c in cycles if c["mean"] < 0 and c["range"] > 0) if model in NO_COMPRESSIVE_CREDIT else 0}

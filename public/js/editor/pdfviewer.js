@@ -6,6 +6,54 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
 const CSS_UNITS = 96 / 72;
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 
+/** Text folded for matching: lower case, accents and ligatures resolved. map[i] = index in the original of folded char i. */
+export function foldText(s) {
+  let text = '';
+  const map = [];
+  const str = String(s);
+  for (let i = 0; i < str.length; i++) {
+    const f = str[i].normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[   ]/g, ' ');
+    for (const c of f) {
+      text += c;
+      map.push(i);
+    }
+  }
+  return { text, map };
+}
+
+/** Matches of the folded `needle` on one page: [{boxes: [{x, y, w, h}]}] in PDF points, top-left origin. Items are joined
+ *  without a gap (PDF.js already puts spaces into the strings); a line end counts as one space. A box inside an item is
+ *  placed by character share of the item width, which is exact for the item ends and close inside. */
+export function findInPage(items, vp, needle) {
+  if (!needle) return [];
+  let page = '';
+  const spans = []; // { item, from, to } in `page`
+  for (const it of items) {
+    spans.push({ it, from: page.length, to: page.length + it.str.length });
+    page += it.str + (it.hasEOL ? ' ' : '');
+  }
+  const { text, map } = foldText(page);
+  const out = [];
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
+    const start = map[at];
+    const end = map[at + needle.length - 1] + 1;
+    const boxes = [];
+    for (const sp of spans) {
+      const a = Math.max(start, sp.from);
+      const b = Math.min(end, sp.to);
+      if (b <= a || !sp.it.str.length) continue;
+      const [, , , d, tx, ty] = sp.it.transform;
+      const len = sp.it.str.length;
+      const h = Math.abs(sp.it.height || d) || 10;
+      const w = sp.it.width || 0;
+      const [px, py] = vp.convertToViewportPoint(tx + (w * (a - sp.from)) / len, ty + h * 0.8);
+      boxes.push({ x: px, y: py, w: Math.max((w * (b - a)) / len, 1), h });
+    }
+    if (boxes.length) out.push({ boxes });
+  }
+  return out;
+}
+
 export class PdfViewer {
   constructor(scrollEl, { onDoubleClick, onChange } = {}) {
     this.scrollEl = scrollEl;
@@ -145,6 +193,7 @@ export class PdfViewer {
     this.relayout(false);
     if (pos) this.setPosition(pos);
     this.renderVisible();
+    if (this.query) this.search(this.query, { keep: true }); // a new compile: look again, the same match stays selected
     if (old) setTimeout(() => old.destroy(), 1500);
     this.onChange();
   }
@@ -275,6 +324,106 @@ export class PdfViewer {
       const y = first.p.el.offsetTop + first.top * this.scale - this.scrollEl.clientHeight / 3;
       this.scrollEl.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     }
+  }
+
+  // ---------------------------------------------------------------- text search (PDF.js getTextContent; the pages are canvases, so
+  // the browser's own find cannot see them). Matches are drawn as boxes in percent of the page, so zoom needs no redraw.
+  /** Text items of every page of the current document, cached per document. */
+  async pageTexts() {
+    const doc = this.doc;
+    if (!doc) return [];
+    if (this._textDoc !== doc) {
+      this._textDoc = doc;
+      this._texts = Promise.all(
+        Array.from({ length: doc.numPages }, async (_, i) => {
+          const page = await doc.getPage(i + 1);
+          const tc = await page.getTextContent();
+          const vp = page.getViewport({ scale: 1 });
+          return { vp, items: tc.items.filter((it) => typeof it.str === 'string') };
+        })
+      );
+    }
+    try {
+      return await this._texts;
+    } catch (e) {
+      this._textDoc = null;
+      return [];
+    }
+  }
+
+  /** Search the whole document (case and accents ignored). Returns the number of matches; the first one is shown. */
+  async search(query, { keep = false } = {}) {
+    this.query = String(query || '');
+    const seq = (this._searchSeq = (this._searchSeq || 0) + 1);
+    const keepIdx = keep ? this.matchIndex : 0;
+    this.clearMarks();
+    this.matches = [];
+    this.matchIndex = -1;
+    if (!this.query.trim() || !this.doc) {
+      this.onSearch?.(0, -1);
+      return 0;
+    }
+    const pages = await this.pageTexts();
+    if (seq !== this._searchSeq) return this.matches.length;
+    const needle = foldText(this.query).text;
+    const found = [];
+    pages.forEach((pg, pi) => {
+      for (const m of findInPage(pg.items, pg.vp, needle)) found.push({ page: pi, ...m });
+    });
+    this.matches = found;
+    this.matchIndex = found.length ? Math.min(Math.max(keepIdx, 0), found.length - 1) : -1;
+    this.drawMarks();
+    if (this.matchIndex >= 0) this.showMatch(!keep);
+    this.onSearch?.(found.length, this.matchIndex);
+    return found.length;
+  }
+
+  /** Move to the next (dir 1) or previous (dir -1) match, wrapping around. */
+  findStep(dir = 1) {
+    const n = this.matches ? this.matches.length : 0;
+    if (!n) return;
+    this.matchIndex = (this.matchIndex + dir + n) % n;
+    this.drawMarks();
+    this.showMatch(true);
+    this.onSearch?.(n, this.matchIndex);
+  }
+
+  clearSearch() {
+    this._searchSeq = (this._searchSeq || 0) + 1;
+    this.query = '';
+    this.matches = [];
+    this.matchIndex = -1;
+    this.clearMarks();
+    this.onSearch?.(0, -1);
+  }
+
+  clearMarks() {
+    for (const el of this.pagesEl.querySelectorAll('.find-hl')) el.remove();
+  }
+
+  drawMarks() {
+    this.clearMarks();
+    (this.matches || []).forEach((m, i) => {
+      const p = this.pages[m.page];
+      if (!p) return;
+      for (const b of m.boxes) {
+        const el = document.createElement('div');
+        el.className = 'find-hl' + (i === this.matchIndex ? ' cur' : '');
+        el.style.left = (b.x / p.w) * 100 + '%';
+        el.style.top = (b.y / p.h) * 100 + '%';
+        el.style.width = (b.w / p.w) * 100 + '%';
+        el.style.height = (b.h / p.h) * 100 + '%';
+        p.el.appendChild(el);
+      }
+    });
+  }
+
+  showMatch(scroll) {
+    const m = this.matches[this.matchIndex];
+    const p = m && this.pages[m.page];
+    if (!p || !scroll) return;
+    const y = p.el.offsetTop + m.boxes[0].y * this.scale - this.scrollEl.clientHeight / 3;
+    this.scrollEl.scrollTo({ top: Math.max(0, y) });
   }
 
   goToPage(n) {

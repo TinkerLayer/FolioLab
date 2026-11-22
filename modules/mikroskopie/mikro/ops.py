@@ -276,6 +276,7 @@ class Proc:
     pre: np.ndarray | None = None      # Graustufen unmittelbar vor der (ersten) Schwelle, (S, H, W)
     thr: dict | None = None            # Angaben zur Schwelle
     steps: list = field(default_factory=list)
+    notes: list = field(default_factory=list)   # steps that changed nothing, as {"step": n, "de": ..., "en": ...} (shown by the page)
 
 
 def _maxval(bitdepth: int, data: np.ndarray) -> float:
@@ -423,7 +424,10 @@ def apply_step(st: Stack, step: dict, proc: Proc) -> Stack:
         return replace(st, data=out[None].astype(np.float32), bitdepth=nbd,
                        kind="binary" if kind == "binary" and mode in ("max", "min") else "gray")
     if op == "threshold":
-        if kind == "binary":
+        if kind == "binary":                   # nothing to separate: the step stays (saved pipelines keep working) and says so
+            proc.notes.append({"step": len(proc.steps) + 1,
+                               "de": "Die Schwelle ändert nichts: Das Bild ist bereits binär.",
+                               "en": "The threshold changes nothing: the image is already binary."})
             return st
         if proc.pre is None:
             proc.pre = d.copy()

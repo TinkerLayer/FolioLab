@@ -57,7 +57,8 @@ def _note_codes(r: Result, codes) -> str:
 
 def _subline(r: Result) -> str:
     d = r.device
-    parts = [f"{d['model']} SN {d['serial']}", d["start"], specimen_label(r)]
+    from ..analyse import device_label
+    parts = [device_label(r, " "), d["start"], specimen_label(r)]
     mat = material_label(r)
     if mat:
         parts.append(mat)

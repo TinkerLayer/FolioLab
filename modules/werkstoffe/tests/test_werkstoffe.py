@@ -475,6 +475,11 @@ class FatigueTest(unittest.TestCase):
         self.assertAlmostEqual(F.equivalent(200, 100, "swt"), math.sqrt(300 * 200))
         self.assertIsNone(F.equivalent(200, -300, "swt"))
 
+    def test_compressive_mean_stress_is_not_credited(self):
+        for model, kw in (("goodman", {"Rm": 800}), ("gerber", {"Rm": 800}), ("soderberg", {"Re": 600})):
+            self.assertEqual(F.equivalent(300, -200, model, **kw), 300)
+        self.assertAlmostEqual(F.equivalent(300, -200, "morrow", sigma_f=1200), 300 / (1 + 200 / 1200))
+
     def test_marin(self):
         """Shigley: ka = 4,51 Rm^−0,265 (bearbeitet), kb = 1,24 d^−0,107 (2,79–51 mm), Se′ = 0,5 Rm."""
         r = F.marin(800, "bearbeitet", 10, "biegung")

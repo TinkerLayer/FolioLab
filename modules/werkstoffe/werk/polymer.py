@@ -304,13 +304,6 @@ def chain(pid: str, n_units: int, helix: tuple[int, int] | None = None, rng=None
     return {"atoms": atoms, "bonds": m.bonds, "axis_len": float(zn - z0), "repeat": float(zn - z0) / max(n_units, 1)}
 
 
-def units_for(pid: str, length: float, helix=None) -> int:
-    one = chain(pid, 1, helix)
-    hx = tuple(helix or POLY[pid]["helix"])
-    n = max(1, round(length / max(one["repeat"], 0.5)))
-    return max(n, hx[0]) if hx != (2, 1) and length < 40 else n
-
-
 def random_coil(n_atoms: int, box: np.ndarray, rng, b: float = 1.54, start=None, angle: float = 112.0,
                 lo: np.ndarray | None = None) -> np.ndarray:
     """Zufallsknäuel mit fester Bindungslänge und Bindungswinkel, zufällige Torsion; an den Wänden des Kastens

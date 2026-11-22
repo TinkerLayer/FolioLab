@@ -1,0 +1,21 @@
+{
+  "id": "bibliothek",
+  "name": "Bibliothek",
+  "name_en": "Library",
+  "description": "Eigene Stoffe, Werkstoffe, Gleichungen, Konstanten, Einheiten, Geräte, Kristallphasen, IR-Banden und Probenformen an einem Ort anlegen. Was sich aus den Eingaben berechnen lässt, wird mit Formel und Quelle ergänzt. Alle Module verwenden dieselben Einträge.",
+  "description_en": "Add your own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes in one place. Whatever follows from your input is calculated, with formula and source. All modules use the same entries.",
+  "icon": "book",
+  "icon_svg": "<path d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z\"/><path d=\"M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5\"/><path d=\"M9 8h7M9 12h5\"/>",
+  "color": "#5b6b3a",
+  "status": "ready",
+  "order": 5,
+  "version": "0.2.1",
+  "accepts": [".json"],
+  "produces": [],
+  "runtime": {
+    "type": "python",
+    "args": ["-m", "bibliothek.server", "--port", "{port}", "--out", "{outputs}", "--no-browser"],
+    "health": "/api/meta",
+    "requires": ["numpy"]
+  }
+}

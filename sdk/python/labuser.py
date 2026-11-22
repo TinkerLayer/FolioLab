@@ -17,6 +17,8 @@ import time
 import uuid
 from pathlib import Path
 
+import labfs
+
 
 class JsonStore:
     def __init__(self, path: Path, kind: str, max_items: int = 2000):
@@ -38,10 +40,7 @@ class JsonStore:
         return d
 
     def _save(self, d: dict):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        labfs.atomic_write_json(self.path, d, allow_nan=True)       # unique temp name, retried replace
 
     def items(self) -> list[dict]:
         with self.lock:

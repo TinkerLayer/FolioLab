@@ -11,11 +11,11 @@ abstract: >-
   back to its raw file.
 authors:
   - name: FolioLab-OP
-version: 0.5.0
-date-released: "2026-11-21"
+version: 0.6.0
+date-released: "2026-11-22"
 license: MIT
-repository-code: "https://github.com/FolioLab-OP/FolioLab"
-url: "https://github.com/FolioLab-OP/FolioLab"
+repository-code: "https://github.com/TinkerLayer/FolioLab"
+url: "https://github.com/TinkerLayer/FolioLab"
 keywords:
   - laboratory data analysis
   - reproducibility

@@ -10,6 +10,8 @@ matplotlib.use("Agg")
 import matplotlib.patheffects as pe  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from labstyle import comma_ticks as _comma_ticks  # noqa: E402
+from labstyle import mark as _mark  # noqa: E402
 from matplotlib import colormaps  # noqa: E402
 from matplotlib.patches import Ellipse, Polygon, Rectangle  # noqa: E402
 
@@ -152,14 +154,6 @@ def draw_scalebar(ax, W, H, calib, opts, lang="de", width_in=6.4):
     return g
 
 
-def _part(arts, pid):
-    """Mark artists as one part of the figure (labstyle: what the report can switch off with its caption and sources)."""
-    if pid:
-        for a in arts if isinstance(arts, (list, tuple)) else [arts]:
-            a._labpart = pid
-    return arts
-
-
 def fig_image(rgb: np.ndarray, calib, lang="de", overlay: np.ndarray | None = None, rois=None, scalebar=True,
               labels=None, width_in=6.4):
     """Bild als Abbildung; scalebar: False, True oder Einstellungen (siehe scalebar_opts)."""
@@ -173,7 +167,7 @@ def fig_image(rgb: np.ndarray, calib, lang="de", overlay: np.ndarray | None = No
     for r in rois or []:
         before = set(ax.get_children())
         _draw_roi(ax, r)
-        _part([a for a in ax.get_children() if a not in before], "auswahl")
+        _mark([a for a in ax.get_children() if a not in before], "auswahl")
     if labels:
         fs = max(5, min(9, 900 / max(W, H) * 6))
         for i, (x, y) in enumerate(labels, 1):
@@ -210,10 +204,11 @@ def _draw_roi(ax, r, color="#ffeb3b"):
                 path_effects=[pe.withStroke(linewidth=2, foreground="black")])
 
 
-def _style(ax):
+def _style(ax, lang="de"):
     ax.grid(True, alpha=0.3)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
+    _comma_ticks(ax, lang)                               # decimal comma in German, point in English, true minus
 
 
 def fig_hist(values: np.ndarray, lang="de", thr: dict | None = None, unit_label=None):
@@ -221,14 +216,14 @@ def fig_hist(values: np.ndarray, lang="de", thr: dict | None = None, unit_label=
     v = values[np.isfinite(values)].ravel()
     ax.hist(v, bins=256, color="#5f6368", histtype="stepfilled", alpha=0.85)
     if thr and thr.get("lo") is not None:
-        _part(ax.axvspan(thr["lo"], thr["hi"], color="#d93025", alpha=0.15,
+        _mark(ax.axvspan(thr["lo"], thr["hi"], color="#d93025", alpha=0.15,
                          label=("Schwellenbereich" if lang == "de" else "Threshold range")), "schwelle")
-        _part(ax.axvline(thr["value"] if thr.get("value") is not None else thr["lo"], color="#d93025", lw=1.2), "schwelle")
+        _mark(ax.axvline(thr["value"] if thr.get("value") is not None else thr["lo"], color="#d93025", lw=1.2), "schwelle")
         ax.legend(frameon=False, fontsize=8)
     ax.set_xlabel(unit_label or ("Grauwert" if lang == "de" else "Grey value"))
     ax.set_ylabel("Pixel" if lang == "de" else "Pixels")
     ax.set_yscale("log")
-    _style(ax)
+    _style(ax, lang)
     fig.tight_layout()
     return fig
 
@@ -256,7 +251,7 @@ def fig_sizes(rows: list[dict], unit: str, lang="de", key="ECD"):
     if corr:
         ylab += " (randkorrigiert)" if lang == "de" else " (edge-corrected)"
     ax.set_ylabel(ylab)
-    _style(ax)
+    _style(ax, lang)
     fig.tight_layout()
     return fig
 
@@ -284,13 +279,13 @@ def fig_sizes_overlay(ecd, other, unit: str, lang="de", names=("Partikel", "Date
         for pid, v, wv, col, name, kw in ((None, a, wa, "#1a73e8", names[0], {"alpha": 0.55, "edgecolor": "white"}),
                                           ("vergleich", b, np.ones_like(b), "#e37400", names[1], {"histtype": "step", "lw": 1.8})):
             bars = ax.hist(v, bins=edges, weights=wv * 100.0 / wv.sum(), color=col, label=f"{name} (n = {v.size})", **kw)[2]
-            _part(list(bars), pid)
+            _mark(list(bars), pid)
             d50 = wquantile(v, wv, (0.5,))[0]
-            _part(ax.axvline(d50, color=col, lw=1.3, ls="--", label=f"D50 (Q0) = {_fmt(round(d50, 3), lang)} {unit}"), pid)
+            _mark(ax.axvline(d50, color=col, lw=1.3, ls="--", label=f"D50 (Q0) = {_fmt(round(d50, 3), lang)} {unit}"), pid)
         ax.legend(frameon=False, fontsize=8)
     ax.set_xlabel(("Äquivalentdurchmesser / Länge" if lang == "de" else "Equivalent diameter / length") + f" [{unit}]")
     ax.set_ylabel(("Relative Häufigkeit (Anzahl)" if lang == "de" else "Relative frequency (number)") + " [%]")
-    _style(ax)
+    _style(ax, lang)
     fig.tight_layout()
     return fig
 
@@ -303,7 +298,7 @@ def fig_shape(rows: list[dict], unit: str, lang="de"):
     ax.set_ylim(0, 1.05)
     ax.set_xlabel(("Äquivalentdurchmesser" if lang == "de" else "Equivalent circle diameter") + f" [{unit}]")
     ax.set_ylabel("Zirkularität" if lang == "de" else "Circularity")
-    _style(ax)
+    _style(ax, lang)
     fig.tight_layout()
     return fig
 
@@ -313,7 +308,7 @@ def fig_profile(dist: np.ndarray, vals: np.ndarray, unit: str, lang="de"):
     ax.plot(dist, vals, color="#1a73e8", lw=1.3)
     ax.set_xlabel(("Abstand" if lang == "de" else "Distance") + f" [{unit}]")
     ax.set_ylabel("Grauwert" if lang == "de" else "Grey value")
-    _style(ax)
+    _style(ax, lang)
     fig.tight_layout()
     return fig
 
@@ -334,7 +329,7 @@ def fig_compare(series: list, unit: str, lang="de"):
     ax.set_ylabel(("Summenhäufigkeit Q0" if lang == "de" else "Cumulative frequency Q0") + " [%]")
     ax.set_ylim(0, 102)
     ax.legend(frameon=False, fontsize=8)
-    _style(ax)
+    _style(ax, lang)
     fig.tight_layout()
     return fig
 

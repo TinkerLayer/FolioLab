@@ -1,6 +1,7 @@
 """Ergebnisse für den Berichtseditor (Folio Lab, Format folio-lab-bundle/1)."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -16,8 +17,10 @@ except ImportError:  # Modul ausserhalb von Folio Lab gestartet
 
 from . import charts as C
 from . import kinetics as K
+from . import steps as ST
 from . import uncert as UC
 from .analysis import Analysis, arr, run
+from .lang import one
 from .library import GRID, MODEL_ID
 from .readers import load_bytes
 from .refs import REFS
@@ -220,8 +223,10 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         if st:
             rows = [[str(x["no"]), _n(x.get("T_onset"), 1, lang), _n(x.get("T_peak"), 1, lang), _n(x.get("T_endset"), 1, lang),
                      _n(x["loss"], 2, lang), _n(x.get("loss_mg"), 3, lang)] for x in st]
+            gain = any(x.get("gain") for x in st)
             b.add_table(f"stufen{pid}", booktabs(L["h_steps"], rows, align="rrrrrr", small=True, escape_header=False),
-                        L["tab_steps"].format(n=n), cites=[cites["iso"]] if cit else None, steps=["dtg", "stufen"])
+                        L["tab_steps"].format(n=n), cites=[cites["iso"]] if cit else None, steps=["dtg", "stufen"],
+                        notes=(("Negative Verluste sind Massenzunahmen." if lang == "de" else "Negative losses are mass gains.") if gain else ""))
         rows = []
         for lv, x in (a.st.get("loss_T") or {}).items():
             if x and x.get("T") is not None:
@@ -242,12 +247,12 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
                 rows.append(row)
             notes = " ".join(tx(w) for w in ([basis[lang if lang in basis else "en"]] if basis else []) + list(a.comp.get("warnings") or []))
             head = L["h_comp"] + ([r"trocken [\%]" if lang == "de" else r"dry [\%]"] if basis else [])
-            b.add_table(f"zusammensetzung{pid}", booktabs(head, rows, align="llrr" if basis else "llr", small=True, escape_header=False),
+            b.add_table(f"zusammensetzung{pid}", booktabs(head, rows, align="p{5cm}p{3.5cm}rr" if basis else "p{5.5cm}p{4cm}r", small=True, escape_header=False),
                         L["tab_comp"].format(n=n, p=tx(a.comp["label"])), notes=notes,
                         cites=[cites["comp"]] if cites.get("comp") else None, steps=["zusammensetzung"])
         if a.reactions:
             rows = [[tx(r["label"]), str(r["step"]), _n(r["theory"], 2, lang), _n(r["content"], 1, lang)] for r in a.reactions]
-            b.add_table(f"stoechiometrie{pid}", booktabs(L["h_rx"], rows, align="lrrr", small=True, escape_header=False),
+            b.add_table(f"stoechiometrie{pid}", booktabs(L["h_rx"], rows, align="p{6.5cm}rrr", small=True, escape_header=False),
                         L["tab_rx"].format(n=n), cites=cites["stoich"].split(",") if cites.get("stoich") else None,
                         steps=["dtg", "stufen", "stoechiometrie"])
         if a.calib and a.calib.get("rows"):
@@ -257,17 +262,17 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         if hits:
             rows = [[str(h.get("rank", i + 1)), tx(h["name"]), cell(h), num(h["hqi"], 1, lang), f"{h.get('shift', 0):+d}"]
                     for i, h in enumerate(hits[:10])]
-            b.add_table(f"treffer{pid}", booktabs(L["h_hits"], rows, align="rlllr", small=True), L["tab_hits"].format(n=n), cites=rk.get("hits"),
+            b.add_table(f"treffer{pid}", booktabs(L["h_hits"], rows, align="rp{5cm}p{3.5cm}lr", small=True), L["tab_hits"].format(n=n), cites=rk.get("hits"),
                         steps=["suche", "dtg"])
         if mix:
             rows = [[tx(c["name"]), cell(c), num(100 * c["frac"], 1, lang)] for c in mix["components"]]
             if mix.get("inert", 0) > 0.005:
                 rows.append([tx("ohne Massenverlust (inert)" if lang == "de" else "no mass loss (inert)"), "", num(100 * mix["inert"], 1, lang)])
-            b.add_table(f"mischung{pid}", booktabs(L["h_mix"], rows, align="llr", small=True, escape_header=False),
+            b.add_table(f"mischung{pid}", booktabs(L["h_mix"], rows, align="p{6.5cm}p{4.5cm}r", small=True, escape_header=False),
                         L["tab_mix"].format(n=n, h=num(mix["hqi"], 1, lang)), cites=rk.get("mix"), steps=["mischung", "dtg"])
         if a.deconv and not a.deconv.get("error"):
             rows = [[tx(p["name"]), _n(p["x0"], 1, lang), _n(p["area"], 2, lang)] for p in a.deconv["peaks"]]
-            b.add_table(f"trennung{pid}", booktabs(L["h_dc"], rows, align="lrr", small=True, escape_header=False), L["tab_dc"].format(n=n),
+            b.add_table(f"trennung{pid}", booktabs(L["h_dc"], rows, align="p{6.5cm}rr", small=True, escape_header=False), L["tab_dc"].format(n=n),
                         steps=["dtg", "trennung"])
         pk = [p for p in (a.dsc or {}).get("peaks") or [] if "error" not in p]
         if pk:
@@ -428,13 +433,39 @@ def _weights_text(a: Analysis, lang: str) -> str:
             f" Hit score: {pc}~\\% curve and {ps}~\\% step comparison.")
 
 
-def _methods(a: Analysis, cites: dict, hits, mix, eq, lang: str) -> str:
-    c = lambda k: (r"~\cite{" + cites[k] + "}") if cites.get(k) else ""  # noqa: E731
+def _hold_text(a: Analysis, lang: str) -> str:
+    """Wo die Massen für Feuchte und flüchtige Anteile abgelesen wurden (nach der Haltestufe oder beim ersten Erreichen)."""
+    comp = a.comp or {}
+    hold = comp.get("hold")
+    if not hold or comp.get("preset") not in ("e1131", "d7582"):
+        return ""
+    p = comp.get("params") or {}
     de = lang == "de"
-    r, o = a.run, a.orig
+    out = ""
+    for key, what_de, what_en in (("T1", "Feuchte bzw. leichtflüchtige Anteile", "moisture or light volatiles"),
+                                  ("T2", "Flüchtige Anteile", "volatile matter")):
+        if key == "T2" and comp.get("switch"):
+            continue
+        T = num(float(p.get(key, 0)), 0, lang)
+        if hold.get(key):
+            out += (f" {what_de} wurden am Ende der isothermen Haltestufe bei {T}~°C abgelesen." if de else
+                    f" {what_en[0].upper() + what_en[1:]} were read at the end of the isothermal hold at {T}~°C.")
+        else:
+            out += (f" {what_de} wurden beim ersten Erreichen von {T}~°C abgelesen (kein isothermer Abschnitt)." if de else
+                    f" {what_en[0].upper() + what_en[1:]} were read on first reaching {T}~°C (no isothermal segment).")
+    return out
+
+
+def _conditions(a: Analysis, lang: str) -> list[str]:
+    """Messbedingungen eines Laufs für den Methodentext; eine geratene Einwaage wird als solche genannt."""
+    de = lang == "de"
+    o = a.orig
     meta = o.meta
     bits = []
-    if o.m0:
+    if o.m0 and meta.get("m0_from"):
+        bits.append((f"Einwaage nicht in der Datei, aus dem ersten Messwert angenommen: {num(o.m0, 3, lang)}~mg" if de else
+                     f"sample mass not in the file, assumed from the first reading: {num(o.m0, 3, lang)}~mg"))
+    elif o.m0:
         bits.append((f"Einwaage {num(o.m0, 3, lang)}~mg" if de else f"sample mass {num(o.m0, 3, lang)}~mg"))
     if meta.get("rate"):
         bits.append((f"Heizrate {num(meta['rate'], 1, lang)}~K/min" if de else f"heating rate {num(meta['rate'], 1, lang)}~K/min"))
@@ -445,12 +476,91 @@ def _methods(a: Analysis, cites: dict, hits, mix, eq, lang: str) -> str:
         bits.append(("Tiegel " if de else "crucible ") + tx(meta["crucible"]))
     if meta.get("instrument"):
         bits.append(tx(meta["instrument"]))
+    return bits
+
+
+def _derived_text(a: Analysis, lang: str) -> str:
+    """Abgeleiteter Lauf (Leerkurve abgezogen, Mittel mehrerer Läufe): der Bericht nennt, was gerechnet wurde."""
+    meta = a.orig.meta
+    d = meta.get("derived")
+    if not d:
+        o = str(meta.get("origin") or "")             # ältere gespeicherte Läufe: nur die Herkunftszeile
+        d = o if re.search(r"Leerkurve|^Mittel aus", o) else ""
+    if not d:
+        return ""
+    return tx((f"Die Kurve ist abgeleitet: {d}." if lang == "de" else f"The curve is derived: {d}."))
+
+
+def _read_text(a: Analysis, lang: str) -> str:
+    """Was beim Einlesen geraten oder angenommen wurde (Temperatureinheit, Spaltenrollen, Masse ohne Leerkurvenkorrektur)."""
+    meta = a.orig.meta
+    out = []
+    if meta.get("guessed") and not meta.get("derived"):
+        out.append("Die Spaltenzuordnung wurde aus der Reihenfolge der Spalten geraten." if lang == "de" else
+                   "The column assignment was guessed from the column order.")
+    for nt in meta.get("read_notes") or []:
+        out.append(one(str(nt), lang))
+    if not out:
+        return ""
+    head = " Hinweise beim Einlesen: " if lang == "de" else " Notes from reading the file: "
+    return head + " ".join(tx(x) for x in out)
+
+
+def _step_opts(a: Analysis) -> dict:
+    return {**ST.DEFAULT, **((a.state.get("steps") or {}).get("opts") or {})}
+
+
+def _proc_sig(a: Analysis) -> tuple:
+    """Alles, was die Bearbeitung und Stufenerkennung eines Laufs bestimmt (für den Vergleich mehrerer Läufe)."""
+    o = _step_opts(a)
+    return (tuple(a.proc.steps), round(float(a.st.get("width", o["width"])), 3), round(float(o["rel"]), 4), round(float(o["min_loss"]), 4),
+            round(float(o["edge"]), 4), bool(a.st.get("manual")))
+
+
+def _differs(a1: Analysis, a: Analysis, lang: str) -> str:
+    """Satz zu einem weiteren Lauf eines Vergleichs, wenn er sich in Messbedingungen, Ableitung, Einleseannahmen oder
+    in der Bearbeitung vom ersten unterscheidet (sonst leer). Jeder Lauf hat seine eigene Bearbeitung."""
+    de = lang == "de"
+    parts = []
+    c1, c2 = _conditions(a1, lang), _conditions(a, lang)
+    if c1 != c2:
+        parts.append((f"Messbedingungen: {', '.join(c2) if c2 else 'nicht in der Datei'}." if de else
+                      f"Conditions: {', '.join(c2) if c2 else 'not in the file'}."))
+    dv = _derived_text(a, lang)
+    if dv and dv != _derived_text(a1, lang):
+        parts.append(dv)
+    rt = _read_text(a, lang)
+    if rt and rt != _read_text(a1, lang):
+        parts.append(rt.strip())
+    if _proc_sig(a1) != _proc_sig(a):
+        proc = "; ".join(tx(x) for x in a.proc.steps)
+        w = _step_opts(a)
+        wd = a.st.get("width", w["width"])
+        extra = (f" DTG-Fenster {num(wd, 0, lang)}~K." if de else f" DTG window {num(wd, 0, lang)}~K.")
+        if a.st.get("manual"):
+            extra += (" Stufengrenzen von Hand gesetzt." if de else " Step limits set by hand.")
+        parts.append((f"Bearbeitung: {proc if proc else 'keine'}." if de else f"Processing: {proc if proc else 'none'}.") + extra)
+    if not parts:
+        return ""
+    return (f"Für {tx(a.name)}: " if de else f"For {tx(a.name)}: ") + " ".join(parts)
+
+
+def _methods(a: Analysis, cites: dict, hits, mix, eq, lang: str) -> str:
+    c = lambda k: (r"~\cite{" + cites[k] + "}") if cites.get(k) else ""  # noqa: E731
+    de = lang == "de"
+    r, o = a.run, a.orig
+    meta = o.meta
+    bits = _conditions(a, lang)
+    st_ = a.steps
     proc = "; ".join(tx(x) for x in a.proc.steps)
-    w = (a.state.get("steps") or {}).get("opts", {}) or {}
-    width = w.get("width", 4.0)
+    w = _step_opts(a)
+    width = a.st.get("width", w.get("width", 4.0))
     if de:
         t = (f"Der Lauf {tx(a.name)}{c('data')} ({', '.join(bits) if bits else 'Messbedingungen nicht in der Datei'}) wurde nach "
              f"ISO~11358-1{c('iso')} ausgewertet.")
+        dv = _derived_text(a, lang)
+        t += f" {dv}" if dv else ""
+        t += _read_text(a, lang)
         ds = _ds_sentence(a, lang)
         t += f" {ds}" if ds else ""
         t += f" Bearbeitung: {proc}." if proc else ""
@@ -458,13 +568,25 @@ def _methods(a: Analysis, cites: dict, hits, mix, eq, lang: str) -> str:
             t += (f" Die Temperaturachse wurde linear korrigiert ($T' = a + bT$; zur Temperaturkalibrierung von Thermowaagen vgl. "
                   f"ASTM~E1582{c('tcal')}); $a$ und $b$ wurden vom Anwender vorgegeben.")
         t += step_tag("dtg")
-        t += (f" Die DTG wurde mit einem Savitzky-Golay-Filter{c('sg')} über etwa {num(width, 0, lang)}~K berechnet."
+        t += (f" Die DTG wurde mit einem Savitzky-Golay-Filter{c('sg')} über etwa {num(width, 0, lang)}~K berechnet"
+              + (f" (Fenster wegen Messrauschens von {num(w['width'], 0, lang)} auf {num(width, 0, lang)}~K erweitert)"
+                 if width > float(w["width"]) + 1e-9 else "") + "."
               + step_tag("stufen") + " Stufen wurden aus den Spitzen der Massenverlustrate bestimmt" +
-              (" (Grenzen von Hand gesetzt)" if a.st.get("manual") else "") +
+              (" (Grenzen von Hand gesetzt)" if a.st.get("manual") else
+               f" (Spitzen von Verlust und Zunahme mit mindestens {num(100 * w['rel'], 0, lang)}~\\% der höchsten Spitze und dem "
+               f"{num(ST.SNR_PEAK, 0, lang)}-fachen Rauschen der DTG; Mindestmassenänderung {num(w['min_loss'], 1, lang)}~\\%; Grenzen im "
+               f"Minimum der Rate zwischen zwei Spitzen bzw. am Rand dort, wo die Rate auf {num(100 * w['edge'], 0, lang)}~\\% der Spitze fällt)") +
               "; die extrapolierte Onset- und Endtemperatur ist der Schnittpunkt der Tangente im Wendepunkt der TG-Kurve über "
-              "der Temperatur (örtliche Steigung dm/dT) mit der verlängerten Basislinie vor bzw. nach der Stufe.")
+              "der Temperatur (örtliche Steigung dm/dT) mit der verlängerten Basislinie vor bzw. nach der Stufe. "
+              "$T_{x\\%}$ ist die Temperatur, bei der der Massenverlust $x$~\\% der Bezugsmasse (100~\\%) erreicht (lineare Interpolation); "
+              "der Rückstand ist der Median der letzten drei Messpunkte.")
+        if a.st.get("noisy"):
+            t += " Die Massenkurve ist verrauscht; Stufen und Onsets sind entsprechend unsicher."
+        if any(s.get("gain") for s in st_):
+            t += " Negative Verluste bezeichnen Massenzunahmen."
         if a.comp and a.comp.get("rows"):
-            t += step_tag("zusammensetzung") + f" Die Zusammensetzung folgt {tx(a.comp['label'])}{c('comp')}."
+            t += step_tag("zusammensetzung") + f" {tx(a.comp.get('sentence') or 'Die Zusammensetzung folgt ' + str(a.comp['label']))}{c('comp')}."
+            t += _hold_text(a, lang)
         if a.reactions:
             t += step_tag("stoechiometrie") + f" Gehalte aus Stufen wurden über die theoretischen Massenverluste der Zersetzung berechnet (Atomgewichte nach IUPAC{c('stoich')})."
         if a.deconv and not a.deconv.get("error"):
@@ -486,6 +608,9 @@ def _methods(a: Analysis, cites: dict, hits, mix, eq, lang: str) -> str:
     else:
         t = (f"Run {tx(a.name)}{c('data')} ({', '.join(bits) if bits else 'conditions not in the file'}) was evaluated according to "
              f"ISO~11358-1{c('iso')}.")
+        dv = _derived_text(a, lang)
+        t += f" {dv}" if dv else ""
+        t += _read_text(a, lang)
         ds = _ds_sentence(a, lang)
         t += f" {ds}" if ds else ""
         t += f" Processing: {proc}." if proc else ""
@@ -493,12 +618,25 @@ def _methods(a: Analysis, cites: dict, hits, mix, eq, lang: str) -> str:
             t += (f" The temperature axis was corrected linearly ($T' = a + bT$; for the temperature calibration of thermogravimetric "
                   f"analyzers cf. ASTM~E1582{c('tcal')}); $a$ and $b$ were set by the user.")
         t += step_tag("dtg")
-        t += (f" The DTG was calculated with a Savitzky-Golay filter{c('sg')} over about {num(width, 0, lang)}~K."
-              + step_tag("stufen") + " Steps were taken from the peaks of the mass loss rate" + (" (limits set by hand)" if a.st.get("manual") else "") +
+        t += (f" The DTG was calculated with a Savitzky-Golay filter{c('sg')} over about {num(width, 0, lang)}~K"
+              + (f" (window widened from {num(w['width'], 0, lang)} to {num(width, 0, lang)}~K because of measurement noise)"
+                 if width > float(w["width"]) + 1e-9 else "") + "."
+              + step_tag("stufen") + " Steps were taken from the peaks of the mass loss rate" +
+              (" (limits set by hand)" if a.st.get("manual") else
+               f" (peaks of loss and gain of at least {num(100 * w['rel'], 0, lang)}~\\% of the highest peak and {num(ST.SNR_PEAK, 0, lang)} times "
+               f"the DTG noise; minimum mass change {num(w['min_loss'], 1, lang)}~\\%; limits at the minimum of the rate between two peaks "
+               f"or, at the edge, where the rate falls to {num(100 * w['edge'], 0, lang)}~\\% of the peak)") +
               "; the extrapolated onset and endset are the intersections of the tangent at the inflection point of the TG "
-              "curve over temperature (local slope dm/dT) with the extended baseline before and after the step.")
+              "curve over temperature (local slope dm/dT) with the extended baseline before and after the step. "
+              "$T_{x\\%}$ is the temperature at which the mass loss reaches $x$~\\% of the reference mass (100~\\%), by linear "
+              "interpolation; the residue is the median of the last three data points.")
+        if a.st.get("noisy"):
+            t += " The mass curve is noisy; steps and onsets are correspondingly uncertain."
+        if any(s.get("gain") for s in st_):
+            t += " Negative losses denote mass gains."
         if a.comp and a.comp.get("rows"):
-            t += step_tag("zusammensetzung") + f" The composition follows {tx(a.comp['label'])}{c('comp')}."
+            t += step_tag("zusammensetzung") + f" {tx(a.comp.get('sentence') or 'The composition follows ' + str(a.comp['label']))}{c('comp')}."
+            t += _hold_text(a, lang)
         if a.reactions:
             t += step_tag("stoechiometrie") + f" Contents were calculated from theoretical decomposition losses (IUPAC atomic weights{c('stoich')})."
         if a.deconv and not a.deconv.get("error"):
@@ -555,12 +693,14 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
     de = lang == "de"
     ids = set(req.get("names") or [])
     runs = [a.run for a, _, _ in analyses if not ids or a.name in ids]
-    res = K.run_all(runs, float(req["T_lo"]), float(req["T_hi"]), req.get("opts"))
+    res = K.run_all(runs, float(req["T_lo"]), float(req["T_hi"]), req.get("opts"), lang)
     keys = {}
     if inc.get("citations", True):
         for kk in ("friedman", "ozawa", "flynnwall", "kas", "starink", "vyazovkin1997", "senumyang", "kissinger", "coatsredfern",
-                   "ictac2011", "ictac2014", "astm-e1641"):
+                   "ictac2011", "ictac2014", "astm-e1641", "doyle"):
             keys[kk] = mcite(b, kk)
+        if any("2020" in w for w in res["iso"]["warnings"]):   # die Warnung nennt ICTAC 2020: Eintrag mitführen
+            keys["ictac2020"] = mcite(b, "ictac2020")
         if res.get("lifetime"):
             keys["e1877"] = mcite(b, "astm-e1877")
             if res["lifetime"].get("method") == "toop":
@@ -600,30 +740,44 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
             kin_unc = " " + UC.methods_text({"method": UC.method(st0), "keys": []}, uo,
                                             lambda ks: cite(ks) if ks else "", lang, kin=True)
     c = lambda *ks: r"~\cite{" + ",".join(keys[x] for x in ks if x in keys) + "}" if keys else ""  # noqa: E731
+
+    def warn_tex(w: str) -> str:
+        """Warnung als LaTeX; „(ICTAC 2011, 2020)“ wird zu einem echten Zitat."""
+        mark = "XXICTACXX"
+        out = tx(w.replace("(ICTAC 2011, 2020)", mark))
+        return out.replace(mark, "(ICTAC" + c("ictac2011", "ictac2020") + ")")
     s = res["iso"]["summary"]
     betas = ", ".join(num(x, 1, lang) for x in res["iso"]["betas"])
     doyle = res["iso"].get("ofw") == "doyle"
     lt = res.get("lifetime")
+    rep = res.get("replicates") or []
+    n_rate = len(res["iso"]["betas"])
+    sds = [g["T_sd"] for g in rep if g.get("T_sd") is not None]
     if de:
-        t = (f"Die Kinetik der Stufe zwischen {num(req['T_lo'], 0, lang)} und {num(req['T_hi'], 0, lang)}~°C wurde aus {len(runs)} Läufen "
-             f"mit {betas}~K/min nach den Empfehlungen des ICTAC{c('ictac2011', 'ictac2014')} bestimmt: isokonversional nach Friedman{c('friedman')}, "
+        runs_de = (f"{len(runs)} Läufen bei {n_rate} Heizraten ({betas}~K/min; Wiederholungen derselben Heizrate wurden bei gleichem Umsatz "
+                   f"gemittelt, Streuung der Temperatur im Mittel {num(float(np.mean(sds)), 1, lang)}~K)" if rep and sds else
+                   f"{len(runs)} Läufen mit {betas}~K/min")
+        t = (f"Die Kinetik der Stufe zwischen {num(req['T_lo'], 0, lang)} und {num(req['T_hi'], 0, lang)}~°C wurde aus {runs_de} "
+             f"nach den Empfehlungen des ICTAC{c('ictac2011', 'ictac2014')} bestimmt: isokonversional nach Friedman{c('friedman')}, "
              f"Ozawa-Flynn-Wall{c('ozawa', 'flynnwall', 'astm-e1641')}, Kissinger-Akahira-Sunose{c('kas')}, Starink{c('starink')} und "
-             f"Vyazovkin{c('vyazovkin1997', 'senumyang')}, dazu Kissinger{c('kissinger')} und Coats-Redfern{c('coatsredfern')}.")
+             f"Vyazovkin{c('vyazovkin1997', 'senumyang')}, dazu Kissinger{c('kissinger')} und Coats-Redfern{c('coatsredfern')}. "
+             "Die Heizrate jedes Laufs wurde aus dem Temperaturverlauf im ausgewerteten Bereich bestimmt (Median von d$T$/d$t$); "
+             "eine Angabe der Datei gilt nur, wenn sie um höchstens 3~\\% davon abweicht.")
         if doyle:
-            t += (" Für OFW wurde der konstante Faktor 1,052 der Doyle-Näherung verwendet (nicht iteriert); E$_a$ ist dadurch "
+            t += (f" Für OFW wurde der konstante Faktor 1,052 der Doyle-Näherung{c('doyle')} verwendet (nicht iteriert); E$_a$ ist dadurch "
                   "für E$_a$/(RT) um 30 um etwa 1~\\% zu hoch.")
         else:
-            t += (" Für OFW wurde E$_a$ ausgehend von der Doyle-Näherung (Faktor 1,052) wie in ASTM~E1641 iterativ mit dem Faktor "
-                  "$b(E_a/RT)$ verfeinert; $b$ wurde aus der exakten Ableitung des Temperaturintegrals (Näherung nach Senum und Yang) "
+            t += (f" Für OFW wurde E$_a$ ausgehend von der Doyle-Näherung{c('doyle')} (Faktor 1,052) wie in ASTM~E1641 iterativ mit dem Faktor "
+                  f"$b(E_a/RT)$ verfeinert; $b$ wurde aus der exakten Ableitung des Temperaturintegrals (Näherung nach Senum und Yang{c('senumyang')}) "
                   "berechnet, nicht aus der Tabelle der Norm.")
         t += (" Das Vyazovkin-Verfahren ist in seiner Grundform umgesetzt (Temperaturintegral von 0 bis $T_\\alpha$ bei linearem Heizen). "
-              "Vertrauensbereiche: 95~\\%, Student-$t$ mit $n-2$ Freiheitsgraden ($n$ = Zahl der Läufe).")
+              "Vertrauensbereiche: 95~\\%, Student-$t$ mit $n-2$ Freiheitsgraden ($n$ = Zahl der Heizraten).")
         if s.get("friedman"):
             t += f" Im Bereich $\\alpha$~=~0,1--0,9 beträgt E$_a$ nach Friedman im Mittel {num(s['friedman']['mean'], 1, lang)}~kJ/mol (Spanne {num(s['friedman']['min'], 0, lang)}--{num(s['friedman']['max'], 0, lang)})."
         if res.get("model"):
             t += f" Der Master-Plot passt am besten zum Modell {tx(res['model'])} ({tx(K.MODELS[res['model']][0])})."
         for w in res["iso"]["warnings"]:
-            t += " " + tx(w)
+            t += " " + warn_tex(w)
         if lt and lt.get("method") == "toop":
             t += (f" Die Lebensdauer bis {num(100 * lt['alpha_f'], 0, lang)}~\\% Umsatz wurde ohne Reaktionsmodell über die "
                   f"Toop-Beziehung{c('toop')} berechnet, auf der ASTM~E1877{c('e1877')} beruht: "
@@ -636,23 +790,28 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
                   "nicht gegen den Text der Norm geprüft). Sie ist eine Extrapolation weit unter den Messtemperaturen und nur als "
                   "Anhaltswert zu verstehen.")
     else:
-        t = (f"The kinetics of the step between {num(req['T_lo'], 0, lang)} and {num(req['T_hi'], 0, lang)}~°C were determined from {len(runs)} runs "
-             f"at {betas}~K/min following the ICTAC recommendations{c('ictac2011', 'ictac2014')}: isoconversional methods of Friedman{c('friedman')}, "
+        runs_en = (f"{len(runs)} runs at {n_rate} heating rates ({betas}~K/min; replicates at the same heating rate were averaged at "
+                   f"equal conversion, mean scatter of the temperature {num(float(np.mean(sds)), 1, lang)}~K)" if rep and sds else
+                   f"{len(runs)} runs at {betas}~K/min")
+        t = (f"The kinetics of the step between {num(req['T_lo'], 0, lang)} and {num(req['T_hi'], 0, lang)}~°C were determined from {runs_en} "
+             f"following the ICTAC recommendations{c('ictac2011', 'ictac2014')}: isoconversional methods of Friedman{c('friedman')}, "
              f"Ozawa-Flynn-Wall{c('ozawa', 'flynnwall', 'astm-e1641')}, Kissinger-Akahira-Sunose{c('kas')}, Starink{c('starink')} and "
-             f"Vyazovkin{c('vyazovkin1997', 'senumyang')}, plus Kissinger{c('kissinger')} and Coats-Redfern{c('coatsredfern')}.")
+             f"Vyazovkin{c('vyazovkin1997', 'senumyang')}, plus Kissinger{c('kissinger')} and Coats-Redfern{c('coatsredfern')}. "
+             "The heating rate of each run was determined from the temperature course in the evaluated range (median of d$T$/d$t$); "
+             "a value stated in the file is used only if it deviates from it by at most 3~\\%.")
         if doyle:
-            t += (" For OFW the constant factor 1.052 of Doyle's approximation was used (not iterated); E$_a$ is therefore about "
+            t += (f" For OFW the constant factor 1.052 of Doyle's approximation{c('doyle')} was used (not iterated); E$_a$ is therefore about "
                   "1~\\% too high for E$_a$/(RT) near 30.")
         else:
-            t += (" For OFW, E$_a$ was refined iteratively as in ASTM~E1641, starting from Doyle's approximation (factor 1.052), with "
-                  "the factor $b(E_a/RT)$; $b$ was calculated from the exact derivative of the temperature integral (Senum-Yang "
+            t += (f" For OFW, E$_a$ was refined iteratively as in ASTM~E1641, starting from Doyle's approximation{c('doyle')} (factor 1.052), with "
+                  f"the factor $b(E_a/RT)$; $b$ was calculated from the exact derivative of the temperature integral (Senum-Yang{c('senumyang')} "
                   "approximation), not taken from the table of the standard.")
         t += (" The Vyazovkin method is implemented in its basic form (temperature integral from 0 to $T_\\alpha$ for linear heating). "
-              "Confidence intervals: 95~\\%, Student $t$ with $n-2$ degrees of freedom ($n$ = number of runs).")
+              "Confidence intervals: 95~\\%, Student $t$ with $n-2$ degrees of freedom ($n$ = number of heating rates).")
         if s.get("friedman"):
             t += f" For $\\alpha$~=~0.1--0.9 the mean Friedman E$_a$ is {num(s['friedman']['mean'], 1, lang)}~kJ/mol."
         for w in res["iso"]["warnings"]:
-            t += " " + tx(w)
+            t += " " + warn_tex(w)
         if lt and lt.get("method") == "toop":
             t += (f" The lifetime to {num(100 * lt['alpha_f'], 0, lang)}~\\% conversion was calculated without a reaction model from the "
                   f"Toop relation{c('toop')}, on which ASTM~E1877{c('e1877')} is based: "
@@ -683,6 +842,7 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
         raise ValueError("Kein Lauf gewählt.")
     title = title or (L["title1"].format(n=analyses[0][0].name) if len(analyses) == 1 else L["titleN"])
     b = Bundle(module="tga", module_name=L["module"], title=title, lang=lang, slug=request.get("slug"))
+    b.use_device(request.get("device"), cite=inc.get("citations", True))
     meth, res = [], []
     if len(analyses) == 1:
         a, fname, rl = analyses[0]
@@ -703,6 +863,7 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
                          parts=[{"id": f"lauf{i}", "label": a.name, "caption": tx(a.name)}
                                 for i, (a, _, _) in enumerate(analyses, 1)])
         rows, raw_vals = [], []
+        differing = 0
         for i, (a, fname, rl) in enumerate(analyses, 1):
             cites, hits, mix, eq = _single(b, a, fname, rl, lang, inc, prefix=f"p{i}")
             t5 = (a.st.get("loss_T") or {}).get("5") or {}
@@ -712,15 +873,31 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
             rows.append([tx(a.name)] + [_n(v, nd, lang) for v, nd in zip(vals_i, (1, 2, 1, 2))])
             if i == 1:
                 meth.append(_methods(a, cites, hits, mix, eq, lang))
-            elif _ds_sentence(a, lang):                  # DP-13: Herkunft weiterer Läufe aus Datensätzen
-                meth.append(_ds_sentence(a, lang, named=True) + "\n")
+            else:                                         # weitere Läufe: was sich von Lauf 1 unterscheidet
+                ex = _differs(analyses[0][0], a, lang)
+                if ex:
+                    meth.append(ex + "\n")
+                    differing += 1
+                if _ds_sentence(a, lang):                  # DP-13: Herkunft weiterer Läufe aus Datensätzen
+                    meth.append(_ds_sentence(a, lang, named=True) + "\n")
             res.append(_results(a, hits, mix, lang, b.slug, f"p{i}"))
+        if not differing:
+            n1 = tx(analyses[0][0].name)
+            meth.append((f"Die übrigen Läufe wurden mit denselben Messbedingungen (soweit der Datei zu entnehmen), derselben Bearbeitung und "
+                         f"denselben Einstellungen der Stufenerkennung ausgewertet wie {n1}.\n") if lang == "de" else
+                        (f"The other runs were evaluated with the same measurement conditions (as far as the files state them), the same "
+                         f"processing and the same step detection settings as {n1}.\n"))
         if inc.get("tables", True):
             def ms(col):
                 v = [float(r[col]) for r in raw_vals if r[col] is not None and np.isfinite(r[col])]
                 return f"{num(np.mean(v), 2, lang)} ± {num(np.std(v, ddof=1), 2, lang)}" if len(v) > 1 else "--"
-            rows.append([L["mean"]] + [ms(j) for j in range(4)])
-            b.add_table("vergleich", booktabs(L["h_cmp"], rows, align="lrrrr", small=True, escape_header=False), L["tab_cmp"],
+            # Mittelwert ± s nur für Wiederholungen derselben Probe (Anwender markiert sie); sonst mischt die Zeile Materialien
+            repl = bool(request.get("unc_replicates"))
+            if repl:
+                rows.append([L["mean"]] + [ms(j) for j in range(4)])
+            b.add_table("vergleich", booktabs(L["h_cmp"], rows, align="lrrrr", small=True, escape_header=False),
+                        L["tab_cmp"] + ((f" Mittelwert ± s aus n = {len(analyses)} Wiederholungen." if lang == "de" else
+                                         f" Mean ± s of n = {len(analyses)} replicates.") if repl else ""),
                         steps=["dtg", "stufen"])
         if request.get("unc_replicates"):              # Wiederholungen derselben Probe: Mittelwert ± U (Typ A + B)
             st0 = (items[0][3] if items else {}) or {}
@@ -734,7 +911,11 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
         b.summary = ", ".join(a.name for a, _, _ in analyses)
     kin = request.get("kinetics")
     if kin and len(analyses) >= 3:
-        kt = _kinetics(b, analyses, kin, lang, inc)
+        try:
+            kt = _kinetics(b, analyses, kin, lang, inc)
+        except K.KinError as e:                      # z. B. weniger als drei verschiedene Heizraten: der Bericht entsteht trotzdem
+            kt = ((f"Die Kinetik wurde nicht berechnet: {tx(e)}" if lang == "de" else f"The kinetics were not calculated: {tx(e)}") + "\n")
+            kin = None
         if kt:
             meth.append(step_tag("kinetik") + kt)
     if inc.get("text", True):

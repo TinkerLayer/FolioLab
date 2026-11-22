@@ -3,7 +3,9 @@
 // (\input{lab/labdata}, packages, bibliography) the first time something is inserted.
 import { api, fileUrl, esc, h, icon, modal, confirmBox, toast, store } from '../ui.js';
 import { openCustomise } from './customise.js';
-import { figureFloat, placeFloat, floatsWith, findUses, plainTex } from './labuses.mjs';
+import { figureFloat, placeFloat, floatsWith, settleFloats } from './labuses.mjs';
+import { deleteTargets } from './manager.js';
+import { L, plural, locale } from '../i18n.js';
 
 let ctx; // { projectId, project(), editor(), insertSnippet, snipEsc, ensurePackage, ensureTexEditor, getModel, refreshFiles, reloadFromDisk, monaco() }
 
@@ -11,22 +13,32 @@ export function initLab(c) {
   ctx = c;
 }
 
-const KIND_LABEL = { figure: 'Figures', table: 'Tables', values: 'Values', data: 'Data', citation: 'References', text: 'Text blocks' };
+const KIND_LABEL = {
+  get figure() { return L('Abbildungen', 'Figures'); },
+  get table() { return L('Tabellen', 'Tables'); },
+  get values() { return L('Werte', 'Values'); },
+  get data() { return L('Daten', 'Data'); },
+  get citation() { return L('Literatur', 'References'); },
+  get text() { return L('Textbausteine', 'Text blocks'); },
+};
 
-/** LaTeX snippet text -> readable plain text for lists. */
+/** LaTeX snippet text -> readable plain text for lists and previews (display only: the stored text is never changed). */
 function plain(s) {
   return String(s ?? '')
     .replace(/~?\\cite\{[^}]*\}/g, '')
-    .replace(/\\,/g, ' ')
-    .replace(/\\([%&#_$])/g, '$1')
+    .replace(/\\_/g, '\u0001')                      // an escaped underscore is a character, not a subscript
+    .replace(/\\[,;:!]|\\ |~/g, ' ')
+    .replace(/\\([%&#$])/g, '$1')
     .replace(/\\textdegree\{\}/g, '°')
     .replace(/\$\\sigma\$/g, 'σ')
     .replace(/\$\\varepsilon\$/g, 'ε')
     .replace(/\$\\Delta\$/g, 'Δ')
     .replace(/\$-\$/g, '−')
+    .replace(/\\(?:mathrm|mathit|mathbf|textrm|textit|textbf|texttt|text|emph|si|unit)\{/g, '{')
     .replace(/[_^]\{([^}]*)\}/g, '$1')
     .replace(/_([A-Za-z0-9])/g, '$1')
     .replace(/[{}$]/g, '')
+    .replace(/\u0001/g, '_')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -52,7 +64,7 @@ function insertBefore(model, re, text) {
   return true;
 }
 
-/** Make sure the main file loads what inserted pieces need. need: {graphics, tables, plot, cite} */
+/** Make sure the main file loads what inserted pieces need. need: {graphics, float, tables, plot, cite} */
 async function ensureWiring(need = {}) {
   const model = await mainModel();
   if (!model) return;
@@ -66,6 +78,7 @@ async function ensureWiring(need = {}) {
     added.push('\\input{lab/labdata}');
   }
   if (need.graphics) await ctx.ensurePackage('graphicx');
+  if (need.float) await ctx.ensurePackage('float');
   if (need.tables) await ctx.ensurePackage('booktabs');
   if (need.plot) await ctx.ensurePackage('pgfplots', '\\pgfplotsset{compat=1.18}');
 
@@ -105,14 +118,14 @@ async function ensureWiring(need = {}) {
       added.push('biblatex with lab/references.bib');
     }
   }
-  if (added.length) toast(`Added to ${ctx.project().mainFile}: ${added.join(', ')}`, 'info', 4500);
+  if (added.length) toast(L(`Zu ${ctx.project().mainFile} hinzugefügt: ${added.join(', ')}`, `Added to ${ctx.project().mainFile}: ${added.join(', ')}`), 'info', 4500);
 }
 
 /** "· cites 3 sources" under a figure/table whose caption carries the sources of the data it shows. */
 function srcHint(it, block = false) {
   const n = (it.cites || []).length;
   if (!n) return '';
-  const text = `cites ${n} source${n === 1 ? '' : 's'} automatically`;
+  const text = L(`zitiert ${n} ${n === 1 ? 'Quelle' : 'Quellen'} automatisch`, `cites ${n} source${n === 1 ? '' : 's'} automatically`);
   return block ? `<span class="hint lab-src" title="${esc(it.cites.join(', '))}">${text}</span>`
     : ` <span class="hint" title="${esc(it.cites.join(', '))}">· ${text}</span>`;
 }
@@ -121,9 +134,13 @@ function srcHint(it, block = false) {
 function stepInfo(it) {
   const st = (it.steps || []).filter((s) => !s.eq && !s.brief);
   if (!st.length) return '';
-  if (!it.shown_file) return `all ${st.length} sentences${(it.steps || []).some((s) => s.eq) ? ' + equations' : ''}`;
+  if (!it.shown_file) return L(`alle ${st.length} Sätze${(it.steps || []).some((s) => s.eq) ? ' + Gleichungen' : ''}`, `all ${st.length} sentences${(it.steps || []).some((s) => s.eq) ? ' + equations' : ''}`);
   const on = new Set(it.shown_steps || []);
-  return `${(it.steps || []).filter((s) => !s.eq && on.has(s.id)).length} of ${st.length} sentences${(it.steps || []).some((s) => s.eq && on.has(s.id)) ? ' + equations' : ''}`;
+  {
+    const k = (it.steps || []).filter((s) => !s.eq && on.has(s.id)).length;
+    const eq = (it.steps || []).some((s) => s.eq && on.has(s.id));
+    return L(`${k} von ${st.length} Sätzen${eq ? ' + Gleichungen' : ''}`, `${k} of ${st.length} sentences${eq ? ' + equations' : ''}`);
+  }
 }
 
 /** Figures, tables, data and text blocks of a result (the shown ones, or the hidden ones in their fold). */
@@ -134,14 +151,14 @@ function pieces(b, list) {
   const data = of('data');
   const texts = of('text');
   return `${figs.length ? `<h4>${KIND_LABEL.figure}</h4><div class="lab-figs">${figs.map((it) => `<div class="lab-figbox">
-        <button class="lab-fig" data-fig="${esc(it.id)}" title="Insert figure">
+        <button class="lab-fig" data-fig="${esc(it.id)}" title="${esc(L('Abbildung einfügen', 'Insert figure'))}">
           <img loading="lazy" src="${esc(fileUrl(ctx.projectId, `lab/${b.slug}/${it.preview || it.file}`))}&v=${encodeURIComponent(b.updated)}" alt="">
           <span class="cap">${esc(plain(it.caption))}</span>${srcHint(it, true)}</button>
-        <button class="btn xs lab-cus" data-cus="${esc(it.id)}" title="Journal layout, size, colours, axes, caption: saved as a variant, the original stays">Customise…</button></div>`).join('')}</div>` : ''}
+        <button class="btn xs lab-cus" data-cus="${esc(it.id)}" title="${esc(L('Zeitschriften-Layout, Grösse, Farben, Achsen, Legende: wird als Variante gespeichert, das Original bleibt', 'Journal layout, size, colours, axes, caption: saved as a variant, the original stays'))}">${L('Anpassen…', 'Customise…')}</button></div>`).join('')}</div>` : ''}
       ${tabs.length ? `<h4>${KIND_LABEL.table}</h4><div class="lab-rows">${tabs.map((it) => `
         <div class="lab-row"><span class="grow">${esc(plain(it.caption))}${srcHint(it)}</span>
-          <button class="btn sm ghost" data-cus="${esc(it.id)}" title="Columns, decimals and caption: saved as a variant, the original stays">Customise…</button>
-          <button class="btn sm" data-tab="${esc(it.id)}">${icon('table')}Insert table</button></div>`).join('')}</div>` : ''}
+          <button class="btn sm ghost" data-cus="${esc(it.id)}" title="${esc(L('Spalten, Dezimalstellen und Legende: wird als Variante gespeichert, das Original bleibt', 'Columns, decimals and caption: saved as a variant, the original stays'))}">${L('Anpassen…', 'Customise…')}</button>
+          <button class="btn sm" data-tab="${esc(it.id)}">${icon('table')}${L('Tabelle einfügen', 'Insert table')}</button></div>`).join('')}</div>` : ''}
       ${data.length ? `<h4>${KIND_LABEL.data}</h4><div class="lab-rows">${data.map((it) => {
         const cols = it.columns || [];
         const lbl = it.labels || {};
@@ -149,18 +166,18 @@ function pieces(b, list) {
         const opt = (sel) => numeric.map((c) => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
         const defX = (it.plot && it.plot.x) || numeric[0];
         const defY = (it.plot && it.plot.y) || numeric[1];
-        return `<div class="lab-row" data-row="${esc(it.id)}"><span class="grow">${esc(plain(it.description))} <span class="hint">${it.rows || ''} rows</span></span>
+        return `<div class="lab-row" data-row="${esc(it.id)}"><span class="grow">${esc(plain(it.description))} <span class="hint">${it.rows || ''} ${L('Zeilen', 'rows')}</span></span>
           <label class="hint">x <select class="input sm" data-x>${opt(defX)}</select></label>
           <label class="hint">y <select class="input sm" data-y>${opt(defY)}</select></label>
-          <button class="btn sm" data-plot="${esc(it.id)}">${icon('chart')}Plot</button>
-          <a class="btn sm ghost" href="${esc(fileUrl(ctx.projectId, `lab/${b.slug}/${it.file}`, true))}" title="Download CSV">${icon('download')}</a></div>`;
+          <button class="btn sm" data-plot="${esc(it.id)}">${icon('chart')}${L('Diagramm', 'Plot')}</button>
+          <a class="btn sm ghost" href="${esc(fileUrl(ctx.projectId, `lab/${b.slug}/${it.file}`, true))}" title="${esc(L('CSV herunterladen', 'Download CSV'))}">${icon('download')}</a></div>`;
       }).join('')}</div>` : ''}
       ${texts.length ? `<h4>${KIND_LABEL.text}</h4><div class="lab-rows">${texts.map((it) => `
-        <div class="lab-row"><span class="grow">${esc(it.title)}${(it.steps || []).length ? ` <span class="hint">${esc(stepInfo(it))}</span>` : ''}</span>
-          ${(it.steps || []).length ? `<button class="btn sm ghost" data-steps="${esc(it.id)}" title="Choose the sentences of the methods text: Short, Full or your own ticks; the full text stays in the folder">Steps…</button>` : ''}
-          <button class="btn sm ghost" data-cus="${esc(it.id)}" title="Edit the text as a variant that keeps your wording on Refresh; the original stays">Customise…</button>
-          <button class="btn sm" data-text="${esc(it.id)}" title="Paste the paragraph so you can edit it">${icon('edit')}Insert editable</button>
-          <button class="btn sm ghost" data-textin="${esc(it.id)}" title="\\input the file; it changes when the results are refreshed">${icon('link')}Insert linked</button></div>
+        <div class="lab-row"><span class="grow">${esc(plain(it.title))}${(it.steps || []).length ? ` <span class="hint">${esc(stepInfo(it))}</span>` : ''}</span>
+          ${(it.steps || []).length ? `<button class="btn sm ghost" data-steps="${esc(it.id)}" title="${esc(L('Sätze des Methodentextes wählen: Kurz, Vollständig oder eigene Auswahl; der volle Text bleibt im Ordner', 'Choose the sentences of the methods text: Short, Full or your own ticks; the full text stays in the folder'))}">${L('Sätze…', 'Steps…')}</button>` : ''}
+          <button class="btn sm ghost" data-cus="${esc(it.id)}" title="${esc(L('Text als Variante bearbeiten; deine Formulierung bleibt bei „Aktualisieren“ erhalten, das Original bleibt', 'Edit the text as a variant that keeps your wording on Refresh; the original stays'))}">${L('Anpassen…', 'Customise…')}</button>
+          <button class="btn sm" data-text="${esc(it.id)}" title="${esc(L('Absatz einfügen, damit du ihn bearbeiten kannst', 'Paste the paragraph so you can edit it'))}">${icon('edit')}${L('Bearbeitbar einfügen', 'Insert editable')}</button>
+          <button class="btn sm ghost" data-textin="${esc(it.id)}" title="${esc(L('Datei per \\input einbinden; sie ändert sich, wenn die Ergebnisse aktualisiert werden', '\\input the file; it changes when the results are refreshed'))}">${icon('link')}${L('Verknüpft einfügen', 'Insert linked')}</button></div>
         ${(it.steps || []).length ? `<div class="lab-steps" data-stepbox="${esc(it.id)}" hidden></div>` : ''}`).join('')}</div>` : ''}`;
 }
 
@@ -176,7 +193,7 @@ function plotTex(b, it, x, ys, xl, yl) {
   const style = it.plot && it.plot.style === 'marks' ? 'only marks, mark size=1.2pt' : 'no markers, thick';
   const plots = ys.map((y) => `\t\t\t\\addplot+[${style}] table[x=${x}, y=${y}, col sep=comma] {lab/${b.slug}/${it.file}};`).join('\n');
   const legend = ys.length > 1 ? `\n\t\t\t\\legend{${ys.map((y) => texEsc(y.replace(/_/g, ' '))).join(', ')}}` : '';
-  return `\\begin{figure}[htbp]\n\t\\centering\n\t\\begin{tikzpicture}\n\t\t\\begin{axis}[width=0.85\\linewidth, height=6.5cm, grid=major, xlabel={${xl}}, ylabel={${yl}}]\n${plots}${legend}\n\t\t\\end{axis}\n\t\\end{tikzpicture}\n\t\\caption{${it.description || 'Measurement data'}}\n\t\\label{fig:${b.slug}-${it.id}-plot}\n\\end{figure}\n`;
+  return `\\begin{figure}[H]\n\t\\centering\n\t\\begin{tikzpicture}\n\t\t\\begin{axis}[width=0.85\\linewidth, height=6.5cm, grid=major, xlabel={${xl}}, ylabel={${yl}}]\n${plots}${legend}\n\t\t\\end{axis}\n\t\\end{tikzpicture}\n\t\\caption{${it.description || 'Measurement data'}}\n\t\\label{fig:${b.slug}-${it.id}-plot}\n\\end{figure}\n`;
 }
 const COL_LABEL = {
   t_s: 'Time $t$ [s]',
@@ -206,8 +223,9 @@ function keepOutOfPreamble() {
 async function insert(raw, need) {
   await ctx.ensureTexEditor();
   keepOutOfPreamble();
-  if (!ctx.insertSnippet(ctx.snipEsc(raw) + '$0')) return false;
-  await ensureWiring(need);
+  const tex = settleFloats(raw, await ctx.figurePlan());
+  if (!ctx.insertSnippet(ctx.snipEsc(tex) + '$0')) return false;
+  await ensureWiring({ ...need, float: need.float || tex.includes('\\begin{figure}[H]') });
   return true;
 }
 
@@ -273,119 +291,9 @@ const customise = async (slug, item) => {
 };
 
 // ---------------------------------------------------------------- remove a result as a unit
-const USE_ACT = { remove: 'remove', freeze: 'freeze', drop: 'drop' };
-
-/** The confirmation: every place of the text that changes, by file. Resolves true to go ahead. */
-async function confirmRemoval(info, uses, file) {
-  const byFile = new Map();
-  for (const u of uses) {
-    if (!byFile.has(u.file)) byFile.set(u.file, []);
-    byFile.get(u.file).push(u);
-  }
-  const line = (u) => {
-    const what = u.kind === 'value' ? `<code>${esc(u.what)}</code> → ${esc(plainTex(u.value ?? '??'))}†`
-      : u.kind === 'ref' && u.action === 'freeze' ? `<code>${esc(u.what)}</code> → ${esc(plainTex(u.value))}†`
-        : u.kind === 'cite' ? `citation <code>${esc(u.what)}</code>`
-          : u.kind === 'ref' ? `reference ${esc(u.what)}` : esc(u.what);
-    return `<li><span class="uses-act ${u.action}">${USE_ACT[u.action]}</span> line ${u.line}: ${what}</li>`;
-  };
-  const nFreeze = uses.filter((u) => u.action === 'freeze').length;
-  const notes = [
-    file ? `<p><code>${esc(file)}</code> belongs to this result; deleting it removes the whole result.</p>` : '',
-    uses.length ? `<p>These places in your text use it and change with it, so the report still compiles:</p>` : '<p>No place in your text uses it.</p>',
-    ...[...byFile].map(([f, list]) => `<details class="uses-file" open><summary>${esc(f)} · ${list.length} place${list.length === 1 ? '' : 's'}</summary><ul>${list.map(line).join('')}</ul></details>`),
-    nFreeze ? `<p class="hint">Frozen values and references keep the text they print now, marked with † (<code>\\labstale</code>); a reference shows ?? if the report has not been compiled since it was inserted.</p>` : '',
-    info.section ? `<p class="hint">The results section <code>${esc(info.section)}</code> goes with it.</p>` : '',
-    (info.shared_keys || []).length ? `<p class="hint">${info.shared_keys.length} of its references stay, other results or your own .bib files use them.</p>` : '',
-    (info.variants || []).length ? `<p class="hint">Its ${info.variants.length} variant${info.variants.length === 1 ? '' : 's'} stay but can no longer follow it on Refresh.</p>` : '',
-    '<p class="hint">Undo right after brings back the result and the text in one step.</p>',
-  ];
-  return (await modal({
-    title: `Remove “${plainTex(info.title)}” from the report`,
-    body: `<div class="uses-list">${notes.join('')}</div>`,
-    wide: uses.length > 4,
-    buttons: [{ label: 'Cancel', value: false }, { label: uses.length ? `Remove and change ${uses.length} place${uses.length === 1 ? '' : 's'}` : 'Remove', value: true, cls: 'danger solid' }],
-  })) === true;
-}
-
-/** Edit the models of `uses` (one undo step per file) and save them. Returns {path: text before}. */
-async function applyToModels(uses) {
-  const before = {};
-  const byFile = new Map();
-  for (const u of uses) {
-    if (!byFile.has(u.file)) byFile.set(u.file, []);
-    byFile.get(u.file).push(u);
-  }
-  for (const [p, list] of byFile) {
-    const { model } = await ctx.getModel(p);
-    before[p] = model.getValue();
-    const ops = list.map((u) => {
-      const a = model.getPositionAt(u.start);
-      const z = model.getPositionAt(u.end);
-      return { range: { startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: z.lineNumber, endColumn: z.column }, text: u.replace };
-    });
-    model.pushStackElement();
-    model.pushEditOperations([], ops, () => null);
-    model.pushStackElement();
-  }
-  await Promise.all(Object.keys(before).map((p) => ctx.save(p)));
-  return before;
-}
-
-async function putBack(before) {
-  for (const [p, text] of Object.entries(before)) {
-    const { model } = await ctx.getModel(p);
-    model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null);
-  }
-  await Promise.all(Object.keys(before).map((p) => ctx.save(p)));
-}
-
-/**
- * Remove result `slug` from the report as a unit: list every place of the .tex files that uses it, take floats and
- * \input lines out, freeze \labval values and references to its labels, drop citation keys only it provides, save,
- * move the result (and its results section) to the bin, and offer one Undo for all of it.
- * opts.file: the file-tree path that was deleted (a file inside the result); opts.onUndo: called after an undo.
- * Resolves true when removed.
- */
-export async function removeResult(slug, opts = {}) {
-  const base = `/api/projects/${ctx.projectId}`;
-  const info = await api('GET', `${base}/lab/${slug}/uses-info`);
-  await ctx.refreshFiles().catch(() => {});
-  const files = {};
-  for (const p of ctx.texFiles()) {
-    if (p.startsWith('lab/') || p === info.section) continue;
-    files[p] = (await ctx.getModel(p)).model.getValue();
-  }
-  const uses = findUses(files, info);
-  if (!(await confirmRemoval(info, uses, opts.file))) return false;
-  const before = uses.length ? await applyToModels(uses) : {};
-  let r;
-  try {
-    r = await api('DELETE', `${base}/lab/${slug}?section=${info.section ? 1 : 0}`);
-  } catch (e) {
-    await putBack(before);
-    throw e;
-  }
-  ctx.forget(`lab/${slug}`);
-  if (info.section) ctx.forget(info.section);
-  await ctx.refreshFiles();
-  const n = uses.length;
-  toast(`Removed “${plainTex(info.title)}”${n ? `; ${n} place${n === 1 ? '' : 's'} in the text changed` : ''}`, 'ok', 12000, {
-    label: 'Undo',
-    onClick: async () => {
-      try {
-        await api('POST', `${base}/lab-undo`, { undo: r.undo });
-        await putBack(before);
-        await ctx.refreshFiles();
-        toast('Result and text are back', 'ok');
-        if (opts.onUndo) await opts.onUndo();
-      } catch (e) {
-        toast(e.message, 'error', 8000);
-      }
-    },
-  });
-  return true;
-}
+/** Delete result `slug` (with its variants) from the report, the same way as in the import manager (manager.js).
+ *  opts.file: the file-tree path that was deleted; opts.onUndo: called after an undo. Resolves true when deleted. */
+export const removeResult = (slug, opts = {}) => deleteTargets([{ slug }], opts);
 
 /** A figure variant with a placement: every float of the .tex files that already shows it gets the width,
  *  position and alignment (one edit per file, so Ctrl+Z in that file takes it back). */
@@ -411,7 +319,7 @@ async function placeEverywhere(res) {
     model.pushEditOperations([], ops, () => null);
     n += ops.length;
   }
-  if (n) toast(`Placement applied to ${n} figure${n === 1 ? '' : 's'} in the text`, 'info', 4000);
+  if (n) toast(L(`Platzierung auf ${n} ${n === 1 ? 'Abbildung' : 'Abbildungen'} im Text angewendet`, `Placement applied to ${n} figure${n === 1 ? '' : 's'} in the text`), 'info', 4000);
 }
 
 const REF_RE = /lab\/([a-z0-9][a-z0-9_-]*)\/([^}\s]+)/i;
@@ -482,30 +390,30 @@ export async function customiseAtCursor() {
   const scope = refScope(src, model.getOffsetAt(ed.getPosition()));
   const m = src.slice(scope.start, scope.end).match(REF_RE);
   if (!m) {
-    toast('Put the cursor in a figure or table from Folio Lab (or on an \\input{lab/…} line).', 'info', 5000);
+    toast(L('Setze den Cursor in eine Abbildung oder Tabelle aus Folio Lab (oder auf eine \\input{lab/…}-Zeile).', 'Put the cursor in a figure or table from Folio Lab (or on an \\input{lab/…} line).'), 'info', 5000);
     return;
   }
   try {
     const b = (await api('GET', `/api/projects/${ctx.projectId}/lab`)).find((x) => x.slug === m[1]);
-    if (!b) throw new Error(`No result “${m[1]}” in this report`);
+    if (!b) throw new Error(L(`Kein Ergebnis «${m[1]}» in diesem Bericht`, `No result “${m[1]}” in this report`));
     const it = itemOfPath(b, m[2]);
-    if (!it) throw new Error(`“${m[2]}” is not a figure, table or text of “${b.title}”`);
+    if (!it) throw new Error(L(`«${m[2]}» ist keine Abbildung, Tabelle oder kein Text von «${b.title}»`, `“${m[2]}” is not a figure, table or text of “${b.title}”`));
     const res = await customise(b.slug, it.id);
     if (!res) return;
     await ctx.refreshFiles();
-    if (swapRef(model, refScope(model.getValue(), model.getOffsetAt(ed.getPosition())), b.slug, res)) toast('The text now uses the variant (Ctrl+Z goes back to the original)', 'info', 5000);
+    if (swapRef(model, refScope(model.getValue(), model.getOffsetAt(ed.getPosition())), b.slug, res)) toast(L('Der Text verwendet jetzt die Variante (Strg+Z stellt das Original wieder her)', 'The text now uses the variant (Ctrl+Z goes back to the original)'), 'info', 5000);
   } catch (err) {
     toast(err.message, 'error', 8000);
   }
 }
 
-/** After an import: open the editing window for each chosen figure, table or text in turn; a saved variant
+/** After an import: open the editing window for each chosen piece of the given kinds in turn; a saved variant
  *  replaces the reference just inserted. */
-export async function customiseImported(man, keys, variants = {}) {
+export async function customiseImported(man, keys, variants = {}, kinds = ['figure', 'table', 'text']) {
   const ed = ctx.editor();
   for (const k of keys) {
     const id = k.slice(k.indexOf(':') + 1);
-    const it = (man.items || []).find((i) => i.id === id && ['figure', 'table', 'text'].includes(i.kind));
+    const it = (man.items || []).find((i) => i.id === id && kinds.includes(i.kind));
     if (!it) continue;
     const slug = variants[id] ? variants[id].slug : man.slug;     // a variant made at import is edited in place
     let res;
@@ -528,31 +436,40 @@ export async function customiseImported(man, keys, variants = {}) {
 function statusChips(b) {
   const n = (b.history_count || 0) + 1;
   const refs = b.refs || { shares: [], index: [] };
-  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const ext = [refs.shares.length ? pl(refs.shares.length, 'shared input') : '', refs.index.length ? pl(refs.index.length, 'index value') : ''].filter(Boolean).join(', ');
+  const ext = [refs.shares.length ? `${refs.shares.length} ${plural(refs.shares.length, 'gemeinsame Eingabe', 'gemeinsame Eingaben', 'shared input', 'shared inputs')}` : '', refs.index.length ? `${refs.index.length} ${plural(refs.index.length, 'Indexwert', 'Indexwerte', 'index value', 'index values')}` : ''].filter(Boolean).join(', ');
   return [
-    `<span class="pill" title="Every Refresh keeps the previous revision">Revision ${b.revision || 1} of ${n}</span>`,
+    `<span class="pill" title="${esc(L('Jede Aktualisierung behält die vorherige Revision', 'Every Refresh keeps the previous revision'))}">${L('Revision', 'Revision')} ${b.revision || 1} ${L('von', 'of')} ${n}</span>`,
     b.issued
-      ? `<span class="pill ok" title="Fixed by ${esc(b.issued.how)} on ${esc(new Date(b.issued.at).toLocaleString())}; a later Refresh makes a new revision">issued</span>`
-      : '<span class="pill warn" title="Not yet exported or marked issued; Refresh replaces it with a new revision">draft</span>',
-    ext ? `<span class="pill live" title="${esc([...refs.shares, ...refs.index].join(', '))}; details under history">uses ${ext}</span>` : '',
+      ? `<span class="pill ok" title="${esc(L('Festgeschrieben durch', 'Fixed by'))} ${esc(b.issued.how)} ${esc(L('am', 'on'))} ${esc(new Date(b.issued.at).toLocaleString(locale()))}; ${esc(L('eine spätere Aktualisierung erzeugt eine neue Revision', 'a later Refresh makes a new revision'))}">${L('abgegeben', 'issued')}</span>`
+      : `<span class="pill warn" title="${esc(L('Noch nicht exportiert oder als abgegeben markiert; „Aktualisieren“ ersetzt sie durch eine neue Revision', 'Not yet exported or marked issued; Refresh replaces it with a new revision'))}">${L('Entwurf', 'draft')}</span>`,
+    ext ? `<span class="pill live" title="${esc([...refs.shares, ...refs.index].join(', '))}; ${esc(L('Einzelheiten unter Verlauf', 'details under history'))}">${L('nutzt', 'uses')} ${ext}</span>` : '',
   ].join(' ');
 }
 
 // imported results follow their source (live), wait for a click (pinned) or stand alone (copy).
-const LINK_MODE = { live: 'Live', pin: 'Pinned', copy: 'Copy' };
+// what made a revision (provenance.action), in the page language
+const ACTION = {
+  new: ['neu', 'new'], import: ['Import', 'import'], update: ['Aktualisierung', 'update'], language: ['Sprache gewechselt', 'language changed'],
+  refresh: ['Aktualisierung', 'refresh'], fork: ['Variante', 'variant'], 'fork-edit': ['Variante bearbeitet', 'variant edited'], restore: ['Wiederherstellung', 'restore'],
+};
+const actionText = (a) => (ACTION[a] ? L(...ACTION[a]) : a);
+const LINK_MODE = {
+  get live() { return L('Live', 'Live'); },
+  get pin() { return L('Fixiert', 'Pinned'); },
+  get copy() { return L('Kopie', 'Copy'); },
+};
 function linkPill(b, st) {
   const l = b.link;
   if (!l) return '';
-  const from = l.type === 'suite' ? 'the shared data of the project' : l.type === 'env' ? `the environment "${l.env_name || l.env}" (${l.title || l.module})` : l.type === 'zip' ? `the ZIP ${l.name || ''}`.trim() : `"${l.title || l.project || ''}"`;
-  if (l.type === 'zip' || l.mode === 'copy') return `<span class="pill" title="Imported from ${esc(from)}; no link to the source">copy</span>`;
-  if (!st) return `<span class="pill" title="Checking ${esc(from)}">${LINK_MODE[l.mode] || l.mode} · checking…</span>`;
+  const from = l.type === 'suite' ? L('den gemeinsamen Daten des Projekts', 'the shared data of the project') : l.type === 'env' ? L(`der Umgebung «${l.env_name || l.env}» (${l.title || l.module})`, `the environment "${l.env_name || l.env}" (${l.title || l.module})`) : l.type === 'zip' ? L(`dem ZIP ${l.name || ''}`, `the ZIP ${l.name || ''}`).trim() : `"${l.title || l.project || ''}"`;
+  if (l.type === 'zip' || l.mode === 'copy') return `<span class="pill" title="${esc(L('Importiert aus', 'Imported from'))} ${esc(from)}; ${esc(L('keine Verbindung zur Quelle', 'no link to the source'))}">${L('Kopie', 'copy')}</span>`;
+  if (!st) return `<span class="pill" title="${esc(L('Prüfe', 'Checking'))} ${esc(from)}">${LINK_MODE[l.mode] || l.mode} · ${L('prüfe…', 'checking…')}</span>`;
   const what = [...(st.changed || []), ...(st.missing || [])].join(', ');
-  const upd = '<button class="btn xs" data-act="link-update" title="Import the current state of the source again; the previous state stays as a revision">Update</button>';
-  if (st.state === 'current') return `<span class="pill ok" title="Same as ${esc(from)}">${LINK_MODE[l.mode]} · source current</span>`;
-  if (st.state === 'stale') return `<span class="pill warn" title="${esc(from)} changed: ${esc(what)}">source changed</span> ${upd}`;
-  if (st.state === 'update') return `<span class="pill live" title="${esc(from)} changed: ${esc(what)}; pinned, so nothing changed here">update available</span> ${upd}`;
-  if (st.state === 'failed') return `<span class="pill err" title="${esc(st.error || `Not found in ${from}: ${what}`)}">source missing</span>`;
+  const upd = `<button class="btn xs" data-act="link-update" title="${esc(L('Den aktuellen Stand der Quelle erneut importieren; der vorherige Stand bleibt als Revision', 'Import the current state of the source again; the previous state stays as a revision'))}">${L('Aktualisieren', 'Update')}</button>`;
+  if (st.state === 'current') return `<span class="pill ok" title="${esc(L('Gleich wie', 'Same as'))} ${esc(from)}">${LINK_MODE[l.mode]} · ${L('Quelle aktuell', 'source current')}</span>`;
+  if (st.state === 'stale') return `<span class="pill warn" title="${esc(from)} ${esc(L('hat sich geändert', 'changed'))}: ${esc(what)}">${L('Quelle geändert', 'source changed')}</span> ${upd}`;
+  if (st.state === 'update') return `<span class="pill live" title="${esc(from)} ${esc(L('hat sich geändert', 'changed'))}: ${esc(what)}; ${esc(L('fixiert, hier hat sich nichts geändert', 'pinned, so nothing changed here'))}">${L('Aktualisierung verfügbar', 'update available')}</span> ${upd}`;
+  if (st.state === 'failed') return `<span class="pill err" title="${esc(st.error || L(`Nicht gefunden in ${from}: ${what}`, `Not found in ${from}: ${what}`))}">${L('Quelle fehlt', 'source missing')}</span>`;
   return `<span class="pill">${LINK_MODE[l.mode] || ''}</span>`;
 }
 
@@ -569,7 +486,7 @@ export async function openLab(preselect) {
   const listEl = body.querySelector('.lab-list');
   const detailEl = body.querySelector('.lab-detail');
   // List column: drag the divider; kept as a fraction of the dialog width, double-click resets.
-  const colGrip = h('<div class="lab-colgrip" title="Drag to resize; double-click resets"></div>');
+  const colGrip = h(`<div class="lab-colgrip" title="${esc(L('Ziehen zum Ändern der Breite; Doppelklick setzt zurück', 'Drag to resize; double-click resets'))}"></div>`);
   body.appendChild(colGrip);
   const setListW = (px) => body.style.setProperty('--lab-list-w', Math.round(Math.max(140, Math.min(body.clientWidth - 240, px))) + 'px');
   new ResizeObserver(() => { const f = store('labListF'); if (typeof f === 'number' && f > 0 && body.clientWidth) setListW(f * body.clientWidth); }).observe(body);
@@ -634,7 +551,7 @@ export async function openLab(preselect) {
     listEl.innerHTML = ordered
       .map(
         (b) => `<button class="lab-item ${b.slug === current ? 'on' : ''} ${b.fork ? 'variant' : ''}" data-slug="${esc(b.slug)}">
-          <b>${esc(b.title)}</b><span>${b.fork ? `variant · ${b.fork.mode === 'live' ? 'live' : 'snapshot'}` : esc(b.module_name || b.module)} · ${esc(b.lang === 'en' ? 'EN' : 'DE')} · ${esc(new Date(b.updated).toLocaleString())}</span></button>`
+          <b>${esc(b.title)}</b><span>${b.fork ? `${L('Variante', 'variant')} · ${b.fork.mode === 'live' ? 'live' : 'snapshot'}` : esc(b.module_name || b.module)} · ${esc(b.lang === 'en' ? 'EN' : 'DE')} · ${esc(new Date(b.updated).toLocaleString(locale()))}</span></button>`
       )
       .join('');
     listEl.querySelectorAll('[data-slug]').forEach((el) => {
@@ -658,7 +575,7 @@ export async function openLab(preselect) {
     const edits = { ...((b.pick && b.pick.methods && b.pick.methods.edits) || {}) };
     const changed = new Set(it.edited_changed || []);
     const texts = {};
-    box.innerHTML = `<div class="hint">${icon('loader')} Reading the sentences…</div>`;
+    box.innerHTML = `<div class="hint">${icon('loader')} ${L('Sätze werden gelesen…', 'Reading the sentences…')}</div>`;
     await Promise.all(st.map(async (s) => {
       try {
         texts[s.id] = (await (await api('GET', fileUrl(ctx.projectId, `lab/${b.slug}/${s.file}`), undefined, { raw: true })).text()).trim();
@@ -669,18 +586,18 @@ export async function openLab(preselect) {
     const row = (s) => {
       const ed = edits[s.id];
       const off = inactive.has(s.id);
-      return `<div class="imp-steprow"><label class="imp-step ${on.has(s.id) && !off ? 'on' : ''}" title="${esc(off ? 'Only needed for pieces or parts this report does not show' : texts[s.id] || s.title)}"><input type="checkbox" data-sid="${esc(s.id)}" ${on.has(s.id) && !off ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(ed ? plain(ed.text) : s.title)}</span>${s.brief ? '<i class="hint">alone, when nothing is evaluated</i>' : s.short ? '<i class="hint">short</i>' : ''}${off ? '<i class="hint">not shown</i>' : ''}${ed ? '<i class="hint">edited</i>' : ''}${ed && changed.has(s.id) ? '<i class="warn" title="The module now writes something else here; your wording is kept. Open the pencil to compare.">module changed</i>' : ''}</label>
-        <button class="btn xs ghost" data-ed="${esc(s.id)}" title="Reword this sentence">${icon('edit')}</button>
-        <div class="imp-stepedit" hidden>${ed && changed.has(s.id) ? `<div class="hint">Module now: ${esc(texts[s.id])}</div>` : ''}<textarea class="input mono" rows="3">${esc(ed ? ed.text : texts[s.id])}</textarea>
-          <div class="row"><button class="btn xs" data-ok>Use</button><button class="btn xs ghost" data-undo ${ed ? '' : 'hidden'}>Module's wording</button></div></div></div>`;
+      return `<div class="imp-steprow"><label class="imp-step ${on.has(s.id) && !off ? 'on' : ''}" title="${esc(off ? L('Nur für Teile nötig, die dieser Bericht nicht zeigt', 'Only needed for pieces or parts this report does not show') : plain(texts[s.id]) || plain(s.title))}"><input type="checkbox" data-sid="${esc(s.id)}" ${on.has(s.id) && !off ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(ed ? plain(ed.text) : plain(s.title))}</span>${s.brief ? `<i class="hint">${L('allein, wenn nichts ausgewertet wird', 'alone, when nothing is evaluated')}</i>` : s.short ? `<i class="hint">${L('kurz', 'short')}</i>` : ''}${off ? `<i class="hint">${L('nicht gezeigt', 'not shown')}</i>` : ''}${ed ? `<i class="hint">${L('bearbeitet', 'edited')}</i>` : ''}${ed && changed.has(s.id) ? `<i class="warn" title="${esc(L('Das Modul schreibt hier jetzt etwas anderes; deine Formulierung bleibt erhalten. Mit dem Stift vergleichen.', 'The module now writes something else here; your wording is kept. Open the pencil to compare.'))}">${L('Modul geändert', 'module changed')}</i>` : ''}</label>
+        <button class="btn xs ghost" data-ed="${esc(s.id)}" title="${esc(L('Diesen Satz umformulieren', 'Reword this sentence'))}">${icon('edit')}</button>
+        <div class="imp-stepedit" hidden>${ed && changed.has(s.id) ? `<div class="hint">${L('Modul jetzt', 'Module now')}: ${esc(plain(texts[s.id]))}</div>` : ''}<textarea class="input mono" rows="3">${esc(ed ? ed.text : texts[s.id])}</textarea>
+          <div class="row"><button class="btn xs" data-ok>${L('Übernehmen', 'Use')}</button><button class="btn xs ghost" data-undo ${ed ? '' : 'hidden'}>${L('Formulierung des Moduls', 'Module\'s wording')}</button></div></div></div>`;
     };
     const draw = () => {
-      box.innerHTML = `<div class="lab-stepbtns"><button class="btn xs" data-m="short">Short</button><button class="btn xs" data-m="full">Full</button>
-          <span class="hint">or tick sentences, the pencil rewords one · inserted as <code>${esc((it.shown_file || it.file).replace(/\.tex$/i, ''))}</code></span></div>
+      box.innerHTML = `<div class="lab-stepbtns"><button class="btn xs" data-m="short">${L('Kurz', 'Short')}</button><button class="btn xs" data-m="full">${L('Vollständig', 'Full')}</button>
+          <span class="hint">${L('oder Sätze ankreuzen, der Stift formuliert einen um', 'or tick sentences, the pencil rewords one')} · ${L('eingefügt als', 'inserted as')} <code>${esc((it.shown_file || it.file).replace(/\.tex$/i, ''))}</code></span></div>
         <div class="imp-steplist">${st.map(row).join('')}</div>
-        ${hasEq ? `<label class="imp-step"><input type="checkbox" data-sid="${esc((it.steps.find((s) => s.eq) || {}).id || '')}" ${[...on].some((id) => (it.steps.find((s) => s.id === id) || {}).eq) ? 'checked' : ''}> with the equations block</label>` : ''}
-        <div class="lab-stepbtns"><button class="btn sm primary" data-save>Use this selection</button>
-          <button class="btn sm ghost" data-free title="Save the selection, then edit it as one text (a variant that keeps your wording on Refresh)">Edit as free text…</button></div>`;
+        ${hasEq ? `<label class="imp-step"><input type="checkbox" data-sid="${esc((it.steps.find((s) => s.eq) || {}).id || '')}" ${[...on].some((id) => (it.steps.find((s) => s.id === id) || {}).eq) ? 'checked' : ''}> ${L('mit dem Gleichungsblock', 'with the equations block')}</label>` : ''}
+        <div class="lab-stepbtns"><button class="btn sm primary" data-save>${L('Diese Auswahl verwenden', 'Use this selection')}</button>
+          <button class="btn sm ghost" data-free title="${esc(L('Auswahl speichern und dann als einen Text bearbeiten (eine Variante, die deine Formulierung bei „Aktualisieren“ behält)', 'Save the selection, then edit it as one text (a variant that keeps your wording on Refresh)'))}">${L('Als freien Text bearbeiten…', 'Edit as free text…')}</button></div>`;
       box.querySelectorAll('[data-sid]').forEach((c) => (c.onchange = () => {
         if (c.checked) on.add(c.dataset.sid);
         else on.delete(c.dataset.sid);
@@ -731,7 +648,7 @@ export async function openLab(preselect) {
         const r = await api('POST', `/api/projects/${ctx.projectId}/lab/${b.slug}/pick`, { methods: { mode: 'custom', steps: ids, eq, edits } });
         await ctx.reloadFromDisk(`lab/${b.slug}/`);
         const ne = Object.keys(edits).filter((k) => ids.includes(k)).length;
-        toast(`Methods text: ${ids.length} of ${st.length} sentences${ne ? `, ${ne} reworded` : ''}${eq ? ' + equations' : ''}`, 'ok');
+        toast(L(`Methodentext: ${ids.length} von ${st.length} Sätzen${ne ? `, ${ne} umformuliert` : ''}${eq ? ' + Gleichungen' : ''}`, `Methods text: ${ids.length} of ${st.length} sentences${ne ? `, ${ne} reworded` : ''}${eq ? ' + equations' : ''}`), 'ok');
         if ((r.warnings || []).length) toast(r.warnings.join(' · '), 'info', 8000);
         const i = bundles.findIndex((x) => x.slug === b.slug);
         if (i >= 0) bundles[i] = { ...bundles[i], ...r };
@@ -748,8 +665,8 @@ export async function openLab(preselect) {
   function renderDetail() {
     const b = bundles.find((x) => x.slug === current);
     if (!b) {
-      detailEl.innerHTML = `<div class="lab-empty">${icon('chart')}<h3>No analysis results in this report yet</h3>
-        <p>Open an analysis from the <a href="/" target="_blank">Folio Lab home page</a> (for example <b>Zugversuch</b>), load a measurement and press <b>Zum Bericht …</b>. Choose this report as the target. The results then appear here, ready to insert.</p></div>`;
+      detailEl.innerHTML = `<div class="lab-empty">${icon('chart')}<h3>${L('In diesem Bericht gibt es noch keine Analyseergebnisse', 'No analysis results in this report yet')}</h3>
+        <p>${L('Öffne eine Analyse auf der <a href="/" target="_blank">Folio-Lab-Startseite</a> (zum Beispiel <b>Zugversuch</b>), lade eine Messung und drücke <b>Zum Bericht …</b>. Wähle diesen Bericht als Ziel. Die Ergebnisse erscheinen dann hier, bereit zum Einfügen.', 'Open an analysis from the <a href="/" target="_blank">Folio Lab home page</a> (for example <b>Zugversuch</b>), load a measurement and press <b>Zum Bericht …</b>. Choose this report as the target. The results then appear here, ready to insert.')}</p></div>`;
       return;
     }
     const by = (k) => b.items.filter((i) => i.kind === k);
@@ -763,27 +680,27 @@ export async function openLab(preselect) {
     detailEl.innerHTML = `
       <div class="lab-head">
         <div class="grow"><h3>${esc(b.title)}</h3><div class="muted">${esc(b.summary || '')}</div>
-          <div class="hint">Stored in <code>lab/${esc(b.slug)}/</code> · ${variant ? `${variant.mode === 'live' ? 'live variant (follows the original on Refresh)' : 'snapshot (frozen)'} of <a href="#" data-goto="${esc(variant.of)}">${esc(origB ? origB.title : variant.of)}</a>` : imported ?`imported from ${esc(b.link ? b.link.title || '' : '')}` : `from <a href="/m/${esc(b.module)}/" target="_blank">${esc(b.module_name || b.module)}</a>${b.provenance && b.provenance.module_version ? ` ${esc(b.provenance.module_version)}` : ''}`}</div>
-          <div class="lab-status">${statusChips(b)}${b.link ? ` <span class="lab-link"></span>${b.link.type !== 'zip' ? ` <select class="input xs" data-act="link-mode" title="Live: marked when the source changes · Pinned: an update is offered · Copy: no link">${Object.entries(LINK_MODE).map(([k, v]) => `<option value="${k}" ${b.link.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}` : ''}
-            <a href="#" data-act="revs">revisions ▾</a> · <a href="#" data-act="hist" title="Measurement files, module version and, for shared inputs, the chain back to the raw file">history ▾</a></div>
+          <div class="hint">${L('Gespeichert in', 'Stored in')} <code>lab/${esc(b.slug)}/</code> · ${variant ? `${variant.mode === 'live' ? L('Live-Variante (folgt dem Original bei „Aktualisieren“)', 'live variant (follows the original on Refresh)') : L('Momentaufnahme (eingefroren)', 'snapshot (frozen)')} ${L('von', 'of')} <a href="#" data-goto="${esc(variant.of)}">${esc(origB ? origB.title : variant.of)}</a>` : imported ? `${L('importiert aus', 'imported from')} ${esc(b.link ? b.link.title || '' : '')}` : `${L('aus', 'from')} <a href="/m/${esc(b.module)}/" target="_blank">${esc(b.module_name || b.module)}</a>${b.provenance && b.provenance.module_version ? ` ${esc(b.provenance.module_version)}` : ''}`}</div>
+          <div class="lab-status">${statusChips(b)}${b.link ? ` <span class="lab-link"></span>${b.link.type !== 'zip' ? ` <select class="input xs" data-act="link-mode" title="${esc(L('Live: wird markiert, wenn sich die Quelle ändert · Fixiert: eine Aktualisierung wird angeboten · Kopie: keine Verbindung', 'Live: marked when the source changes · Pinned: an update is offered · Copy: no link'))}">${Object.entries(LINK_MODE).map(([k, v]) => `<option value="${k}" ${b.link.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}` : ''}
+            <a href="#" data-act="revs">${L('Revisionen', 'revisions')} ▾</a> · <a href="#" data-act="hist" title="${esc(L('Messdateien, Modulversion und, bei gemeinsamen Eingaben, die Kette bis zur Rohdatei', 'Measurement files, module version and, for shared inputs, the chain back to the raw file'))}">${L('Verlauf', 'history')} ▾</a></div>
           <div class="lab-revs" hidden></div><div class="lab-hist" hidden></div></div>
         <div class="lab-actions">
-          <button class="btn sm primary" data-act="section" title="Write sections/${esc(b.slug)}.tex with all text, figures and tables, and insert \\input for it">${icon('file-plus')}Insert results section</button>
-          ${imported ? '' : `<button class="btn sm" data-act="refresh" ${b.source ? '' : 'disabled'} title="Recompute from the stored measurement files with the current module version">${icon('refresh')}Refresh</button>
-          <button class="btn sm" data-act="lang" ${b.source ? '' : 'disabled'} title="Rebuild captions and text in ${other === 'en' ? 'English' : 'German'}">${other === 'en' ? 'English' : 'Deutsch'}</button>`}
-          <button class="btn sm ghost danger" data-act="remove" title="Remove these results from the report">${icon('trash')}</button>
+          <button class="btn sm primary" data-act="section" title="${esc(L('sections/' + b.slug + '.tex mit allen Texten, Abbildungen und Tabellen schreiben und \\input dafür einfügen', 'Write sections/' + b.slug + '.tex with all text, figures and tables, and insert \\input for it'))}">${icon('file-plus')}${L('Ergebnisabschnitt einfügen', 'Insert results section')}</button>
+          ${imported ? '' : `<button class="btn sm" data-act="refresh" ${b.source ? '' : 'disabled'} title="${esc(L('Aus den gespeicherten Messdateien mit der aktuellen Modulversion neu berechnen', 'Recompute from the stored measurement files with the current module version'))}">${icon('refresh')}${L('Aktualisieren', 'Refresh')}</button>
+          <button class="btn sm" data-act="lang" ${b.source ? '' : 'disabled'} title="${esc(other === 'en' ? L('Legenden und Text auf Englisch neu erstellen', 'Rebuild captions and text in English') : L('Legenden und Text auf Deutsch neu erstellen', 'Rebuild captions and text in German'))}">${other === 'en' ? 'English' : 'Deutsch'}</button>`}
+          <button class="btn sm ghost danger" data-act="remove" title="${esc(L('Diese Ergebnisse aus dem Bericht entfernen', 'Remove these results from the report'))}" aria-label="${esc(L('Diese Ergebnisse aus dem Bericht entfernen', 'Remove these results from the report'))}">${icon('trash')}</button>
         </div>
       </div>
       ${pieces(b, b.items.filter((i) => !i.hidden))}
-      ${values.length ? `<h4>${KIND_LABEL.values} <span class="hint">click to insert <code>\\labval</code>; the number updates when the results are refreshed</span></h4>
-        <div class="lab-vals">${values.map((v) => `<button class="lab-val" data-val="${esc(v.key)}" title="\\labval{${esc(b.slug)}}{${esc(v.key)}}"><span>${esc(plain(v.label))}</span><b>${esc(v.text || plain(v.latex))}</b></button>`).join('')}</div>` : ''}
-      ${hiddenN ? `<details class="lab-more"><summary>Also in this result: ${hiddenN} piece${hiddenN === 1 ? '' : 's'} not chosen at import <span class="hint">kept in <code>lab/${esc(b.slug)}/</code>, insert any of them here</span></summary>${pieces(b, b.items.filter((i) => i.hidden))}</details>` : ''}
-      ${variants.length ? `<h4>Variants <span class="hint">customised copies of pieces of this result; the original stays as it is</span></h4><div class="lab-rows">${variants.map((v) => `
+      ${values.length ? `<h4>${KIND_LABEL.values} <span class="hint">${L('Klicken zum Einfügen von', 'click to insert')} <code>\\labval</code>; ${L('die Zahl aktualisiert sich, wenn die Ergebnisse aktualisiert werden', 'the number updates when the results are refreshed')}</span></h4>
+        <div class="lab-vals">${values.map((v) => `<button class="lab-val" data-val="${esc(v.key)}" title="\\labval{${esc(b.slug)}}{${esc(v.key)}}"><span>${esc(plain(v.label))}</span><b>${esc(plain(v.text) || plain(v.latex))}</b></button>`).join('')}</div>` : ''}
+      ${hiddenN ? `<details class="lab-more"><summary>${L(`Ausserdem in diesem Ergebnis: ${hiddenN} ${hiddenN === 1 ? 'Teil' : 'Teile'}, beim Import nicht gewählt`, `Also in this result: ${hiddenN} piece${hiddenN === 1 ? '' : 's'} not chosen at import`)} <span class="hint">${L('liegen in', 'kept in')} <code>lab/${esc(b.slug)}/</code>${L(', hier einfügbar', ', insert any of them here')}</span></summary>${pieces(b, b.items.filter((i) => i.hidden))}</details>` : ''}
+      ${variants.length ? `<h4>${L('Varianten', 'Variants')} <span class="hint">${L('angepasste Kopien von Teilen dieses Ergebnisses; das Original bleibt unverändert', 'customised copies of pieces of this result; the original stays as it is')}</span></h4><div class="lab-rows">${variants.map((v) => `
         <div class="lab-row"><span class="grow">${esc(v.title)} <span class="pill">${v.fork.mode === 'live' ? 'live' : 'snapshot'}</span></span>
-          <button class="btn sm ghost" data-goto="${esc(v.slug)}">Open</button></div>`).join('')}</div>` : ''}
-      ${by('citation').length ? `<h4>${KIND_LABEL.citation} <span class="hint">collected in <code>lab/references.bib</code></span></h4><div class="lab-rows">${by('citation').map((it) => `
+          <button class="btn sm ghost" data-goto="${esc(v.slug)}">${L('Öffnen', 'Open')}</button></div>`).join('')}</div>` : ''}
+      ${by('citation').length ? `<h4>${KIND_LABEL.citation} <span class="hint">${L('gesammelt in', 'collected in')} <code>lab/references.bib</code></span></h4><div class="lab-rows">${by('citation').map((it) => `
         <div class="lab-row"><code>${esc(it.key)}</code><span class="grow">${esc(plain(it.title))}</span>
-          <button class="btn sm" data-cite="${esc(it.key)}">${icon('cite')}Cite</button></div>`).join('')}</div>` : ''}`;
+          <button class="btn sm" data-cite="${esc(it.key)}">${icon('cite')}${L('Zitieren', 'Cite')}</button></div>`).join('')}</div>` : ''}`;
 
     const item = (kind, id) => b.items.find((i) => i.kind === kind && (i.id === id || i.key === id));
     const done = (ok) => {
@@ -861,7 +778,7 @@ export async function openLab(preselect) {
     if (modeSel) modeSel.onchange = async () => {
       try {
         await api('POST', `/api/projects/${ctx.projectId}/import/${b.slug}/mode`, { mode: modeSel.value });
-        toast(`Link: ${LINK_MODE[modeSel.value]}`);
+        toast(`${L('Verknüpfung', 'Link')}: ${LINK_MODE[modeSel.value]}`);
         await reload();
       } catch (err) {
         toast(err.message, 'error');
@@ -882,7 +799,7 @@ export async function openLab(preselect) {
 
   // UI-09 / A8: "Open history" – what the result rests on, and for shared inputs the chain back to the raw file.
   async function renderHistory(b, box) {
-    box.innerHTML = '<div class="hint">Loading…</div>';
+    box.innerHTML = `<div class="hint">${L('Lädt…', 'Loading…')}</div>`;
     let h;
     try {
       h = await api('GET', `/api/projects/${ctx.projectId}/lab/${b.slug}/history`);
@@ -891,16 +808,16 @@ export async function openLab(preselect) {
       return;
     }
     const sha = (s) => (s ? `<code title="SHA-256 ${esc(s)}">${esc(s.slice(0, 12))}…</code>` : '');
-    const step = (s) => `<li class="${s.ok === false ? 'bad' : ''}"><b>${esc(s.title)}</b>${s.ok === false ? ' <span class="pill err">missing</span>' : ''}
-      ${s.detail ? `<div class="hint">${esc(s.detail)}</div>` : ''}${s.path ? `<div class="hint"><code>${esc(s.path)}</code> ${sha(s.sha256)}${s.sha_matches_id ? ' · matches the stored ID' : ''}</div>` : ''}</li>`;
+    const step = (s) => `<li class="${s.ok === false ? 'bad' : ''}"><b>${esc(s.title)}</b>${s.ok === false ? ` <span class="pill err">${L('fehlt', 'missing')}</span>` : ''}
+      ${s.detail ? `<div class="hint">${esc(s.detail)}</div>` : ''}${s.path ? `<div class="hint"><code>${esc(s.path)}</code> ${sha(s.sha256)}${s.sha_matches_id ? ` · ${L('stimmt mit der gespeicherten ID überein', 'matches the stored ID')}` : ''}</div>` : ''}</li>`;
     box.innerHTML = `<div class="lab-histbox">
-      <div class="hint">Result <code>${esc(h.result_id || '–')}</code> · revision ${h.revision} · ${esc(h.module_name)}${h.module_version ? ` ${esc(h.module_version)}` : ''}${h.action ? ` · ${esc(h.action)}` : ''}</div>
-      <h4>Measurement files <span class="hint">stored in <code>lab/${esc(h.slug)}/source/</code></span></h4>
-      ${h.source.length ? `<div class="lab-rows">${h.source.map((f) => `<div class="lab-row"><span class="grow">${esc(f.name)}</span>${sha(f.sha256)}</div>`).join('')}</div>` : '<div class="hint">None (computed result or values typed in the module).</div>'}
-      ${h.refs.shares.length || h.refs.index.length ? `<h4>Shared inputs and index values</h4>
-        ${h.chains_error ? `<div class="hint">Chain not available: ${esc(h.chains_error)}. Used: ${[...h.refs.shares, ...h.refs.index].map(esc).join(', ')}</div>` : ''}
+      <div class="hint">${L('Ergebnis', 'Result')} <code>${esc(h.result_id || '–')}</code> · ${L('Revision', 'revision')} ${h.revision} · ${esc(h.module_name)}${h.module_version ? ` ${esc(h.module_version)}` : ''}${h.action ? ` · ${esc(actionText(h.action))}` : ''}</div>
+      <h4>${L('Messdateien', 'Measurement files')} <span class="hint">${L('gespeichert in', 'stored in')} <code>lab/${esc(h.slug)}/source/</code></span></h4>
+      ${h.source.length ? `<div class="lab-rows">${h.source.map((f) => `<div class="lab-row"><span class="grow">${esc(f.name)}</span>${sha(f.sha256)}</div>`).join('')}</div>` : `<div class="hint">${L('Keine (berechnetes Ergebnis oder im Modul eingegebene Werte).', 'None (computed result or values typed in the module).')}</div>`}
+      ${h.refs.shares.length || h.refs.index.length ? `<h4>${L('Gemeinsame Eingaben und Indexwerte', 'Shared inputs and index values')}</h4>
+        ${h.chains_error ? `<div class="hint">${L('Kette nicht verfügbar', 'Chain not available')}: ${esc(h.chains_error)}. ${L('Verwendet', 'Used')}: ${[...h.refs.shares, ...h.refs.index].map(esc).join(', ')}</div>` : ''}
         ${h.chains.map((c) => `<div class="lab-chain"><div><code>${esc(c.ref)}</code></div><ol>${c.steps.map(step).join('')}</ol></div>`).join('')}`
-        : '<div class="hint">No shared inputs or project-index values: the result rests on the files above.</div>'}
+        : `<div class="hint">${L('Keine gemeinsamen Eingaben oder Projektindex-Werte: das Ergebnis beruht auf den obigen Dateien.', 'No shared inputs or project-index values: the result rests on the files above.')}</div>`}
     </div>`;
   }
 
@@ -916,27 +833,27 @@ export async function openLab(preselect) {
     }
     const cur = revs.find((r) => r.current);
     box.innerHTML = `<div class="lab-rows">${revs.map((r) => `
-      <div class="lab-row"><span class="grow"><b>${r.revision}</b> · ${esc(new Date(r.updated).toLocaleString())}${r.action ? ` · ${esc(r.action)}` : ''}${r.module_version ? ` · v${esc(r.module_version)}` : ''}${r.issued ? ' · <b>issued</b>' : ''}${r.current ? ' · current' : ''}</span>
-        ${r.current ? (r.issued ? '' : `<button class="btn sm" data-issue title="Fix this revision; exporting PDF or ZIP does the same">Mark issued</button>`)
-          : `<button class="btn sm" data-cmp="${r.revision}">Compare</button><button class="btn sm" data-restore="${r.revision}" title="Make a copy of this revision the current one; nothing is deleted">Restore</button>`}</div>`).join('')}</div>
+      <div class="lab-row"><span class="grow"><b>${r.revision}</b> · ${esc(new Date(r.updated).toLocaleString(locale()))}${r.action ? ` · ${esc(actionText(r.action))}` : ''}${r.module_version ? ` · v${esc(r.module_version)}` : ''}${r.issued ? ` · <b>${L('abgegeben', 'issued')}</b>` : ''}${r.current ? ` · ${L('aktuell', 'current')}` : ''}</span>
+        ${r.current ? (r.issued ? '' : `<button class="btn sm" data-issue title="${esc(L('Diese Revision festschreiben; ein PDF- oder ZIP-Export tut dasselbe', 'Fix this revision; exporting PDF or ZIP does the same'))}">${L('Als abgegeben markieren', 'Mark issued')}</button>`)
+          : `<button class="btn sm" data-cmp="${r.revision}">${L('Vergleichen', 'Compare')}</button><button class="btn sm" data-restore="${r.revision}" title="${esc(L('Eine Kopie dieser Revision zur aktuellen machen; nichts wird gelöscht', 'Make a copy of this revision the current one; nothing is deleted'))}">${L('Wiederherstellen', 'Restore')}</button>`}</div>`).join('')}</div>
       <div class="lab-cmp"></div>`;
     box.querySelectorAll('[data-cmp]').forEach((el) => (el.onclick = async () => {
       const d = await api('GET', `${base}/compare?a=${el.dataset.cmp}&b=${cur.revision}`);
       const vals = d.values.map((v) => `<div class="lab-row"><span class="grow">${esc(plain(v.label || v.key))}</span><span>${esc(v.a ?? '–')} → <b>${esc(v.b ?? '–')}</b></span></div>`).join('');
       const list = (t, a) => (a.length ? `<div class="hint">${t}: ${a.map(esc).join(', ')}</div>` : '');
-      box.querySelector('.lab-cmp').innerHTML = `<h4>Revision ${d.a} → ${d.b}</h4>${vals || '<div class="hint">No value changed.</div>'}
-        ${list('Added', d.items.added)}${list('Removed', d.items.removed)}${list('Files changed', d.files.changed)}
-        ${d.source_changed ? '<div class="hint">The measurement files differ.</div>' : ''}
-        ${d.module_version[0] !== d.module_version[1] ? `<div class="hint">Module version ${esc(d.module_version[0] || '?')} → ${esc(d.module_version[1] || '?')}</div>` : ''}`;
+      box.querySelector('.lab-cmp').innerHTML = `<h4>${L('Revision', 'Revision')} ${d.a} → ${d.b}</h4>${vals || `<div class="hint">${L('Kein Wert geändert.', 'No value changed.')}</div>`}
+        ${list(L('Hinzugefügt', 'Added'), d.items.added)}${list(L('Entfernt', 'Removed'), d.items.removed)}${list(L('Geänderte Dateien', 'Files changed'), d.files.changed)}
+        ${d.source_changed ? `<div class="hint">${L('Die Messdateien unterscheiden sich.', 'The measurement files differ.')}</div>` : ''}
+        ${d.module_version[0] !== d.module_version[1] ? `<div class="hint">${L('Modulversion', 'Module version')} ${esc(d.module_version[0] || '?')} → ${esc(d.module_version[1] || '?')}</div>` : ''}`;
     }));
     box.querySelectorAll('[data-restore]').forEach((el) => (el.onclick = async () => {
-      if (!(await confirmBox('Restore revision', `Make revision <b>${el.dataset.restore}</b> the current one? The current revision ${cur.revision} is kept in the history.`, { okLabel: 'Restore' }))) return;
+      if (!(await confirmBox(L('Revision wiederherstellen', 'Restore revision'), L(`Revision <b>${el.dataset.restore}</b> zur aktuellen machen? Die aktuelle Revision ${cur.revision} bleibt im Verlauf erhalten.`, `Make revision <b>${el.dataset.restore}</b> the current one? The current revision ${cur.revision} is kept in the history.`), { okLabel: L('Wiederherstellen', 'Restore') }))) return;
       try {
         await api('POST', `${base}/restore`, { revision: +el.dataset.restore });
         await ctx.refreshFiles();
         await ctx.reloadFromDisk(`lab/${b.slug}/`);
         await ctx.reloadFromDisk('lab/labdata.tex');
-        toast(`Revision ${el.dataset.restore} restored`);
+        toast(L(`Revision ${el.dataset.restore} wiederhergestellt`, `Revision ${el.dataset.restore} restored`));
         await reload();
       } catch (err) {
         toast(err.message, 'error');
@@ -945,7 +862,7 @@ export async function openLab(preselect) {
     const iss = box.querySelector('[data-issue]');
     if (iss) iss.onclick = async () => {
       await api('POST', `${base}/issue`, {});
-      toast('Revision marked issued');
+      toast(L('Revision als abgegeben markiert', 'Revision marked issued'));
       await reload();
     };
   }
@@ -953,14 +870,14 @@ export async function openLab(preselect) {
   async function rebuild(b, btn, opts, url = `/api/projects/${ctx.projectId}/lab/${b.slug}/refresh`) {
     const label = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `${icon('loader')}Working…`;
+    btn.innerHTML = `${icon('loader')}${L('Arbeitet…', 'Working…')}`;
     try {
       await api('POST', url, opts);
       await ctx.refreshFiles();
       await ctx.reloadFromDisk(`lab/${b.slug}/`);
       await ctx.reloadFromDisk('lab/labdata.tex');
       await ctx.reloadFromDisk('lab/references.bib');
-      toast(opts.lang ? `Results rebuilt in ${opts.lang === 'en' ? 'English' : 'German'}` : b.link ? 'Updated from the source' : 'Results refreshed');
+      toast(opts.lang ? L(`Ergebnisse auf ${opts.lang === 'en' ? 'Englisch' : 'Deutsch'} neu erstellt`, `Results rebuilt in ${opts.lang === 'en' ? 'English' : 'German'}`) : b.link ? L('Aus der Quelle aktualisiert', 'Updated from the source') : L('Ergebnisse aktualisiert', 'Results refreshed'));
       await reload();
     } catch (err) {
       toast(err.message, 'error', 8000);
@@ -972,10 +889,11 @@ export async function openLab(preselect) {
   async function resultsSection(b) {
     const path = `sections/${b.slug}.tex`;
     const exists = (await api('GET', `/api/projects/${ctx.projectId}/files`)).some((f) => f.path === path);
-    if (exists && !(await confirmBox('Results section exists', `<code>${esc(path)}</code> already exists. Insert <code>\\input{sections/${esc(b.slug)}}</code> again without changing the file?`, { okLabel: 'Insert' })))
+    if (exists && !(await confirmBox(L('Ergebnisabschnitt vorhanden', 'Results section exists'), L(`<code>${esc(path)}</code> existiert bereits. <code>\\input{sections/${esc(b.slug)}}</code> erneut einfügen, ohne die Datei zu ändern?`, `<code>${esc(path)}</code> already exists. Insert <code>\\input{sections/${esc(b.slug)}}</code> again without changing the file?`), { okLabel: L('Einfügen', 'Insert') })))
       return false;
     const by = (k) => b.items.filter((i) => i.kind === k && !i.hidden);
-    const pieceTex = (it) => (it.kind === 'figure' ? figureTex(b, it) : it.kind === 'table' ? tableTex(b, it)
+    const plan = await ctx.figurePlan();
+    const pieceTex = (it) => (it.kind === 'figure' ? settleFloats(figureTex(b, it), plan) : it.kind === 'table' ? tableTex(b, it)
       : `\\input{lab/${b.slug}/${(it.shown_file || it.file).replace(/\.tex$/i, '')}}\n`);
     if (!exists) {
       const de = b.lang !== 'en';
@@ -992,17 +910,17 @@ export async function openLab(preselect) {
       await api('PUT', fileUrl(ctx.projectId, path), parts.join('\n'));
       await ctx.refreshFiles();
     }
-    const ok = await insert(`\\input{sections/${b.slug}}\n`, { graphics: by('figure').length > 0, tables: by('table').length > 0, cite: true });
-    if (ok && !exists) toast(`Wrote ${path}; edit it like any other file`, 'info', 4500);
+    const ok = await insert(`\\input{sections/${b.slug}}\n`, { graphics: by('figure').length > 0, float: !exists && by('figure').length > 0, tables: by('table').length > 0, cite: true });
+    if (ok && !exists) toast(L(`${path} geschrieben; bearbeite sie wie jede andere Datei`, `Wrote ${path}; edit it like any other file`), 'info', 4500);
     return ok;
   }
 
   await reload().catch((e) => toast(e.message, 'error'));
   await modal({
-    title: 'Analysis results',
+    title: L('Analyseergebnisse', 'Analysis results'),
     body,
     wide: true,
-    buttons: [{ label: 'Close', value: null }],
+    buttons: [{ label: L('Schliessen', 'Close'), value: null }],
     onOpen: (m, close) => {
       m.classList.add('lab-modal');
       closeDialog = () => close(null);

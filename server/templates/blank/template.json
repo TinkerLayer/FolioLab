@@ -1,6 +1,8 @@
 {
   "name": "Blank document",
   "description": "A minimal article to start from scratch.",
+  "name_de": "Leeres Dokument",
+  "description_de": "Ein minimaler Artikel als Ausgangspunkt.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 1,

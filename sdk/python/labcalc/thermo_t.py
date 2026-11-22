@@ -159,6 +159,10 @@ def dG_points(eq: C.Equation, coefs, Ts, choices=None, key_hints=None) -> dict |
     model = "cp" if all(polys) else ("cp298" if base.get("dCp") is not None else None)
     if not model:
         return None
+    if model == "cp":      # a polynomial outside its range runs away (liquid water at 3000 K: -4.5e5 kJ/mol): leave those T out
+        Ts = [T for T in Ts if all(n["nasa"]["T"][0] - 1 <= T <= n["nasa"]["T"][-1] + 1 for n in polys)]
+        if not Ts:
+            return None
     return {"model": model, "points": [(T, _dG(eq, ok, polys, base["dH"], base["dS"], base, T, model)) for T in Ts]}
 
 

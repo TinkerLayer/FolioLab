@@ -4,7 +4,7 @@ Turns Excel sheets, instrument exports and measurement values typed in by hand i
 that the Calculator (Rechner), the Elemental Calculator (Elementrechner), TGA and FTIR take over directly. You show
 the module *where* the data are and *what* they mean; it reads, checks, converts and records every step. The original
 file stays unchanged, rows are never deleted silently, and every dataset leads back to the cell in the source file.
-Version 0.4.0.
+Version 0.5.1.
 
 Methods, parameters, references and validation of every step: [`docs/methods/datenaufbereitung.md`](../../docs/methods/datenaufbereitung.md).
 How a number in a report is traced back to the raw file: [`docs/methods/provenance.md`](../../docs/methods/provenance.md).

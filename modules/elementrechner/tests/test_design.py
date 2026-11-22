@@ -91,7 +91,7 @@ class Naming(unittest.TestCase):
     def test_refusals(self):
         """Ausserhalb der umgesetzten Regeln wird kein Name geraten (kondensierte Heterocyclen und Ringe, Salze …).
 
-        Pyridin wird seit ER-403 benannt (tests/test_naming_er403.py); hier steht dafür Chinolin."""
+        Pyridin wird jetzt benannt (tests/test_naming_rules.py); hier steht dafür Chinolin."""
         for smi in ("c1ccc2ncccc2c1", "c1ccc2ccccc2c1", "[Na+].[Cl-]"):
             with self.subTest(smi=smi):
                 r = N.name(smi)

@@ -89,8 +89,8 @@ def phase_any(pid: str) -> dict:
     for p in cryst.builtin_phases():
         if p["id"] == pid:
             p = dict(p)
-            p["_q"] = ["wyckoff1963"]
-            p["_art"] = "builtin"
+            p["_q"] = [] if p.get("own") else ["wyckoff1963"]    # eigene Phase: ihre Quelle steht in p["source"]
+            p["_art"] = "own" if p.get("own") else "builtin"
             return p
     if pid == "cao":                                  # Kalk (Natriumchlorid-Typ), für Beton über 500 °C
         return {"id": "cao", "name": "Calciumoxid CaO", "name_en": "Calcium oxide CaO", "system": "cubic",

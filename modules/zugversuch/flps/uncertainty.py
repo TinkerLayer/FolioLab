@@ -59,6 +59,12 @@ MODEL_TEXT = {
     "Ag": "Ag = 100 · (ΔL(Fmax) − ΔL_el) / L0", "A": "A = 100 · (ΔL(Bruch) − ΔL_el) / L0",
 }
 
+
+def _model_text(key: str, lang: str) -> str:
+    """Formeltext eines Dehnungskennwerts; englisch mit "fracture" statt "Bruch"."""
+    t = MODEL_TEXT[key]
+    return t if lang == "de" else t.replace("(Bruch)", "(fracture)")
+
 # Modul-eigene Quellen (labcite-Format). Nicht am Original geprüft: so gekennzeichnet.
 SOURCES = {
     "iso6892-1-anhj": {
@@ -74,6 +80,20 @@ SOURCES = {
                      "Metallic Materials, Code of Practice 07",
         "note": "Ausgabe 1, EU-Projekt SMT4-CT97-2165; Angaben nicht am Original geprüft"},
 }
+
+
+_NOTE_EN = {
+    "iso6892-1-anhj": "Annex J (measurement uncertainty of Rm, ReH, ReL, Rp, A); details not checked against the original",
+    "uncert-cop07": "Edition 1, EU project SMT4-CT97-2165; details not checked against the original",
+}
+
+
+def source(key: str, lang: str = "de") -> dict:
+    """SOURCES[key] with the note in the requested language."""
+    rec = dict(SOURCES[key])
+    if lang == "en" and key in _NOTE_EN:
+        rec["note"] = _NOTE_EN[key]
+    return rec
 
 
 def _un():
@@ -265,7 +285,7 @@ def models(r, st, lang: str = "de") -> dict:
         for tot, _x, idx, yv, tot_val, pl, pl_val in pts:
             if tot_val is None:
                 continue
-            dl0 = float(r.t[idx] - r.t0) * r.v_mm_s
+            dl0 = float(r.strain[idx]) * r.l0                       # Verlängerung wie in der Dehnung verwendet
             if dl0 <= 0:
                 continue
             nm = "dLm" if tot == "Agt" else "dLb"
@@ -274,7 +294,7 @@ def models(r, st, lang: str = "de") -> dict:
             dl = _inp(nm, dl0, "mm", lbl, _dl_parts(r, st, dl0, lang))
             notes = ([app_note] if app else []) + [t0_note]
             out[tot] = {"f": (lambda v, nm=nm: 100.0 * v[nm] * vr(v) / v["L0"]), "inputs": [dl, L0] + vin,
-                        "unit": "%", "label": lab(tot), "model": MODEL_TEXT[tot], "notes": notes}
+                        "unit": "%", "label": lab(tot), "model": _model_text(tot, lang), "notes": notes}
             if pl_val is not None and m_e:
                 el0 = yv / m_e * r.l0                                 # elastische Verlängerung in mm
                 eparts = []
@@ -284,7 +304,7 @@ def models(r, st, lang: str = "de") -> dict:
                                              f"slope of the linear section (type A, n = {n})")})
                 el = _inp(nm + "el", el0, "mm", "elastischer Anteil ΔL_el" if de else "elastic part ΔL_el", eparts)
                 out[pl] = {"f": (lambda v, nm=nm: 100.0 * (v[nm] - v[nm + "el"]) * vr(v) / v["L0"]),
-                           "inputs": [dl, el, L0] + vin, "unit": "%", "label": lab(pl), "model": MODEL_TEXT[pl],
+                           "inputs": [dl, el, L0] + vin, "unit": "%", "label": lab(pl), "model": _model_text(pl, lang),
                            "notes": notes}
     return out
 
@@ -292,7 +312,7 @@ def models(r, st, lang: str = "de") -> dict:
 def _refs_text(lang) -> list[str]:
     try:
         import labcite
-        return [labcite.text(rec, lang) for rec in SOURCES.values()]
+        return [labcite.text(source(k, lang), lang) for k in SOURCES]
     except ImportError:
         return [rec["title"] for rec in SOURCES.values()]
 
@@ -441,7 +461,7 @@ def to_report(b, r, lang: str = "de", prefix: str = "") -> dict | None:
         return None
     UN = _un()
     uo = UN.to_report(b, res, lang, prefix)
-    keys = [labcite.to_bib(b, k, rec) for k, rec in SOURCES.items()]
+    keys = [labcite.to_bib(b, k, source(k, lang)) for k in SOURCES]
     st = unc["settings"]
     de = lang == "de"
     names = tex_safe(", ".join(x["label"] for x in res))

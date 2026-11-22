@@ -142,6 +142,9 @@ def guess_yunit(y: np.ndarray, hint: str = "") -> tuple[str, np.ndarray]:
 XUNIT_CHOICES = {"auto": "automatisch", "cm-1": "Wellenzahl [cm⁻¹]", "um": "Wellenlänge [µm]", "nm": "Wellenlänge [nm]"}
 YUNIT_CHOICES = {"auto": "automatisch", "A": "Absorbanz", "T": "Transmission", "R": "Reflexion", "KM": "Kubelka-Munk",
                  "LR": "log(1/R)", "au": "Intensität [w. E.]"}
+XUNIT_EN = {"auto": "automatic", "cm-1": "Wavenumber [cm⁻¹]", "um": "Wavelength [µm]", "nm": "Wavelength [nm]"}
+YUNIT_EN = {"auto": "automatic", "A": "Absorbance", "T": "Transmittance", "R": "Reflectance", "KM": "Kubelka-Munk",
+            "LR": "log(1/R)", "au": "Intensity [a.u.]"}
 X_MICRON_MAX = 50.0          # ohne Angabe: grösster x-Wert ≤ 50 → Wellenlänge in µm (FTIR-Wellenzahlen sind grösser)
 
 
@@ -455,8 +458,32 @@ def _jcamp_block(d: dict, fname: str, idx: int, opts=None) -> Spectrum | None:
     return _check(Spectrum(title, x, y, unit, meta), fname)
 
 
+_NT_LISTS = ("VARNAME", "VARTYPE", "UNITS", "FACTOR", "FIRST", "LAST")
+
+
+def _nt_apply(d: dict) -> None:
+    """NTUPLES (JCAMP-DX 5): take the x variable and the first intensity variable from the variable lists and set the
+    fields an ordinary XYDATA block has (XUNITS, YUNITS, XFACTOR, YFACTOR, FIRSTX, LASTX)."""
+    names = [s.upper() for s in d.get("_nt_VARNAME", [])]
+    types = [s.upper() for s in d.get("_nt_VARTYPE", [])]
+    if not names:
+        return
+    xi = next((i for i, t in enumerate(types) if t.startswith("INDEP")), 0)
+    deps = [i for i, t in enumerate(types) if t.startswith("DEP")]
+    intens = ("TRANSM", "ABSORB", "REFLECT", "KUBELKA", "INTENS", "SINGLEBEAM", "EMISSION")
+    yi = next((i for i in deps if any(w in names[i].replace(" ", "") for w in intens)), deps[0] if deps else 1 if len(names) > 1 else 0)
+
+    def at(key, i, dflt=""):
+        v = d.get("_nt_" + key, [])
+        return v[i] if i < len(v) else dflt
+    d["XUNITS"] = at("UNITS", xi) or names[xi]
+    d["YUNITS"] = (names[yi] + " " + at("UNITS", yi)).strip() if yi < len(names) else at("UNITS", yi)
+    d["XFACTOR"], d["YFACTOR"] = at("FACTOR", xi, "1"), at("FACTOR", yi, "1")
+    d["FIRSTX"], d["LASTX"] = at("FIRST", xi), at("LAST", xi)
+
+
 def read_jcamp(text: str, name: str, opts=None) -> list[Spectrum]:
-    out, cur, collecting = [], None, False
+    out, cur, collecting, peaks_only = [], None, False, False
     for raw in text.splitlines():
         line = raw.split("$$")[0].rstrip()
         if line.startswith("##"):
@@ -474,6 +501,30 @@ def read_jcamp(text: str, name: str, opts=None) -> list[Spectrum]:
                 continue
             if cur is None:
                 cur = {}
+            if k in _NT_LISTS and "_nt" in cur:                       # NTUPLES: lists "a, b, c" of the variables
+                cur["_nt_" + k] = [s.strip() for s in v.split(",")]
+                continue
+            if k == "NTUPLES":
+                cur["_nt"] = True
+                continue
+            if k == "PAGE" and "_nt" in cur:                         # next page: the previous one is a spectrum of its own
+                if cur.get("_lines"):
+                    sp = _jcamp_block(cur, name, len(out), opts)
+                    if sp:
+                        out.append(sp)
+                    cur["_lines"] = []
+                continue
+            if k == "DATATABLE" and "_nt" in cur:
+                if "PEAK" in v.upper():                               # a peak table is a list of bands, not a spectrum
+                    peaks_only = True
+                    continue
+                _nt_apply(cur)
+                cur["_form"], cur["_lines"] = v, []
+                collecting = True
+                continue
+            if k == "PEAKTABLE":
+                peaks_only = True
+                continue
             if k in ("XYDATA", "XYPOINTS"):
                 cur["_form"], cur["_lines"] = v, []
                 collecting = True
@@ -493,6 +544,8 @@ def read_jcamp(text: str, name: str, opts=None) -> list[Spectrum]:
         if sp:
             out.append(sp)
     if not out:
+        if peaks_only:
+            raise ReadError(f"{name}: keine Spektrendaten in der JCAMP-Datei (nur eine Peaktabelle, PEAK TABLE)")
         raise ReadError(f"{name}: keine Spektrendaten in der JCAMP-Datei")
     return out
 
@@ -674,12 +727,7 @@ def read_spc(data: bytes, name: str, opts=None) -> list[Spectrum]:
 
 # ----------------------------------------------------------------------------- Einstieg
 def _text(data: bytes) -> str:
-    for enc in ("utf-8-sig", "cp1252", "latin-1"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return data.decode("latin-1", "replace")
+    return LT.decode(data)                       # BOM / UTF-16 (also without BOM), UTF-8, cp1252, latin-1
 
 
 def load_bytes(data: bytes, name: str, opts: dict | None = None) -> list[Spectrum]:

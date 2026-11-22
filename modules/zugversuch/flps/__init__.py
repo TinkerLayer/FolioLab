@@ -1,2 +1,2 @@
 """FLPS Auswerte-App: Kern-Bibliothek fuer IMADA Force Logger Zugversuche."""
-__version__ = "1.5.0"
+__version__ = "1.7.1"

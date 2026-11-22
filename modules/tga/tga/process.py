@@ -47,42 +47,42 @@ OPS = {
 }
 
 
+# English texts of the parameter labels and select options above (the page shows them when English is selected)
+LABEL_EN = {
+    "Bezug": "Reference", "Einwaage / erster Wert": "Sample mass / first value", "Masse bei Temperatur …": "Mass at temperature …",
+    "Masse nach Zeit …": "Mass after time …", "Masse von Hand [mg]": "Mass by hand [mg]",
+    "Temperatur [°C] (z. B. nach Trocknung)": "Temperature [°C] (e.g. after drying)", "Zeit [min]": "Time [min]", "Masse [mg]": "Mass [mg]",
+    "Achse": "Axis", "Temperatur [°C]": "Temperature [°C]", "von": "from", "bis": "to",
+    "Segmentnummern (z. B. 1,3)": "Segment numbers (e.g. 1,3)", "Verschiebung a [K]": "Offset a [K]", "Steigung b": "Slope b",
+    "scheinbare Zunahme [µg/K]": "apparent gain [µg/K]", "ab Temperatur [°C]": "from temperature [°C]", "Verfahren": "Method",
+    "Savitzky-Golay": "Savitzky-Golay", "Gleitender Mittelwert": "Moving average",
+    "Fensterbreite [Punkte, ungerade]": "Window width [points, odd]", "Polynomgrad (Savitzky-Golay)": "Polynomial order (Savitzky-Golay)",
+    "Zeitschritt [min]": "Time step [min]",
+}
+
+
+def ops_meta() -> dict:
+    """OPS for the page: every parameter label and select option also with an English text (label_en / options_en)."""
+    import copy
+    out = copy.deepcopy(OPS)
+    for d in out.values():
+        for p in d["params"]:
+            p["label_en"] = LABEL_EN.get(p["label"], p["label"])
+            if p.get("options"):
+                p["options_en"] = [[k, LABEL_EN.get(lab, lab)] for k, lab in p["options"]]
+    return out
+
+
 @dataclass
 class Proc:
     run: Run
     steps: list = field(default_factory=list)
 
 
-# ----------------------------------------------------------------------------- Numerik (wie ftir/process.py)
-def sg_coeffs(window: int, order: int, deriv: int = 0) -> np.ndarray:
-    window = max(3, int(window) | 1)
-    order = min(int(order), window - 1)
-    k = window // 2
-    A = np.vander(np.arange(-k, k + 1, dtype=float), order + 1, increasing=True)
-    c = np.linalg.pinv(A)[deriv] * math.factorial(deriv)
-    return c[::-1]
-
-
-def savgol(y: np.ndarray, window: int, order: int, deriv: int = 0, dx: float = 1.0) -> np.ndarray:
-    y = np.asarray(y, dtype=float)
-    window = max(3, int(window) | 1)
-    if window > len(y):
-        window = len(y) if len(y) % 2 else len(y) - 1
-    if window < 3:
-        return np.gradient(y) if deriv == 1 else y.copy()
-    order = min(int(order), window - 1)
-    k = window // 2
-    c = sg_coeffs(window, order, deriv)
-    yp = np.concatenate([2 * y[0] - y[k:0:-1], y, 2 * y[-1] - y[-2:-k - 2:-1]])
-    out = np.convolve(yp, c, mode="valid")
-    return out / (dx ** deriv) if deriv else out
-
-
-def moving_mean(y: np.ndarray, window: int) -> np.ndarray:
-    window = max(1, int(window) | 1)
-    k = window // 2
-    yp = np.concatenate([np.full(k, y[0]), y, np.full(k, y[-1])])
-    return np.convolve(yp, np.ones(window) / window, mode="valid")
+# ----------------------------------------------------------------------------- Numerik (gemeinsam im SDK: labnum)
+# Savitzky-Golay (Ränder durch Punktspiegelung, wie bisher) und gleitender Mittelwert; die Namen bleiben hier erhalten,
+# weil andere Dateien des Moduls sie von hier holen.
+from labnum import moving_mean, savgol, sg_coeffs  # noqa: E402,F401
 
 
 def _num(st, key, dflt):
@@ -203,6 +203,11 @@ def dtg(run: Run, width_C: float = 4.0, order: int = 2, ref: float | None = None
         z = np.zeros(n)
         return {"dt": z, "dT": z.copy(), "points": 0}
     rate = run.meta.get("rate") or 10.0
+    if run.has_T:                                   # Heizrate aus den Daten (Mehrrampenmethoden: Rate der Kopfzeile passt nicht überall)
+        rr = np.diff(run.T) / np.where(np.diff(t) > 1e-12, np.diff(t), np.nan)
+        rr = rr[np.isfinite(rr) & (rr > 0.3)]
+        if len(rr) >= max(5, 0.25 * len(t)):
+            rate = float(np.median(rr))
     dt_pt = float(np.median(np.diff(t))) or 1.0
     pts = int(round(width_C / max(1e-6, abs(rate)) / dt_pt))
     pts = max(5, min(pts | 1, (n // 3) | 1))
@@ -226,9 +231,11 @@ def describe_step(st: dict, lang: str = "de") -> str:
     op = st.get("op")
     d = OPS.get(op, {})
     name = d.get("de" if lang == "de" else "en", op)
+    en = lang == "en"
     if op == "ref_mass":
         mode = st.get("mode", "initial")
-        return f"{name}: " + {"initial": "Einwaage", "at_T": f"Masse bei {st.get('T')} °C", "at_t": f"Masse nach {st.get('t')} min",
+        return f"{name}: " + {"initial": "sample mass" if en else "Einwaage", "at_T": f"mass at {st.get('T')} °C" if en else f"Masse bei {st.get('T')} °C",
+                              "at_t": f"mass after {st.get('t')} min" if en else f"Masse nach {st.get('t')} min",
                               "value": f"{st.get('value')} mg"}.get(mode, mode)
     if op == "cut":
         u = "°C" if st.get("axis", "T") == "T" else "min"
@@ -236,11 +243,12 @@ def describe_step(st: dict, lang: str = "de") -> str:
     if op == "segments":
         return f"{name}: {st.get('keep')}"
     if op == "tcal":
-        return f"{name}: T = {st.get('a', 0)} K + {st.get('b', 1)} · T_gemessen"
+        return f"{name}: T = {st.get('a', 0)} K + {st.get('b', 1)} · " + ("T_measured" if en else "T_gemessen")
     if op == "buoyancy":
-        return f"{name}: {st.get('c')} µg/K ab {st.get('T0', 25)} °C"
+        return f"{name}: {st.get('c')} µg/K " + (f"from {st.get('T0', 25)} °C" if en else f"ab {st.get('T0', 25)} °C")
     if op == "smooth":
-        return f"{name}: {'Savitzky-Golay' if st.get('method', 'sg') == 'sg' else 'Mittelwert'}, {st.get('points', 11)} Punkte"
+        meth = "Savitzky-Golay" if st.get("method", "sg") == "sg" else ("moving average" if en else "Mittelwert")
+        return f"{name}: {meth}, {st.get('points', 11)} " + ("points" if en else "Punkte")
     if op == "resample":
         return f"{name}: {st.get('step')} min"
     return name
@@ -314,9 +322,10 @@ def apply_step(run: Run, st: dict, i: int = 0) -> Run:
         dT = np.clip(run.T - T0, 0, None)
         if run.unit == "mg":
             return run.copy(m=run.m - c * dT)
-        if not run.m0:
+        ref = run.ref_mass()                   # 100 % = Bezugsmasse (nach „Bezugsmasse festlegen“), sonst Einwaage
+        if not ref:
             raise OpError("Auftriebskorrektur in % braucht die Einwaage")
-        return run.copy(m=run.m - c * dT / run.m0 * 100.0)
+        return run.copy(m=run.m - c * dT / ref * 100.0)
     if op == "smooth":
         n = int(_num(st, "points", 11))
         if st.get("method", "sg") == "mean":

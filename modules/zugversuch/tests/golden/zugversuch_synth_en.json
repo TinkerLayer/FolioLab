@@ -10,7 +10,7 @@
  },
  "files": {
   "data/messdaten.csv": {
-   "first": "0,0,0,3.67083e-17,elastisch",
+   "first": "0,0,0,0,elastisch",
    "header": "t_s,F_N,sigma_MPa,eps_pct,phase",
    "last": "72.03,0.06,0.3,12.005,Bruch",
    "rows": 481,
@@ -25,7 +25,7 @@
    "type": "png"
   },
   "fig/feld.pdf": {
-   "size": 57152,
+   "size": 57158,
    "type": "pdf"
   },
   "fig/feld.png": {
@@ -41,19 +41,11 @@
    "type": "png"
   },
   "fig/linear.pdf": {
-   "size": 25146,
+   "size": 25113,
    "type": "pdf"
   },
   "fig/linear.png": {
-   "size": 33177,
-   "type": "png"
-  },
-  "fig/probe.pdf": {
-   "size": 7146,
-   "type": "pdf"
-  },
-  "fig/probe.png": {
-   "size": 3534,
+   "size": 33144,
    "type": "png"
   },
   "fig/verlauf.pdf": {
@@ -85,6 +77,11 @@
     "Plastic extension at maximum force $A_g$ & 8.78\\,\\% \\\\",
     "Total extension at fracture $A_t$ & 12.00\\,\\% \\\\",
     "Percentage elongation after fracture $A$ ($A_t$ minus elastic part) & 11.83\\,\\% \\\\",
+    "Proof strength $R_{p0.2}$ & 108\\,MPa \\\\",
+    "Total-strain strength $R_{t0.5}$ & 111\\,MPa \\\\",
+    "Strain hardening exponent $n$ & 0.096 \\\\",
+    "True stress at maximum force & 152\\,MPa \\\\",
+    "True strain at maximum force & 8.60\\,\\% \\\\",
     "Slope of linear section & 23.333\\,N/s \\\\",
     "Coefficient of determination $R^2$ & 1.00000 \\\\",
     "\\bottomrule",
@@ -211,6 +208,38 @@
     "   \"of\": \"referenz\"",
     "  },",
     "  {",
+    "   \"id\": \"s14\",",
+    "   \"title\": \"The proof strength is the stress at …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s14.tex\",",
+    "   \"of\": \"dehngrenze\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s15\",",
+    "   \"title\": \"The strain is the extension measured on …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s15.tex\",",
+    "   \"of\": \"dehngrenze\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s16\",",
+    "   \"title\": \"True stress (1+) and true strain (1+) …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s16.tex\",",
+    "   \"of\": \"verfestigung\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s17\",",
+    "   \"title\": \"The strain hardening exponent n is the …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s17.tex\",",
+    "   \"of\": \"verfestigung\"",
+    "  },",
+    "  {",
     "   \"id\": \"software\",",
     "   \"title\": \"Software\",",
     "   \"short\": true,",
@@ -224,13 +253,13 @@
   },
   "methods/kurz.tex": {
    "lines": [
-    "The dataset ``Synthetische Kurve'' (version 1) \\cite{data-tensile-test-synthetische-kurve} of a specimen Manuell, b = --, Dicke -- was evaluated, with the columns Spannung [MPa] and Dehnung [\\%]; software: Folio Lab, Tensile test module, version <version>~\\cite{folio-lab-zugversuch}."
+    "The dataset ``Synthetische Kurve'' (version 1) \\cite{data-tensile-test-synthetische-kurve} of a specimen Manual was evaluated, with the columns Spannung [MPa] and Dehnung [\\%]; software: Folio Lab, Tensile test module, version <version>~\\cite{folio-lab-zugversuch}."
    ],
    "type": "tex"
   },
   "methods/s1.tex": {
    "lines": [
-    "The dataset ``Synthetische Kurve'' (version 1) \\cite{data-tensile-test-synthetische-kurve} of a specimen Manuell, b = --, Dicke -- was evaluated, with the columns Spannung [MPa] and Dehnung [\\%]."
+    "The dataset ``Synthetische Kurve'' (version 1) \\cite{data-tensile-test-synthetische-kurve} of a specimen Manual was evaluated, with the columns Spannung [MPa] and Dehnung [\\%]."
    ],
    "type": "tex"
   },
@@ -248,13 +277,37 @@
   },
   "methods/s12.tex": {
    "lines": [
-    "Candidates are ranked first by status and, within the same status, by the deviation in $R_m$ relative to the material value; the ratio of maximum to yield onset only lowers the status, because the yield onset is a threshold, not $R_{p0.2}$."
+    "Candidates are ranked first by status and, within the same status, by the deviation in $R_m$ relative to the material value; the ratio $R_m/R_{p0.2}$ of the measurement only lowers the status when it differs from that of the material."
    ],
    "type": "tex"
   },
   "methods/s13.tex": {
    "lines": [
     "The reference material is EN AW-5052-H38, with nominal values from~\\cite{mat-en-aw-5052-h38}; these values are not measured."
+   ],
+   "type": "tex"
+  },
+  "methods/s14.tex": {
+   "lines": [
+    "The proof strength is the stress at the first intersection of the curve with the line parallel to the regression line at an offset of 0.2\\,\\% strain, $R_t$ the stress at 0.5\\,\\% total strain~\\cite{iso6892-1}."
+   ],
+   "type": "tex"
+  },
+  "methods/s15.tex": {
+   "lines": [
+    "The strain is the extension measured on the specimen, counted from the foot point of the regression line; the description of the procedure was not checked against the original of the standard."
+   ],
+   "type": "tex"
+  },
+  "methods/s16.tex": {
+   "lines": [
+    "True stress $\\sigma(1+\\varepsilon)$ and true strain $\\ln(1+\\varepsilon)$ are valid only up to the maximum force (uniform elongation)."
+   ],
+   "type": "tex"
+  },
+  "methods/s17.tex": {
+   "lines": [
+    "The strain hardening exponent $n$ is the slope of $\\ln\\sigma_t$ against $\\ln\\varepsilon_{t,pl}$ over the true plastic strain range 5.0 to 8.4\\,\\%~\\cite{iso10275}; the range is a choice of the evaluation, the procedure was not checked against the original of the standard."
    ],
    "type": "tex"
   },
@@ -331,7 +384,16 @@
     "@misc{iso6892-1,",
     "  title = {ISO 6892-1: Metallic materials -- Tensile testing -- Part 1: Method of test at room temperature},",
     "  author = {{ISO}},",
-    "  year = {2019}",
+    "  year = {2019},",
+    "  note = {procedures not checked against the original}",
+    "}",
+    "",
+    "@manual{iso10275,",
+    "  author = {{ISO}},",
+    "  title = {ISO 10275 Metallic materials -- Sheet and strip -- Determination of tensile strain hardening exponent},",
+    "  organization = {International Organization for Standardization},",
+    "  type = {Standard},",
+    "  note = {Procedure for n; year of issue and strain range not checked against the original}",
     "}",
     "",
     "@misc{mat-en-aw-5052-h38,",
@@ -388,7 +450,7 @@
     "@misc{mat-en-aw-5052-h32,",
     "  title = {Material properties of EN AW-5052-H32},",
     "  howpublished = {Datenblatt},",
-    "  note = {Baetro, Aluminium 5052; value type: Rm unclear, Rp unclear}",
+    "  note = {Baetro, Aluminium 5052; Atlas Steels, Tech Note 14 (Rp0,2 mind. 130 MPa nach EN 485-2; ASTM B209M: 160 MPa); value type: Rm unclear, Rp minimum}",
     "}",
     "",
     "@misc{mat-en-aw-5754-h22,",
@@ -406,13 +468,13 @@
     "@misc{mat-en-aw-5083-o-h111,",
     "  title = {Material properties of EN AW-5083-O/H111},",
     "  howpublished = {Datenblatt},",
-    "  note = {Righton Blackburns, 5083 O/H111 (Blech 0,2 bis 6,3 mm, Rp0,2 ab 125 MPa, Rm 275 bis 350 MPa); value type: Rm unclear, Rp unclear}",
+    "  note = {Righton Blackburns, 5083 O/H111 (Blech 0,2 bis 6,3 mm, Rp0,2 ab 125 MPa, Rm 275 bis 350 MPa); Gleich, EN AW-5083 H111 (E 70 GPa, typisch); value type: Rm unclear, Rp unclear}",
     "}",
     "",
     "@misc{mat-en-aw-6061-t6,",
     "  title = {Material properties of EN AW-6061-T6},",
-    "  howpublished = {Datenblatt},",
-    "  note = {Protolabs, Datenblatt 6061-T651/T6 (Rm 310, Rp0,2 276 MPa); Powertec, Aluminium 6061-T6 (E 68,9 GPa); value type: Rm unclear, Rp unclear}",
+    "  howpublished = {Datenblatt; A 12 \\% an 1/16-in-Blech (1,6 mm), 17 \\% an 0,5-in-Rundprobe (4D)},",
+    "  note = {Protolabs, Datenblatt 6061-T651/T6 (Rm 310, Rp0,2 276 MPa); Powertec, Aluminium 6061-T6 (E 68,9 GPa); Glemco, Aluminum 6061-T6 (E 68,9 GPa, A 12 \\% an 1/16-in-Blech, typisch nach Aluminum Association); value type: Rm unclear, Rp unclear}",
     "}",
     "",
     "@misc{mat-en-aw-6082-t6,",
@@ -463,13 +525,13 @@
   },
   "text-ergebnisse.tex": {
    "lines": [
-    "The specimen reached a tensile strength of \\labval{tensile-test-synthetische-kurve}{Rm} (maximum force \\labval{tensile-test-synthetische-kurve}{Fmax} after \\labval{tensile-test-synthetische-kurve}{tmax}). Yield onset was at \\labval{tensile-test-synthetische-kurve}{yield}; the ratio of maximum to yield onset was \\labval{tensile-test-synthetische-kurve}{ratio}. From the maximum to the break the load dropped by \\labval{tensile-test-synthetische-kurve}{drop}; it stayed above \\labval{tensile-test-synthetische-kurve}{holdthr} of the maximum for \\labval{tensile-test-synthetische-kurve}{hold} without interruption. The total extension at fracture was $A_t = $ \\labval{tensile-test-synthetische-kurve}{At}, the percentage elongation after fracture without the elastic part $A = $ \\labval{tensile-test-synthetische-kurve}{A}. Compared with the reference material EN AW-5052-H38 ($R_m = $ \\labval{tensile-test-synthetische-kurve}{refRm} \\cite{mat-en-aw-5052-h38}), the tensile strength deviates by \\labval{tensile-test-synthetische-kurve}{refdRm}. Agreement in $R_m$ alone does not identify the material. The apparent modulus of \\labval{tensile-test-synthetische-kurve}{E} is not a material property."
+    "The specimen reached a tensile strength of \\labval{tensile-test-synthetische-kurve}{Rm} (maximum force \\labval{tensile-test-synthetische-kurve}{Fmax} after \\labval{tensile-test-synthetische-kurve}{tmax}). Yield onset was at \\labval{tensile-test-synthetische-kurve}{yield}; the ratio of maximum to yield onset was \\labval{tensile-test-synthetische-kurve}{ratio}. From the maximum to the break the load dropped by \\labval{tensile-test-synthetische-kurve}{drop}; it stayed above \\labval{tensile-test-synthetische-kurve}{holdthr} of the maximum for \\labval{tensile-test-synthetische-kurve}{hold} without interruption. The total extension at fracture was $A_t = $ \\labval{tensile-test-synthetische-kurve}{At}, the percentage elongation after fracture without the elastic part $A = $ \\labval{tensile-test-synthetische-kurve}{A}. Compared with the reference material EN AW-5052-H38 ($R_m = $ \\labval{tensile-test-synthetische-kurve}{refRm} \\cite{mat-en-aw-5052-h38}), the tensile strength deviates by \\labval{tensile-test-synthetische-kurve}{refdRm}. Agreement in $R_m$ alone does not identify the material. The apparent modulus of \\labval{tensile-test-synthetische-kurve}{E} is not a material property. The proof strength was \\labval{tensile-test-synthetische-kurve}{Rp02} and $R_t$ was \\labval{tensile-test-synthetische-kurve}{Rt05}. The strain hardening exponent was $n = $ \\labval{tensile-test-synthetische-kurve}{nhard}."
    ],
    "type": "tex"
   },
   "text-methodik.tex": {
    "lines": [
-    "The dataset ``Synthetische Kurve'' (version 1) \\cite{data-tensile-test-synthetische-kurve} of a specimen Manuell, b = --, Dicke -- was evaluated, with the columns Spannung [MPa] and Dehnung [\\%]. The time axis of the evaluation was calculated from the travelled displacement and the test speed \\labval{tensile-test-synthetische-kurve}{v}, so strain and modulus follow the measured displacement. Stress refers to the initial cross-section $A_0 = $\\labval{tensile-test-synthetische-kurve}{A0}. The linear section was found by growing a window from the point of steepest slope, one data point at a time to the left and to the right, as long as all points of the window deviate from their regression line by less than \\labval{tensile-test-synthetische-kurve}{tol}; the search stops when neither side can grow (a greedy search, not necessarily the longest such window). Yield onset is the first point after this window and before the maximum that deviates from the extended line by more than \\labval{tensile-test-synthetische-kurve}{thr} of the maximum. This threshold is a convention, not a proof stress $R_{p0.2}$. The hold time is the duration of the contiguous section around the maximum in which the load stays at or above \\labval{tensile-test-synthetische-kurve}{holdthr} of the maximum. Strain was counted from the foot point of the regression line. The percentage elongation after fracture $A$ and the plastic extension at maximum force $A_g$ were obtained as in the extensometer method \\cite{iso6892-1} from the total extensions under load $A_t$ and $A_{gt}$, minus the elastic part (stress divided by the slope of the linear section of the same curve). The measurement was compared with the 17 materials of the group Aluminium; their stress--strain curves are idealised from $R_{p0.2}$, $R_m$, $A$ and $E$ (elastic with $E$, then the Ramberg--Osgood relation~\\cite{ramberg-osgood-1943} through $R_{p0.2}$ and $R_m$ at $0.55\\,A$, then a linear drop of 7\\,\\% to $A$; without $R_{p0.2}$ elastic up to $R_m$). They are for orientation only and are not measured curves (property values from~\\cite{mat-en-aw-1050a-weich,mat-en-aw-8011a-o-folie,mat-en-aw-1050a-h14,mat-en-aw-3003-h14,mat-en-aw-6060-t6,mat-en-aw-5754-o-h111,mat-en-aw-5052-h32,mat-en-aw-5754-h22,mat-en-aw-5052-h38,mat-en-aw-5086-h116-h32,mat-en-aw-5083-o-h111,mat-en-aw-6061-t6,mat-en-aw-6082-t6,mat-en-aw-7020-t6,mat-en-aw-2017a-t4,mat-en-aw-2024-t3,mat-en-aw-7075-t6}). Candidates are ranked first by status and, within the same status, by the deviation in $R_m$ relative to the material value; the ratio of maximum to yield onset only lowers the status, because the yield onset is a threshold, not $R_{p0.2}$. The reference material is EN AW-5052-H38, with nominal values from~\\cite{mat-en-aw-5052-h38}; these values are not measured. The analysis used Folio Lab, Tensile test module, version <version>~\\cite{folio-lab-zugversuch}."
+    "The dataset ``Synthetische Kurve'' (version 1) \\cite{data-tensile-test-synthetische-kurve} of a specimen Manual was evaluated, with the columns Spannung [MPa] and Dehnung [\\%]. The time axis of the evaluation was calculated from the travelled displacement and the test speed \\labval{tensile-test-synthetische-kurve}{v}, so strain and modulus follow the measured displacement. Stress refers to the initial cross-section $A_0 = $\\labval{tensile-test-synthetische-kurve}{A0}. The linear section was found by growing a window from the point of steepest slope, one data point at a time to the left and to the right, as long as all points of the window deviate from their regression line by less than \\labval{tensile-test-synthetische-kurve}{tol}; the search stops when neither side can grow (a greedy search, not necessarily the longest such window). Yield onset is the first point after this window and before the maximum that deviates from the extended line by more than \\labval{tensile-test-synthetische-kurve}{thr} of the maximum. This threshold is a convention, not a proof stress $R_{p0.2}$. The hold time is the duration of the contiguous section around the maximum in which the load stays at or above \\labval{tensile-test-synthetische-kurve}{holdthr} of the maximum. Strain was counted from the foot point of the regression line. The percentage elongation after fracture $A$ and the plastic extension at maximum force $A_g$ were obtained as in the extensometer method \\cite{iso6892-1} from the total extensions under load $A_t$ and $A_{gt}$, minus the elastic part (stress divided by the slope of the linear section of the same curve). The measurement was compared with the 17 materials of the group Aluminium; their stress--strain curves are idealised from $R_{p0.2}$, $R_m$, $A$ and $E$ (elastic with $E$, then the Ramberg--Osgood relation~\\cite{ramberg-osgood-1943} through $R_{p0.2}$ and $R_m$ at $0.55\\,A$, then a linear drop of 7\\,\\% to $A$; without $R_{p0.2}$ elastic up to $R_m$). They are for orientation only and are not measured curves (property values from~\\cite{mat-en-aw-1050a-weich,mat-en-aw-8011a-o-folie,mat-en-aw-1050a-h14,mat-en-aw-3003-h14,mat-en-aw-6060-t6,mat-en-aw-5754-o-h111,mat-en-aw-5052-h32,mat-en-aw-5754-h22,mat-en-aw-5052-h38,mat-en-aw-5086-h116-h32,mat-en-aw-5083-o-h111,mat-en-aw-6061-t6,mat-en-aw-6082-t6,mat-en-aw-7020-t6,mat-en-aw-2017a-t4,mat-en-aw-2024-t3,mat-en-aw-7075-t6}). Candidates are ranked first by status and, within the same status, by the deviation in $R_m$ relative to the material value; the ratio $R_m/R_{p0.2}$ of the measurement only lowers the status when it differs from that of the material. The reference material is EN AW-5052-H38, with nominal values from~\\cite{mat-en-aw-5052-h38}; these values are not measured. The proof strength is the stress at the first intersection of the curve with the line parallel to the regression line at an offset of 0.2\\,\\% strain, $R_t$ the stress at 0.5\\,\\% total strain~\\cite{iso6892-1}. The strain is the extension measured on the specimen, counted from the foot point of the regression line; the description of the procedure was not checked against the original of the standard. True stress $\\sigma(1+\\varepsilon)$ and true strain $\\ln(1+\\varepsilon)$ are valid only up to the maximum force (uniform elongation). The strain hardening exponent $n$ is the slope of $\\ln\\sigma_t$ against $\\ln\\varepsilon_{t,pl}$ over the true plastic strain range 5.0 to 8.4\\,\\%~\\cite{iso10275}; the range is a choice of the evaluation, the procedure was not checked against the original of the standard. The analysis used Folio Lab, Tensile test module, version <version>~\\cite{folio-lab-zugversuch}."
    ],
    "type": "tex"
   },
@@ -493,6 +555,11 @@
     "\\labset{tensile-test-synthetische-kurve}{At}{12.00\\,\\%}% Total extension at fracture $A_t$",
     "\\labset{tensile-test-synthetische-kurve}{A}{11.83\\,\\%}% Percentage elongation after fracture $A$ ($A_t$ minus elastic part)",
     "\\labset{tensile-test-synthetische-kurve}{E}{70.0\\,GPa}% Elastic modulus (apparent)",
+    "\\labset{tensile-test-synthetische-kurve}{Rp02}{108\\,MPa}% Proof strength $R_{p0.2}$",
+    "\\labset{tensile-test-synthetische-kurve}{Rt05}{111\\,MPa}% Total-strain strength $R_{t0.5}$",
+    "\\labset{tensile-test-synthetische-kurve}{nhard}{0.096}% Strain hardening exponent $n$",
+    "\\labset{tensile-test-synthetische-kurve}{sigt}{152\\,MPa}% True stress at maximum force",
+    "\\labset{tensile-test-synthetische-kurve}{epst}{8.60\\,\\%}% True strain at maximum force",
     "\\labset{tensile-test-synthetische-kurve}{A0}{0.2000\\,mm$^2$}% Cross-section $A_0$",
     "\\labset{tensile-test-synthetische-kurve}{L0}{10.0\\,mm}% Gauge length $L_0$",
     "\\labset{tensile-test-synthetische-kurve}{v}{1.00\\,mm/min}% Test speed",
@@ -538,6 +605,11 @@
    "key": "iso6892-1",
    "kind": "citation",
    "title": "ISO 6892-1: Metallic materials -- Tensile testing -- Part 1: Method of test at room temperature"
+  },
+  {
+   "key": "iso10275",
+   "kind": "citation",
+   "title": "ISO 10275 Metallic materials -- Sheet and strip -- Determination of tensile strain hardening exponent"
   },
   {
    "key": "mat-en-aw-5052-h38",
@@ -796,19 +868,6 @@
    "width": "0.9"
   },
   {
-   "caption": "Specimen geometry: Manuell, b = --, Dicke --.",
-   "cites": [],
-   "file": "fig/probe.pdf",
-   "id": "probe",
-   "kind": "figure",
-   "label": "fig:tensile-test-synthetische-kurve-probe",
-   "needs": {
-    "steps": []
-   },
-   "preview": "fig/probe.png",
-   "width": "0.6"
-  },
-  {
    "caption": "Key values of measurement Synthetische Kurve.",
    "cites": [],
    "file": "kennwerte.tex",
@@ -820,7 +879,9 @@
      "linear",
      "haltezeit",
      "dehnung",
-     "modul"
+     "modul",
+     "dehngrenze",
+     "verfestigung"
     ]
    },
    "notes": ""
@@ -1025,6 +1086,38 @@
      "title": "The reference material is EN AW-5052-H38, with …"
     },
     {
+     "file": "methods/s14.tex",
+     "id": "s14",
+     "of": "dehngrenze",
+     "par": 0,
+     "short": false,
+     "title": "The proof strength is the stress at …"
+    },
+    {
+     "file": "methods/s15.tex",
+     "id": "s15",
+     "of": "dehngrenze",
+     "par": 0,
+     "short": false,
+     "title": "The strain is the extension measured on …"
+    },
+    {
+     "file": "methods/s16.tex",
+     "id": "s16",
+     "of": "verfestigung",
+     "par": 0,
+     "short": false,
+     "title": "True stress (1+) and true strain (1+) …"
+    },
+    {
+     "file": "methods/s17.tex",
+     "id": "s17",
+     "of": "verfestigung",
+     "par": 0,
+     "short": false,
+     "title": "The strain hardening exponent n is the …"
+    },
+    {
      "file": "methods/software.tex",
      "id": "software",
      "par": 0,
@@ -1115,6 +1208,26 @@
     [
      "E",
      "70.0 GPa"
+    ],
+    [
+     "Rp02",
+     "108 MPa"
+    ],
+    [
+     "Rt05",
+     "111 MPa"
+    ],
+    [
+     "nhard",
+     "0.096"
+    ],
+    [
+     "sigt",
+     "152 MPa"
+    ],
+    [
+     "epst",
+     "8.60 %"
     ],
     [
      "A0",

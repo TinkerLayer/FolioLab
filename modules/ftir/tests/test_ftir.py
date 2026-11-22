@@ -625,7 +625,7 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(charts_tag(e, os_), "Open Specy/RRUFF")
 
     def test_tex_escaping_of_formulas(self):
-        self.assertEqual(bundle.tx("CO₃²⁻"), r"CO$_{3}$$^{2-}$")
+        self.assertEqual(bundle.tx("CO₃²⁻"), r"CO$_3^{2-}$")          # the shared text function (labbundle.tx)
         self.assertIn(r"\equiv", bundle.tx("C≡N"))
         self.assertIn(r"\%", bundle.tx("50 %"))
 
@@ -752,6 +752,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(code, 200, j)
         code, j = self.post("/api/equations/save", {"item": {"sym": "area", "expr": "1"}})
         self.assertEqual(code, 400)
+        code, j = self.post("/api/equations/save", {"item": {"sym": "bad1", "expr": "area(1, 2) +* ("}})    # Schreibfehler
+        self.assertEqual(code, 400)
+        self.assertIn("nicht lesbar", j["error"])
         st = {"pipeline": [{"op": "to_abs"}], "bands": [{"name": "C=O", "lo": 1650, "hi": 1850}, {"name": "CH2", "lo": 1420, "hi": 1500}],
               "equations": eq}
         code, a = self.post("/api/analyse", {"id": sid, **st})

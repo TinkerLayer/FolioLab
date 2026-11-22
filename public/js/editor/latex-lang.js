@@ -191,7 +191,7 @@ const REF_CMDS = /^(ref|eqref|cref|Cref|autoref|pageref|nameref|vref|Vref|labelc
 const CITE_CMDS = /^(cite|citep|citet|citealp|citealt|citeauthor|citeyear|autocite|parencite|textcite|footcite|smartcite|supercite|fullcite|nocite|Autocite|Textcite|Parencite|Cite|citetitle|Citeauthor|Citet|Citep|footfullcite)$/;
 const IMG_EXT = /\.(png|jpe?g|pdf|eps|gif|bmp|svg|webp|tiff?)$/i;
 
-export function registerLatex(monaco, getSymbols) {
+export function registerLatex(monaco, getSymbols, pinFigure = () => false) {
   monaco.languages.register({ id: 'latex', extensions: ['.tex', '.sty', '.cls', '.ltx', '.dtx', '.tikz', '.pgf'] });
   monaco.languages.register({ id: 'bibtex', extensions: ['.bib'] });
 
@@ -292,6 +292,10 @@ export function registerLatex(monaco, getSymbols) {
   // ----- completions
   const kinds = monaco.languages.CompletionItemKind;
   const snippetRule = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+  // a typed figure stays under its heading too; accepting it adds the float package
+  const envSnippet = (name, snip) => (name === 'figure' && pinFigure()
+    ? { snip: snip.replace('[htbp]', '[H]'), extra: { command: { id: 'folio.loadFloat', title: 'float' } } }
+    : { snip, extra: {} });
 
   monaco.languages.registerCompletionItemProvider('latex', {
     triggerCharacters: ['\\', '{', ',', '/'],
@@ -318,7 +322,8 @@ export function registerLatex(monaco, getSymbols) {
             ? new monaco.Range(position.lineNumber, range.startColumn, position.lineNumber, position.column + 1)
             : range;
           return {
-            suggestions: ENVIRONMENTS.map(([name, snip]) => {
+            suggestions: ENVIRONMENTS.map(([name, text]) => {
+              const { snip, extra } = envSnippet(name, text);
               // Snippet already contains \begin{name}; we are inside "\begin{", so drop that prefix.
               const body = snip.replace(/^\\begin\{[^}]*\}/, '');
               return {
@@ -328,6 +333,7 @@ export function registerLatex(monaco, getSymbols) {
                 insertText: name.replace(/\*/g, '\\*') + '}' + body,
                 insertTextRules: snippetRule,
                 range: endRange,
+                ...extra,
               };
             }),
           };
@@ -403,7 +409,8 @@ export function registerLatex(monaco, getSymbols) {
           items.push({ label: '\\' + c.name, kind: kinds.Variable, detail: 'defined in project', insertText: c.name + args, insertTextRules: snippetRule, filterText: c.name, range });
         }
         // Environment shortcuts: typing \fig... offers the whole figure environment
-        for (const [name, snip] of ENVIRONMENTS) {
+        for (const [name, text] of ENVIRONMENTS) {
+          const { snip, extra } = envSnippet(name, text);
           items.push({
             label: `\\begin{${name}}`,
             kind: kinds.Snippet,
@@ -413,6 +420,7 @@ export function registerLatex(monaco, getSymbols) {
             filterText: 'begin' + name,
             sortText: 'z' + name,
             range,
+            ...extra,
           });
         }
         return { suggestions: items };

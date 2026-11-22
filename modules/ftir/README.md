@@ -84,11 +84,31 @@ shared data points is correlated; arguments count as exact). Tables show `± U`;
 click opens the budget. Shared values and peak tables carry `u`. In the report: `\labval{<id>-pm|-u|-U}`, budget
 tables, a summary table and a methods sentence.
 
+**Replicates.** Tick *The spectra are replicates of the same sample* in the same fold (two or more spectra with the
+same band ranges and ratios): the module gives the mean of band areas, heights, positions and ratios with the
+expanded uncertainty from the scatter (type A, s/√n with n − 1 degrees of freedom; where every spectrum has a budget,
+their mean standard uncertainty is added as type B). With the tick set, a comparison report gets the table
+`unsicherheit-wiederholungen` and a methods sentence (route `/api/uncert/replicates`).
+
+## Band fitting
+
+Under **Bands → Band fitting** (fold): overlapping bands in a range are fitted as a sum of Gaussian, Lorentzian or pseudo-Voigt
+profiles on a linear baseline (`ftir/fit.py`, Levenberg-Marquardt, NumPy only; drag a range with tool R and choose *Fit bands in this
+range*). Transmittance and reflectance are converted to absorbance first. Per band: position, FWHM, height and area with standard
+uncertainties from the covariance matrix s²(JᵀJ)⁻¹; they describe the scatter of the data around the model, not the choice of the
+model, and are large for strongly overlapping bands (a parameter at its limit is marked). Start positions can be given; otherwise the
+strongest peaks of the range are used (bands that merge into one maximum need start positions). Fits are stored with the spectrum
+(`state["fits"]`) and reach the report as figure, table, `\labval` values and a methods sentence (Marquardt 1963, details not checked
+against the original). The pseudo-Voigt profile is a numerical mixture of Lorentz and Gauss, not the exact Voigt convolution.
+
+The mixture analysis adds a note to a fit when the fit is weak (HQI below 80) or when a smoothed residual above 15 % of the
+spectrum's range shows a band the references leave unexplained; both limits are rules of thumb of this module, not from a standard.
+
 ## Workflow
 
 1. **Open FTIR from its card on the hub start page.** Drag files in or use *File (Datei) ▸ Öffnen …* (open;
    several files, shown as tabs at the top). Supported: JCAMP-DX (`.jdx`, `.dx`; AFFN and compressed
-   SQZ/DIF/DUP, multiple blocks), Thermo OMNIC (`.spa`), GRAMS/Galactic (`.spc`, new format, also several
+   SQZ/DIF/DUP, multiple blocks, NTUPLES pages as separate spectra; a file with only a PEAK TABLE is refused with a clear message), Thermo OMNIC (`.spa`), GRAMS/Galactic (`.spc`, new format, also several
    spectra), Agilent MicroLab (`.fir`, Cary 630 / 4300 Handheld: SPC with resolution, SampleID and source file),
    Bruker OPUS (`.0`, `.1`, …; not yet checked, see Limitations) and text/CSV (comma, semicolon, tab, space;
    decimal comma; several y columns = several spectra; wavelength in µm/nm is converted). Units stated in the file
@@ -181,6 +201,11 @@ carbonyl, C–H/O–H). **Ctrl+O** (Strg+O) opens, **Ctrl+Z/Y** (Strg+Z/Y) undoe
   than signal there. Bands need a prominence ≥ 10 × noise (the usual limit of quantification); in noisy regions,
   no bands are set automatically, and the search leaves these regions empty (they count neither for baseline and
   normalisation nor for the comparison; can be switched off).
+* **Baseline on transmittance and reflectance** is multiplicative (Beer-Lambert): the baseline is fitted on the
+  absorbance −log₁₀(T/100) and the spectrum is divided by it (`100 · y / baseline`), so the baseline ends up at 100 %.
+  (Versions up to 1.7 subtracted it in percent, which understated a band on a sloped baseline by about a quarter.)
+  A comparison report describes the processing, reading notes (guessed or chosen units) and band parameters of every
+  spectrum, or names the spectra that were treated alike.
 * **ALS baseline** after Eilers & Boelens (2005) with an own solver; log λ refers to 1 cm⁻¹ point spacing and is
   converted with (1 cm⁻¹/Δν̃)⁴, so the same setting gives the same baseline on any grid (per data point as up to
   1.4 is selectable). **Savitzky-Golay** via least-squares coefficients, no SciPy dependency.

@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from labnum import moving_mean, savgol, sg_coeffs, trapezoid  # noqa: F401  (Namen bleiben hier erreichbar)
+
 from .readers import Spectrum
 
 
@@ -88,34 +90,7 @@ class Proc:
 
 
 # ----------------------------------------------------------------------------- Numerik
-def sg_coeffs(window: int, order: int, deriv: int = 0) -> np.ndarray:
-    window = max(3, int(window) | 1)
-    order = min(int(order), window - 1)
-    k = window // 2
-    A = np.vander(np.arange(-k, k + 1, dtype=float), order + 1, increasing=True)
-    c = np.linalg.pinv(A)[deriv] * math.factorial(deriv)
-    return c[::-1]
-
-
-def savgol(y: np.ndarray, window: int, order: int, deriv: int = 0, dx: float = 1.0) -> np.ndarray:
-    window = max(3, int(window) | 1)
-    if window > len(y):
-        window = len(y) if len(y) % 2 else len(y) - 1
-    order = min(int(order), window - 1)
-    k = window // 2
-    c = sg_coeffs(window, order, deriv)
-    yp = np.concatenate([2 * y[0] - y[k:0:-1], y, 2 * y[-1] - y[-2:-k - 2:-1]])   # Punktspiegelung am Rand
-    out = np.convolve(yp, c, mode="valid")
-    return out / (dx ** deriv) if deriv else out
-
-
-def moving_mean(y: np.ndarray, window: int) -> np.ndarray:
-    window = max(1, int(window) | 1)
-    k = window // 2
-    yp = np.concatenate([np.full(k, y[0]), y, np.full(k, y[-1])])
-    return np.convolve(yp, np.ones(window) / window, mode="valid")
-
-
+# Savitzky-Golay, gleitender Mittelwert: gemeinsamer Code (labnum), Randbehandlung "mirror" (Punktspiegelung)
 def rubberband(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Untere konvexe Hülle (Andrew's monotone chain), linear verbunden."""
     pts = []
@@ -280,37 +255,44 @@ def baseline_of(x, y, st) -> np.ndarray:
 
 # ----------------------------------------------------------------------------- Schritte
 def describe_step(st: dict, lang: str = "de") -> str:
+    """One processing step as text in the language of the page or the report."""
+    en = lang == "en"
+    T = (lambda de, e: e if en else de)
     op = st.get("op")
     d = OPS.get(op, {})
-    name = d.get("de" if lang == "de" else "en", op)
+    name = d.get("en" if en else "de", op)
     if op == "cut":
         return f"{name}: {st.get('lo')}–{st.get('hi')} cm⁻¹"
     if op == "interp":
         return f"{name}: {st.get('step')} cm⁻¹"
     if op == "smooth":
-        return f"{name}: {'Savitzky-Golay' if st.get('method', 'sg') == 'sg' else 'Mittelwert'}, {st.get('points', 9)} Punkte" + \
-            (f", Grad {st.get('order', 2)}" if st.get("method", "sg") == "sg" else "")
+        sg = st.get("method", "sg") == "sg"
+        return f"{name}: {'Savitzky-Golay' if sg else T('Mittelwert', 'moving mean')}, {st.get('points', 9)} " + T("Punkte", "points") + \
+            ((T(", Grad ", ", degree ") + str(st.get("order", 2))) if sg else "")
     if op == "baseline":
         m = st.get("method", "rubber")
-        lref = "je Punkt" if st.get("lam_ref", "cm1") == "point" else "für 1 cm⁻¹ Punktabstand"
-        extra = {"rubber": "Gummiband", "als": f"ALS, log λ = {st.get('lam', 6)} ({lref}), p = {st.get('p', 0.01)}",
-                 "poly": f"Polynom Grad {st.get('deg', 3)}", "points": f"{len(st.get('pts') or [])} Stützpunkte"}.get(m, m)
+        lref = T("je Punkt", "per data point") if st.get("lam_ref", "cm1") == "point" else T("für 1 cm⁻¹ Punktabstand", "for 1 cm⁻¹ point spacing")
+        extra = {"rubber": T("Gummiband", "rubber band"), "als": f"ALS, log λ = {st.get('lam', 6)} ({lref}), p = {st.get('p', 0.01)}",
+                 "poly": T("Polynom Grad ", "polynomial degree ") + str(st.get("deg", 3)),
+                 "points": f"{len(st.get('pts') or [])} " + T("Stützpunkte", "anchor points")}.get(m, m)
         return f"{name}: {extra}"
     if op == "co2":
         rs = CO2_SETS.get(st.get("ranges", "narrow"), CO2_RANGES)
         return f"{name}: " + ", ".join(f"{hi:.0f}–{lo:.0f}" for hi, lo in rs) + " cm⁻¹"
     if op == "atr":
-        return f"{name}: Bezug {st.get('ref', 1000)} cm⁻¹"
+        return f"{name}: " + T("Bezug ", "reference ") + f"{st.get('ref', 1000)} cm⁻¹"
     if op == "normalize":
         mode = st.get("mode", "max")
-        return f"{name}: " + {"max": "Maximum", "minmax": "Min/Max", "vector": "Vektornorm", "area": "Fläche",
-                              "peak": f"Bande bei {st.get('at')} cm⁻¹"}.get(mode, mode)
+        return f"{name}: " + {"max": T("Maximum", "maximum"), "minmax": "Min/Max", "vector": T("Vektornorm", "vector norm"),
+                              "area": T("Fläche", "area"),
+                              "peak": T("Bande bei ", "band at ") + f"{st.get('at')} cm⁻¹"}.get(mode, mode)
     if op == "offset":
-        return f"{name}: " + ("Minimum auf 0" if st.get("mode", "min") == "min" else f"+{st.get('value')}")
+        return f"{name}: " + (T("Minimum auf 0", "minimum to 0") if st.get("mode", "min") == "min" else f"+{st.get('value')}")
     if op == "scale":
         return f"{name}: × {st.get('factor')}"
     if op == "deriv":
-        return f"{name}: {st.get('order', 1)}. Ordnung, {st.get('points', 11)} Punkte"
+        return f"{name}: " + (f"{st.get('order', 1)}. Ordnung, {st.get('points', 11)} Punkte" if not en else
+                              f"order {st.get('order', 1)}, {st.get('points', 11)} points")
     return name
 
 
@@ -400,12 +382,13 @@ def apply_step(sp: Spectrum, st: dict, i: int = 0, warn: list | None = None) -> 
             return sp.copy(y=moving_mean(y, n)), None
         return sp.copy(y=savgol(y, n, int(_num(st, "order", 2)))), None
     if op == "baseline":
-        valley = sp.yunit in ("T", "R")
-        yy = -y if valley else y
-        base = baseline_of(x, yy, st)
-        if valley:
-            base = -base
-            return sp.copy(y=y - base + 100.0), base               # Basislinie auf 100 %
+        if sp.yunit in ("T", "R"):
+            # Beer-Lambert: the baseline is multiplicative in T/R (additive in absorbance). Fit on A = -log10(y/100),
+            # divide in the T/R domain: y_corr = 100 * y / base_T, with base_T = 100 * 10^(-base_A).
+            base_a = baseline_of(x, to_absorbance(y, sp.yunit), st)
+            base_t = 100.0 * 10.0 ** (-base_a)
+            return sp.copy(y=100.0 * y / base_t), base_t           # baseline at 100 %
+        base = baseline_of(x, y, st)
         return sp.copy(y=y - base), base
     if op == "co2":
         sel = st.get("ranges", "narrow")
@@ -445,7 +428,7 @@ def apply_step(sp: Spectrum, st: dict, i: int = 0, warn: list | None = None) -> 
             d = float(np.linalg.norm(y))
             out = y / d if d else y
         elif mode == "area":
-            d = float(abs(np.trapezoid(y, x)) if hasattr(np, "trapezoid") else abs(np.trapz(y, x)))
+            d = abs(trapezoid(y, x))
             out = y / d if d else y
         else:
             if sp.yunit not in ABS_LIKE:

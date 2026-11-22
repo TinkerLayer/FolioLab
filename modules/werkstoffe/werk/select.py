@@ -7,16 +7,8 @@ nur auf Wunsch (berechnet, DFT).
 """
 from __future__ import annotations
 
-import math
-import sys
-from pathlib import Path
-
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-from labcalc import materials as M  # noqa: E402
-from labcalc import units as U  # noqa: E402
+from labcalc import materials as M
+from labcalc import units as U
 
 REFS = ["ashby"]
 
@@ -216,7 +208,3 @@ def compare(names: list[str], lang: str = "de") -> dict:
             cells.append(w)
         rows.append({"prop": k, "label": de if lang == "de" else en, "unit": unit, "cells": cells})
     return {"cards": cards, "rows": rows}
-
-
-def finite(x) -> bool:
-    return x is not None and isinstance(x, (int, float)) and math.isfinite(x)

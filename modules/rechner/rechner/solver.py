@@ -7,6 +7,7 @@ Variable dieser Art).
 from __future__ import annotations
 
 import ast
+import difflib
 import math
 import re
 
@@ -291,6 +292,8 @@ class Sheet:
         self.derived = {}         # (sym, kind) -> Known
         self.cards_out = []
         self.card_known = {}      # card id -> Known
+        self._field_msg, self._field_ref = {}, {}     # Feld der laufenden Karte: warum offen / welcher Name steht drin
+        self._field_deps = {}     # card id -> {(Herkunft, sym, kind)} der Namen in ihren Feldern
 
     # ---- Groessen des Benutzers
     def load_values(self):
@@ -383,8 +386,10 @@ class Sheet:
             msg = U.check_unit(var["kind"], unit)
             if msg:
                 raise E.CalcError(f"{R.plain(ast.Name(id=var['sym']))}: {msg}")
-            names = {k[0]: kn.si for k, kn in base.items()}
-            si = to_si(_num_expr(raw, names), unit, kind)
+            ref = self.field_ref(raw, var, unit, base, card_id)
+            if ref is not None:
+                return ref
+            si = to_si(_num_expr(raw), unit, kind)
             return Known(var["sym"], var["kind"], si, unit, "manual", rnd=_rnd_si(raw, unit, si)), "manual"
         bind = spec.get("bind") or "auto"
         if bind == "none":
@@ -422,6 +427,88 @@ class Sheet:
         if len(same_kind_vars) == 1 and len(cands) == 1 and var["kind"] != "number":
             return self._as(cands[0], var), "kind:" + cands[0].src
         return None, "missing"
+
+    def sheet_names(self, base):
+        """Alles, was auf diesem Blatt einen Namen hat: {Name: (si, dims oder None, Herkunft, sym, kind)}.
+        Reihenfolge wie bei „automatisch“: eigene Variablen vor Rechenzeilen vor Karten und abgeleiteten Werten."""
+        out = {}
+        for kn in base.values():
+            if not kn.src.startswith("user:"):
+                out[kn.sym] = (kn.si, U.ensure_kind(kn.kind).dims, kn.src, kn.sym, kn.kind)
+        for n, p in (self.state.get("page") or {}).items():
+            si = p.get("si")
+            if isinstance(si, (int, float)) and not isinstance(si, bool) and math.isfinite(si):
+                d = p.get("dims")
+                out[n] = (float(si), tuple(d) if d else None, "line:" + n, n, None)
+        for kn in self.user.values():
+            for n in (kn.sym, kn.name):
+                out[n] = (kn.si, U.ensure_kind(kn.kind).dims, kn.src, kn.sym, kn.kind)
+        return out
+
+    def field_ref(self, raw, var, unit, base, card_id):
+        """Feld einer Formelkarte mit einem Namen des Blatts oder einem Ausdruck daraus (`Masse_Probe`, `2*d`).
+        -> (Known oder None, Herkunft); None, wenn im Feld nur eine Zahl steht. Ein Wert mit Einheit bringt sie mit,
+        eine reine Zahl gilt in der Einheit des Felds. Passt der Name nicht, bleibt das Feld offen und sagt warum."""
+        de = (self.state.get("ui_lang") or self.lang) == "de"     # Meldung in der Sprache der Oberfläche
+        s = raw.replace(",", ".") if raw.count(",") == 1 and "(" not in raw else raw
+        try:
+            float(s)
+            return None
+        except ValueError:
+            pass
+        sym, kind = var["sym"], U.KINDS[var["kind"]]
+
+        def fail(msg):
+            self._field_msg[sym] = msg
+            return None, "missing"
+
+        table = self.sheet_names(base)
+        try:
+            if re.fullmatch(r"[^\W\d]\w*", s):                 # ein Name, auch λ oder lambda
+                node = ast.Name(id=E.norm_name(s))
+            elif re.fullmatch(r"[^\W\d]\w*(?: \w+)+", s) and E.norm_name(s) in table:   # „Masse Auto“ = Masse_Auto
+                node = ast.Name(id=E.norm_name(s))
+            else:
+                node = E.parse(s)
+        except E.CalcError:
+            return fail(f"„{raw}“ ist nicht lesbar" if de else f"Cannot read “{raw}”")
+        called = {id(n.func) for n in ast.walk(node) if isinstance(n, ast.Call)}
+        used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and id(n) not in called}
+        unknown = sorted(n for n in used if n not in table and n not in U.CONSTANTS and n not in ("pi", "e", "tau", "inf", "nan", "i", "j"))
+        if unknown:
+            n = E.plain_name(unknown[0])
+            near = difflib.get_close_matches(unknown[0], list(table), 1, 0.6)
+            hint = f" ({'meinten Sie' if de else 'did you mean'} {E.plain_name(near[0])}?)" if near else ""
+            return fail((f"„{n}“ steht nicht auf diesem Blatt" if de else f"“{n}” is not on this sheet") + hint)
+        here = {n: table[n] for n in used if n in table}
+        if any(x[2].startswith("card:") and x[2][5:] == card_id for x in here.values()):
+            return fail("Das ist das Ergebnis dieser Karte" if de else "That is this card's own result")
+        dims = {n: (x[1] if x[1] is not None else U.D0) for n, x in here.items()}
+        try:
+            d = E.dims_of(node, dims, strict=True)
+            with np.errstate(all="ignore"):
+                v = np.asarray(E.evaluate(node, E.Ctx(names={n: x[0] for n, x in here.items()})))
+        except (E.DimError, E.CalcError, ZeroDivisionError, OverflowError, ValueError) as e:
+            return fail(str(e))
+        if v.ndim or np.iscomplexobj(v) or not math.isfinite(float(v)):
+            return fail("Eine reelle Zahl erwartet" if de else "A real number is needed")
+        if d is None:
+            return fail("Einheit nicht bestimmbar" if de else "Cannot tell the unit")
+        v = float(v)
+        self._field_deps.setdefault(card_id, set()).update((x[2], x[3], x[4]) for x in here.values() if x[4])
+        single = isinstance(node, ast.Name) and node.id in here
+        plain = all(x[1] is None for x in here.values())       # nur Zahlen ohne Einheit
+        if U.deq(d, U.D0) and (plain or not U.deq(kind.dims, U.D0)):   # reine Zahl: gilt in der Einheit des Felds
+            si, own, shown = to_si(v, unit, kind), False, unit
+        elif U.deq(d, kind.dims):
+            si, own, shown = v, True, U.auto_unit(var["kind"], v)
+        else:
+            want, got = U.dims_text(kind.dims) or "1", U.dims_text(d) or "1"
+            return fail(f"Einheit passt nicht: {got}, gebraucht {want}" if de else f"Wrong unit: {got}, needs {want}")
+        src = here[node.id][2] if single else "manual"
+        self._field_ref[sym] = {"ref": raw, "ref_unit": own}
+        return Known(sym, var["kind"], si, shown, src, var["de"] if de else var["en"],
+                     name=node.id if single else None), src
 
     def page_known(self, name, var):
         """Wert einer Rechenzeile derselben Seite (state["page"]: {Name: {si, dims, line}}) für die Variable `var`;
@@ -470,7 +557,7 @@ class Sheet:
 
     def eval_card(self, card):
         cid = str(card.get("id"))
-        eq = L.BY_ID.get(card.get("eq"))
+        eq = L.eq_by_id(card.get("eq"))
         out = {"id": cid, "eq": card.get("eq")}
         if eq is None:
             out.update(status="error", error="Formel nicht gefunden")
@@ -481,14 +568,21 @@ class Sheet:
         if want and not eq.var(want):
             want = None
         resolved, src = {}, {}
+        self._field_msg, self._field_ref = {}, {}
+        self._field_deps.pop(cid, None)
         for v in eq.vars:
             kn, s = self.resolve(eq, v, specs.get(v["sym"], {}), base, cid)
             if kn is not None:
                 resolved[v["sym"]] = kn
             src[v["sym"]] = s
         missing = [v["sym"] for v in eq.vars if v["sym"] not in resolved]
+        bad = [m for m in missing if m in self._field_msg]    # ein Tippfehler im Feld wird nie stillschweigend „berechnet“
         if want:
             target = want
+            resolved.pop(target, None)
+        elif bad:
+            rest = [m for m in missing if m not in bad] or [v["sym"] for v in eq.vars if v["sym"] not in bad]
+            target = (eq.target if eq.target in rest else rest[0]) if rest else eq.target
             resolved.pop(target, None)
         elif len(missing) == 1:
             target = missing[0]
@@ -513,11 +607,19 @@ class Sheet:
                 opts = self.page_options(v)
                 if opts:
                     d["page"] = opts
+            if v["sym"] in self._field_msg and v["sym"] != want:
+                d["msg"] = self._field_msg[v["sym"]]
+            elif src.get(v["sym"]) == "missing" and v["sym"] != target and v["kind"] != "number":
+                opts = [u.name or u.sym for u in self.user.values() if u.kind == v["kind"]]    # v_0 oder v_f?
+                if opts:
+                    d["choices"] = list(dict.fromkeys(opts))
+            if v["sym"] != target:
+                d.update(self._field_ref.get(v["sym"], {}))
             if kn is not None and v["sym"] != target:
                 d.update(si=E._jnum(kn.si), value=E._jnum(to_unit(kn.si, kn.unit, U.KINDS[v["kind"]])), unit=kn.unit,
                          text=R.qty_html(to_unit(kn.si, kn.unit, U.KINDS[v["kind"]]), kn.unit, self.lang, 5))
             out["vars"].append(d)
-        sym_tex, sym_html = R.render(ast.Compare(left=eq.lhs, ops=[ast.Eq()], comparators=[eq.rhs]), lang=self.lang)
+        sym_tex, sym_html = R.render(ast.Compare(left=eq.show_lhs, ops=[ast.Eq()], comparators=[eq.show_rhs]), lang=self.lang)
         out["eq_tex"], out["eq_html"] = sym_tex, sym_html
         if target is None:
             # alles gegeben: Probe
@@ -658,6 +760,8 @@ class Sheet:
             for v in o.get("vars") or []:
                 if v.get("src") not in (None, "target", "missing"):
                     deps |= self._cards_behind(v["src"], v["sym"], v["kind"])
+            for s, sym, kind in self._field_deps.get(o["id"], ()):      # Namen in einem Feld, auch in Ausdrücken
+                deps |= self._cards_behind(s, sym, kind)
             g[o["id"]] = deps
         return g
 
@@ -686,20 +790,13 @@ def eval_sheet(state):
 
 # ----------------------------------------------------------------------------- Gesuchte Groesse
 def goal(state, sym=None, kind=None, limit=30):
-    """Welche Formeln liefern die gesuchte Groesse, und welche Werte fehlen dafuer?"""
-    sh = Sheet(state)
-    sh.load_values()
-    if state.get("derive", True):
-        sh.derive()
-    for c in state.get("cards", []):
-        try:
-            _, kn = sh.eval_card(c)
-            if kn is not None:
-                sh.card_known[str(c.get("id"))] = kn
-        except (E.CalcError, U.UnitError, ValueError):
-            pass
+    """Welche Formeln liefern die gesuchte Groesse, und welche Werte fehlen dafuer?
+
+    Mit ``state["page"]`` zählen auch die Rechenzeilen der Seite, genau wie in den Formelkarten."""
+    sh = Sheet(state).run()
     base = sh.known()
     sym = E.norm_name(sym) if sym else None
+    asked = sym
     lib_syms = {v["sym"] for e in L.EQUATIONS for v in e.vars}
     if sym and sym not in lib_syms:                    # eigener Name ("Geschwindigkeit") -> Rolle in den Formeln
         hit = next((kn for kn in sh.user.values() if kn.name == sym), None)
@@ -719,7 +816,8 @@ def goal(state, sym=None, kind=None, limit=30):
         user_kinds.setdefault(kd, []).append(s)
 
     def missing_of(eq, t):
-        return [v for v in eq.vars if v is not t and (v["sym"], v["kind"]) not in have]
+        return [v for v in eq.vars if v is not t and (v["sym"], v["kind"]) not in have
+                and sh.page_known(v["sym"], v) is None]
 
     def producers(v, skip):
         res = []
@@ -748,8 +846,9 @@ def goal(state, sym=None, kind=None, limit=30):
             miss = []
             for v in m:
                 d = _vd(v, sh.lang)
-                if v["kind"] in user_kinds:
-                    d["hint"] = [s for s in user_kinds[v["kind"]]]
+                hint = list(dict.fromkeys([*user_kinds.get(v["kind"], []), *sh.page_options(v)]))
+                if hint:                                   # gleiche Art unter anderem Namen, auch aus Rechenzeilen
+                    d["hint"] = hint
                 if len(m) <= 3:
                     d["via"] = producers(v, eq)
                 miss.append(d)
@@ -758,6 +857,11 @@ def goal(state, sym=None, kind=None, limit=30):
                          "missing": miss, "html": eq.to_dict()["html"]})
     rows.sort(key=lambda r: (not r["exact"], len(r["missing"]), not r["auto"]))
     known_now = base.get((sym, kind)) if sym and kind else None
+    if sym and kind in U.KINDS and (known_now is None or not known_now.src.startswith("user:")):
+        var = next((v for e in L.EQUATIONS for v in e.vars if v["sym"] == sym and v["kind"] == kind),
+                   {"sym": sym, "kind": kind, "de": "", "en": ""})      # Vorrang wie in der Karte: Zeile vor Karte
+        line = next((k for k in (sh.page_known(n, var) for n in dict.fromkeys((asked, sym))) if k is not None), None)
+        known_now = line or known_now
     return {"sym": sym, "kind": kind, "rows": rows[:limit], "total": len(rows),
             "known": known_now.to_dict(sh.lang) if known_now else None}
 
@@ -775,7 +879,7 @@ def card_curve(state, card_id, xvar, x0, x1, n=200, log=False):
     out = next((o for o in sh.cards_out if o.get("id") == str(card_id)), None)
     if card is None or out is None or out.get("status") != "ok":
         raise E.CalcError("Die Formelkarte hat noch kein Ergebnis")
-    eq = L.BY_ID[card["eq"]]
+    eq = L.eq_by_id(card["eq"])
     target = out["result"]["sym"]
     if xvar == target or not eq.var(xvar):
         raise E.CalcError("x-Variable muss eine der gegebenen Grössen sein")

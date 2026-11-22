@@ -176,7 +176,7 @@ class ServerOwnTest(unittest.TestCase):
         j = self.call("/api/own/save", {"item": own_item(curve=CURVE)})
         self.assertNotIn("error", j)
         oid = j["item"]["id"]
-        self.assertTrue((self.tmp / "eigene_werkstoffe.json").exists())
+        self.assertTrue((self.tmp / "suite" / "bibliothek.json").exists())
         self.assertIn("Eigene Werkstoffe", j["meta"]["groups"])
         self.assertTrue(any(a["name"] == "Testlegierung X" and a["own"] for a in j["meta"]["alloys"]))
         env = self.call("/api/envelope?group=Eigene%20Werkstoffe")

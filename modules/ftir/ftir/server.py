@@ -10,19 +10,14 @@ from __future__ import annotations
 import argparse
 import base64
 import csv
+import io
 import json
-import math
-import os
-import re
 import sys
 import threading
-import traceback
 import uuid
-import webbrowser
 from collections import OrderedDict
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import unquote
 
 import numpy as np
 
@@ -31,8 +26,11 @@ if _SDK.is_dir() and str(_SDK) not in sys.path:
     sys.path.insert(0, str(_SDK))
 
 import labcite  # noqa: E402
+import labfs  # noqa: E402
+import labserve  # noqa: E402
+import labunc  # noqa: E402
 from labproject import EnvError, ModuleEnvs  # noqa: E402
-from labuser import JsonStore  # noqa: E402
+import lablib  # noqa: E402
 
 from . import __version__  # noqa: E402
 from . import charts as C
@@ -45,11 +43,12 @@ from . import search as SR
 from . import uncert as UC
 from .analysis import FUNCTIONS_DOC, arr, run
 from .library import GRID, MODEL_ID, Libraries, prep
-from .readers import XUNIT_CHOICES, YUNIT_CHOICES, YUNITS, ReadError, Spectrum, load_bytes, to_csv, to_jcamp
+from . import messages as MSG
+from .readers import (XUNIT_CHOICES, XUNIT_EN, YUNIT_CHOICES, YUNIT_EN, YUNITS, ReadError, Spectrum, load_bytes, to_csv,
+                      to_jcamp)
 
 STATIC = Path(__file__).resolve().parent / "static"
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 MAX_FILE = 200 * 1024 * 1024
 
 
@@ -65,30 +64,30 @@ class State:
         self.lock = threading.Lock()
         self.out_root = out_root
         self.libs = Libraries(out_root / "bibliotheken")
-        self.eqs = JsonStore(out_root / "eigene_gleichungen.json", kind="folio-gleichungen/1")
+        self.eqs = lablib.view(out_root, "equation", "ftir", out_root / "eigene_gleichungen.json", "folio-gleichungen/1")
         self.envs = ModuleEnvs(out_root, "ftir")                         # A2: Umgebungen im aktiven Projekt
+        self.reload_errors: list[str] = []                               # Einträge, die beim Wiederherstellen fehlschlugen
+        self.sync_error: str | None = None                               # Fehler der gemeinsamen Bibliothek (Sammelfenster)
+        self.own_error: str | None = None                                # Fehler der eigenen Messmittel
 
 
 STATE: State | None = None
 
 
-def clean(o):
-    if isinstance(o, dict):
-        return {str(k): clean(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [clean(v) for v in o]
-    if isinstance(o, np.ndarray):
-        if o.dtype.kind == "f":
-            o = np.round(o.astype(float), 6)
-        return clean(o.tolist())
-    if isinstance(o, np.integer):
-        return int(o)
-    if isinstance(o, (float, np.floating)):
-        f = float(o)
-        return f if math.isfinite(f) else None
-    if isinstance(o, np.bool_):
-        return bool(o)
-    return o
+def _on_library(lib):
+    """Eigene IR-Banden in die Korrelationstabelle (Gruppenbewertung, Bandenzuordnung)."""
+    import labentry as LE
+    from labcalc import irbands as IRB
+    IRB.set_own(LE.rows_of(LE.irband_row, lib.items("irband")))
+
+
+lablib.on_sync(_on_library)
+
+
+def sync_library():
+    """Änderungen aus dem Sammelfenster übernehmen: Banden, Einheiten, Konstanten. Ein Fehler wird gemerkt (meta)."""
+    if STATE is not None:
+        STATE.sync_error = lablib.sync_quiet(STATE.out_root)
 
 
 def item(iid) -> Item:
@@ -245,19 +244,19 @@ def ds_refresh(req) -> dict:
 
 
 def reload_env() -> list[dict]:
-    """Spektren der aktiven Umgebung neu einlesen (nach Neustart oder Wechsel); IDs bleiben gleich."""
+    """Spektren der aktiven Umgebung neu einlesen (nach Neustart oder Wechsel); IDs bleiben gleich. Was sich nicht
+    einlesen lässt, steht in STATE.reload_errors (und in der Antwort von /api/env/*), statt stumm zu fehlen."""
     with STATE.lock:
         STATE.items.clear()
         STATE.cache.clear()
-    out = []
-    for iid, raw, fname, idx, name, extra in STATE.envs.stored():
-        try:
-            sp = load_bytes(raw, fname, extra.get("read") or None)[idx]
-        except (ReadError, IndexError, ValueError):
-            continue
+
+    def loader(iid, raw, fname, idx, name, extra):
+        sp = load_bytes(raw, fname, extra.get("read") or None)[idx]
         if name:
             sp.name = name
-        out.append(add_item(sp, raw, fname, idx, iid))
+        return add_item(sp, raw, fname, idx, iid)
+
+    out, STATE.reload_errors = STATE.envs.reload(loader)
     return out
 
 
@@ -291,7 +290,10 @@ def env_bundle(stored, report: dict, lang: str) -> dict:
     if not labelled:
         raise EnvError("Kein Spektrum dieser Umgebung im Berichtsstand")
     request = {"items": req_items, "lang": lang, "include": report.get("include") or {},
-               "title": report.get("title") or None, "slug": None}
+               "title": report.get("title") or None, "slug": None,
+               **({"device": report["device"]} if report.get("device") else {})}
+    if report.get("unc_replicates"):
+        request["unc_replicates"] = True
     if any(UC.active(s) for _r, _f, _i, s in labelled):
         own_instruments()
     return B.build(labelled, request, lang=lang, include=request["include"], title=request["title"])
@@ -304,16 +306,29 @@ def load_file(data: bytes, name: str, opts: dict | None = None) -> list[dict]:
 
 def state_of(req) -> dict:
     return {k: req.get(k) for k in ("pipeline", "peaks", "bands", "ratios", "groups", "search", "mixture", "equations",
-                                    "ext_values", "unc", "unc_noise", "unc_method")}
+                                    "ext_values", "unc", "unc_noise", "unc_method", "fits")}
 
 
 def own_instruments():
     """Eigene Messmittel der Suite für labcalc.uncertainty bekannt machen (vor jeder Auswertung mit Unsicherheit)."""
-    try:
-        import labunc
-        labunc.load_own(STATE.envs)
-    except Exception:  # noqa: BLE001 – ohne Projekt nur die eingebauten Messmittel
-        pass
+    STATE.own_error = labunc.ensure_own(STATE.envs)
+
+
+def _lang(req) -> str:
+    return "en" if isinstance(req, dict) and req.get("lang") == "en" else "de"
+
+
+def replicates_payload(req) -> dict:
+    """Mean +/- U of band areas, heights, positions and ratios over the spectra named in req["items"] [{id, state}]."""
+    items = req.get("items") or []
+    if len(items) < 2:
+        raise PR.OpError("Bitte mindestens zwei Spektren wählen.")
+    lang = req.get("lang") if req.get("lang") in ("de", "en") else "de"
+    states = [state_of(dict(x.get("state") or {}, id=x.get("id"))) for x in items]
+    if any(UC.active(s) for s in states):
+        own_instruments()
+    analyses = [run(item(x.get("id")).sp, st, lang) for x, st in zip(items, states)]
+    return UC.replicates(analyses, states[0], lang)
 
 
 def share_peaks(req) -> dict:
@@ -390,25 +405,33 @@ def query_of(req):
 def meta_payload() -> dict:
     return {
         "version": __version__,
-        "ops": PR.OPS,
+        "ops": MSG.ops_en(PR.OPS),
         "algos": {k: v[0] for k, v in SR.ALGOS.items()},
+        "algos_en": {k: v[1] for k, v in SR.ALGOS.items()},
         "exclude": SR.DEFAULT_EXCLUDE,
         "peak_defaults": PK.DEFAULT,
         "yunits": {k: v[0] for k, v in YUNITS.items()},
+        "yunits_en": {k: v[1] for k, v in YUNITS.items()},
         "grid": {"x0": float(GRID[0]), "dx": float(GRID[1] - GRID[0]), "n": len(GRID)},
         "libs": STATE.libs.list(),
         "lib_errors": STATE.libs.errors,
+        "sync_error": STATE.sync_error,                      # older flat text; the page prefers library_sync
+        "library_sync": lablib.sync_status(STATE.out_root),
+        "own_error": STATE.own_error,
+        "reload_errors": STATE.reload_errors,
         "model_id": MODEL_ID,
         "samples": {k: v[0] for k, v in SM.SAMPLES.items()},
+        "samples_en": SM.SAMPLES_EN,
         "out_root": str(STATE.out_root),
         "own_refs": STATE.libs.OWN_REFS,
         "eq_functions": FUNCTIONS_DOC,
         "read_units": {"x": XUNIT_CHOICES, "y": YUNIT_CHOICES},
+        "read_units_en": {"x": XUNIT_EN, "y": YUNIT_EN},
         "unc_presets": {k: {"label": v["label"], "spec": v["spec"]} for k, v in UC.PRESETS.items()},
     }
 
 
-def spectrum_payload(iid, pipeline, preview=False) -> dict:
+def spectrum_payload(iid, pipeline, preview=False, lang="de") -> dict:
     it = item(iid)
     proc = processed(iid, pipeline)
     sp = proc.spectrum
@@ -416,7 +439,7 @@ def spectrum_payload(iid, pipeline, preview=False) -> dict:
     # Hinweise zum Einlesen (geratene Einheiten) und zu Bearbeitungsschritten (z. B. CO₂-Brücke) vor denen zur Qualität
     q["warnings"] = list((it.sp.meta or {}).get("warnings") or []) + list(proc.warnings) + list(q["warnings"])
     out = {"id": iid, "name": it.sp.name, "x": sp.x.astype(np.float32), "y": sp.y.astype(np.float32), "yunit": sp.yunit,
-           "steps": proc.steps, "orig": it.sp.describe(), "n": len(sp.x), "quality": q}
+           "steps": [PR.describe_step(s, lang) for s in pipeline or []] if len(proc.steps) == len(pipeline or []) else proc.steps, "orig": it.sp.describe(), "n": len(sp.x), "quality": q}
     if preview and pipeline:
         before = processed(iid, pipeline[:-1]).spectrum
         out["before"] = {"x": before.x.astype(np.float32), "y": before.y.astype(np.float32), "yunit": before.yunit}
@@ -443,7 +466,7 @@ def derive(req) -> list[dict]:
     for iid in ids:
         sp = processed(iid, pipes.get(iid) or []).spectrum
         if sp.yunit in ("T", "R"):
-            sp = sp.copy(y=PR.to_absorbance(sp.y, sp.yunit), yunit="A")
+            sp = sp.copy(y=PR.to_absorbance(sp.y, sp.yunit), yunit="LR" if sp.yunit == "R" else "A")
         sps.append(sp)
     base = sps[0]
     lo = max(s.x[0] for s in sps)
@@ -484,7 +507,7 @@ def derive(req) -> list[dict]:
     if refs:
         meta["refs"] = refs
     sp = Spectrum(name[:120], x, y, unit, meta)
-    fname = re.sub(r"[^\w\-]+", "_", name)[:60].strip("_") + ".jdx"
+    fname = labfs.safe_name(name, default="Spektrum") + ".jdx"
     raw = to_jcamp(sp, name).encode("utf-8")
     d = load_file(raw, fname)
     for x_ in d:
@@ -494,20 +517,23 @@ def derive(req) -> list[dict]:
 
 # ----------------------------------------------------------------------------- Export
 def _csv(path: Path, header, rows):
-    with path.open("w", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f, delimiter=";")
-        w.writerow(header)
-        for r in rows:
-            w.writerow(["" if v is None else (f"{v:.6g}".replace(".", ",") if isinstance(v, float) else v) for v in r])
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(header)
+    for r in rows:
+        w.writerow(["" if v is None else (f"{v:.6g}".replace(".", ",") if isinstance(v, float) else v) for v in r])
+    labfs.atomic_write_text(path, buf.getvalue(), encoding="utf-8-sig")
 
 
 def export(req) -> dict:
     import matplotlib.pyplot as plt
     it = item(req.get("id"))
     state = state_of(req)
-    a = run(it.sp, state, "de")
+    lang = _lang(req)
+    T = (lambda de, en: en if lang == "en" else de)          # file names stay as they are; texts and headers follow the page language
+    a = run(it.sp, state, lang)
     sp = a.sp
-    stem = re.sub(r"[^\w\-]+", "_", it.sp.name).strip("_") or "Spektrum"
+    stem = labfs.safe_name(it.sp.name, default="Spektrum")
     folder = STATE.out_root / stem
     if folder.exists() and any(folder.iterdir()) and not req.get("overwrite"):
         return {"exists": True, "folder": str(folder)}
@@ -520,59 +546,66 @@ def export(req) -> dict:
         files.append(name)
 
     regions = [(r["lo"], r["hi"], r["name"]) for r in a.bands]
-    fig(C.fig_spectra([{"name": a.name, "x": sp.x, "y": sp.y}], sp.yunit, "de", peaks=a.peaks, regions=regions), "spektrum.png")
-    (folder / "spektrum.jdx").write_text(to_jcamp(sp, a.name, {"$PROCESSING": "; ".join(a.proc.steps)}), encoding="utf-8")
-    (folder / "spektrum.csv").write_text(to_csv(sp), encoding="utf-8")
+    fig(C.fig_spectra([{"name": a.name, "x": sp.x, "y": sp.y}], sp.yunit, lang, peaks=a.peaks, regions=regions), "spektrum.png")
+    labfs.atomic_write_text(folder / "spektrum.jdx", to_jcamp(sp, a.name, {"$PROCESSING": "; ".join(a.proc.steps)}))
+    labfs.atomic_write_text(folder / "spektrum.csv", to_csv(sp), encoding="utf-8-sig")
     files += ["spektrum.jdx", "spektrum.csv"]
     if a.peaks:
         fl = "" if sp.yunit not in PK.AREA_BASIS else "_" + PK.AREA_BASIS[sp.yunit]   # T/R: auf A bzw. log(1/R)
-        _csv(folder / "banden.csv", ["Wellenzahl_cm-1", "y", "rel_Intensitaet", "Staerke", "FWHM_cm-1" + fl, "Flaeche" + fl,
-                                     "Zuordnung"],
+        _csv(folder / "banden.csv", [T("Wellenzahl_cm-1", "wavenumber_cm-1"), "y", T("rel_Intensitaet", "rel_intensity"),
+                                     T("Staerke", "strength"), "FWHM_cm-1" + fl, T("Flaeche", "area") + fl, T("Zuordnung", "assignment")],
              [[p["x"], p["y"], p["rel"], p["strength"], p["fwhm"], p["area"], " | ".join(p.get("assign") or [])] for p in a.peaks])
         files.append("banden.csv")
     if a.groups:
-        _csv(folder / "gruppen.csv", ["Stoffklasse", "Bewertung", "Punkte", "Belege"],
+        _csv(folder / "gruppen.csv", [T("Stoffklasse", "class"), T("Bewertung", "rating"), T("Punkte", "score"), T("Belege", "evidence")],
              [[c["name"], c["verdict"], c["score"],
                " | ".join(f"{e['band']} ({e['status']}{'' if e.get('at') is None else ', %.0f' % e['at']})"
                           for e in c.get("evidence") or [])] for c in a.groups["classes"]])
         files.append("gruppen.csv")
     if a.bands:
         fl = "" if sp.yunit not in PK.AREA_BASIS else "_" + PK.AREA_BASIS[sp.yunit]
-        _csv(folder / "flaechen.csv", ["Bande", "von", "bis", "Flaeche" + fl, "Hoehe" + fl, "Lage", "Schwerpunkt"],
+        _csv(folder / "flaechen.csv", [T("Bande", "band"), T("von", "from"), T("bis", "to"), T("Flaeche", "area") + fl, T("Hoehe", "height") + fl,
+                                      T("Lage", "position"), T("Schwerpunkt", "centroid")],
              [[r["name"], r["lo"], r["hi"], r["area"], r["height"], r["pos"], r.get("centroid")] for r in a.bands] +
-             [[f"Verhältnis {r['name']}", None, None, r["value"], None, None, None] for r in a.ratios])
+             [[T("Verhältnis ", "Ratio ") + r["name"], None, None, r["value"], None, None, None] for r in a.ratios])
         files.append("flaechen.csv")
     s = state.get("search") or {}
     if s.get("hits"):
-        _csv(folder / "treffer.csv", ["Rang", "Referenz", "Bibliothek", "Kategorie", "CAS", "HQI", "Quelle", "Messart/Lizenz"],
+        _csv(folder / "treffer.csv", [T("Rang", "rank"), T("Referenz", "reference"), T("Bibliothek", "library"), T("Kategorie", "category"), "CAS", "HQI",
+                                     T("Quelle", "source"), T("Messart/Lizenz", "kind/licence")],
              [[h.get("rank"), h["name"], h.get("lib_name"), h.get("category"), h.get("cas"), h["hqi"], h.get("source"),
                h.get("comment")] for h in s["hits"]])
         files.append("treffer.csv")
         q = arr(s.get("query"))
         hits = [dict(h, y=arr(h["y"])) for h in s["hits"] if h.get("y") is not None]
         if q is not None and hits:
-            fig(C.fig_search(GRID, q, hits, "de", a.name), "suche.png")
+            fig(C.fig_search(GRID, q, hits, lang, a.name), "suche.png")
     m = state.get("mixture") or {}
     if m.get("components"):
-        _csv(folder / "mischung.csv", ["Komponente", "Bibliothek", "Flaechenanteil_Prozent (spektraler Beitrag, kein Massenanteil)",
-                                       "Quelle"],
+        _csv(folder / "mischung.csv", [T("Komponente", "component"), T("Bibliothek", "library"),
+                                       T("Flaechenanteil_Prozent (spektraler Beitrag, kein Massenanteil)",
+                                         "area_share_percent (spectral contribution, not a mass fraction)"), T("Quelle", "source")],
              [[c["name"], c.get("lib_name"), 100 * c["frac"], c.get("source")] for c in m["components"]] + [["HQI", "", m["hqi"], ""]])
         files.append("mischung.csv")
         if m.get("query") is not None:
             combo = dict(m, fit=arr(m["fit"]), residual=arr(m["residual"]),
                          components=[dict(c, y=arr(c["y"])) for c in m["components"]])
-            fig(C.fig_mixture(GRID, arr(m["query"]), combo, "de", a.name), "mischung.png")
+            fig(C.fig_mixture(GRID, arr(m["query"]), combo, lang, a.name), "mischung.png")
     o = it.sp
-    lines = [f"Spektrum: {o.name}  (Datei {it.fname}, {o.x[0]:.0f}–{o.x[-1]:.0f} cm⁻¹, {len(o.x)} Punkte, {YUNITS.get(o.yunit, ('?',))[0]})",
-             "", "Bearbeitung:"]
-    lines += [f"  {i}. {t}" for i, t in enumerate(a.proc.steps, 1)] or ["  (keine)"]
-    lines += ["", "Protokoll als JSON (in der Oberfläche unter Bearbeiten ▸ Protokoll laden wieder einlesbar):",
+    yu = YUNITS.get(o.yunit, ("?", "?"))[1 if lang == "en" else 0]
+    lines = [T(f"Spektrum: {o.name}  (Datei {it.fname}, {o.x[0]:.0f}–{o.x[-1]:.0f} cm⁻¹, {len(o.x)} Punkte, {yu})",
+               f"Spectrum: {o.name}  (file {it.fname}, {o.x[0]:.0f}–{o.x[-1]:.0f} cm⁻¹, {len(o.x)} points, {yu})"),
+             "", T("Bearbeitung:", "Processing:")]
+    lines += [f"  {i}. {t}" for i, t in enumerate(a.proc.steps, 1)] or [T("  (keine)", "  (none)")]
+    lines += ["", T("Protokoll als JSON (in der Oberfläche unter Bearbeiten ▸ Protokoll laden wieder einlesbar):",
+                     "Protocol as JSON (can be loaded again in the page under Edit ▸ Load protocol):"),
               json.dumps(state.get("pipeline") or [], ensure_ascii=False)]
     if s.get("hits"):
-        lines += ["", f"Suche ({SR.ALGOS.get(s.get('algo', 'corr'), ('?',))[0]}): " +
-                  ", ".join(f"{h['name']} {h['hqi']:.1f}" for h in s["hits"][:5])]
-    if any("Modell" in (h.get("lib_name") or "") for h in s.get("hits") or []):
-        lines.append("Hinweis: Die Modellbibliothek enthält berechnete, keine gemessenen Referenzspektren.")
+        algo = SR.ALGOS.get(s.get("algo", "corr"), ("?", "?"))[1 if lang == "en" else 0]
+        lines += ["", T("Suche", "Search") + f" ({algo}): " + ", ".join(f"{h['name']} {h['hqi']:.1f}" for h in s["hits"][:5])]
+    if any("Modell" in (h.get("lib_name") or "") or "model" in (h.get("lib_name") or "").lower() for h in s.get("hits") or []):
+        lines.append(T("Hinweis: Die Modellbibliothek enthält berechnete, keine gemessenen Referenzspektren.",
+                       "Note: The model library contains calculated, not measured, reference spectra."))
     # Quellen aller Referenzen, die in Treffern, Mischung oder im Spektrum selbst vorkommen
     used = list(o.meta.get("refs") or []) + list((s.get("hits") or [])[:10]) + list(m.get("components") or [])
     srcs = []
@@ -584,81 +617,53 @@ def export(req) -> dict:
         srcs.insert(0, "Open Specy: Cowger W. et al. (2021), Microplastic spectral classification needs an open source "
                        "community: Open Specy to the rescue!, Analytical Chemistry 93, 7543–7548, "
                        "doi:10.1021/acs.analchem.1c00123; Cowger W. et al. (2025), Open Specy 1.0, Analytical Chemistry, "
-                       "doi:10.1021/acs.analchem.5c00962 (Angaben nicht geprüft)")
+                       "doi:10.1021/acs.analchem.5c00962 " + T("(Angaben nicht geprüft)", "(details not verified)"))
     if srcs:
-        lines += ["", "Quellen der Referenzspektren:"] + [f"  {x}" for x in srcs]
-    (folder / "protokoll.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        lines += ["", T("Quellen der Referenzspektren:", "Sources of the reference spectra:")] + [f"  {x}" for x in srcs]
+    labfs.atomic_write_text(folder / "protokoll.txt", "\n".join(lines) + "\n", encoding="utf-8-sig")
     files.append("protokoll.txt")
     return {"folder": str(folder), "files": files}
 
 
 # ----------------------------------------------------------------------------- HTTP
-class Handler(BaseHTTPRequestHandler):
+class Handler(labserve.ModuleHandler):
     server_version = "FolioFTIR/1.0"
+    module_id = "ftir"
+    static_dir = STATIC
+    errors = ((PR.OpError, 400), (ReadError, 400), (EnvError, 400))
+    round_arrays = 6                      # Float-Felder der Antworten auf 6 Stellen (nie für Berichte)
+    max_upload = MAX_FILE
 
-    def log_message(self, fmt, *args):
-        pass
+    def send_error_json(self, code, message):
+        """Every error carries its English wording as `error_en` (ftir/messages.py); the page shows its language."""
+        if self.log_errors:
+            print(f"[{self.module_id}] {self.command} {self.path.split('?', 1)[0]} -> {code}: {message}", file=sys.stderr)
+        self.send_json({"error": message, "error_en": MSG.en(message)}, code)
 
-    def _send(self, code: int, body: bytes, ctype: str, headers: dict | None = None):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (headers or {}).items():
-            self.send_header(k, str(v))
-        self.end_headers()
-        self.wfile.write(body)
+    def before(self, method, path, query):
+        if method == "POST" or path == "/api/meta":
+            sync_library()
 
     def _json(self, obj, code: int = 200):
-        self._send(code, json.dumps(clean(obj), ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-                   "application/json; charset=utf-8")
-
-    def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_FILE:
-            raise PR.OpError("Datei zu gross.")
-        return self.rfile.read(n) if n else b""
+        self.send_json(obj, code)
+        return True
 
     def _req(self) -> dict:
-        return json.loads(self._body() or b"{}")
+        return self.json()
 
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path in ("/labref.js", "/labindex.js", "/labenv.js", "/labui.js", "/labboard.js", "/laboverview.js", "/labimport.js", "/labunc.js"):   # gemeinsame Seitenskripte
-            return self._send(200, labcite.web_asset(url.path[1:]), "text/javascript; charset=utf-8")
-        if url.path == "/api/meta":
-            return self._json(meta_payload())
-        self._send(404, b"nicht gefunden", "text/plain")
+    def get(self, path, query):
+        if path == "/api/meta":
+            return meta_payload()
+        return None
 
-    def do_POST(self):
-        url = urlparse(self.path)
-        origin = self.headers.get("Origin")
-        if origin and not ORIGIN_OK.match(origin):
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 1 << 20:
-                self.rfile.read(n)                       # read the small body so the answer arrives cleanly
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)
-        try:
-            return self._route(url)
-        except (PR.OpError, ReadError, EnvError, ValueError) as e:
-            return self._json({"error": str(e)}, 400)
-        except PermissionError as e:
-            return self._json({"error": str(e)}, 403)
-        except LookupError as e:
-            return self._json({"error": str(e).strip("'\"")}, 404)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+    def post(self, path, query):
+        return self._route(path, query)
 
-    def _route(self, url):
-        p = url.path
-        qs = parse_qs(url.query)
+    def _route(self, p, qs):
         if p == "/api/load":
             name = unquote(qs.get("name", ["Spektrum.csv"])[0])
             opts = {"xunit": qs.get("xunit", ["auto"])[0], "yunit": qs.get("yunit", ["auto"])[0]}
-            return self._json({"spectra": load_file(self._body(), name, opts)})
+            return self._json({"spectra": load_file(self.body(), name, opts)})
         if p == "/api/reread":                         # Einheiten wählen, wenn die Datei sie nicht angibt
             return self._json(reread(self._req()))
         if p == "/api/sample":
@@ -674,7 +679,10 @@ class Handler(BaseHTTPRequestHandler):
             STATE.envs.forget(str(iid))
             return self._json({"ok": True})
         if p.startswith("/api/env/"):
-            return self._json(STATE.envs.route(p.rsplit("/", 1)[1], self._req(), reload_env))
+            res = STATE.envs.route(p.rsplit("/", 1)[1], self._req(), reload_env)
+            if isinstance(res, dict) and "items" in res and STATE.reload_errors:
+                res["errors"] = list(STATE.reload_errors)
+            return self._json(res)
         if p.startswith("/api/index/"):                # A7: Projektindex
             import labindex
             return self._json(labindex.route(STATE.envs, "ftir", __version__, p.rsplit("/", 1)[1], self._req()))
@@ -703,7 +711,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "name": it.sp.name})
         if p == "/api/spectrum":
             req = self._req()
-            return self._json(spectrum_payload(req.get("id"), req.get("pipeline") or [], bool(req.get("preview"))))
+            return self._json(spectrum_payload(req.get("id"), req.get("pipeline") or [], bool(req.get("preview")), _lang(req)))
         if p == "/api/analyse":
             # Peaks, Gruppen, Flächen (alles, was im Arbeitsstand angefordert ist)
             req = self._req()
@@ -714,17 +722,17 @@ class Handler(BaseHTTPRequestHandler):
             if UC.active(st):
                 own_instruments()
             a = run(it.sp, st, req.get("lang") if req.get("lang") in ("de", "en") else "de")
-            return self._json({"peaks": a.peaks, "groups": a.groups, "bands": a.bands, "ratios": a.ratios, "unc": a.unc,
+            return self._json({"peaks": a.peaks, "groups": a.groups, "bands": a.bands, "ratios": a.ratios, "unc": a.unc, "fits": a.fits,
                                "yunit": a.sp.yunit, "equations": a.equations, "assign_context": a.assign_context,
                                "variables": [{"name": k, **v} for k, v in a.variables.items()]})
         if p == "/api/assign":
             req = self._req()
             fw = req.get("fwhm")
             ctx = req.get("context") if isinstance(req.get("context"), dict) else None
-            return self._json({"assign": GR.assign(float(req.get("x")), req.get("strength") or "m", "de", n=6,
+            return self._json({"assign": GR.assign(float(req.get("x")), req.get("strength") or "m", _lang(req), n=6,
                                                    fwhm=float(fw) if fw is not None else None, context=ctx)})
         if p == "/api/grouptable":
-            return self._json({"table": GR.table("de")})
+            return self._json({"table": GR.table(_lang(self._req()))})
         if p == "/api/integrate":
             req = self._req()
             sp = processed(req.get("id"), req.get("pipeline")).spectrum
@@ -743,13 +751,15 @@ class Handler(BaseHTTPRequestHandler):
                              int(req.get("max") or 3))
             return self._json({"combos": res["combos"], "query": res.get("query"), "note": res.get("note", ""),
                                "masked": blank})
+        if p == "/api/uncert/replicates":              # spectra of one sample: mean +/- U of bands and ratios
+            return self._json(replicates_payload(self._req()))
         if p == "/api/derive":
             return self._json({"spectra": derive(self._req())})
         if p == "/api/save":
             req = self._req()
             it = item(req.get("id"))
             sp = processed(req.get("id"), req.get("pipeline")).spectrum
-            stem = re.sub(r"[^\w\-]+", "_", it.sp.name).strip("_") or "Spektrum"
+            stem = labfs.safe_name(it.sp.name, default="Spektrum")
             if req.get("format") == "csv":
                 return self._json({"text": to_csv(sp), "filename": stem + ".csv", "mime": "text/csv"})
             return self._json({"text": to_jcamp(sp, it.sp.name), "filename": stem + ".jdx", "mime": "chemical/x-jcamp-dx"})
@@ -759,14 +769,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._equations(p.rsplit("/", 1)[1])
         if p == "/api/export":
             return self._json(export(self._req()))
-        if p == "/api/open":
-            folder = Path(self._req().get("folder", ""))
-            if folder.exists() and STATE.out_root.resolve() in folder.resolve().parents and hasattr(os, "startfile"):
-                os.startfile(str(folder))  # noqa: S606 - nur Ordner unterhalb des Ausgabeordners
-            return self._json({"ok": True})
         if p in ("/api/bundle", "/api/bundle/rebuild"):
             return self._bundle(p)
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     # ------------------------------------------------------------------- Bibliotheken
     def _library(self, action, qs):
@@ -778,7 +783,7 @@ class Handler(BaseHTTPRequestHandler):
             name = unquote(qs.get("name", ["Referenz.jdx"])[0])
             category = unquote(qs.get("category", [""])[0])
             label = unquote(qs.get("label", [""])[0]).strip()
-            raw = self._body()                 # erst lesen: eine Ablehnung vor dem Lesen bricht unter Windows die Verbindung ab
+            raw = self.body()                  # erst lesen: eine Ablehnung vor dem Lesen bricht unter Windows die Verbindung ab
             cite = None
             if qs.get("cite"):
                 try:
@@ -841,14 +846,14 @@ class Handler(BaseHTTPRequestHandler):
         if action == "open":
             return self._json({"spectra": self._open_entry(lib, req.get("eid"))})
         if action == "export":
-            stem = re.sub(r"[^\w\-]+", "_", lib.name).strip("_") or "Bibliothek"
+            stem = labfs.safe_name(lib.name, default="Bibliothek")
             return self._json({"text": lib.to_jcamp(), "filename": stem + ".jdx", "mime": "chemical/x-jcamp-dx"})
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     @staticmethod
     def _open_entry(lib, eid) -> list[dict]:
         sp = lib.spectrum(eid)
-        fname = re.sub(r"[^\w\-]+", "_", sp.name).strip("_")[:60] + ".jdx"
+        fname = labfs.safe_name(sp.name, default="Referenz") + ".jdx"
         e = lib.entries[lib.index(eid)]
         sp.meta["refs"] = [lib.ref_of(e)]      # Herkunft geht mit (Bericht zitiert Bibliothek und Quelle)
         raw = to_jcamp(sp, sp.name, {"ORIGIN": f"{lib.name}: {e.get('source') or ''}", "CAS REGISTRY NO": e.get("cas")}).encode("utf-8")
@@ -869,13 +874,16 @@ class Handler(BaseHTTPRequestHandler):
             err = F.check_name(x["sym"], reserved=("A", "y", "area", "area0", "height"))
             if err:
                 raise ValueError(err)
+            if x["expr"]:                                  # Schreibfehler schon beim Speichern melden (nicht erst in der Liste)
+                from labcalc import expr as _E
+                _E.parse(x["expr"])
             if x.get("source"):
                 e = labcite.errors(x["source"])
                 if e:
                     raise ValueError("Quelle: " + "; ".join(e))
                 x["source"] = labcite.clean(x["source"])
             x["id"] = (req.get("item") or {}).get("id")
-            return self._json({"item": S.put(x), "items": S.items()})
+            return self._json({"item": S.merge(x), "items": S.items()})
         if action == "delete":
             S.delete(req.get("id"))
             return self._json({"items": S.items()})
@@ -885,7 +893,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "import":
             n = S.import_(req.get("data") or {}, bool(req.get("replace")))
             return self._json({"added": n, "items": S.items()})
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     # ------------------------------------------------------------------- Bericht
     def _bundle(self, p):
@@ -910,13 +918,13 @@ class Handler(BaseHTTPRequestHandler):
             for x in (src.get("request") or {}).get("items", []):
                 data = files.get(x["name"])
                 if data is None:
-                    return self._json({"error": f"Quelldatei {x['name']} fehlt im Bundle"}, 400)
+                    raise ValueError(f"Quelldatei {x['name']} fehlt im Bundle")
                 items.append((data, x["name"], int(x.get("idx") or 0), x.get("state") or {}))
                 req_items.append(x)
             old = src.get("request") or {}
             req = {**old, **{k: v for k, v in req.items() if k != "source"}}
         if not items:
-            return self._json({"error": "Kein Spektrum gewählt."}, 400)
+            raise ValueError("Kein Spektrum gewählt.")
         # umbenannte Spektren: Name aus der Anfrage
         labelled = []
         for (raw, fname, idx, state), x in zip(items, req_items):
@@ -929,7 +937,7 @@ class Handler(BaseHTTPRequestHandler):
         request = {"items": req_items, "lang": req.get("lang", "de"), "include": req.get("include") or {},
                    "title": req.get("title") or None, "slug": req.get("slug") or None}
         # the hub's figure styles and the describe request for its editing window pass through (labbundle)
-        for k in ("styles", "describe_figures", "preview"):
+        for k in ("styles", "describe_figures", "preview", "device", "unc_replicates"):
             if k in req:
                 request[k] = req[k]
         if any(UC.active(s) for _r, _f, _i, s in labelled):
@@ -941,25 +949,15 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv=None):
     global STATE
     ap = argparse.ArgumentParser(description="FTIR, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8767)
-    ap.add_argument("--out", default=str(ROOT / "Ausgaben"), help="Wurzelordner der Exporte und Bibliotheken")
-    ap.add_argument("--no-browser", action="store_true")
+    labserve.add_cli(ap, default_port=8772, default_out=str(ROOT / "Ausgaben"))
     a = ap.parse_args(argv)
     STATE = State(Path(a.out).resolve())
     STATE.envs.env_bundle = env_bundle
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"FTIR läuft auf {url}  (Beenden mit Strg+C)")
+    Handler.out_root = STATE.out_root
     print(f"Exporte und Bibliotheken unter {STATE.out_root}")
     if STATE.libs.errors:
         print("Bibliotheken mit Fehlern:", "; ".join(STATE.libs.errors))
-    if not a.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    return labserve.serve(Handler, port=a.port, name="FTIR", open_browser=not a.no_browser)
 
 
 if __name__ == "__main__":

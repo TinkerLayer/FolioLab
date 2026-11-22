@@ -24,11 +24,11 @@
    "type": "csv"
   },
   "fig/spektrum.pdf": {
-   "size": 40624,
+   "size": 40632,
    "type": "pdf"
   },
   "fig/spektrum.png": {
-   "size": 53256,
+   "size": 53207,
    "type": "png"
   },
   "fig/suche.pdf": {
@@ -42,7 +42,7 @@
   "flaechen.tex": {
    "lines": [
     "\\small",
-    "\\begin{tabular}{lrrrr}",
+    "\\begin{tabular}{p{5.5cm}rrrr}",
     "\\toprule",
     "Band & Range [cm$^{-1}$] & Area & Height & Position [cm$^{-1}$] \\\\",
     "\\midrule",
@@ -56,7 +56,7 @@
   "gruppen.tex": {
    "lines": [
     "\\small",
-    "\\begin{tabular}{llr}",
+    "\\begin{tabular}{p{6.5cm}p{4.5cm}r}",
     "\\toprule",
     "Compound class & Assessment & Bands \\\\",
     "\\midrule",
@@ -115,34 +115,42 @@
     "  },",
     "  {",
     "   \"id\": \"s5\",",
-    "   \"title\": \"The signal-to-noise ratio is about 353: height …\",",
+    "   \"title\": \"A band area is the trapezoidal integral …\",",
     "   \"short\": false,",
     "   \"par\": 0,",
     "   \"file\": \"methods/s5.tex\",",
-    "   \"of\": \"rauschen\"",
+    "   \"of\": \"flaechen\"",
     "  },",
     "  {",
     "   \"id\": \"s6\",",
-    "   \"title\": \"The library search (Correlation) compared the spectrum …\",",
-    "   \"short\": true,",
+    "   \"title\": \"The signal-to-noise ratio is about 353: height …\",",
+    "   \"short\": false,",
     "   \"par\": 0,",
     "   \"file\": \"methods/s6.tex\",",
-    "   \"of\": \"suche\"",
+    "   \"of\": \"rauschen\"",
     "  },",
     "  {",
     "   \"id\": \"s7\",",
-    "   \"title\": \"The hit quality index HQI ranges from …\",",
-    "   \"short\": false,",
+    "   \"title\": \"The library search (Correlation) compared the spectrum …\",",
+    "   \"short\": true,",
     "   \"par\": 0,",
     "   \"file\": \"methods/s7.tex\",",
     "   \"of\": \"suche\"",
     "  },",
     "  {",
     "   \"id\": \"s8\",",
-    "   \"title\": \"The model library contains references calculated from …\",",
+    "   \"title\": \"The hit quality index HQI ranges from …\",",
     "   \"short\": false,",
     "   \"par\": 0,",
     "   \"file\": \"methods/s8.tex\",",
+    "   \"of\": \"suche\"",
+    "  },",
+    "  {",
+    "   \"id\": \"s9\",",
+    "   \"title\": \"The model library contains references calculated from …\",",
+    "   \"short\": false,",
+    "   \"par\": 0,",
+    "   \"file\": \"methods/s9.tex\",",
     "   \"of\": \"suche\"",
     "  }",
     " ]",
@@ -182,23 +190,29 @@
   },
   "methods/s5.tex": {
    "lines": [
-    "The signal-to-noise ratio is about 353: height of the strongest band (maximum of the spectrum after a 12~cm$^{-1}$ moving mean, above a rubber-band baseline) divided by the standard deviation of the noise, estimated from the residual of a Savitzky-Golay smooth (7 points, cubic)~\\cite{savitzky1964} as a robust standard deviation (1.4826 $\\cdot$ median of the absolute values) over the quiet sections."
+    "A band area is the trapezoidal integral between the limits above a straight line through the data points at the two limits; the height is the largest distance from this base and the position the point of that maximum."
    ],
    "type": "tex"
   },
   "methods/s6.tex": {
    "lines": [
-    "The library search (Correlation) compared the spectrum with Modellbibliothek (Folio Lab); sample and references were prepared the same way (absorbance, 2~cm$^{-1}$ grid, rubber-band baseline, maximum 1), the processing steps above apply to the sample only."
+    "The signal-to-noise ratio is about 353: height of the strongest band (maximum of the spectrum after a 12~cm$^{-1}$ moving mean, above a rubber-band baseline) divided by the standard deviation of the noise, estimated from the residual of a Savitzky-Golay smooth (7 points, cubic)~\\cite{savitzky1964} as a robust standard deviation (1.4826 $\\cdot$ median of the absolute values) over the quiet sections."
    ],
    "type": "tex"
   },
   "methods/s7.tex": {
    "lines": [
-    "The hit quality index HQI ranges from 0 to 100."
+    "The library search (Correlation) compared the spectrum with Modellbibliothek (Folio Lab); sample and references were prepared the same way (absorbance, 2~cm$^{-1}$ grid, rubber-band baseline, maximum 1), the processing steps above apply to the sample only."
    ],
    "type": "tex"
   },
   "methods/s8.tex": {
+   "lines": [
+    "The hit quality index HQI ranges from 0 to 100."
+   ],
+   "type": "tex"
+  },
+  "methods/s9.tex": {
    "lines": [
     "The model library~\\cite{folio-ftir-modell} contains references calculated from literature band positions, not measured spectra; its hits are indications."
    ],
@@ -207,24 +221,24 @@
   "peaks.tex": {
    "lines": [
     "\\small",
-    "\\begin{tabular}{rrrlrl}",
+    "\\begin{tabular}{rrrlrp{5.6cm}}",
     "\\toprule",
     "No. & $\\tilde\\nu$ [cm$^{-1}$] & Absorbance & Int. & FWHM [cm$^{-1}$] & Assignment \\\\",
     "\\midrule",
-    "1 & 2969 & 0.036 & w & 27 & C--H CH$_{3}$ asymmetric \\\\",
-    "2 & 2360 & 0.033 & w & 14 & CO$_{2}$ (atmosphere, artefact) \\\\",
+    "1 & 2969 & 0.036 & w & 27 & C--H CH$_3$ asymmetric \\\\",
+    "2 & 2360 & 0.033 & w & 14 & CO$_2$ (atmosphere, artefact) \\\\",
     "3 & 1715 & 0.397 & s & 20 & C=O ester, conjugated \\\\",
     "4 & 1579 & 0.033 & w & 7 & C=C aromatic ring (\\textasciitilde{}1600) \\\\",
     "5 & 1506 & 0.038 & w & 7 & C=C aromatic ring (\\textasciitilde{}1500) \\\\",
-    "6 & 1455 & 0.047 & w & 10 & CH$_{3}$ asymmetric bending \\\\",
-    "7 & 1410 & 0.088 & w & 9 & NH$_{4}$$^{+}$ ammonium \\\\",
+    "6 & 1455 & 0.047 & w & 10 & CH$_3$ asymmetric bending \\\\",
+    "7 & 1410 & 0.088 & w & 9 & NH$_4^+$ ammonium \\\\",
     "8 & 1341 & 0.091 & w & 8 & S=O sulfone asymmetric \\\\",
     "9 & 1242 & 0.469 & vs & 24 & C--O--C ester (asymmetric) \\\\",
     "10 & 1095 & 0.381 & s & 20 & C--O--C ester (symmetric) \\\\",
     "11 & 1018 & 0.212 & m & 9 & C--O--C ester (symmetric) \\\\",
     "12 & 972 & 0.088 & w & 9 & =C--H trans alkene \\\\",
-    "13 & 873 & 0.091 & w & 9 & CO$_{3}$$^{2-}$ carbonate (out of plane) \\\\",
-    "14 & 724 & 0.534 & vs & 11 & CH$_{2}$ rocking ($\\geq$ 4 CH$_{2}$) \\\\",
+    "13 & 873 & 0.091 & w & 9 & CO$_3^{2-}$ carbonate (out of plane) \\\\",
+    "14 & 724 & 0.534 & vs & 11 & CH$_2$ rocking ($\\geq$ 4 CH$_2$) \\\\",
     "\\bottomrule",
     "\\end{tabular}"
    ],
@@ -241,28 +255,28 @@
     "@book{socrates2001,",
     "  author = {Socrates, George},",
     "  title = {Infrared and Raman Characteristic Group Frequencies: Tables and Charts},",
-    "  edition = {3},",
-    "  publisher = {Wiley},",
-    "  address = {Chichester},",
-    "  year = {2001}",
+    "  publisher = {Wiley, Chichester},",
+    "  year = {2001},",
+    "  edition = {3}",
     "}",
     "",
     "@book{silverstein2014,",
     "  author = {Silverstein, Robert M. and Webster, Francis X. and Kiemle, David J. and Bryce, David L.},",
     "  title = {Spectrometric Identification of Organic Compounds},",
-    "  edition = {8},",
     "  publisher = {Wiley},",
-    "  year = {2014}",
+    "  year = {2014},",
+    "  edition = {8}",
     "}",
     "",
     "@article{savitzky1964,",
     "  author = {Savitzky, Abraham and Golay, Marcel J. E.},",
     "  title = {Smoothing and Differentiation of Data by Simplified Least Squares Procedures},",
     "  journal = {Analytical Chemistry},",
+    "  year = {1964},",
     "  volume = {36},",
-    "  number = {8},",
     "  pages = {1627--1639},",
-    "  year = {1964}",
+    "  number = {8},",
+    "  doi = {10.1021/ac60214a047}",
     "}",
     "",
     "@misc{folio-ftir-modell,",
@@ -288,14 +302,14 @@
   },
   "text-methodik.tex": {
    "lines": [
-    "Spectrum Probe\\_Folie\\_ATR~\\cite{data-ftir-probe-folie-atr} was evaluated between 3999 and 600~cm$^{-1}$ (3527 data points). Processing: Convert to absorbance. Bands were picked as local maxima with a prominence of at least 2.0~\\% of the data range, at least 10 times the noise and a minimum distance of 8~cm$^{-1}$, and assigned using a correlation table of group frequencies~\\cite{socrates2001,silverstein2014}; among the matching table entries, those whose shape fits the band and whose group is supported by the functional-group rating of the whole spectrum come first. The assignments are suggestions. The signal-to-noise ratio is about 353: height of the strongest band (maximum of the spectrum after a 12~cm$^{-1}$ moving mean, above a rubber-band baseline) divided by the standard deviation of the noise, estimated from the residual of a Savitzky-Golay smooth (7 points, cubic)~\\cite{savitzky1964} as a robust standard deviation (1.4826 $\\cdot$ median of the absolute values) over the quiet sections. The library search (Correlation) compared the spectrum with Modellbibliothek (Folio Lab); sample and references were prepared the same way (absorbance, 2~cm$^{-1}$ grid, rubber-band baseline, maximum 1), the processing steps above apply to the sample only. The hit quality index HQI ranges from 0 to 100. The model library~\\cite{folio-ftir-modell} contains references calculated from literature band positions, not measured spectra; its hits are indications."
+    "Spectrum Probe\\_Folie\\_ATR~\\cite{data-ftir-probe-folie-atr} was evaluated between 3999 and 600~cm$^{-1}$ (3527 data points). Processing: Convert to absorbance. Bands were picked as local maxima with a prominence of at least 2.0~\\% of the data range, at least 10 times the noise and a minimum distance of 8~cm$^{-1}$, and assigned using a correlation table of group frequencies~\\cite{socrates2001,silverstein2014}; among the matching table entries, those whose shape fits the band and whose group is supported by the functional-group rating of the whole spectrum come first. The assignments are suggestions. A band area is the trapezoidal integral between the limits above a straight line through the data points at the two limits; the height is the largest distance from this base and the position the point of that maximum. The signal-to-noise ratio is about 353: height of the strongest band (maximum of the spectrum after a 12~cm$^{-1}$ moving mean, above a rubber-band baseline) divided by the standard deviation of the noise, estimated from the residual of a Savitzky-Golay smooth (7 points, cubic)~\\cite{savitzky1964} as a robust standard deviation (1.4826 $\\cdot$ median of the absolute values) over the quiet sections. The library search (Correlation) compared the spectrum with Modellbibliothek (Folio Lab); sample and references were prepared the same way (absorbance, 2~cm$^{-1}$ grid, rubber-band baseline, maximum 1), the processing steps above apply to the sample only. The hit quality index HQI ranges from 0 to 100. The model library~\\cite{folio-ftir-modell} contains references calculated from literature band positions, not measured spectra; its hits are indications."
    ],
    "type": "tex"
   },
   "treffer.tex": {
    "lines": [
     "\\small",
-    "\\begin{tabular}{rllr}",
+    "\\begin{tabular}{rp{6cm}p{4cm}r}",
     "\\toprule",
     "Rank & Reference & Library & HQI \\\\",
     "\\midrule",
@@ -580,30 +594,38 @@
     {
      "file": "methods/s5.tex",
      "id": "s5",
+     "of": "flaechen",
+     "par": 0,
+     "short": false,
+     "title": "A band area is the trapezoidal integral …"
+    },
+    {
+     "file": "methods/s6.tex",
+     "id": "s6",
      "of": "rauschen",
      "par": 0,
      "short": false,
      "title": "The signal-to-noise ratio is about 353: height …"
     },
     {
-     "file": "methods/s6.tex",
-     "id": "s6",
+     "file": "methods/s7.tex",
+     "id": "s7",
      "of": "suche",
      "par": 0,
      "short": true,
      "title": "The library search (Correlation) compared the spectrum …"
     },
     {
-     "file": "methods/s7.tex",
-     "id": "s7",
+     "file": "methods/s8.tex",
+     "id": "s8",
      "of": "suche",
      "par": 0,
      "short": false,
      "title": "The hit quality index HQI ranges from …"
     },
     {
-     "file": "methods/s8.tex",
-     "id": "s8",
+     "file": "methods/s9.tex",
+     "id": "s9",
      "of": "suche",
      "par": 0,
      "short": false,

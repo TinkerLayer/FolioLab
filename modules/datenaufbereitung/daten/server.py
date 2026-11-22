@@ -9,41 +9,38 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import math
 import re
 import sys
 import threading
-import traceback
 import uuid
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
 
 import numpy as np
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
+import labfs
+import lablib
+import labserve
+from labproject import EnvError, ModuleEnvs
 
-import labcite  # noqa: E402
-from labproject import EnvError, ModuleEnvs  # noqa: E402
-
-from . import __version__  # noqa: E402
-from .readers import ACCEPT, ReadError, load_bytes  # noqa: E402
+from . import __version__
+from .readers import ACCEPT, ReadError, is_text_file, load_bytes
 
 STATIC = Path(__file__).resolve().parent / "static"
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 MAX_FILE = 200 * 1024 * 1024
 MAX_WINDOW = (1000, 200)                 # rows × columns per /api/cells request
-WEB = ("/labref.js", "/labenv.js", "/labindex.js", "/labui.js", "/labboard.js", "/laboverview.js", "/labunc.js")
+IMPORT_KEYS = ("sep", "decimal", "encoding")      # import options of a text file (page: "Import options")
 
+
+def _opts(src) -> dict:
+    """Import options from a request or from the stored entry: only the keys that differ from "auto"."""
+    return {k: str(src.get(k)).strip() for k in IMPORT_KEYS if src.get(k) not in (None, "", "auto")}
 
 class Item:
-    def __init__(self, sheets, raw: bytes, fname: str, name: str, manual=None):
+    def __init__(self, sheets, raw: bytes, fname: str, name: str, manual=None, opts=None):
         self.sheets, self.raw, self.fname, self.name = sheets, raw, fname, name
+        self.opts = opts or {}                   # import options the sheets were read with (text files)
         self.manual = manual                    # DP-M1: Manual workbook when the entry is typed in the page
         self.sha256 = hashlib.sha256(raw).hexdigest()
         self.lock = threading.Lock()
@@ -58,23 +55,6 @@ class State:
 
 
 STATE: State | None = None
-
-
-def clean(o):
-    if isinstance(o, dict):
-        return {str(k): clean(v) for k, v in o.items() if not str(k).startswith("_")}
-    if isinstance(o, (list, tuple)):
-        return [clean(v) for v in o]
-    if isinstance(o, np.ndarray):
-        return clean(o.tolist())
-    if isinstance(o, np.integer):
-        return int(o)
-    if isinstance(o, (float, np.floating)):
-        f = float(o)
-        return f if math.isfinite(f) else None
-    if isinstance(o, np.bool_):
-        return bool(o)
-    return o
 
 
 def item(iid) -> Item:
@@ -96,22 +76,39 @@ def describe(iid) -> dict:
     it = item(iid)
     return {"id": iid, "name": it.name, "file": it.fname, "bytes": len(it.raw), "sha256": it.sha256,
             "manual": it.manual is not None, **({"rev": it.manual.rev} if it.manual else {}),
+            "text": is_text_file(it.fname, it.raw) and it.manual is None, "import": it.opts,
             "dataset": ((STATE.envs.items.get(iid) or {}).get("extra") or {}).get("dataset"),
             "sheets": [s.describe() for s in it.sheets]}
 
 
-def add_item(data: bytes, fname: str, name: str | None = None, iid: str | None = None) -> dict:
+def add_item(data: bytes, fname: str, name: str | None = None, iid: str | None = None, opts: dict | None = None) -> dict:
     from .manual import Manual, is_manual
     man = Manual.from_bytes(data) if is_manual(fname) else None
-    sheets = man.sheets_view() if man else load_bytes(data, fname)
+    opts = opts if man is None and is_text_file(fname, data) else {}
+    sheets = man.sheets_view() if man else load_bytes(data, fname, opts)
     keep = iid is None
     iid = iid or uuid.uuid4().hex[:10]
     stem = Path(fname).name[:-len(".messung.json")] if man else Path(fname).stem
     name = (name or stem or "Tabelle")[:120]
     with STATE.lock:
-        STATE.items[iid] = Item(sheets, data, fname, name, man)
+        STATE.items[iid] = Item(sheets, data, fname, name, man, opts)
     if keep:
-        STATE.envs.remember(iid, data, fname, 0, name)
+        STATE.envs.remember(iid, data, fname, 0, name, **({"import": opts} if opts else {}))
+    return describe(iid)
+
+
+def reread(req: dict) -> dict:
+    """Import options: read a text file again with another delimiter, decimal sign or encoding. The sheets are new
+    (cell ranges of marked steps stay as they are); the options are kept with the entry for the next start."""
+    iid = str(req.get("id") or "")
+    it = item(iid)
+    if it.manual is not None or not is_text_file(it.fname, it.raw):
+        raise ValueError("Importoptionen gelten nur für Textdateien (CSV, TXT, TSV …)")
+    opts = _opts(req)
+    sheets = load_bytes(it.raw, it.fname, opts)
+    with STATE.lock:
+        it.sheets, it.opts = sheets, opts
+    STATE.envs.set_extra(iid, **{"import": opts})
     return describe(iid)
 
 
@@ -120,9 +117,9 @@ def reload_env() -> list[dict]:
     with STATE.lock:
         STATE.items.clear()
     out = []
-    for iid, raw, fname, _idx, name, _extra in STATE.envs.stored():
+    for iid, raw, fname, _idx, name, extra in STATE.envs.stored():
         try:
-            out.append(add_item(raw, fname, name, iid))
+            out.append(add_item(raw, fname, name, iid, _opts((extra or {}).get("import") or {})))
         except (ReadError, ValueError):
             continue
     return out
@@ -251,7 +248,7 @@ def ds_route(action: str, req: dict) -> dict:
             files = [{"name": it.fname, "sha256": it.sha256, "sheet": sh.name, "raw": rid,
                       "ranges": sorted({m["range"] for m in tbl["marks"] if m["kind"] == "data"})[:50]}]
             title = str(req.get("title") or it.name).strip()[:160] or it.name
-            ds = RC.to_dataset(tbl, title, files, steps, __version__)
+            ds = RC.to_dataset(tbl, title, files, steps, __version__, source_row=bool(req.get("source_row")))
             res = D.publish(envs, D.producer(envs, __version__, iid, it.name, rid), ds, req.get("share") or None,
                             origin={"env": envs.eid, "item": iid, "sheet": k, "sheet_name": sh.name})
             try:
@@ -282,11 +279,19 @@ def ds_route(action: str, req: dict) -> dict:
             return {"files": [describe(d["id"])]}
         if action == "preview":
             pds, penv = D.load(envs, sid, req.get("version"))
+            if not req.get("ops") and isinstance(req.get("plot"), dict):     # graph before any step: the parent itself
+                return {"bare": True, "plot": _plot(pds, req["plot"])}
             ds = D.derive(pds, req.get("ops"), str(req.get("title") or penv.get("title") or ""),
                           {"share": sid, "version": penv["version"]}, loader=lambda s2, v=None: D.load(envs, s2, v))
             from . import clean as C
-            return {"header": ds.header, "page": ds.page(0, 12), "steps": ds.header["provenance"].get("steps") or [],
-                    "checks": C.checks(ds)}
+            out = {"header": ds.header, "page": ds.page(0, 12), "steps": ds.header["provenance"].get("steps") or [],
+                   "checks": C.checks(ds, _lang(req))}
+            if _lang(req) == "en":                                # rule and reason of the first listed flags in English (stored flags keep one text)
+                out["flags_en"] = [{"rule": C.en_text(f.get("rule") or ""), "reason": C.en_text(f.get("reason") or "")}
+                                   for f in (ds.header.get("flags") or [])[:40]]
+            if isinstance(req.get("plot"), dict):                 # the graph of one column (point exclusion)
+                out["plot"] = _plot(ds, req["plot"])
+            return out
         if action == "derive":
             return D.make_derived(envs, __version__, sid, req.get("ops"), str(req.get("title") or "").strip()[:160],
                                   str(req.get("mode") or "live"), req.get("target") or None, req.get("version"))
@@ -308,7 +313,7 @@ def ds_route(action: str, req: dict) -> dict:
             from . import clean as C
             ds, env = D.load(envs, sid, req.get("version"))
             steps = [s for p in _prov_chain(ds.header.get("provenance") or {}) for s in (p.get("steps") or [])]
-            return {"checks": C.checks(ds), "version": env["version"], "steps": steps,
+            return {"checks": C.checks(ds, _lang(req)), "version": env["version"], "steps": steps,
                     "flags": len(ds.header.get("flags") or [])}
         if action == "export":                                    # DP-10: CSV, XLSX (+ Protokoll), JSON, Parquet
             import base64
@@ -317,13 +322,52 @@ def ds_route(action: str, req: dict) -> dict:
             fmt = str(req.get("format") or "csv")
             if fmt not in X.FORMATS:
                 raise ValueError(f"Format „{fmt}“ unbekannt (csv, xlsx, json, parquet)")
-            data, mime = X.export(ds, fmt, describe_step, flags=req.get("flags", True) is not False)
-            stem = re.sub(r"[\\/:*?\"<>|]+", "_", f"{ds.header['title']}_v{env['version']}")[:100]
+            preset = str(req.get("csv") or "plain")
+            data, mime = X.export(ds, fmt, describe_step, flags=req.get("flags", True) is not False, preset=preset, lang=_lang(req))
+            stem = labfs.safe_name(f"{ds.header['title']}_v{env['version']}", maxlen=100)
             return {"data": base64.b64encode(data).decode("ascii"), "mime": mime, "filename": stem + X.FORMATS[fmt][1],
                     "bytes": len(data)}
     except (D.DeriveError, DS.DatasetError, RC.RecipeError) as e:
         raise ValueError(str(e)) from None
     raise LookupError("unbekannte Aktion")
+
+
+def _lang(req) -> str:
+    return "en" if str((req or {}).get("lang") or "").lower().startswith("en") else "de"
+
+
+PLOT_CAP = 20000                                  # points sent to the page graph; a longer column is thinned
+
+
+def plot_series(ds, xkey, ykey, cap: int = PLOT_CAP) -> dict:
+    """One column against another (or against the row number when `xkey` is empty) for the point-exclusion graph.
+    `row` holds the 0-based row of every point in the dataset (a thinned series keeps first, last, min/max per section
+    and every flagged row); `ex` is 1 for a row excluded by a recorded step, `fl` 1 for a flagged one."""
+    from . import bundle as B
+    cols = {c["key"]: c for c in ds.columns if c.get("dtype") == "number"}
+    if ykey not in cols or (xkey and xkey not in cols):
+        raise ValueError("Spalte für die Grafik nicht gefunden")
+    y = np.asarray(ds.data[ykey], float)
+    x = np.asarray(ds.data[xkey], float) if xkey else np.arange(1, ds.rows + 1, dtype=float)
+    flags = ds.header.get("flags") or []
+    flagged = {int(f["row"]) for f in flags}
+    used = ds.used_mask()
+    sel = B.thin_index(y, keep=sorted(flagged)[:2000], cap=cap)
+    rows = np.arange(ds.rows) if sel is None else sel
+
+    def lst(a):
+        return [float(v) if math.isfinite(float(v)) else None for v in a]
+    return {"x": xkey or "", "y": ykey, "rows": [int(r) for r in rows], "xv": lst(x[rows]), "yv": lst(y[rows]),
+            "ex": [0 if used[r] else 1 for r in rows], "fl": [1 if int(r) in flagged else 0 for r in rows],
+            "total": int(ds.rows), "thinned": sel is not None}
+
+
+def _plot(ds, spec: dict) -> dict:
+    """The graph must not take the whole preview down: a column that is gone in the result is reported inside `plot`."""
+    try:
+        return plot_series(ds, spec.get("x") or "", spec.get("y"))
+    except ValueError as e:
+        return {"error": str(e)}
 
 
 def _prov_chain(prov: dict) -> list[dict]:
@@ -471,7 +515,7 @@ def bundle_route(action: str, req: dict) -> dict:
     if not sid:
         raise ValueError("Kein Datensatz gewählt")
     ds, env = D.load(STATE.envs, sid, req.get("version"))
-    request = {k: req.get(k) for k in ("lang", "include", "title", "slug") if req.get(k) is not None}
+    request = {k: req.get(k) for k in ("lang", "include", "title", "slug", "device") if req.get(k) is not None}
     request["mode"] = "live" if req.get("mode") == "live" else "pin"
     return B.build(ds, {"share": sid, "version": env["version"]}, request, describe_step)
 
@@ -552,63 +596,96 @@ def recipe_route(action: str, req: dict) -> dict:
                   "ranges": sorted({m["range"] for m in tbl["marks"] if m["kind"] == "data"})[:50],
                   "raw": (STATE.envs.items.get(iid) or {}).get("raw")}]
         try:
-            ds = RC.to_dataset(tbl, str(req.get("title") or it.name), files, steps, __version__)
+            ds = RC.to_dataset(tbl, str(req.get("title") or it.name), files, steps, __version__,
+                               source_row=bool(req.get("source_row")))
         except DS.DatasetError as e:
             return {"error": str(e)}
         return {"header": ds.header, "page": ds.page(0, 20)}
     raise LookupError("unbekannte Aktion")
 
 
-def describe_step(s: dict) -> str:
-    """One line per recipe step for the page and the methods text."""
+_ROLE_DE = {"x": "x", "y": "y", "uncertainty": "Unsicherheit", "group": "Gruppe", "label": "Beschriftung",
+            "condition": "Bedingung", "ignore": "ignorieren", "": "ohne Rolle"}
+_ROLE_EN = {"x": "x", "y": "y", "uncertainty": "uncertainty", "group": "group", "label": "label",
+            "condition": "condition", "ignore": "ignore", "": "no role"}
+
+
+def describe_step(s: dict, lang: str = "de") -> str:
+    """One line per recipe step for the page and the methods text (German or English)."""
     op = (s or {}).get("op")
+    de = lang != "en"
     lines = lambda xs: ", ".join(str(int(x) + 1) for x in xs)  # noqa: E731
     if op == "block":
-        return f"Datenblock {s.get('range')}"
+        return (f"Datenblock {s.get('range')}" if de else f"Data block {s.get('range')}")
     if op == "header":
-        return f"Kopfzeile(n) {lines(s.get('lines') or [])}" if s.get("lines") else "Keine Kopfzeile"
+        if s.get("lines"):
+            return f"Kopfzeile(n) {lines(s['lines'])}" if de else f"Header row(s) {lines(s['lines'])}"
+        return "Keine Kopfzeile" if de else "No header row"
     if op == "units":
-        return f"Einheitenzeile {int(s['line']) + 1}" if s.get("line") is not None else "Keine Einheitenzeile"
+        if s.get("line") is not None:
+            return f"Einheitenzeile {int(s['line']) + 1}" if de else f"Units row {int(s['line']) + 1}"
+        return "Keine Einheitenzeile" if de else "No units row"
     if op == "skip":
-        return f"Zeile(n) {lines(s.get('lines') or [])} überspringen (umschalten)"
+        return (f"Zeile(n) {lines(s.get('lines') or [])} überspringen (umschalten)" if de
+                else f"Skip row(s) {lines(s.get('lines') or [])} (toggle)")
     if op == "role":
-        names = {"x": "x", "y": "y", "uncertainty": "Unsicherheit", "group": "Gruppe", "label": "Beschriftung",
-                 "condition": "Bedingung", "ignore": "ignorieren", "": "ohne Rolle"}
-        of = f" von Spalte {int(s['of']) + 1}" if s.get("of") is not None else ""
-        return f"Spalte {int(s.get('series', 0)) + 1} im Block: {names.get(s.get('role'), s.get('role'))}{of}"
+        names = _ROLE_DE if de else _ROLE_EN
+        if de:
+            of = f" von Spalte {int(s['of']) + 1}" if s.get("of") is not None else ""
+            return f"Spalte {int(s.get('series', 0)) + 1} im Block: {names.get(s.get('role'), s.get('role'))}{of}"
+        of = f" of column {int(s['of']) + 1}" if s.get("of") is not None else ""
+        return f"Column {int(s.get('series', 0)) + 1} in the block: {names.get(s.get('role'), s.get('role'))}{of}"
     if op == "meta":
-        return (f"Metadatenzelle {s.get('cell')}" + (f" als „{s['name']}“" if s.get("name") else "")
-                + (f" [{s['unit']}]" if s.get("unit") else "") + (" (Spalte)" if s.get("as") == "column" else " (Bedingung)"))
+        if de:
+            return (f"Metadatenzelle {s.get('cell')}" + (f" als „{s['name']}“" if s.get("name") else "")
+                    + (f" [{s['unit']}]" if s.get("unit") else "") + (" (Spalte)" if s.get("as") == "column" else " (Bedingung)"))
+        return (f"Metadata cell {s.get('cell')}" + (f" as “{s['name']}”" if s.get("name") else "")
+                + (f" [{s['unit']}]" if s.get("unit") else "") + (" (column)" if s.get("as") == "column" else " (condition)"))
     if op == "meta_remove":
-        return f"Metadatenzelle {s.get('cell')} entfernt"
+        return f"Metadatenzelle {s.get('cell')} entfernt" if de else f"Metadata cell {s.get('cell')} removed"
     if op == "repeat":
-        d = "nach rechts" if s.get("dir") != "down" else "nach unten"
-        n = f"{s['count']}×" if s.get("count") else "bis leer"
-        return f"Block wiederholt sich {d} alle {s.get('step')} ({n})" + (f", Beschriftung {s['label']}" if s.get("label") else "")
+        if de:
+            d = "nach rechts" if s.get("dir") != "down" else "nach unten"
+            n = f"{s['count']}×" if s.get("count") else "bis leer"
+            return f"Block wiederholt sich {d} alle {s.get('step')} ({n})" + (f", Beschriftung {s['label']}" if s.get("label") else "")
+        d = "to the right" if s.get("dir") != "down" else "downwards"
+        n = f"{s['count']} times" if s.get("count") else "until empty"
+        return f"Block repeats {d} every {s.get('step')} ({n})" + (f", label {s['label']}" if s.get("label") else "")
     if op == "repeat_off":
-        return "Keine Wiederholung"
+        return "Keine Wiederholung" if de else "No repetition"
     if op == "wide":
-        return f"Breit → lang: Spalten {lines(s.get('series') or [])} → „{s.get('name')}“ mit „{s.get('cond')}“"
+        return (f"Breit → lang: Spalten {lines(s.get('series') or [])} → „{s.get('name')}“ mit „{s.get('cond')}“" if de
+                else f"Wide → long: columns {lines(s.get('series') or [])} → “{s.get('name')}” with “{s.get('cond')}”")
     if op == "wide_off":
-        return "Breit → lang aus"
+        return "Breit → lang aus" if de else "Wide → long off"
     if op == "transpose":
-        return "Zeilen und Spalten getauscht" if s.get("on", True) else "Nicht getauscht"
+        if s.get("on", True):
+            return "Zeilen und Spalten getauscht" if de else "Rows and columns swapped"
+        return "Nicht getauscht" if de else "Not swapped"
     if op == "unit":
-        return f"Einheit {s.get('unit')} für {s.get('range')}" if s.get("unit") else f"Einheit für {s.get('range')} entfernt"
+        if de:
+            return f"Einheit {s.get('unit')} für {s.get('range')}" if s.get("unit") else f"Einheit für {s.get('range')} entfernt"
+        return f"Unit {s.get('unit')} for {s.get('range')}" if s.get("unit") else f"Unit for {s.get('range')} removed"
     if op == "name":
-        return f"Name „{s.get('name')}“ für {s.get('range')}"
+        return f"Name „{s.get('name')}“ für {s.get('range')}" if de else f"Name “{s.get('name')}” for {s.get('range')}"
     if op == "colprop":
         parts = []
         if s.get("symbol") is not None:
-            parts.append(f"Symbol {s['symbol']}" if s.get("symbol") else "ohne Symbol")
+            parts.append((f"Symbol {s['symbol']}" if s.get("symbol") else "ohne Symbol") if de
+                         else (f"symbol {s['symbol']}" if s.get("symbol") else "no symbol"))
         if s.get("kind") is not None:
-            parts.append(f"Grösse {s['kind']}" if s.get("kind") else "Grösse automatisch")
+            parts.append((f"Grösse {s['kind']}" if s.get("kind") else "Grösse automatisch") if de
+                         else (f"quantity {s['kind']}" if s.get("kind") else "quantity automatic"))
         if s.get("time"):
-            parts.append("Datum/Zeit als Zeitspanne" + (f" in {s['time_unit']}" if s.get("time_unit") else "")
-                         if s["time"] == "elapsed" else "Datum/Zeit als Rohwert")
-        return f"Spalte {int(s.get('series', 0)) + 1} im Block: " + ", ".join(parts or ["Eigenschaften"])
+            if s["time"] == "elapsed":
+                parts.append(("Datum/Zeit als Zeitspanne" + (f" in {s['time_unit']}" if s.get("time_unit") else "")) if de
+                             else ("date/time as elapsed time" + (f" in {s['time_unit']}" if s.get("time_unit") else "")))
+            else:
+                parts.append("Datum/Zeit als Rohwert" if de else "date/time as raw value")
+        if de:
+            return f"Spalte {int(s.get('series', 0)) + 1} im Block: " + ", ".join(parts or ["Eigenschaften"])
+        return f"Column {int(s.get('series', 0)) + 1} in the block: " + ", ".join(parts or ["properties"])
     return str(op)
-
 
 def unit_kinds() -> list[dict]:
     """Quantity kinds with their units (labcalc, as in the Rechner) – suggestions for every unit field."""
@@ -617,160 +694,122 @@ def unit_kinds() -> list[dict]:
             for k in U.KINDS.values() if not k.key.startswith("dim:") and k.units]
 
 
+LIBRARY_ERROR: list = [None]          # text of the last failed library sync (unreadable file, clashing own unit) or None
+
+
+def _sync_library():
+    """Bring the library's own units and constants into this process; remember a failure for `meta`."""
+    if STATE is not None:
+        LIBRARY_ERROR[0] = lablib.sync_quiet(STATE.out_root)
+
+
 def meta_payload() -> dict:
     return {"version": __version__, "accept": ACCEPT, "out_root": str(STATE.out_root),
-            "window": {"rows": MAX_WINDOW[0], "cols": MAX_WINDOW[1]}, "kinds": unit_kinds()}
+            "window": {"rows": MAX_WINDOW[0], "cols": MAX_WINDOW[1]}, "kinds": unit_kinds(),
+            "library_error": LIBRARY_ERROR[0],            # older flat text; the page prefers library_sync
+            "library_sync": lablib.sync_status(STATE.out_root)}
 
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "FolioDaten/0.1"
+class Handler(labserve.ModuleHandler):
+    server_version = "FolioDaten/0.5"
+    module_id = "datenaufbereitung"
+    static_dir = STATIC
+    errors = ((ReadError, 400), (EnvError, 400))
+    drop_private = True
+    max_upload = MAX_FILE
 
-    def log_message(self, fmt, *args):
-        pass
+    def before(self, method, path, query):
+        """Own units, constants and materials of the library are known before every route (unit dialog, recipes, ...)."""
+        if method == "POST" or path == "/api/meta":
+            _sync_library()
 
-    def _send(self, code: int, body: bytes, ctype: str):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+    def get(self, path, query):
+        if path == "/api/meta":
+            return meta_payload()
+        return None
 
-    def _json(self, obj, code: int = 200):
-        self._send(code, json.dumps(clean(obj), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"),
-                   "application/json; charset=utf-8")
-
-    def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_FILE:
-            raise ValueError(f"Datei zu gross (höchstens {MAX_FILE // 1048576} MB)")
-        return self.rfile.read(n) if n else b""
-
-    def _req(self) -> dict:
-        return json.loads(self._body() or b"{}")
-
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path in WEB:
-            return self._send(200, labcite.web_asset(url.path[1:]), "text/javascript; charset=utf-8")
-        if url.path == "/api/meta":
-            return self._json(meta_payload())
-        self._send(404, b"nicht gefunden", "text/plain")
-
-    def do_POST(self):
-        url = urlparse(self.path)
-        origin = self.headers.get("Origin")
-        if origin and not ORIGIN_OK.match(origin):
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 1 << 20:
-                self.rfile.read(n)                       # read the small body so the answer arrives cleanly
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)
-        try:
-            return self._route(url)
-        except (ReadError, EnvError, ValueError) as e:
-            return self._json({"error": str(e)}, 400)
-        except PermissionError as e:
-            return self._json({"error": str(e)}, 403)
-        except LookupError as e:
-            return self._json({"error": str(e).strip("'\"")}, 404)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
-
-    def _route(self, url):
-        p = url.path
-        qs = parse_qs(url.query)
+    def post(self, p, qs):
         if p == "/api/load":
-            name = unquote(qs.get("name", ["Tabelle.csv"])[0])[:200]
-            return self._json({"files": [add_item(self._body(), name)]})
+            name = (qs.get("name", ["Tabelle.csv"])[0])[:200]
+            opts = _opts({k: (qs.get(k) or [None])[0] for k in IMPORT_KEYS})
+            return {"files": [add_item(self.body(), name, opts=opts)]}
         if p == "/api/paste":
-            req = self._req()
+            req = self.json()
             text = str(req.get("text") or "")
             if not text.strip():
                 raise ValueError("Nichts eingefügt")
             name = re.sub(r"[\\/:*?\"<>|]+", "_", str(req.get("name") or "Eingefügt").strip())[:80] or "Eingefügt"
-            return self._json({"files": [add_item(text.encode("utf-8"), name + ".tsv", name)]})
+            return {"files": [add_item(text.encode("utf-8"), name + ".tsv", name, opts=_opts(req))]}
+        if p == "/api/reread":                              # import options: read the same file again
+            return reread(self.json())
         if p == "/api/remove":
-            iid = str(self._req().get("id"))
+            iid = str(self.json().get("id"))
             with STATE.lock:
                 STATE.items.pop(iid, None)
             STATE.envs.forget(iid)
-            return self._json({"ok": True})
+            return {"ok": True}
         if p == "/api/rename":
-            req = self._req()
+            req = self.json()
             it = item(req.get("id"))
             it.name = (str(req.get("name") or "") or it.name).strip()[:120]
             STATE.envs.set_name(str(req.get("id")), it.name)
-            return self._json({"ok": True, "name": it.name})
+            return {"ok": True, "name": it.name}
         if p == "/api/file":
-            return self._json(describe(self._req().get("id")))
+            return describe(self.json().get("id"))
         if p == "/api/cells":
-            req = self._req()
+            req = self.json()
             sh = sheet_of(req.get("id"), req.get("sheet"))
             r0, c0 = int(req.get("r0") or 0), int(req.get("c0") or 0)
             r1 = min(int(req.get("r1") if req.get("r1") is not None else r0 + 100), r0 + MAX_WINDOW[0])
             c1 = min(int(req.get("c1") if req.get("c1") is not None else c0 + 30), c0 + MAX_WINDOW[1])
-            return self._json(sh.window(r0, r1, c0, c1))
+            return sh.window(r0, r1, c0, c1)
         if p == "/api/unit":
-            return self._json(unit_info(str(self._req().get("unit") or "")))
+            return unit_info(str(self.json().get("unit") or ""))
         if p.startswith("/api/manual/"):
-            return self._json(manual_route(p.rsplit("/", 1)[1], self._req()))
+            return manual_route(p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/ds/"):
             action = p.rsplit("/", 1)[1]
             if action in ("preview", "derive", "refresh", "publish"):    # own instruments of the suite for "unc" steps
                 import labunc
                 labunc.load_own(STATE.envs)
-            return self._json(ds_route(action, self._req()))
+            return ds_route(action, self.json())
         if p == "/api/repeat":
-            return self._json(repeat_route(self._req()))
+            return repeat_route(self.json())
         if p.startswith("/api/unc/"):                       # measurement uncertainty: instruments, preview, methods
             import labunc
-            return self._json(labunc.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
+            return labunc.route(STATE.envs, p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/recipe/"):
-            return self._json(recipe_route(p.rsplit("/", 1)[1], self._req()))
+            return recipe_route(p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/tpl/"):
-            return self._json(tpl_route(p.rsplit("/", 1)[1], self._req()))
+            return tpl_route(p.rsplit("/", 1)[1], self.json())
         if p in ("/api/bundle", "/api/bundle/rebuild"):
             import labunc
             labunc.load_own(STATE.envs)
-            return self._json(bundle_route("rebuild" if p.endswith("rebuild") else "build", self._req()))
+            return bundle_route("rebuild" if p.endswith("rebuild") else "build", self.json())
         if p == "/api/stats":
-            req = self._req()
-            return self._json(stats(sheet_of(req.get("id"), req.get("sheet")), req.get("ranges") or []))
+            req = self.json()
+            return stats(sheet_of(req.get("id"), req.get("sheet")), req.get("ranges") or [])
         if p.startswith("/api/env/"):
-            return self._json(STATE.envs.route(p.rsplit("/", 1)[1], self._req(), reload_env))
+            return STATE.envs.route(p.rsplit("/", 1)[1], self.json(), reload_env)
         if p.startswith("/api/index/"):
             import labindex
-            return self._json(labindex.route(STATE.envs, "datenaufbereitung", __version__, p.rsplit("/", 1)[1], self._req()))
+            return labindex.route(STATE.envs, "datenaufbereitung", __version__, p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/prov/"):
             import labprov
-            return self._json(labprov.route(STATE.envs, p.rsplit("/", 1)[1], self._req()))
-        return self._send(404, b"nicht gefunden", "text/plain")
+            return labprov.route(STATE.envs, p.rsplit("/", 1)[1], self.json())
+        return None
 
 
 def main(argv=None):
     global STATE
     ap = argparse.ArgumentParser(description="Datenaufbereitung, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8774)
-    ap.add_argument("--out", default=str(ROOT / "Ausgaben"), help="Wurzelordner der Ausgaben")
-    ap.add_argument("--no-browser", action="store_true")
+    labserve.add_cli(ap, default_port=8774, default_out=str(ROOT / "Ausgaben"))
     a = ap.parse_args(argv)
     STATE = State(Path(a.out).resolve())
     # Der Bericht eines Datensatzes hängt nur an Freigabe und Version (projektweit), nicht an Dateien der Umgebung
     STATE.envs.env_bundle = lambda _stored, report, lang: bundle_route("bundle", {**report, "lang": lang})
     STATE.envs.env_default_report = env_default_report
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"Datenaufbereitung läuft auf {url}  (Beenden mit Strg+C)")
-    if not a.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    return labserve.serve(Handler, port=a.port, name="Datenaufbereitung", open_browser=not a.no_browser)
 
 
 if __name__ == "__main__":

@@ -3,23 +3,25 @@
 // needs and inserted at the cursor (server/folio.js). Below them the older sources: other reports, analysis results,
 // shared results / index values and uploaded ZIP or LaTeX projects (server/importer.js). Every import is stored as an
 // analysis result lab/<slug>/; the Lab dialog shows whether its source has changed since (live link).
-import { api, fileUrl, esc, h, icon, modal, toast } from '../ui.js';
+import { api, fileUrl, esc, h, icon, modal, toast, store } from '../ui.js';
 import { insertImported, customiseImported } from './lab.js';
+import { L, plural, locale, lang } from '../i18n.js';
 
 let ctx; // { projectId, refreshFiles(), openLab(slug) }
 export function initImport(c) {
   ctx = c;
 }
 
-const KINDS = [
-  ['figure', 'Figures'], ['table', 'Tables'], ['equation', 'Equations'], ['section', 'Sections'], ['image', 'Images'],
-  ['value', 'Values'], ['text', 'Text'], ['data', 'Data'], ['values', 'Values'], ['result', 'Results'],
-];
+const KIND_NAMES = {
+  figure: ['Abbildungen', 'Figures'], table: ['Tabellen', 'Tables'], equation: ['Gleichungen', 'Equations'], section: ['Abschnitte', 'Sections'],
+  image: ['Bilder', 'Images'], value: ['Werte', 'Values'], text: ['Text', 'Text'], data: ['Daten', 'Data'], values: ['Werte', 'Values'], result: ['Ergebnisse', 'Results'],
+};
+const KINDS = Object.keys(KIND_NAMES).map((k) => [k, { toString: () => L(...KIND_NAMES[k]) }]);
 const KIND_ICON = { figure: 'image', table: 'table', equation: 'sigma', section: 'heading', image: 'image', data: 'data', values: 'calc', value: 'calc', text: 'edit', result: 'flask' };
 const MODE_HINT = {
-  live: 'Live: follows the source; marked out of date when the source changes, one click updates it.',
-  pin: 'Pinned: stays as imported; an update is offered when the source changes.',
-  copy: 'Copy: no link to the source; it never changes.',
+  get live() { return L('Live: folgt der Quelle; wird als veraltet markiert, wenn sich die Quelle ändert, ein Klick aktualisiert.', 'Live: follows the source; marked out of date when the source changes, one click updates it.'); },
+  get pin() { return L('Fixiert: bleibt wie importiert; bei Änderungen der Quelle wird eine Aktualisierung angeboten.', 'Pinned: stays as imported; an update is offered when the source changes.'); },
+  get copy() { return L('Kopie: keine Verbindung zur Quelle; sie ändert sich nie.', 'Copy: no link to the source; it never changes.'); },
 };
 const staged = []; // ZIPs uploaded in this editor session: {stage, name}
 let lastModule = null; // the module opened last in this editor session
@@ -28,7 +30,7 @@ let lastModule = null; // the module opened last in this editor session
 const plain = (s) => String(s ?? '').replace(/~?\\cite\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').replace(/\\([%&#_$])/g, '$1').replace(/[_^]\{([^}]*)\}/g, '$1').replace(/[{}$\\]/g, '').replace(/\s+/g, ' ').trim();
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
-  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
+  return d && !isNaN(d) ? d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
 };
 
 export async function openImport() {
@@ -64,24 +66,24 @@ export async function openImport() {
   body.appendChild(fileInput);
 
   const envSub = (e) => {
-    if (e.empty) return 'empty';
+    if (e.empty) return L('leer', 'empty');
     const bits = [];
-    if (e.files) bits.push(`${e.files} file${e.files === 1 ? '' : 's'}`);
+    if (e.files) bits.push(`${e.files} ${plural(e.files, 'Datei', 'Dateien', 'file', 'files')}`);
     if (e.title && !e.files) bits.push(e.title);
     if (e.modified) bits.push(when(e.modified));
-    return bits.join(' · ') || 'saved state';
+    return bits.join(' · ') || L('gespeicherter Stand', 'saved state');
   };
 
   const otherSources = () => [
-    ...(srcs.reports.length ? [{ group: 'Other reports' }] : []),
-    ...srcs.reports.map((r) => ({ id: `r:${r.id}`, type: 'report', project: r.id, title: r.name, sub: 'figures, tables, equations, sections, values, files' })),
-    { group: 'Analysis results' },
-    { id: 'results', type: 'results', title: 'All analysis results', sub: `${srcs.results.length} in other reports` },
-    { group: 'Shared data and index values' },
-    { id: 'suite', type: 'suite', title: srcs.suite.name || 'Active project', sub: `${srcs.suite.shares.length} shared, ${srcs.suite.index.length} index values` },
-    { group: 'ZIP or LaTeX project' },
-    ...staged.map((z) => ({ id: `z:${z.stage}`, type: 'zip', stage: z.stage, title: z.name, sub: 'uploaded ZIP' })),
-    { id: 'upload', type: 'upload', title: 'Upload ZIP…', sub: 'any LaTeX project, also a portable export' },
+    ...(srcs.reports.length ? [{ group: L('Andere Berichte', 'Other reports') }] : []),
+    ...srcs.reports.map((r) => ({ id: `r:${r.id}`, type: 'report', project: r.id, title: r.name, sub: L('Abbildungen, Tabellen, Gleichungen, Abschnitte, Werte, Dateien', 'figures, tables, equations, sections, values, files') })),
+    { group: L('Analyseergebnisse', 'Analysis results') },
+    { id: 'results', type: 'results', title: L('Alle Analyseergebnisse', 'All analysis results'), sub: L(`${srcs.results.length} in anderen Berichten`, `${srcs.results.length} in other reports`) },
+    { group: L('Gemeinsame Daten und Indexwerte', 'Shared data and index values') },
+    { id: 'suite', type: 'suite', title: srcs.suite.name || L('Aktives Projekt', 'Active project'), sub: L(`${srcs.suite.shares.length} gemeinsam, ${srcs.suite.index.length} Indexwerte`, `${srcs.suite.shares.length} shared, ${srcs.suite.index.length} index values`) },
+    { group: L('ZIP- oder LaTeX-Projekt', 'ZIP or LaTeX project') },
+    ...staged.map((z) => ({ id: `z:${z.stage}`, type: 'zip', stage: z.stage, title: z.name, sub: L('hochgeladenes ZIP', 'uploaded ZIP') })),
+    { id: 'upload', type: 'upload', title: L('ZIP hochladen…', 'Upload ZIP…'), sub: L('beliebiges LaTeX-Projekt, auch ein portabler Export', 'any LaTeX project, also a portable export') },
   ];
 
   function renderSources() {
@@ -90,12 +92,12 @@ export async function openImport() {
       const n = m.envs.filter((e) => !e.empty).length;
       const dot = `<i class="imp-dot" style="background:${esc(m.color || 'var(--accent)')}"></i>`;
       return `<button class="lab-item imp-mod ${open ? 'open' : ''}" data-mod="${esc(m.id)}" aria-expanded="${open}">
-          <b>${dot}${esc(m.name)}<span class="imp-caret">${open ? '▾' : '▸'}</span></b><span>${n ? `${n} environment${n === 1 ? '' : 's'} with content` : 'no saved work yet'}</span></button>
+          <b>${dot}${esc(m.name)}<span class="imp-caret">${open ? '▾' : '▸'}</span></b><span>${n ? L(`${n} ${n === 1 ? 'Umgebung' : 'Umgebungen'} mit Inhalt`, `${n} environment${n === 1 ? '' : 's'} with content`) : L('noch keine gespeicherte Arbeit', 'no saved work yet')}</span></button>
         ${open ? `<div class="imp-envs">${m.envs.map((e) => `<button class="lab-item imp-env ${current && current.id === `e:${m.id}/${e.id}` ? 'on' : ''}" data-env="${esc(m.id)}/${esc(e.id)}" ${e.empty ? 'disabled' : ''}>
-            <b>${esc(e.name)}${e.active ? ' <em class="hint">open in module</em>' : ''}</b><span>${esc(envSub(e))}</span></button>`).join('') || '<div class="hint">No environments</div>'}</div>` : ''}`;
+            <b>${esc(e.name)}${e.active ? ` <em class="hint">${L('im Modul offen', 'open in module')}</em>` : ''}</b><span>${esc(envSub(e))}</span></button>`).join('') || `<div class="hint">${L('Keine Umgebungen', 'No environments')}</div>`}</div>` : ''}`;
     }).join('');
-    listEl.innerHTML = `${folio.modules.length ? `<div class="imp-group">Folio modules${folio.project ? ` · ${esc(folio.project.name)}` : ''}</div>${mods}` : ''}
-      <details class="imp-more-src" ${current && current.type !== 'env' ? 'open' : ''}><summary class="imp-group">Other sources</summary>
+    listEl.innerHTML = `${folio.modules.length ? `<div class="imp-group">${L('Folio-Module', 'Folio modules')}${folio.project ? ` · ${esc(folio.project.name)}` : ''}</div>${mods}` : ''}
+      <details class="imp-more-src" ${current && current.type !== 'env' ? 'open' : ''}><summary class="imp-group">${L('Andere Quellen', 'Other sources')}</summary>
       ${otherSources().map((s) => (s.group ? `<div class="imp-group sub">${esc(s.group)}</div>`
         : `<button class="lab-item ${current && current.id === s.id ? 'on' : ''}" data-src="${esc(s.id)}">
             <b>${s.type === 'upload' ? icon('upload') : ''}${esc(s.title)}</b><span>${esc(s.sub || '')}</span></button>`)).join('')}</details>`;
@@ -127,9 +129,9 @@ export async function openImport() {
     const file = fileInput.files[0];
     fileInput.value = '';
     if (!file) return;
-    detailEl.innerHTML = `<div class="hint">${icon('loader')} Reading ${esc(file.name)}…</div>`;
+    detailEl.innerHTML = `<div class="hint">${icon('loader')} ${L('Lese', 'Reading')} ${esc(file.name)}…</div>`;
     try {
-      const r = await fetch(`/api/import/stage?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-Folio': '1' }, body: file });
+      const r = await fetch(`/api/import/stage?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-Folio': '1', 'X-Folio-Lang': lang() }, body: file });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || r.statusText);
       staged.unshift({ stage: d.stage, name: d.name || file.name });
@@ -148,8 +150,8 @@ export async function openImport() {
     query = '';
     renderSources();
     detailEl.innerHTML = s.type === 'env'
-      ? `<div class="hint">${icon('loader')} ${esc(s.moduleName)} is building the report of “${esc(s.title)}”… (a few seconds the first time)</div>`
-      : `<div class="hint">${icon('loader')} Loading…</div>`;
+      ? `<div class="hint">${icon('loader')} ${L(`${esc(s.moduleName)} erstellt den Bericht von «${esc(s.title)}»… (beim ersten Mal einige Sekunden)`, `${esc(s.moduleName)} is building the report of “${esc(s.title)}”… (a few seconds the first time)`)}</div>`
+      : `<div class="hint">${icon('loader')} ${L('Lädt…', 'Loading…')}</div>`;
     try {
       if (s.type === 'env') {
         const d = await api('GET', `/api/folio/env?module=${encodeURIComponent(s.module)}&env=${encodeURIComponent(s.env)}&target=${encodeURIComponent(ctx.projectId)}`);
@@ -159,7 +161,7 @@ export async function openImport() {
       } else if (s.type === 'results') {
         loaded = {
           source: { type: 'results', title: s.title },
-          pieces: srcs.results.map((r) => ({ key: `${r.project}|result:${r.slug}`, kind: 'result', title: r.title, detail: `${r.projectName} · ${r.module_name} · revision ${r.revision}`, preview: r.preview, project: r.project })),
+          pieces: srcs.results.map((r) => ({ key: `${r.project}|result:${r.slug}`, kind: 'result', title: r.title, detail: `${r.projectName} · ${r.module_name} · ${L('Revision', 'revision')} ${r.revision}`, preview: r.preview, project: r.project })),
         };
       } else {
         const q = s.type === 'report' ? `type=report&project=${s.project}` : s.type === 'zip' ? `type=zip&stage=${s.stage}` : 'type=suite';
@@ -182,18 +184,18 @@ export async function openImport() {
   function needsText(p) {
     if (current.type === 'env') {
       if (p.kind === 'value') return p.text || plain(p.latex);
-      if (p.kind === 'data') return `${(p.columns || []).length} columns${p.rows ? ` · ${p.rows} rows` : ''} · plot it from the Lab dialog`;
+      if (p.kind === 'data') return L(`${(p.columns || []).length} Spalten${p.rows ? ` · ${p.rows} Zeilen` : ''} · im Lab-Dialog als Diagramm darstellen`, `${(p.columns || []).length} columns${p.rows ? ` · ${p.rows} rows` : ''} · plot it from the Lab dialog`);
       const n = (p.cites || []).length;
-      return n ? `cites ${n} source${n === 1 ? '' : 's'}` : '';
+      return n ? L(`zitiert ${n} ${n === 1 ? 'Quelle' : 'Quellen'}`, `cites ${n} source${n === 1 ? '' : 's'}`) : '';
     }
     const n = p.needs;
     if (!n) return p.detail || '';
     const parts = [];
-    if (n.files) parts.push(`${n.files} file${n.files === 1 ? '' : 's'}`);
-    if (n.cites) parts.push(`${n.cites} reference${n.cites === 1 ? '' : 's'}`);
-    if (n.values) parts.push(`${n.values} value${n.values === 1 ? '' : 's'}`);
-    if (n.macros.length) parts.push(`macros ${n.macros.map((m) => '\\' + m).join(' ')}`);
-    if (n.packages.length) parts.push(`packages ${n.packages.join(', ')}`);
+    if (n.files) parts.push(`${n.files} ${plural(n.files, 'Datei', 'Dateien', 'file', 'files')}`);
+    if (n.cites) parts.push(`${n.cites} ${plural(n.cites, 'Literaturangabe', 'Literaturangaben', 'reference', 'references')}`);
+    if (n.values) parts.push(`${n.values} ${plural(n.values, 'Wert', 'Werte', 'value', 'values')}`);
+    if (n.macros.length) parts.push(`${L('Makros', 'macros')} ${n.macros.map((m) => '\\' + m).join(' ')}`);
+    if (n.packages.length) parts.push(`${L('Pakete', 'packages')} ${n.packages.join(', ')}`);
     return parts.join(' · ');
   }
 
@@ -235,10 +237,10 @@ export async function openImport() {
     return new Set(st.filter((s) => !s.brief && (methods.mode === 'full' || s.short) && sc.ok(s)).map((s) => s.id));
   }
   /** One sentence of the tick list: tick, title, pencil; the edit field opens under it. */
-  const stepRow = (s, on, ed, off) => `<div class="imp-steprow" data-row="${esc(s.id)}"><label class="imp-step ${on ? 'on' : ''}" title="${esc(off ? 'Only needed for pieces or parts you did not choose' : s.text || s.title)}"><input type="checkbox" data-step="${esc(s.id)}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(ed ? plain(ed.text) : s.title)}</span>${s.brief ? '<i class="hint">alone, when nothing is evaluated</i>' : s.short ? '<i class="hint">short</i>' : ''}${off ? '<i class="hint">not shown</i>' : ''}${ed ? '<i class="hint">edited</i>' : ''}</label>
-    ${s.text !== undefined ? `<button class="btn xs ghost" data-stepedit="${esc(s.id)}" title="Reword this sentence">${icon('edit')}</button>` : ''}
+  const stepRow = (s, on, ed, off) => `<div class="imp-steprow" data-row="${esc(s.id)}"><label class="imp-step ${on ? 'on' : ''}" title="${esc(off ? L('Nur für Teile nötig, die du nicht gewählt hast', 'Only needed for pieces or parts you did not choose') : s.text || s.title)}"><input type="checkbox" data-step="${esc(s.id)}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(ed ? plain(ed.text) : s.title)}</span>${s.brief ? `<i class="hint">${L('allein, wenn nichts ausgewertet wird', 'alone, when nothing is evaluated')}</i>` : s.short ? `<i class="hint">${L('kurz', 'short')}</i>` : ''}${off ? `<i class="hint">${L('nicht gezeigt', 'not shown')}</i>` : ''}${ed ? `<i class="hint">${L('bearbeitet', 'edited')}</i>` : ''}</label>
+    ${s.text !== undefined ? `<button class="btn xs ghost" data-stepedit="${esc(s.id)}" title="${esc(L('Diesen Satz umformulieren', 'Reword this sentence'))}">${icon('edit')}</button>` : ''}
     <div class="imp-stepedit" hidden><textarea class="input mono" rows="3">${esc(ed ? ed.text : s.text || '')}</textarea>
-      <div class="row"><button class="btn xs" data-stepok>Use</button><button class="btn xs ghost" data-stepundo ${ed ? '' : 'hidden'}>Module's wording</button></div></div></div>`;
+      <div class="row"><button class="btn xs" data-stepok>${L('Übernehmen', 'Use')}</button><button class="btn xs ghost" data-stepundo ${ed ? '' : 'hidden'}>${L('Formulierung des Moduls', 'Module\'s wording')}</button></div></div></div>`;
   /** Tick list of the methods steps: shown for "Steps…", folded otherwise. */
   function stepList() {
     const st = methSteps();
@@ -246,10 +248,10 @@ export async function openImport() {
     const on = stepIds();
     const sc = scope();
     const n = st.filter((s) => on.has(s.id)).length;
-    return `<details class="imp-steps" ${methods.mode === 'custom' ? 'open' : ''}><summary>Methods text: ${n} of ${st.filter((s) => !s.brief).length} sentences${methods.eq && hasEq() ? ' + equations' : ''}</summary>
-      <div class="hint">Short keeps at most three sentences: what was measured, the standard and the software; a piece that shows no evaluation gets one sentence. Sentences about parts you did not choose (an envelope, a reference comparison) are left out with their sources. Tick any sentence to make your own selection, or use the pencil to reword one; the full text stays in the result's folder.</div>
+    return `<details class="imp-steps" ${methods.mode === 'custom' ? 'open' : ''}><summary>${L(`Methodentext: ${n} von ${st.filter((s) => !s.brief).length} Sätzen${methods.eq && hasEq() ? ' + Gleichungen' : ''}`, `Methods text: ${n} of ${st.filter((s) => !s.brief).length} sentences${methods.eq && hasEq() ? ' + equations' : ''}`)}</summary>
+      <div class="hint">${L('Kurz behält höchstens drei Sätze: was gemessen wurde, die Norm und die Software; ein Teil ohne Auswertung erhält einen Satz. Sätze zu Teilen, die du nicht gewählt hast (eine Hüllkurve, ein Referenzvergleich), entfallen mit ihren Quellen. Kreuze beliebige Sätze an, um eine eigene Auswahl zu treffen, oder formuliere mit dem Stift einen um; der volle Text bleibt im Ordner des Ergebnisses.', 'Short keeps at most three sentences: what was measured, the standard and the software; a piece that shows no evaluation gets one sentence. Sentences about parts you did not choose (an envelope, a reference comparison) are left out with their sources. Tick any sentence to make your own selection, or use the pencil to reword one; the full text stays in the result\'s folder.')}</div>
       <div class="imp-steplist">${st.map((s) => stepRow(s, on.has(s.id), (methods.edits || {})[s.id], !s.brief && !sc.ok(s))).join('')}</div>
-      ${hasEq() ? `<label class="imp-step"><input type="checkbox" data-eq ${methods.eq ? 'checked' : ''}> with the equations block</label>` : ''}</details>`;
+      ${hasEq() ? `<label class="imp-step"><input type="checkbox" data-eq ${methods.eq ? 'checked' : ''}> ${L('mit dem Gleichungsblock', 'with the equations block')}</label>` : ''}</details>`;
   }
 
   /** Parts of the chosen figures (envelope, reference curves, field …) that can be left out before inserting: such a
@@ -259,26 +261,26 @@ export async function openImport() {
     const figs = (loaded.pieces || []).filter((p) => p.kind === 'figure' && chosen.has(p.key) && (p.parts || []).length);
     if (!figs.length) return '';
     const off = figs.reduce((n, p) => n + (partsOff[p.id] ? partsOff[p.id].size : 0), 0);
-    return `<details class="imp-steps imp-parts"><summary>What the chosen figures show: ${off ? `${off} part${off === 1 ? '' : 's'} left out` : 'everything'}</summary>
+    return `<details class="imp-steps imp-parts"><summary>${L('Was die gewählten Abbildungen zeigen', 'What the chosen figures show')}: ${off ? L(`${off} ${off === 1 ? 'Teil' : 'Teile'} weggelassen`, `${off} part${off === 1 ? '' : 's'} left out`) : L('alles', 'everything')}</summary>
       ${figs.map((p) => `<div class="hint">${esc(plain(p.title).slice(0, 90))}</div><div class="imp-steplist">${p.parts.map((x) => {
         const on = !(partsOff[p.id] && partsOff[p.id].has(x.id));
         const n = (x.cites || []).length;
-        return `<label class="imp-step ${on ? 'on' : ''}" title="${esc(n ? `Cites ${x.cites.map((c) => plain(c.title)).join('; ')}` : 'No own sources')}"><input type="checkbox" data-part="${esc(p.id)}|${esc(x.id)}" ${on ? 'checked' : ''}><span>${esc(x.label)}</span>${n ? `<i class="hint">${n} source${n === 1 ? '' : 's'}</i>` : ''}</label>`;
+        return `<label class="imp-step ${on ? 'on' : ''}" title="${esc(n ? `${L('Zitiert', 'Cites')} ${x.cites.map((c) => plain(c.title)).join('; ')}` : L('Keine eigenen Quellen', 'No own sources'))}"><input type="checkbox" data-part="${esc(p.id)}|${esc(x.id)}" ${on ? 'checked' : ''}><span>${esc(x.label)}</span>${n ? `<i class="hint">${n} ${plural(n, 'Quelle', 'Quellen', 'source', 'sources')}</i>` : ''}</label>`;
       }).join('')}</div>`).join('')}
-      <div class="hint">Off: the figure goes in as a live variant without that part (later changes in Customise); the caption no longer names it and its sources and methods sentences stay out.</div></details>`;
+      <div class="hint">${L('Aus: die Abbildung wird als Live-Variante ohne diesen Teil eingefügt (spätere Änderungen unter «Anpassen»); die Legende nennt ihn nicht mehr, seine Quellen und Methodensätze entfallen.', 'Off: the figure goes in as a live variant without that part (later changes in Customise); the caption no longer names it and its sources and methods sentences stay out.')}</div></details>`;
   }
 
   /** What an environment import brings along, shown folded under the pieces. */
   function comesWith() {
     const refs = loaded.references || [];
     const meth = loaded.methods || [];
-    const bits = [`${refs.length} reference${refs.length === 1 ? '' : 's'}`];
-    if (meth.length) bits.push(methods.mode === 'none' ? 'no methods text' : `methods text (${methods.mode === 'custom' ? 'own selection' : methods.mode})`);
-    bits.push('all values of the result');
-    return `<details class="imp-with"><summary>Comes with: ${esc(bits.join(' · '))}</summary>
-      <div class="hint">The references go to <code>lab/references.bib</code> and are printed where the inserted pieces cite them.
-      ${meth.length ? 'The methods text holds the equations and assumptions of the evaluation, with its own citations.' : ''}
-      The result keeps its link to the environment, so it can be updated when the environment changes.</div>
+    const bits = [`${refs.length} ${plural(refs.length, 'Literaturangabe', 'Literaturangaben', 'reference', 'references')}`];
+    if (meth.length) bits.push(methods.mode === 'none' ? L('kein Methodentext', 'no methods text') : `${L('Methodentext', 'methods text')} (${methods.mode === 'custom' ? L('eigene Auswahl', 'own selection') : methods.mode === 'short' ? L('kurz', 'short') : methods.mode === 'full' ? L('vollständig', 'full') : methods.mode})`);
+    bits.push(L('alle Werte des Ergebnisses', 'all values of the result'));
+    return `<details class="imp-with"><summary>${L('Wird mitgeliefert', 'Comes with')}: ${esc(bits.join(' · '))}</summary>
+      <div class="hint">${L('Die Literatur geht nach', 'The references go to')} <code>lab/references.bib</code> ${L('und wird dort gedruckt, wo die eingefügten Teile sie zitieren.', 'and are printed where the inserted pieces cite them.')}
+      ${meth.length ? L('Der Methodentext enthält die Gleichungen und Annahmen der Auswertung, mit eigenen Zitaten.', 'The methods text holds the equations and assumptions of the evaluation, with its own citations.') : ''}
+      ${L('Das Ergebnis behält seine Verbindung zur Umgebung und kann aktualisiert werden, wenn sich die Umgebung ändert.', 'The result keeps its link to the environment, so it can be updated when the environment changes.')}</div>
       ${refs.length ? `<ol class="imp-refs">${refs.map((r) => `<li><code>${esc(r.key)}</code> ${esc(plain(r.title))}</li>`).join('')}</ol>` : ''}</details>`;
   }
 
@@ -287,17 +289,17 @@ export async function openImport() {
     return `<div class="imp-piece ${chosen.has(p.key) ? 'on' : ''}" data-key="${esc(p.key)}">
       <label class="imp-pick"><input type="checkbox" ${chosen.has(p.key) ? 'checked' : ''}></label>
       ${url ? `<img loading="lazy" src="${esc(url)}" alt="">` : `<span class="imp-ic">${icon(KIND_ICON[p.kind] || 'file')}</span>`}
-      <button class="imp-title" title="Show details"><b>${esc(current.type === 'env' ? plain(p.title) : p.title)}</b><span>${esc(needsText(p))}</span></button>
+      <button class="imp-title" title="${esc(L('Details anzeigen', 'Show details'))}"><b>${esc(current.type === 'env' ? plain(p.title) : p.title)}</b><span>${esc(needsText(p))}</span></button>
       <div class="imp-more" hidden></div>
     </div>`;
   }
 
   function renderDetail() {
     if (!current) {
-      detailEl.innerHTML = `<div class="lab-empty">${icon('download')}<h3>Import from Folio</h3>
-        <p>${folio.modules.length ? 'Open a module on the left and choose one of its environments. Its graphs, tables and values appear here; tick what you need and it goes in at the cursor, with its references, values and methods text.'
-          : 'No module of the active project has saved work yet.'}</p>
-        <p class="hint">Other reports, analysis results, shared data and ZIP uploads are under “Other sources”.</p></div>`;
+      detailEl.innerHTML = `<div class="lab-empty">${icon('download')}<h3>${L('Aus Folio importieren', 'Import from Folio')}</h3>
+        <p>${folio.modules.length ? L('Öffne links ein Modul und wähle eine seiner Umgebungen. Seine Diagramme, Tabellen und Werte erscheinen hier; kreuze an, was du brauchst, und es wird am Cursor eingefügt, mit Literatur, Werten und Methodentext.', 'Open a module on the left and choose one of its environments. Its graphs, tables and values appear here; tick what you need and it goes in at the cursor, with its references, values and methods text.')
+          : L('Noch kein Modul des aktiven Projekts hat gespeicherte Arbeit.', 'No module of the active project has saved work yet.')}</p>
+        <p class="hint">${L('Andere Berichte, Analyseergebnisse, gemeinsame Daten und ZIP-Uploads findest du unter «Andere Quellen».', 'Other reports, analysis results, shared data and ZIP uploads are under “Other sources”.')}</p></div>`;
       return;
     }
     const env = current.type === 'env';
@@ -313,20 +315,20 @@ export async function openImport() {
       <div class="imp-head">
         <div class="grow"><h3>${esc(env ? current.title : loaded.source.title || current.title)}</h3>
           ${env ? `<div class="hint">${esc(current.moduleName)}${loaded.summary ? ` · ${esc(plain(loaded.summary).slice(0, 160))}` : ''}</div>` : ''}
-          ${link ? `<div class="hint">${link.reconnects ? `Exported from the report <b>${esc(link.project.name)}</b>, which is here: imports link to that report.` : `Portable export of <b>${esc(link.project.name)}</b> (that report is not in this Folio).`}</div>` : ''}
+          ${link ? `<div class="hint">${link.reconnects ? L(`Exportiert aus dem Bericht <b>${esc(link.project.name)}</b>, der hier vorhanden ist: Importe verknüpfen mit diesem Bericht.`, `Exported from the report <b>${esc(link.project.name)}</b>, which is here: imports link to that report.`) : L(`Portabler Export von <b>${esc(link.project.name)}</b> (dieser Bericht ist nicht in diesem Folio).`, `Portable export of <b>${esc(link.project.name)}</b> (that report is not in this Folio).`)}</div>` : ''}
           ${(loaded.problems || []).length ? `<div class="hint">${esc(loaded.problems.join(' '))}</div>` : ''}</div>
-        ${all.length > 8 ? `<input class="input sm imp-search" type="search" placeholder="Search" value="${esc(query)}">` : ''}
+        ${all.length > 8 ? `<input class="input sm imp-search" type="search" aria-label="${esc(L('Suchen', 'Search'))}" placeholder="${esc(L('Suchen', 'Search'))}" value="${esc(query)}">` : ''}
       </div>
-      ${kinds.length > 1 ? `<div class="imp-kinds"><button class="chip ${filter ? '' : 'on'}" data-kind="">All ${all.length}</button>${kinds.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-kind="${k}">${l} ${all.filter((p) => p.kind === k).length}</button>`).join('')}</div>` : ''}
+      ${kinds.length > 1 ? `<div class="imp-kinds"><button class="chip ${filter ? '' : 'on'}" data-kind="">${L('Alle', 'All')} ${all.length}</button>${kinds.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-kind="${k}">${l} ${all.filter((p) => p.kind === k).length}</button>`).join('')}</div>` : ''}
       ${figs.length ? `<div class="imp-tiles">${figs.map((p) => {
         const url = previewUrl(p);
         return `<button class="imp-tile ${chosen.has(p.key) ? 'on' : ''}" data-key="${esc(p.key)}" title="${esc(plain(p.title))}">
           ${url ? `<img loading="lazy" src="${esc(url)}" alt="">` : `<span class="imp-ic">${icon('image')}</span>`}
-          <span class="cap">${esc(plain(p.title))}</span>${(p.cites || []).length ? `<span class="hint">cites ${p.cites.length}</span>` : ''}<i class="imp-check">${icon('check')}</i></button>`;
+          <span class="cap">${esc(plain(p.title))}</span>${(p.cites || []).length ? `<span class="hint">${L('zitiert', 'cites')} ${p.cites.length}</span>` : ''}<i class="imp-check">${icon('check')}</i></button>`;
       }).join('')}</div>` : ''}
       ${rows.length ? `<div class="imp-pieces">${rows.map(pieceRow).join('')}</div>` : ''}
       ${vals.length ? `<div class="imp-valgrid">${vals.map((p) => `<button class="lab-val imp-val ${chosen.has(p.key) ? 'on' : ''}" data-key="${esc(p.key)}" title="\\labval{…}{${esc(p.id)}}"><span>${esc(plain(p.title))}</span><b>${esc(p.text || plain(p.latex))}</b></button>`).join('')}</div>` : ''}
-      ${!shown.length ? `<div class="hint">${all.length ? 'Nothing matches.' : 'This source has nothing to import.'}</div>` : ''}
+      ${!shown.length ? `<div class="hint">${all.length ? L('Nichts passt.', 'Nothing matches.') : L('Diese Quelle enthält nichts zum Importieren.', 'This source has nothing to import.')}</div>` : ''}
       ${env ? partsBlock() + stepList() + comesWith() : ''}`;
     detailEl.querySelectorAll('[data-part]').forEach((el) => (el.onchange = () => {
       const [fid, pid] = el.dataset.part.split('|');
@@ -424,11 +426,11 @@ export async function openImport() {
           ${p.snippet ? `<pre class="imp-snip">${esc(p.snippet)}</pre>` : ''}
           ${p.notes ? `<div class="hint">${esc(plain(p.notes))}</div>` : ''}
           ${p.values ? `<div class="imp-vals">${p.values.map((v) => `<span><i>${esc(v.label || v.key)}</i> ${esc(v.text || '')}</span>`).join('')}</div>` : ''}
-          ${(p.cites || []).length && env ? `<div class="hint">Cites ${esc(p.cites.map((c) => plain(c.title)).join('; '))}</div>` : ''}
-          ${(n.missing || []).length ? `<div class="hint">Not found in the source: ${esc(n.missing.join(', '))}</div>` : ''}
-          ${(n.missingKeys || []).length ? `<div class="hint">Cited without a .bib entry: ${esc(n.missingKeys.join(', '))}</div>` : ''}
+          ${(p.cites || []).length && env ? `<div class="hint">${L('Zitiert', 'Cites')} ${esc(p.cites.map((c) => plain(c.title)).join('; '))}</div>` : ''}
+          ${(n.missing || []).length ? `<div class="hint">${L('In der Quelle nicht gefunden', 'Not found in the source')}: ${esc(n.missing.join(', '))}</div>` : ''}
+          ${(n.missingKeys || []).length ? `<div class="hint">${L('Zitiert ohne .bib-Eintrag', 'Cited without a .bib entry')}: ${esc(n.missingKeys.join(', '))}</div>` : ''}
           ${p.detail && p.needs ? `<div class="hint">${esc(p.detail)}</div>` : ''}
-          ${p.unit ? `<div class="hint">In <code>${esc(p.unit)}</code></div>` : ''}`;
+          ${p.unit ? `<div class="hint">${L('In', 'In')} <code>${esc(p.unit)}</code></div>` : ''}`;
       };
     });
     updateButton();
@@ -438,7 +440,7 @@ export async function openImport() {
   let modeSel = null;
   let methodsBox = null;
   let methodsSel = null;
-  let customiseBox = null;
+  let customiseSel = null;
   let customiseWrap = null;
   /** Re-show the methods choice (footer select, tick list) after a change, keeping the scroll position. */
   function syncMethods() {
@@ -460,7 +462,7 @@ export async function openImport() {
     importBtn.disabled = !chosen.size;
     const env = current && current.type === 'env';
     if (customiseWrap) customiseWrap.hidden = !(env && ((loaded && loaded.pieces) || []).some((p) => chosen.has(p.key) && ['figure', 'table', 'text'].includes(p.kind)));
-    importBtn.innerHTML = `${icon('download')}${env ? 'Insert' : 'Import'}${chosen.size ? ` ${chosen.size}` : ''}`;
+    importBtn.innerHTML = `${icon('download')}${env ? L('Einfügen', 'Insert') : L('Importieren', 'Import')}${chosen.size ? ` ${chosen.size}` : ''}`;
   }
 
   async function doEnvImport(mode) {
@@ -476,7 +478,7 @@ export async function openImport() {
         try {
           variants[fid] = await api('POST', `/api/projects/${ctx.projectId}/lab/${man.slug}/fork`, { item: fid, mode: 'live', style: { parts: Object.fromEntries([...off].map((p) => [p, { hidden: true }])) } });
         } catch (e) {
-          toast(`${e.message} – the figure goes in with every part`, 'error', 8000);
+          toast(`${e.message} – ${L('die Abbildung wird mit allen Teilen eingefügt', 'the figure goes in with every part')}`, 'error', 8000);
         }
       }
       if (Object.keys(variants).length) man = (await api('GET', `/api/projects/${ctx.projectId}/lab`)).find((b) => b.slug === man.slug) || man;
@@ -485,10 +487,11 @@ export async function openImport() {
     closeDialog();
     const res = await insertImported(man, keys, { methods: methods.mode !== 'none' && (loaded.methods || []).length > 0, variants });
     const nref = (loaded.references || []).length;
-    toast(`${res.inserted ? 'Inserted' : 'Imported'} ${keys.length} piece${keys.length === 1 ? '' : 's'} from “${current.title}”${nref ? ` with ${nref} reference${nref === 1 ? '' : 's'}` : ''} · in the Lab dialog as “${plain(man.title)}”`, 'ok', 5000);
-    if (res.data) toast('Data series are in the Lab dialog: choose the axes there and insert a plot.', 'info', 7000);
+    toast(L(`${keys.length} ${keys.length === 1 ? 'Teil' : 'Teile'} aus «${current.title}» ${res.inserted ? 'eingefügt' : 'importiert'}${nref ? ` mit ${nref} ${nref === 1 ? 'Literaturangabe' : 'Literaturangaben'}` : ''} · im Lab-Dialog als «${plain(man.title)}»`, `${res.inserted ? 'Inserted' : 'Imported'} ${keys.length} piece${keys.length === 1 ? '' : 's'} from “${current.title}”${nref ? ` with ${nref} reference${nref === 1 ? '' : 's'}` : ''} · in the Lab dialog as “${plain(man.title)}”`), 'ok', 5000);
+    if (res.data) toast(L('Datenreihen liegen im Lab-Dialog: wähle dort die Achsen und füge ein Diagramm ein.', 'Data series are in the Lab dialog: choose the axes there and insert a plot.'), 'info', 7000);
     if ((r.warnings || []).length) toast(r.warnings.slice(0, 4).join(' · '), 'info', 12000);
-    if (customiseBox && customiseBox.checked && res.inserted) await customiseImported(man, keys, variants);
+    const edit = customiseSel ? customiseSel.value : 'none';
+    if (edit !== 'none' && res.inserted) await customiseImported(man, keys, variants, edit === 'figure' ? ['figure'] : undefined);
     return true;
   }
 
@@ -496,7 +499,7 @@ export async function openImport() {
     if (!chosen.size) return false;
     const mode = modeSel.value;
     importBtn.disabled = true;
-    importBtn.innerHTML = `${icon('loader')}Importing…`;
+    importBtn.innerHTML = `${icon('loader')}${L('Importiere…', 'Importing…')}`;
     try {
       if (current.type === 'env') return await doEnvImport(mode);
       const groups = new Map(); // source JSON -> keys
@@ -520,7 +523,7 @@ export async function openImport() {
         warnings.push(...(r.warnings || []));
       }
       await ctx.refreshFiles();
-      toast(`Imported ${chosen.size} piece${chosen.size === 1 ? '' : 's'}${warnings.length ? ' – see the notes in the next dialog' : ''}`, 'ok', 4000);
+      toast(L(`${chosen.size} ${chosen.size === 1 ? 'Teil' : 'Teile'} importiert${warnings.length ? ' – siehe die Hinweise im nächsten Dialog' : ''}`, `Imported ${chosen.size} piece${chosen.size === 1 ? '' : 's'}${warnings.length ? ' – see the notes in the next dialog' : ''}`), 'ok', 4000);
       if (warnings.length) toast(warnings.slice(0, 4).join(' · '), 'info', 12000);
       closeDialog();
       if (last) ctx.openLab(last.slug);
@@ -535,10 +538,10 @@ export async function openImport() {
   renderSources();
   renderDetail();
   await modal({
-    title: 'Import from Folio',
+    title: L('Aus Folio importieren', 'Import from Folio'),
     body,
     wide: true,
-    buttons: [{ label: 'Cancel', value: null }, { label: 'Import', value: 'go', cls: 'primary' }],
+    buttons: [{ label: L('Abbrechen', 'Cancel'), value: null }, { label: L('Importieren', 'Import'), value: 'go', cls: 'primary' }],
     validate: async () => {
       await doImport();
       return false; // doImport closes the dialog itself
@@ -549,13 +552,17 @@ export async function openImport() {
       const footer = m.querySelector('footer');
       importBtn = footer.querySelector('.btn.primary');
       const wrap = h(`<div class="imp-foot">
-        <label class="imp-mode" title="${esc(MODE_HINT.live)}">Link
-          <select class="input sm"><option value="live">Live</option><option value="pin">Pinned</option><option value="copy">Copy</option></select></label>
-        <label class="imp-methods" title="Methods text after the pieces (equations and assumptions of the evaluation). Short: the essential sentences; Full: all; Steps: tick sentences below. The full text always stays in the result's folder." hidden>Methods
-          <select class="input sm"><option value="short">Short</option><option value="full">Full</option><option value="custom">Steps…</option><option value="none">None</option></select></label>
-        <label class="imp-cus" title="After inserting, open the editing window for each chosen figure, table or text: journal layout, colours, axes, columns, caption. Saved as a variant; the original stays." hidden><input type="checkbox"> then customise</label></div>`);
+        <label class="imp-mode" title="${esc(MODE_HINT.live)}">${L('Verknüpfung', 'Link')}
+          <select class="input sm"><option value="live">Live</option><option value="pin">${L('Fixiert', 'Pinned')}</option><option value="copy">${L('Kopie', 'Copy')}</option></select></label>
+        <label class="imp-methods" title="${esc(L('Methodentext nach den Teilen (Gleichungen und Annahmen der Auswertung). Kurz: die wesentlichen Sätze; Vollständig: alle; Sätze…: unten Sätze ankreuzen. Der volle Text bleibt immer im Ordner des Ergebnisses.', 'Methods text after the pieces (equations and assumptions of the evaluation). Short: the essential sentences; Full: all; Steps: tick sentences below. The full text always stays in the result\'s folder.'))}" hidden>${L('Methodentext', 'Methods')}
+          <select class="input sm"><option value="short">${L('Kurz', 'Short')}</option><option value="full">${L('Vollständig', 'Full')}</option><option value="custom">${L('Sätze…', 'Steps…')}</option><option value="none">${L('Keiner', 'None')}</option></select></label>
+        <label class="imp-cus" title="${esc(L('Nach dem Einfügen das Bearbeitungsfenster öffnen: Zeitschriften-Layout, Farben, Achsen, Spalten, Legende. Wird als Variante gespeichert; das Original bleibt.', 'After inserting, open the editing window: journal layout, colours, axes, columns, caption. Saved as a variant; the original stays.'))}" hidden>${L('Danach bearbeiten', 'Then edit')}
+          <select class="input sm"><option value="figure">${L('Diagramme', 'Graphs')}</option><option value="all">${L('Alle Teile', 'All pieces')}</option><option value="none">${L('Nichts', 'Nothing')}</option></select></label></div>`);
       customiseWrap = wrap.querySelector('.imp-cus');
-      customiseBox = customiseWrap.querySelector('input');
+      customiseSel = customiseWrap.querySelector('select');
+      const savedEdit = store('importEdit');
+      if (['figure', 'all', 'none'].includes(savedEdit)) customiseSel.value = savedEdit;
+      customiseSel.onchange = () => store('importEdit', customiseSel.value);
       modeSel = wrap.querySelector('select');
       modeSel.onchange = () => {
         wrap.querySelector('.imp-mode').title = MODE_HINT[modeSel.value];

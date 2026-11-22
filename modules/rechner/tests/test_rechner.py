@@ -347,6 +347,47 @@ class Sheet(unittest.TestCase):
         self.assertEqual(len(cv["y"]), 5)
         self.assertGreater(cv["y"][0], cv["y"][-1])
 
+    def test_curve_uses_page_lines(self):
+        """The graph of a card whose value comes from a calculation line under another name."""
+        from rechner import workspace as W
+        card = {"id": "k", "type": "card", "eq": "fall_h", "vars": {"t": {"value": "time"}}}
+        req = {"values": [], "vars": {}, "lang": "de",
+               "envs": [{"id": "e", "name": "B", "items": [{"id": "l", "type": "calc", "src": "time = 6.1183 s"}, card]}]}
+        cv = W.card_curve({**req, "env": "e", "card": "k", "xvar": "t", "x0": 2, "x1": 4, "n": 3})
+        self.assertEqual(cv["xunit"], "s")
+        for x, y in zip(cv["x"], cv["y"]):
+            self.assertAlmostEqual(y, 0.5 * 9.80665 * x * x, places=6)
+        with self.assertRaises(E.CalcError):
+            W.card_curve({**req, "env": "nope", "card": "k", "xvar": "t", "x0": 2, "x1": 4})
+
+    def test_goal_uses_page_lines(self):
+        """"Gesucht" counts values from calculation lines, other sheets and cards fed by them."""
+        from rechner import workspace as W
+
+        def ask(items, sym="h", others=()):
+            req = {"values": [], "vars": {}, "lang": "de", "envs": [{"id": "e", "name": "B", "items": items}, *others]}
+            r = W.goal({**req, "env": "e", "sym": sym, "kind": None})
+            return r, next(x for x in r["rows"] if x["eq"] == "fall_h")
+
+        _, row = ask([{"id": "l", "type": "calc", "src": "t = 3 s"}])            # same symbol: nothing missing
+        self.assertEqual(row["missing"], [])
+        _, row = ask([{"id": "l", "type": "calc", "src": "time = 3 s"}])         # other name: offered, never assumed
+        self.assertEqual([m["sym"] for m in row["missing"]], ["t"])
+        self.assertEqual(row["missing"][0]["hint"], ["time"])
+        _, row = ask([{"id": "l", "type": "calc", "src": "t = 3 m"}])            # wrong unit does not count
+        self.assertEqual([m["sym"] for m in row["missing"]], ["t"])
+        card = {"id": "k", "type": "card", "eq": "fall_h", "vars": {"t": {"value": "time"}}}
+        r, _ = ask([{"id": "l", "type": "calc", "src": "time = 2 s"}, card])     # the card's result is known
+        self.assertIsNotNone(r["known"])
+        self.assertAlmostEqual(r["known"]["si"], 0.5 * 9.80665 * 4, places=6)
+        r, _ = ask([{"id": "l", "type": "calc", "src": "h = 7 m"}])              # the goal itself is a line
+        self.assertAlmostEqual(r["known"]["si"], 7, places=9)
+        other = {"id": "o", "name": "A", "items": [{"id": "x", "type": "calc", "src": "t = 3 s", "export": True}]}
+        _, row = ask([], others=[other])                                         # passed on from another sheet
+        self.assertEqual(row["missing"], [])
+        with self.assertRaises(E.CalcError):
+            W.goal({"values": [], "vars": {}, "envs": [], "env": "nope", "sym": "h"})
+
 
 class ConsoleAndPlots(unittest.TestCase):
     def test_console(self):

@@ -15,6 +15,7 @@ Enthalpie = Fläche über der Zeit / Einwaage; endotherm positiv. Kalibrierung d
 from __future__ import annotations
 
 import numpy as np
+from labnum import trapezoid
 
 REFS = ["iso11357-1", "iso11357-2", "astm-e967", "astm-e793"]
 UNITS = ("mW", "W/g", "uV")
@@ -51,7 +52,7 @@ def peak(T, t, hf, lo, hi, unit="mW", sign="exo_up", m0=None) -> dict:
     i = int(np.argmax(np.abs(d)))
     endo_dir = -1.0 if sign == "exo_up" else 1.0
     kind = "endo" if np.sign(d[i]) == endo_dir else "exo"
-    area = float(np.trapezoid(d, ts)) if hasattr(np, "trapezoid") else float(np.trapz(d, ts))
+    area = trapezoid(d, ts)
     out = {"lo": float(x[0]), "hi": float(x[-1]), "kind": kind, "T_peak": float(x[i]), "height": float(abs(d[i])),
            "area": abs(area), "area_unit": {"mW": "mJ", "W/g": "J/g", "uV": "µV·s"}[unit]}
     # Wendetangenten: grösste Steigung |dd/dT| vor bzw. nach der Spitze

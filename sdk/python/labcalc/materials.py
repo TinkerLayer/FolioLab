@@ -67,7 +67,8 @@ CLASSES = {"metall": ("Metalle und Legierungen", "Metals and alloys"), "polymer"
            "faser": ("Fasern", "Fibres"), "halbleiter": ("Halbleiter", "Semiconductors"),
            "naturstoff": ("Naturstoffe (Holz, Papier)", "Natural materials (wood, paper)")}
 ART = {"typ": ("Typwert", "typical"), "min": ("Mindestwert", "minimum"), "max": ("Höchstwert", "maximum"),
-       "mitte": ("Mitte der Spanne", "middle of range"), "unklar": ("Art unklar", "kind unclear")}
+       "mitte": ("Mitte der Spanne", "middle of range"), "unklar": ("Art unklar", "kind unclear"),
+       "berechnet": ("berechnet", "calculated")}
 
 
 class MatError(ValueError):
@@ -82,8 +83,85 @@ def _key(s: str) -> str:
     return re.sub(r"[\s\-_.,/()]+", "", s)
 
 
+_USER: list[dict] = []      # eigene Werkstoffe aus der Bibliothek (set_user_materials), Zeilen wie in materials.json
+_OWN_PROPS = ("rho", "E", "G", "K", "nu", "Rp", "Rm", "A", "HV", "KIc", "Tm", "Tg", "alpha", "lambda", "cp", "rho_el",
+              "E1", "E2", "G12", "nu12", "Xt", "Xc", "Yt", "Yc", "S12")
+
+
+def _own_art(row: dict, item: dict) -> str:
+    """Kind of an own value: a row flagged est is "berechnet"; else the free text value_type of the row or the item:
+    min -> min, max -> max, typ -> typ, mean/mitte -> mitte, anything else typ."""
+    if row.get("est"):
+        return "berechnet"
+    t = str(row.get("value_type") or item.get("value_type") or "").lower()
+    for key, art in (("min", "min"), ("max", "max"), ("typ", "typ"), ("mean", "mitte"), ("mitte", "mitte")):
+        if key in t:
+            return art
+    return "typ"
+
+
+def user_row(x: dict) -> dict | None:
+    """Eintrag der Bibliothek als Zeile der Werkstoffdatenbank. Berechnete Werte sind als solche gekennzeichnet."""
+    if not x.get("id") or not x.get("name"):
+        return None
+    src = x.get("source") if isinstance(x.get("source"), dict) and x.get("source") else (x.get("cite") or None)
+    werte = {}
+    for p in _OWN_PROPS:
+        rows = (x.get("values") or {}).get(p) or []
+        d = (x.get("derived") or {}).get(p)
+        if rows and rows[0].get("v") is not None:
+            r0 = rows[0]
+            w = {"v": r0["v"], "u": r0.get("u") or PROPS[p][1], "art": _own_art(r0, x)}
+            q = r0.get("source") if isinstance(r0.get("source"), dict) and r0.get("source") else src     # the value's own source first
+            if q:
+                w["q"] = q
+        elif d and d.get("v") is not None:
+            ref = d.get("ref") or {}
+            w = {"v": d["v"], "u": d.get("unit") or PROPS[p][1], "art": "berechnet",
+                 "q": {"type": "misc", "title": f"berechnet: {d.get('formula', '')}", "note": ref.get("text") or ""}}
+        else:
+            continue
+        try:
+            U.to_si(float(w["v"]), w["u"])
+        except (U.UnitError, TypeError, ValueError):
+            continue
+        werte[p] = w
+    if not werte:
+        return None
+    return {"id": f"own:{x['id']}", "name": str(x["name"]), "name_en": x.get("name_en") or None, "own": True,
+            "klasse": x.get("family") or "", "familie": x.get("category") or "Eigene Werkstoffe",
+            "aliase": [a for a in [x.get("designation")] if a], "werte": werte,
+            "nicht_geprueft": "" if src else "eigener Eintrag ohne Quelle"}
+
+
+def set_user_materials(items) -> None:
+    """Eigene Werkstoffe einhängen. Sie ersetzen nie einen eingebauten Namen."""
+    global _USER
+    new = [r for r in (user_row(x) for x in items or [] if isinstance(x, dict)) if r]
+    if new != _USER:
+        _USER = new
+        _db.cache_clear()
+
+
 @lru_cache(maxsize=None)
 def _db() -> dict:
+    base = _base_db()
+    if not _USER:
+        return base
+    rows = list(base["rows"])
+    index = {k: list(v) for k, v in base["index"].items()}
+    for r in _USER:
+        rows.append(r)
+        index.setdefault(_key(r["id"]), []).append(r)
+        for n in [r["name"], r.get("name_en"), *(r.get("aliase") or [])]:
+            k = _key(n) if n else ""
+            if k and k not in base["index"] and r not in index.setdefault(k, []):     # eingebaute Namen bleiben eindeutig
+                index[k].append(r)
+    return {**base, "rows": rows, "index": index}
+
+
+@lru_cache(maxsize=None)
+def _base_db() -> dict:
     if not PATH.exists():
         raise MatError("Werkstoffdatenbank fehlt (labcalc/data/materials.json)")
     db = json.loads(PATH.read_text(encoding="utf-8"))
@@ -120,6 +198,7 @@ def _ranges() -> dict:
 
 
 def reload() -> None:
+    _base_db.cache_clear()
     _db.cache_clear()
     _ranges.cache_clear()
 

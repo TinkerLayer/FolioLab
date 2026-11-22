@@ -518,7 +518,7 @@
     if (t.table) h += `<table><tr><th></th>${t.table.columns.map((x) => `<th>${esc(x.name)}</th>`).join("")}</tr>${t.table.rows.slice(0, 40).map((r) => `<tr><td>${esc(r.label)}</td>${r.cells.map((x) => `<td>${x ? esc(x.shown || "") : "–"}</td>`).join("")}</tr>`).join("")}</table>`;
     if (c.kind === "entry" || c.kind === "section") h += st.slice(0, 40).map((s) => `<p>${esc(s.label && !s.prop ? s.label + ": " : "")}${esc(s.text)}</p>`).join("");
     const refs = Object.entries(c.sources || {});
-    if (refs.length) h += `<ol>${refs.map(([, q]) => `<li>${esc((q.text && (q.text[lang()] || q.text.de)) || "")}${q.status === "unchecked" ? " †" : q.status === "partial" ? " ◐" : ""}</li>`).join("")}</ol>`;
+    if (refs.length) h += `<ol>${refs.map(([, q]) => `<li>${esc((q.text && (q.text[lang()] || q.text.de)) || "")}${q.status === "unchecked" ? " †" : q.status === "partial" ? " ◐" : q.status === "checked" ? " ✓" : ""}</li>`).join("")}</ol>`;
     const st0 = U.states[c.id];
     h += `<div class="row">${c.entry ? `<button type="button" data-ca="open">${esc(L("Im Kompendium", "In the compendium"))}</button>` : ""}${st0 && st0.state === "changed" ? `<button type="button" data-ca="renew" title="${esc(L("Inhalt und Quellen auf den heutigen Stand setzen", "Update content and sources to the current state"))}">${esc(L("Aktualisieren", "Update"))}</button>` : ""}<button type="button" data-ca="del">${esc(L("Entfernen", "Remove"))}</button></div>`;
     return `<div class="ibmore">${h}</div>`;
@@ -586,7 +586,7 @@
   }
   async function boardDialog(title, value, label) {
     let got = null;
-    const res = await U.H.dialog(title, `<label>${esc(label)}<input id="ibName" maxlength="120" value="${esc(value)}"></label>`, [{ value: "cancel", label: L("Abbrechen", "Cancel") }, { value: "ok", label: "OK", primary: true }], "", (body) => { const i = $("#ibName", body); got = value; i.addEventListener("input", () => { got = i.value; }); i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#dlgFoot button.primary").click(); } }); });
+    const res = await U.H.dialog(title, `<label>${esc(label)}<input id="ibName" maxlength="120" value="${esc(value)}"></label>`, [{ value: "cancel", label: L("Abbrechen", "Cancel") }, { value: "ok", label: "OK", primary: true }], "", (body) => { const i = $("#ibName", body); got = value; i.addEventListener("input", () => { got = i.value; }); });   // Enter bestätigt der gemeinsame Dialog (LabDialog)
     return res === "ok" ? String(got || "").trim() : null;
   }
   async function onMenu(a) {
@@ -807,10 +807,10 @@
     const sub = scopeBoard(b, frame), out = [...leave], name = frame ? (b.frames.find((f) => f.id === frame) || {}).name || b.name : b.name;
     window.Lab.sendToReport({
       module: "werkstoffe",
-      title: L("Infotafel: ", "Info board: ") + name,
+      title: (lg) => (lg === "en" ? "Info board: " : "Infotafel: ") + name,
       scopes: [{ id: "cur", label: name }],
       include: [{ id: "figures", label: L("Abbildungen", "Figures") }, { id: "tables", label: L("Tabellen", "Tables") }, { id: "citations", label: L("Quellen je Aussage", "Sources per statement") }, { id: "text", label: L("Text je Rahmen, Methodik", "Text per frame, methods") }],
-      build: ({ lang: lg, include, title }) => U.H.api("api/bundle", { sections: [{ tool: "infotafel", req: { board: sub, frame: frame || null, leave_out: out } }], lang: lg, include, title }),
+      build: ({ lang: lg, include, title }) => U.H.api("api/bundle", { sections: [{ tool: "infotafel", req: { board: sub, frame: frame || null, leave_out: out } }], lang: lg, include, title }).then((j) => { if (j && !j.error && (j.warnings || []).length) U.H.toast(L("Im Bericht fehlt etwas: ", "Left out of the report: ") + j.warnings.map((w) => w.msg).join("; "), true); return j; }),
     });
   }
 

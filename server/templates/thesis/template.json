@@ -1,6 +1,8 @@
 {
   "name": "Thesis / report (multi-file)",
   "description": "Chapters in separate files, table of contents, figures, appendix and bibliography.",
+  "name_de": "Abschlussarbeit / Bericht (mehrere Dateien, Englisch)",
+  "description_de": "Kapitel in eigenen Dateien, Inhaltsverzeichnis, Abbildungen, Anhang und Literaturverzeichnis, auf Englisch.",
   "mainFile": "main.tex",
   "engine": "pdflatex",
   "order": 6,

@@ -53,6 +53,20 @@ const gap = TPL.make("int");
 assert.strictEqual(TPL.ser(gap), "integral(□, x, □, □)");
 assert.strictEqual(TPL.parse(TPL.ser(gap))[1].s.lo[0], "");
 
+// an integral without limits is complete; one limit alone stays an open draft
+const noLimits = TPL.make("int");
+noLimits.s.f = ["x^2"];
+assert.strictEqual(TPL.ser(noLimits), "integral(x^2, x)");
+noLimits.s.v = [""];
+assert.strictEqual(TPL.ser(noLimits), "integral(x^2)");
+assert.strictEqual(TPL.parse("integral(x^2, x)")[1].t, "int");
+assert.strictEqual(TPL.parse("integral(x^2, x)")[1].s.lo[0], "");
+assert.strictEqual(TPL.serText("integral(x^2, x)"), "integral(x^2, x)");
+const oneLimit = TPL.make("int");
+oneLimit.s.f = ["x^2"];
+oneLimit.s.hi = ["5"];
+assert.strictEqual(TPL.ser(oneLimit), "integral(x^2, x, □, 5)");
+
 // decimal comma in a box, argument commas stay
 assert.strictEqual(TPL.ser(filled("sqrt", { x: "2,5" })), "sqrt(2.5)");
 assert.strictEqual(TPL.ser(filled("sqrt", { x: "log(x,2)" })), "sqrt(log(x,2))");

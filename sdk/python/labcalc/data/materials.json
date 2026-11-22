@@ -47,10 +47,10 @@
    "Rm_max": null,
    "wertart": {
     "Rm": "unklar",
-    "Rp": "unklar"
+    "Rp": "min"
    },
    "basis": "Datenblatt",
-   "quelle": "Baetro, Aluminium 5052"
+   "quelle": "Baetro, Aluminium 5052; Atlas Steels, Tech Note 14 (Rp0,2 mind. 130 MPa nach EN 485-2; ASTM B209M: 160 MPa)"
   },
   {
    "id": "en-aw-5052-h38",
@@ -98,7 +98,7 @@
     "Rp": "unklar"
    },
    "basis": "Datenblatt",
-   "quelle": "Righton Blackburns, 5083 O/H111 (Blech 0,2 bis 6,3 mm, Rp0,2 ab 125 MPa, Rm 275 bis 350 MPa)"
+   "quelle": "Righton Blackburns, 5083 O/H111 (Blech 0,2 bis 6,3 mm, Rp0,2 ab 125 MPa, Rm 275 bis 350 MPa); Gleich, EN AW-5083 H111 (E 70 GPa, typisch)"
   },
   {
    "id": "en-aw-5086-h116-h32",
@@ -145,8 +145,8 @@
     "Rm": "unklar",
     "Rp": "unklar"
    },
-   "basis": "Datenblatt",
-   "quelle": "Protolabs, Datenblatt 6061-T651/T6 (Rm 310, Rp0,2 276 MPa); Powertec, Aluminium 6061-T6 (E 68,9 GPa)",
+   "basis": "Datenblatt; A 12 % an 1/16-in-Blech (1,6 mm), 17 % an 0,5-in-Rundprobe (4D)",
+   "quelle": "Protolabs, Datenblatt 6061-T651/T6 (Rm 310, Rp0,2 276 MPa); Powertec, Aluminium 6061-T6 (E 68,9 GPa); Glemco, Aluminum 6061-T6 (E 68,9 GPa, A 12 % an 1/16-in-Blech, typisch nach Aluminum Association)",
    "werte": {
     "rho": {
      "v": 2.7,
@@ -1517,7 +1517,7 @@
    "Rp02_MPa": 148,
    "Rm_MPa": 462,
    "A_pct": 47,
-   "E_GPa": 204.0,
+   "E_GPa": 205.0,
    "Rm_min": null,
    "Rm_max": null,
    "wertart": {
@@ -2521,16 +2521,19 @@
    "kategorie": "Kunststoff",
    "Rp02_MPa": 98,
    "Rm_MPa": 98,
-   "A_pct": 45,
-   "E_GPa": 3.7,
+   "A_pct": 25,
+   "E_GPa": 4.0,
    "Rm_min": null,
    "Rm_max": null,
    "wertart": {
     "Rm": "typ",
     "Rp": "typ"
    },
-   "basis": "Typwert (Streckspannung als Rp)",
-   "quelle": "Herstellerdatenblatt Victrex 450G",
+   "basis": "Typwert (Streckspannung als Rp); A 25 % laut Datenblatt März 2026, Ausgabe Juli 2014: 45 %",
+   "quelle": "Herstellerdatenblatt Victrex 450G (Revision März 2026)",
+   "url": "https://www.victrex.com/en/downloads/datasheets/victrex-peek-450g",
+   "jahr": "2026",
+   "abgerufen": "2026-11-22",
    "werte": {
     "rho": {
      "v": 1.3,
@@ -2741,15 +2744,18 @@
    "Rp02_MPa": 69,
    "Rm_MPa": 231,
    "A_pct": 72,
-   "E_GPa": 2.5,
+   "E_GPa": 2.76,
    "Rm_min": null,
    "Rm_max": null,
    "wertart": {
     "Rm": "typ",
     "Rp": "typ"
    },
-   "basis": "Typwert",
-   "quelle": "Herstellerdatenblatt DuPont Kapton HN"
+   "basis": "Typwert; Rp ist die Streckgrenze bei 3 % Dehnung (Yield Point at 3 %), keine 0,2-%-Dehngrenze",
+   "quelle": "Herstellerdatenblatt DuPont Kapton HN (EI-10206, 5/21)",
+   "url": "https://docs.rs-online.com/94ba/A700000011717904.pdf",
+   "jahr": "2021",
+   "abgerufen": "2026-11-22"
   },
   {
    "id": "nr-naturkautschuk",
@@ -3038,7 +3044,8 @@
    "url": "https://www.lwf.bayern.de/mam/cms04/forsttechnik-holz/dateien/w12_das_holz_der_hainbuche.pdf",
    "jahr": "1996",
    "abgerufen": "2026-11-16",
-   "nicht_geprueft": "Die zitierte Schrift behandelt die Hainbuche (Carpinus betulus), nicht die Rotbuche (Fagus sylvatica); ob die Werte dort als Vergleichswerte der Buche stehen, ist nicht geprüft."
+   "nicht_geprueft": "Am Original verglichen (Tab. 12, S. 2, Zeile „Buche“ der Schrift über die Hainbuche): Zugfestigkeit 135 N/mm² und Elastizitätsmodul 14.000 N/mm². Nicht verglichen: die Bruchdehnung, sie steht nicht in der Schrift (Schätzwert). Die Zeile heisst dort „Buche“; ob damit die Rotbuche (Fagus sylvatica) gemeint ist, steht in der Tabelle nicht.",
+   "nicht_geprueft_en": "Compared with the original (Tab. 12, p. 2, row “Buche” of the paper on hornbeam): tensile strength 135 N/mm² and modulus of elasticity 14,000 N/mm². Not compared: the elongation, which is not in the paper (estimate). The row is named “Buche” there; the table does not say whether it means European beech (Fagus sylvatica)."
   },
   {
    "id": "eiche-zug-parallel-zur-faser",
@@ -3062,7 +3069,8 @@
    "url": "https://lfl.bayern.de/mam/cms04/forsttechnik-holz/dateien/w80_richter_holz_der_fichte.pdf",
    "jahr": "2017",
    "abgerufen": "2026-11-16",
-   "nicht_geprueft": "Die zitierte Schrift behandelt die Fichte; die Werte stammen nach der Quellenangabe aus deren Vergleichstabelle (Sekundärangabe). Nicht geprüft."
+   "nicht_geprueft": "Am Original verglichen (Tab. 2, S. 4, Zeile „Eiche“ der Schrift über die Fichte, Vergleichsholzart): Zugfestigkeit 110 N/mm². Nur teilweise: der Elastizitätsmodul 13.000 N/mm² stammt dort aus dem Biegeversuch, hier steht er für Zug parallel zur Faser. Nicht verglichen: die Bruchdehnung, sie steht nicht in der Schrift (Schätzwert). Die Werte sind in der Schrift eine Sekundärangabe.",
+   "nicht_geprueft_en": "Compared with the original (Tab. 2, p. 4, row “Eiche” of the paper on spruce, comparison species): tensile strength 110 N/mm². Only in part: the modulus of elasticity 13,000 N/mm² is from a bending test there, while here it stands for tension parallel to the grain. Not compared: the elongation, which is not in the paper (estimate). The values are secondary data in the paper."
   },
   {
    "id": "cfk-unidirektional-0",

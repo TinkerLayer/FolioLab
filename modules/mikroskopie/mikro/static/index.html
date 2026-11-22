@@ -28,7 +28,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
 button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -183,6 +183,7 @@ dialog.wide { width: min(760px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(10,8,14,.45); }
 dialog h3 { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 15px; }
 dialog .body { padding: 8px 16px 12px; }
+dialog .dlgErr { margin: 0 16px 8px; padding: 6px 10px; border-radius: 6px; background: var(--err-bg); color: var(--err-ink); font-size: 12.5px; }
 dialog .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
 dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: center; }
 #toasts { position: fixed; right: 14px; bottom: 34px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: min(460px, calc(100vw - 28px)); }
@@ -193,6 +194,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 
 @media (max-width: 980px) {
   body { overflow: auto; height: auto; }
+  footer { flex-wrap: wrap; white-space: normal; row-gap: 2px; }
   main { grid-template-columns: 46px minmax(0, 1fr); }
   aside { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
   #stage { min-height: 60vh; }
@@ -239,6 +241,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       <button data-tab="massstab" data-i18n="mk.tab_massstab">Massstab</button>
       <button data-tab="schwelle" data-i18n="mk.tab_schwelle">Schwelle</button>
       <button data-tab="partikel" data-i18n="mk.tab_partikel">Partikel</button>
+      <button data-tab="korn" data-i18n="mk.tab_korn">Korngrösse, Phasen</button>
       <button data-tab="rois" data-i18n="mk.tab_rois">Auswahlen</button>
       <button data-tab="ergebnisse" data-i18n="mk.tab_ergebnisse">Ergebnisse</button>
       <button data-tab="protokoll" data-i18n="mk.tab_protokoll">Protokoll</button>
@@ -252,9 +255,10 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 
     <section class="pane" data-pane="anzeige" hidden>
       <div class="small" id="imgInfo">Kein Bild geladen.</div>
-      <label>Histogramm</label>
+      <details class="lab-fold" data-fold="hist" id="histFold"><summary data-i18n="mk.f_hist">Histogramm</summary>
       <canvas class="hist" id="histD" data-size-h="histD"></canvas>
       <canvas class="ramp" id="ramp"></canvas>
+      </details>
       <div id="dispGray">
         <label>Minimum <b id="dMinV"></b></label><input type="range" id="dMin">
         <label>Maximum <b id="dMaxV"></b></label><input type="range" id="dMax">
@@ -405,6 +409,44 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       <div id="pCmp" hidden></div>
     </section>
 
+    <section class="pane" data-pane="korn" hidden>
+      <div class="note" id="grNote" data-i18n="mk.gr_note">Korngrösse und Phasenanteile.</div>
+      <details class="lab-fold" data-fold="grain"><summary data-i18n="mk.f_grain">Korngrösse (Linienschnitt, Planimetrie)</summary>
+      <label for="grBoundary" data-i18n="mk.gr_boundary">Im Binärbild ist Vordergrund</label>
+      <select id="grBoundary"><option value="fg" data-i18n="mk.gr_b_fg">die Korngrenzen</option><option value="bg" data-i18n="mk.gr_b_bg">die Körner</option></select>
+      <label for="grMethod" data-i18n="mk.gr_method">Verfahren</label>
+      <select id="grMethod"><option value="both" data-i18n="mk.gr_m_both">Linienschnitt und Planimetrie</option><option value="intercept" data-i18n="mk.gr_m_intercept">nur Linienschnitt</option><option value="planimetric" data-i18n="mk.gr_m_planimetric">nur Planimetrie</option></select>
+      <label for="grPattern" data-i18n="mk.gr_pattern">Prüflinien</label>
+      <select id="grPattern"><option value="grid" data-i18n="mk.gr_p_grid">Gitter (waagerecht und senkrecht)</option><option value="horizontal" data-i18n="mk.gr_p_horizontal">nur waagerecht</option><option value="vertical" data-i18n="mk.gr_p_vertical">nur senkrecht</option><option value="circles" data-i18n="mk.gr_p_circles">konzentrische Kreise</option></select>
+      <div class="row2">
+        <div><label for="grN" data-i18n="mk.gr_n">Linien je Richtung bzw. Kreise</label><input type="number" id="grN" min="1" max="200" step="1" value="5"></div>
+        <div><label for="grMin" data-i18n="mk.gr_min">Kleinste Korngrösse [px]</label><input type="number" id="grMin" min="0" step="1" value="4"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="grRegion"> <span data-i18n="mk.gr_region">Nur innerhalb der aktuellen Auswahl</span></label>
+      <div class="row">
+        <button class="primary" id="grRun" data-i18n="mk.gr_run">Korngrösse bestimmen</button>
+        <button id="grClear" data-i18n="mk.gr_clear">Verwerfen</button>
+      </div>
+      <div id="grOut"></div>
+      </details>
+      <details class="lab-fold" data-fold="phases"><summary data-i18n="mk.f_phases">Phasenanteile und Punktzählung</summary>
+      <p class="small" data-i18n="mk.ph_hint">Phasen sind Grauwertbereiche.</p>
+      <div id="phList"></div>
+      <div class="row"><button type="button" id="phAdd" data-i18n="mk.ph_add">Phase hinzufügen</button></div>
+      <label class="chk"><input type="checkbox" id="phGridOn"> <span data-i18n="mk.ph_grid">Punktzählung mit Raster</span></label>
+      <div class="row2" id="phGridRow" hidden>
+        <div><label for="phRows" data-i18n="mk.ph_rows">Zeilen</label><input type="number" id="phRows" min="1" max="300" step="1" value="10"></div>
+        <div><label for="phCols" data-i18n="mk.ph_cols">Spalten</label><input type="number" id="phCols" min="1" max="300" step="1" value="10"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="phRegion"> <span data-i18n="mk.ph_region">Nur innerhalb der aktuellen Auswahl</span></label>
+      <div class="row">
+        <button class="primary" id="phRun" data-i18n="mk.ph_run">Anteile bestimmen</button>
+        <button id="phClear" data-i18n="mk.ph_clear">Verwerfen</button>
+      </div>
+      <div id="phOut"></div>
+      </details>
+    </section>
+
     <section class="pane" data-pane="rois" hidden>
       <div class="small">Die Liste gehört zum Bild und geht mit in den Bericht. <b>T</b> fügt die aktuelle Auswahl hinzu.</div>
       <div class="row">
@@ -420,8 +462,6 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
     <section class="pane" data-pane="ergebnisse" hidden>
       <div class="row" style="margin-top:0">
         <div class="seg"><button data-res="mess" class="sel">Messungen</button><button data-res="part">Partikel</button></div>
-        <button id="resCsv">CSV speichern</button>
-        <button id="resCopy">Kopieren</button>
         <button id="resClear">Leeren</button>
       </div>
       <div class="tw" id="resWrap" data-size-h="res" data-size-mode="max"></div>
@@ -453,15 +493,17 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
   <span id="stZoom"></span>
 </footer>
 
-<input type="file" id="file" multiple accept=".tif,.tiff,.png,.jpg,.jpeg,.bmp,.gif" hidden>
-<input type="file" id="protoFile" accept=".json" hidden>
-<dialog id="dlg"><form method="dialog"><h3 id="dlgTitle"></h3><div class="body" id="dlgBody"></div><div class="foot" id="dlgFoot"></div></form></dialog>
 <div id="toasts" aria-live="polite"></div>
 
 <script src="/lab/sdk.js"></script>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
 <script src="labenv.js"></script>
 <script src="labindex.js"></script>
-<script src="labui.js"></script>
 <script src="labboard.js"></script>
 <script src="laboverview.js"></script>
 <script src="labimport.js"></script>
@@ -470,26 +512,60 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 <script>/* Rückfall: Modulserver älter als die Seite (vor einer Aktualisierung gestartet) liefert labenv.js/labindex.js nicht.
    Die Seite arbeitet dann ohne Umgebungen und Projektindex weiter und meldet, dass ein Neustart nötig ist. */
 (function (g) {
-  const msg = "Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.";
-  if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg, true) }) };
-  const no = (a, t) => { t(msg, true); return Promise.resolve(null); };
+  const L = g.LabCore ? g.LabCore.L : (de) => de;
+  const msg = () => L("Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.",
+    "The running module server is older than this page. Please restart the module or the hub; until then environments and the project index are missing.");
+  if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg(), true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg(), true) }) };
+  const no = (a, t) => { t(msg(), true); return Promise.resolve(null); };
   if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
 })(window);</script>
 <script>
 "use strict";
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Gemeinsame Browserbasis (sdk/web): Hilfsfunktionen, Dialoge, Reiter, Menüs, Tabellen, Dateien. Fehlt labcore.js (der Modulserver
+// ist älter als die Seite), zeigt LabUI.staleBanner() den Hinweis auf den Neustart.
+if (!window.LabCore) { if (window.LabUI && LabUI.staleBanner) LabUI.staleBanner(); throw new Error("labcore.js fehlt: Modulserver neu starten"); }
+const { $, $$, esc, clamp, stem, withBusy, toast } = LabCore;
+// Fehler des Moduls kommen deutsch (error) und englisch (error_en), auch innerhalb von Ergebnissen; angezeigt wird die Sprache der Seite
+function enErrors(j, depth = 0) {
+  if (!j || typeof j !== "object" || depth > 8) return j;
+  if (typeof j.error === "string" && typeof j.error_en === "string" && j.error_en) j.error = j.error_en;
+  for (const v of Array.isArray(j) ? (typeof j[0] === "object" ? j : []) : Object.values(j)) if (v && typeof v === "object") enErrors(v, depth + 1);
+  return j;
+}
+const api = async (...a) => {
+  const j = await LabCore.api(...a);
+  return LabCore.lang() === "en" ? enErrors(j) : j;
+};
+const busy = LabCore.busy;
+const L = LabCore.L;
+const download = (name, data, type) => LabCore.download(name, data, type ? { type } : {});
 // UI-07: Kopf, Menüleiste, Tabs, Aufgabenliste, Aufklapper und Übersicht DE/EN über labui.js (Menüeinträge und Tab-Inhalte vorerst deutsch)
 const MK_T = {
   de: { "mk.tab_aufgaben": "Aufgaben", "mk.tab_anzeige": "Anzeige", "mk.tab_massstab": "Massstab", "mk.tab_schwelle": "Schwelle",
-        "mk.tab_partikel": "Partikel", "mk.tab_rois": "Auswahlen", "mk.tab_ergebnisse": "Ergebnisse", "mk.tab_protokoll": "Protokoll",
+        "mk.tab_partikel": "Partikel", "mk.tab_korn": "Korngrösse, Phasen", "mk.tab_h_korn": "Linienschnitt, Planimetrie, Phasenanteile, Punktzählung", "mk.tab_rois": "Auswahlen", "mk.tab_ergebnisse": "Ergebnisse", "mk.tab_protokoll": "Protokoll",
         "mk.tab_h_aufgaben": "Arbeitsablauf mit Stand", "mk.tab_h_anzeige": "Histogramm, Helligkeit, Farbtabelle",
         "mk.tab_h_massstab": "Kalibrieren, übertragen, Vorlagen, Balken", "mk.tab_h_schwelle": "Objekte vom Hintergrund trennen",
         "mk.tab_h_partikel": "Zählen und vermessen", "mk.tab_h_rois": "Liste der Auswahlen",
         "mk.tab_h_ergebnisse": "Mess- und Partikeltabellen", "mk.tab_h_protokoll": "Bearbeitungsschritte",
-        "mk.more": "Mehr ▾", "mk.more_t": "Weitere Werkzeuge und Tabellen",
-        "mk.f_calcopy": "Auf andere Bilder übertragen", "mk.f_presets": "Vorlagen", "mk.f_bar": "Massstabsbalken", "mk.f_pfilter": "Filter (Grösse, Form, Rand)",
+        "mk.t_korn": "Korngrösse und Phasen", "mk.t_korn_h": "Linienschnitt, Planimetrie, Phasenanteile", "mk.s_korn": "G = {g}", "mk.s_phases": "{n} Phasen",
+        "mk.gr_note": "Korngrösse aus einem Binärbild (Korngrenzen oder Körner als Vordergrund) und Phasenanteile aus Grauwertbereichen. Die Ergebnisse gehen mit diesen Einstellungen in den Bericht.",
+        "mk.f_grain": "Korngrösse (Linienschnitt, Planimetrie)", "mk.f_phases": "Phasenanteile und Punktzählung",
+        "mk.gr_boundary": "Im Binärbild ist Vordergrund", "mk.gr_b_fg": "die Korngrenzen", "mk.gr_b_bg": "die Körner",
+        "mk.gr_method": "Verfahren", "mk.gr_m_both": "Linienschnitt und Planimetrie", "mk.gr_m_intercept": "nur Linienschnitt", "mk.gr_m_planimetric": "nur Planimetrie",
+        "mk.gr_pattern": "Prüflinien", "mk.gr_p_grid": "Gitter (waagerecht und senkrecht)", "mk.gr_p_horizontal": "nur waagerecht", "mk.gr_p_vertical": "nur senkrecht", "mk.gr_p_circles": "konzentrische Kreise",
+        "mk.gr_n": "Linien je Richtung bzw. Kreise", "mk.gr_min": "Kleinste Korngrösse [px]", "mk.gr_region": "Nur innerhalb der aktuellen Auswahl",
+        "mk.gr_run": "Korngrösse bestimmen", "mk.gr_clear": "Verwerfen", "mk.gr_need_bin": "Die Korngrösse braucht ein Binärbild. Erst im Tab Schwelle eine Schwelle anwenden.",
+        "mk.gr_region_err": "„Nur innerhalb der Auswahl“: erst eine Fläche auswählen.",
+        "mk.gr_P": "Schnittpunkte P", "mk.gr_L": "Gesamtlänge der Prüflinien", "mk.gr_lbar": "Mittlere Sehnenlänge", "mk.gr_G": "Korngrössenzahl G", "mk.gr_G_int": "G (Linienschnitt)", "mk.gr_G_pl": "G (Planimetrie)",
+        "mk.gr_N": "Körner innen / am Rand", "mk.gr_NA": "Körner je Fläche", "mk.gr_noscale": "Ohne Massstab keine Korngrössenzahl: erst im Tab Massstab kalibrieren.",
+        "mk.gr_foot": "G nach den Gleichungen von ASTM E112 wie im Modul Werkstoffe; die Konstanten sind nicht am Normtext geprüft. Zählregeln der Norm für Linienenden, Tangenten und Dreifachpunkte sind nicht angewendet.",
+        "mk.ph_name": "Name", "mk.ph_lo": "Grauwert von", "mk.ph_hi": "bis", "mk.ph_add": "Phase hinzufügen", "mk.ph_del": "Phase entfernen",
+        "mk.ph_grid": "Punktzählung mit Raster", "mk.ph_rows": "Zeilen", "mk.ph_cols": "Spalten", "mk.ph_region": "Nur innerhalb der aktuellen Auswahl",
+        "mk.ph_run": "Anteile bestimmen", "mk.ph_clear": "Verwerfen", "mk.ph_rest": "Rest", "mk.ph_area": "Flächenanteil", "mk.ph_points": "Punktanteil ± SE",
+        "mk.ph_foot": "Grauwertbereiche des Bildes vor der Schwelle; bei Überlappung gilt die erste Phase; die Anteile ergeben mit dem Rest 100 %. SE: binomischer Standardfehler der Punktzählung.",
+        "mk.ph_hint": "Phasen sind Grauwertbereiche. Den Bereich lesen Sie am besten im Histogramm (Tab Anzeige) ab.",
+        "mk.dropped": "{n} Ebene(n) anderer Grösse nicht gelesen.", "mk.trimmed": "Histogrammbereich wegen Ausreissern (heisse Pixel) eingeengt.",        "mk.more": "Mehr ▾", "mk.more_t": "Weitere Werkzeuge und Tabellen",
+        "mk.f_hist": "Histogramm", "mk.f_calcopy": "Auf andere Bilder übertragen", "mk.f_presets": "Vorlagen", "mk.f_bar": "Massstabsbalken", "mk.f_pfilter": "Filter (Grösse, Form, Rand)",
         "mk.m_file": "Datei", "mk.m_image": "Bild", "mk.m_process": "Prozess", "mk.m_binary": "Binär", "mk.m_analysis": "Analyse", "mk.m_view": "Ansicht",
         "mk.lab": "Zum Bericht …", "mk.lab_t": "Abbildungen, Tabellen, Kennwerte, Partikeldaten und Quellen in einen Folio Lab Bericht übernehmen",
         "mk.t_head": "Typischer Ablauf; jeder Schritt ist auch über die Menüs erreichbar. Häkchen zeigen, was für das aktuelle Bild schon erledigt ist.",
@@ -527,13 +603,31 @@ const MK_T = {
         "mk.eq_src": "Quelle der Gleichung (empfohlen)", "mk.eq_save": "Speichern", "mk.eq_cancel": "Abbrechen", "mk.eq_del": "Löschen",
         "mk.eq_run": "Wert nach der Partikelanalyse" },
   en: { "mk.tab_aufgaben": "Tasks", "mk.tab_anzeige": "Display", "mk.tab_massstab": "Scale", "mk.tab_schwelle": "Threshold",
-        "mk.tab_partikel": "Particles", "mk.tab_rois": "Selections", "mk.tab_ergebnisse": "Results", "mk.tab_protokoll": "Protocol",
+        "mk.tab_partikel": "Particles", "mk.tab_korn": "Grain size, phases", "mk.tab_h_korn": "Line intercept, planimetric, phase fractions, point count", "mk.tab_rois": "Selections", "mk.tab_ergebnisse": "Results", "mk.tab_protokoll": "Protocol",
         "mk.tab_h_aufgaben": "Workflow with status", "mk.tab_h_anzeige": "Histogram, brightness, lookup table",
         "mk.tab_h_massstab": "Calibrate, transfer, presets, bar", "mk.tab_h_schwelle": "Separate objects from the background",
         "mk.tab_h_partikel": "Count and measure", "mk.tab_h_rois": "List of selections",
         "mk.tab_h_ergebnisse": "Measurement and particle tables", "mk.tab_h_protokoll": "Processing steps",
+        "mk.t_korn": "Grain size and phases", "mk.t_korn_h": "Line intercept, planimetric, phase fractions", "mk.s_korn": "G = {g}", "mk.s_phases": "{n} phases",
+        "mk.gr_note": "Grain size from a binary image (grain boundaries or grains as foreground) and phase fractions from grey-value ranges. The results go into the report with these settings.",
+        "mk.f_grain": "Grain size (line intercept, planimetric)", "mk.f_phases": "Phase fractions and point count",
+        "mk.gr_boundary": "Foreground of the binary image is", "mk.gr_b_fg": "the grain boundaries", "mk.gr_b_bg": "the grains",
+        "mk.gr_method": "Method", "mk.gr_m_both": "Line intercept and planimetric", "mk.gr_m_intercept": "line intercept only", "mk.gr_m_planimetric": "planimetric only",
+        "mk.gr_pattern": "Test lines", "mk.gr_p_grid": "Grid (horizontal and vertical)", "mk.gr_p_horizontal": "horizontal only", "mk.gr_p_vertical": "vertical only", "mk.gr_p_circles": "concentric circles",
+        "mk.gr_n": "Lines per direction or circles", "mk.gr_min": "Smallest grain [px]", "mk.gr_region": "Only inside the current selection",
+        "mk.gr_run": "Determine grain size", "mk.gr_clear": "Discard", "mk.gr_need_bin": "Grain size needs a binary image. Apply a threshold in the Threshold tab first.",
+        "mk.gr_region_err": "“Only inside the selection”: select an area first.",
+        "mk.gr_P": "Intercepts P", "mk.gr_L": "Total test line length", "mk.gr_lbar": "Mean lineal intercept", "mk.gr_G": "Grain size number G", "mk.gr_G_int": "G (line intercept)", "mk.gr_G_pl": "G (planimetric)",
+        "mk.gr_N": "Grains inside / intercepted", "mk.gr_NA": "Grains per area", "mk.gr_noscale": "No grain size number without a scale: calibrate in the Scale tab first.",
+        "mk.gr_foot": "G from the equations of ASTM E112 as in the Werkstoffe module; the constants were not checked against the standard text. The counting rules of the standard for line ends, tangents and triple points are not applied.",
+        "mk.ph_name": "Name", "mk.ph_lo": "Grey value from", "mk.ph_hi": "to", "mk.ph_add": "Add phase", "mk.ph_del": "Remove phase",
+        "mk.ph_grid": "Point count with a grid", "mk.ph_rows": "Rows", "mk.ph_cols": "Columns", "mk.ph_region": "Only inside the current selection",
+        "mk.ph_run": "Determine fractions", "mk.ph_clear": "Discard", "mk.ph_rest": "Rest", "mk.ph_area": "Area fraction", "mk.ph_points": "Point fraction ± SE",
+        "mk.ph_foot": "Grey-value ranges of the image before thresholding; where ranges overlap the first phase counts; the fractions add up to 100 % with the rest. SE: binomial standard error of the point count.",
+        "mk.ph_hint": "Phases are grey-value ranges. Read the range from the histogram (Display tab).",
+        "mk.dropped": "{n} frame(s) of another size not read.", "mk.trimmed": "Histogram range narrowed because of outliers (hot pixels).",
         "mk.more": "More ▾", "mk.more_t": "Further tools and tables",
-        "mk.f_calcopy": "Transfer to other images", "mk.f_presets": "Presets", "mk.f_bar": "Scale bar", "mk.f_pfilter": "Filters (size, shape, edge)",
+        "mk.f_hist": "Histogram", "mk.f_calcopy": "Transfer to other images", "mk.f_presets": "Presets", "mk.f_bar": "Scale bar", "mk.f_pfilter": "Filters (size, shape, edge)",
         "mk.m_file": "File", "mk.m_image": "Image", "mk.m_process": "Process", "mk.m_binary": "Binary", "mk.m_analysis": "Analysis", "mk.m_view": "View",
         "mk.lab": "To report …", "mk.lab_t": "Send figures, tables, values, particle data and sources to a Folio Lab report",
         "mk.t_head": "Typical workflow; every step is also in the menus. Ticks show what is already done for the current image.",
@@ -574,18 +668,287 @@ const MK_T = {
 if (window.LabUI) LabUI.strings(MK_T);
 const tr = (k, v) => (window.LabUI ? LabUI.t(k, v) : (MK_T.de[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v && v[x] !== undefined ? v[x] : m)));
 const trn = (k, n) => tr(n === 1 ? k + "1" : k, { n });
+// ---------------------------------------------------------------- Englisch für Seitentexte
+// Die Seite ist deutsch geschrieben; bei Sprache EN ersetzt dieser Übersetzer deutsche Texte im DOM (Textknoten, title,
+// placeholder, aria-label) anhand von EN_TXT (genauer Text) und EN_RX (Muster mit Zahlen). Er merkt sich den deutschen
+// Text und stellt ihn bei Wechsel zu DE wieder her. Neue Texte tragen besser gleich tr()/L() mit beiden Sprachen.
+const EN_TXT = {
+  "Bild hierher ziehen": "Drop an image here",
+  "TIFF (8/16/32-bit, Stapel, mit Kalibrierung), PNG, JPEG, BMP, GIF": "TIFF (8/16/32-bit, stacks, with calibration), PNG, JPEG, BMP, GIF",
+  "Bild öffnen …": "Open image …", "Beispielbild laden": "Load sample image", "Ebene": "Slice",
+  "Kein Bild geladen.": "No image loaded.", "Histogramm": "Histogram", "Minimum": "Minimum", "Maximum": "Maximum",
+  "Auto": "Auto", "Voller Bereich": "Full range", "Als 8-bit übernehmen": "Apply as 8-bit", "Farbtabelle": "Lookup table",
+  "Helligkeit, Kontrast und Farbtabelle ändern nur die Anzeige. Messungen verwenden immer die Rohwerte.": "Brightness, contrast and lookup table change only the display. Measurements always use the raw values.",
+  "0,35 % der Pixel dürfen übersteuern": "0.35 % of the pixels may saturate",
+  "Den Anzeigebereich als 8-bit Bild übernehmen (Protokollschritt)": "Apply the display range as an 8-bit image (protocol step)",
+  "Kalibrieren": "Calibrate", "Aus Linie": "From line", "Pixelgrösse eingeben": "Enter pixel size",
+  "Mit dem Linienwerkzeug über eine bekannte Länge ziehen, z. B. den eingeblendeten Massstab des Mikroskops oder ein Objektmikrometer. Die Pixellänge wird laufend übernommen.": "Drag the line tool across a known length, e.g. the scale bar burnt into the micrograph or a stage micrometer. The length in pixels is taken over as you draw.",
+  "Linienlänge in Pixeln": "Line length in pixels", "entspricht": "corresponds to", "z. B. 50": "e.g. 50",
+  "Linie zeichnen (L)": "Draw line (L)", "Pixelgrösse (Einheit pro Pixel)": "Pixel size (unit per pixel)", "oder Pixel pro Einheit": "or pixels per unit",
+  "Einheit": "Unit", "Übernehmen": "Apply", "Aus Datei": "From file", "Entfernen": "Remove",
+  "Kalibrierung aus der Bilddatei (TIFF) wiederherstellen": "Restore the calibration from the image file",
+  "Messungen wieder in Pixeln": "Measurements in pixels again",
+  "Auf andere Bilder übertragen": "Apply to other images", "Massstab übertragen": "Apply scale", "Alle": "All", "Keine": "None",
+  "Neu geöffnete Bilder ohne Kalibrierung bekommen denselben Massstab": "Newly opened images without calibration get the same scale",
+  "Vorlagen": "Presets", "Zum Beispiel je Objektiv. Bleiben in diesem Browser gespeichert.": "For example one per objective. Kept in this browser.",
+  "Name, z. B. 50× Objektiv": "Name, e.g. 50× objective", "Speichern": "Save",
+  "Massstabsbalken": "Scale bar", "Balken einblenden (auch in Export und Bericht)": "Show bar (also in export and report)",
+  "Länge": "Length", "automatisch": "automatic", "Position": "Position", "unten rechts": "bottom right", "unten links": "bottom left",
+  "oben rechts": "top right", "oben links": "top left", "Farbe": "Colour", "Weiss": "White", "Schwarz": "Black", "Balkendicke": "Bar thickness",
+  "dünn": "thin", "mittel": "medium", "dick": "thick", "Schrift": "Font", "klein": "small", "gross": "large", "Beschriftung": "Label",
+  "Hinterlegen (Kasten)": "Backing box", "Stil auf alle Bilder": "Style for all images", "Bild mit Balken speichern": "Save image with bar",
+  "Länge, Lage und Aussehen des Balkens für alle geöffneten Bilder übernehmen": "Apply length, position and look of the bar to all open images",
+  "Bild in voller Auflösung mit eingebranntem Balken als PNG speichern": "Save the image at full resolution with the bar burnt in as PNG",
+  "Die Schwelle trennt Objekte vom Hintergrund. Rot markiert, was zu Objekten wird.": "The threshold separates objects from the background. Red marks what becomes an object.",
+  "Methode": "Method", "Dunkler Hintergrund (helle Objekte)": "Dark background (bright objects)", "Histogramm des ganzen Stapels": "Histogram of the whole stack",
+  "Untere Grenze": "Lower limit", "Obere Grenze": "Upper limit", "Automatisch": "Automatic", "Alle Methoden vergleichen": "Compare all methods", "Anwenden": "Apply",
+  "Zählt und vermisst zusammenhängende Objekte eines Binärbildes.": "Counts and measures connected objects of a binary image.",
+  "Partikel analysieren": "Analyse particles", "Verwerfen": "Discard", "Filter (Grösse, Form, Rand)": "Filter (size, shape, edge)",
+  "Fläche von": "Area from", "bis": "to", "unbegrenzt": "unlimited", "Fläche in Pixeln angeben": "Give area in pixels",
+  "Zirkularität von": "Circularity from", "Randkorrektur: Partikel am Rand nicht vermessen, übrige gewichten": "Edge correction: do not measure particles at the border, weight the others",
+  "Löcher zur Partikelfläche zählen": "Count holes as particle area", "Lochränder zum Umfang zählen": "Count hole boundaries in the perimeter",
+  "Nur innerhalb der aktuellen Auswahl": "Only inside the current selection",
+  "Messunsicherheit": "Measurement uncertainty", "Eigene Gleichungen": "Own equations", "Konturen": "Outlines", "Nummern": "Numbers",
+  "Tabelle zeigen": "Show table", "Vergleichsverteilung …": "Comparison distribution …",
+  "Die Liste gehört zum Bild und geht mit in den Bericht. ": "The list belongs to the image and goes into the report. ",
+  "fügt die aktuelle Auswahl hinzu.": "adds the current selection.",
+  "Hinzufügen (T)": "Add (T)", "Alle messen": "Measure all", "Löschen": "Delete", "Liste leeren": "Clear list", "Alle Auswahlen der Liste anzeigen": "Show all selections of the list",
+  "Messungen": "Measurements", "Partikel": "Particles", "CSV speichern": "Save CSV", "Kopieren": "Copy", "Leeren": "Clear",
+  "Jeder Bearbeitungsschritt wird hier aufgezeichnet und beim Messen, Exportieren und im Bericht neu auf das Originalbild angewendet. So bleibt die Auswertung nachvollziehbar.": "Every processing step is recorded here and re-applied to the original image when measuring, exporting and in the report. This keeps the evaluation traceable.",
+  "Rückgängig": "Undo", "Wiederholen": "Redo", "Original": "Original", "Speichern …": "Save …", "Laden …": "Load …", "Auf alle Bilder anwenden": "Apply to all images",
+  "rechnet …": "computing …", "Projekt · Umgebung (Datei ▸ Umgebungen …)": "Project · environment (File ▸ Environments …)",
+  "Menü": "Menu", "Werkzeuge": "Tools", "Weitere Werkzeuge": "More tools",
+  // Menüs
+  "Datei": "File", "Prozess": "Process", "Binär": "Binary", "Analyse": "Analyse", "Ansicht": "View",
+  "Beispielbild laden ": "Load sample image", "Umgebungen …": "Environments …", "Projektindex …": "Project index …",
+  "Exportieren (PNG, CSV, Protokoll)": "Export (PNG, CSV, protocol)", "Protokoll speichern …": "Save protocol …", "Protokoll laden …": "Load protocol …",
+  "Protokoll auf alle Bilder anwenden": "Apply protocol to all images", "Bild schliessen": "Close image", "Strg+O": "Ctrl+O", "Strg+M": "Ctrl+M", "Strg+K": "Ctrl+K",
+  "In 8-bit umwandeln (Anzeigebereich)": "Convert to 8-bit (display range)", "Helligkeit & Kontrast": "Brightness & contrast",
+  "Auf Auswahl zuschneiden": "Crop to selection", "Um 90° rechts drehen": "Rotate 90° right", "Um 90° links drehen": "Rotate 90° left",
+  "Horizontal spiegeln": "Flip horizontally", "Vertikal spiegeln": "Flip vertically", "Massstab festlegen …": "Set scale …",
+  "Massstab auf alle Bilder übertragen": "Apply scale to all images", "Bild mit Massstabsbalken speichern (PNG)": "Save image with scale bar (PNG)",
+  "Schwelle festlegen …": "Set threshold …", "Messen": "Measure", "Partikel analysieren …": "Analyse particles …", "Linienprofil": "Line profile",
+  "Auswahl zur Liste hinzufügen": "Add selection to list", "Alle Auswahlen der Liste messen": "Measure all selections of the list", "Ergebnisse anzeigen": "Show results",
+  "Einpassen": "Fit", "Originalgrösse (100 %)": "Original size (100 %)", "Vergrössern": "Zoom in", "Verkleinern": "Zoom out",
+  "Partikelkonturen": "Particle outlines", "Partikelnummern": "Particle numbers",
+  "Erst eine Schwelle anwenden (Binär ▸ Schwelle)": "Apply a threshold first (Binary ▸ Threshold)", "Nur für Farbbilder": "Colour images only", "Nur für Graustufenbilder": "Greyscale images only",
+  // Werkzeuge
+  "Rechteck (R)": "Rectangle (R)", "Ellipse (O)": "Ellipse (O)", "Polygon (G)": "Polygon (G)", "Freihand (F)": "Freehand (F)", "Linie (L)": "Line (L)", "Punkte (P)": "Points (P)",
+  "Bereich per Klick wählen (W)": "Select region by click (W)", "Lupe (Z)": "Magnifier (Z)", "Ansicht verschieben (H)": "Pan view (H)",
+  "Ziehen zeichnet ein Rechteck, mit Umschalt ein Quadrat. Ziehen innerhalb der Auswahl verschiebt sie.": "Drag to draw a rectangle, with Shift a square. Dragging inside the selection moves it.",
+  "Ziehen zeichnet eine Ellipse, mit Umschalt einen Kreis.": "Drag to draw an ellipse, with Shift a circle.",
+  "Klicks setzen Ecken. Doppelklick oder Klick auf den Startpunkt schliesst das Polygon.": "Clicks set corners. Double-click or a click on the start point closes the polygon.",
+  "Ziehen zeichnet eine freie Umrandung.": "Drag to draw a free outline.",
+  "Ziehen zeichnet eine Linie (Umschalt rastet auf 45° ein). Für Profil, Länge und Massstab.": "Drag to draw a line (Shift snaps to 45°). For profile, length and scale.",
+  "Klick setzt einen Punkt, Umschalt+Klick weitere Punkte.": "Click sets a point, Shift+click more points.",
+  "Klick auf ein Objekt wählt den zusammenhängenden Bereich mit gleichem Wert (± Toleranz).": "Click on an object selects the connected region of equal value (± tolerance).",
+  "Klick vergrössert, Alt- oder Rechtsklick verkleinert. Das Mausrad zoomt mit jedem Werkzeug.": "Click zooms in, Alt or right click zooms out. The mouse wheel zooms with every tool.",
+  "Ziehen verschiebt die Ansicht. Geht auch mit gedrückter Leertaste oder mittlerer Maustaste.": "Drag to move the view. Also works with the space bar or the middle mouse button held.",
+  // Filter-Hilfen
+  "Glättet mit einer Gaussglocke. Sigma etwa halbe Grösse der feinsten Struktur, die erhalten bleiben soll.": "Smooths with a Gaussian. Sigma about half the size of the finest structure to keep.",
+  "Entfernt Salz-und-Pfeffer-Rauschen und erhält Kanten besser als der Mittelwertfilter.": "Removes salt-and-pepper noise and keeps edges better than the mean filter.",
+  "Schärft, indem eine geglättete Kopie abgezogen wird.": "Sharpens by subtracting a smoothed copy.",
+  "Graustufen-Erosion: dunkle Bereiche wachsen.": "Greyscale erosion: dark regions grow.", "Graustufen-Dilatation: helle Bereiche wachsen.": "Greyscale dilation: bright regions grow.",
+  "Streckt die Grauwerte so, dass der angegebene Anteil der Pixel übersteuert.": "Stretches the grey values so that the given share of pixels saturates.",
+  "Rechnet mit jedem Pixel. Bei 8- und 16-bit wird auf den gültigen Bereich begrenzt.": "Calculates with every pixel. For 8 and 16 bit the result is limited to the valid range.",
+  "Fasst alle Ebenen des Stapels zu einem Bild zusammen.": "Combines all slices of the stack into one image.",
+  "Entfernt eine Pixelschicht am Rand der Objekte.": "Removes a layer of pixels at the edge of the objects.", "Fügt eine Pixelschicht am Rand der Objekte hinzu.": "Adds a layer of pixels at the edge of the objects.",
+  "Erodieren, dann Dilatieren: entfernt kleine Störungen und trennt dünne Brücken.": "Erode, then dilate: removes small disturbances and separates thin bridges.",
+  "Dilatieren, dann Erodieren: schliesst kleine Lücken.": "Dilate, then erode: closes small gaps.",
+  "Schätzt den Hintergrund mit einer flachen Graustufen-Öffnung (Minimum-, dann Maximumfilter über ein quadratisches Fenster, auf verkleinertem Bild) und zieht ihn ab. Das ist kein Rolling-Ball-Verfahren. Radius grösser als die grössten Objekte wählen.": "Estimates the background with a flat greyscale opening (minimum, then maximum filter over a square window, on a reduced image) and subtracts it. This is not a rolling-ball method. Choose a radius larger than the largest objects.",
+  // Dialoge und Schaltflächen
+  "Abbrechen": "Cancel", "Vorschau": "Preview", "Schliessen": "Close", "Linie zur Liste": "Add line to list", "Linienprofil ": "Line profile",
+  "Auswahl": "Selection", "Ganzes Bild": "Whole image", "Bild": "Image", "Art": "Type", "Fläche": "Area", "Mittelwert": "Mean", "Std.-Abw.": "Std. dev.",
+  "Wert": "Value", "Umfang": "Perimeter", "Zirk.": "Circ.", "Länge ": "Length", "Winkel [°]": "Angle [°]", "Int.-Dichte": "Int. density",
+  "Rundheit": "Roundness", "Solidität": "Solidity", "Gewicht": "Weight", "Rechteck": "Rectangle", "Freihand": "Freehand", "Zauberstab": "Wand", "Punkt": "Point",
+  "Noch keine Partikelanalyse für dieses Bild.": "No particle analysis for this image yet.",
+  "Noch keine Messungen. Auswahl zeichnen und Strg+M drücken (oder Analyse ▸ Messen).": "No measurements yet. Draw a selection and press Ctrl+M (or Analyse ▸ Measure).",
+  "Keine Auswahlen in der Liste.": "No selections in the list.", "Noch keine Vorlagen.": "No presets yet.", "Noch keine Bearbeitung – das Originalbild.": "No processing yet – the original image.",
+  "Auf das aktuelle Bild anwenden": "Apply to the current image",
+  // Partikelzusammenfassung
+  "Anzahl": "Count", "Anzahl (vermessen)": "Count (measured)", "Anzahl randkorrigiert": "Count, edge-corrected", "Flächenanteil": "Area fraction",
+  "Gesamtfläche (vermessen)": "Total area (measured)", "Mittlere Fläche": "Mean area", "Äquivalentdurchmesser": "Equivalent diameter", "Zirkularität": "Circularity",
+  "Feret-Durchmesser": "Feret diameter", "Seitenverhältnis": "Aspect ratio", "Solidität ": "Solidity", "Mittlerer Grauwert": "Mean grey value",
+  "Alle Partikel, die die Filter passieren, auch die am Rand": "All particles that pass the filters, including those at the border",
+  "Nach Anzahl gewichtet (Q0)": "Weighted by number (Q0)",
+  "Nach Volumen gewichtet (Q3, ECD³, Kugeln angenommen) – so geben Laserbeugungsgeräte D-Werte meist an": "Weighted by volume (Q3, ECD³, spheres assumed) – how laser diffraction instruments usually give D values",
+  "Summe der Gewichte nach Miles-Lantuéjoul": "Sum of the weights after Miles-Lantuéjoul",
+  "Das Bild ist noch nicht binär. Erst im Tab ": "The image is not binary yet. First separate objects from the background in the ",
+  "Schwelle": "Threshold", " Objekte vom Hintergrund trennen, dann hier analysieren.": " tab, then analyse here.",
+  "Das Bild ist bereits binär. Weiter mit ": "The image is already binary. Continue with ", "-Operationen oder im Tab ": " operations or in the ",
+  "Ohne Massstab.": "No scale.", " Längen und Flächen werden in Pixeln gemessen.": " Lengths and areas are measured in pixels.", " Die Datei enthält keine Kalibrierung.": " The file contains no calibration.",
+  "Zählt und vermisst zusammenhängende Objekte (8er-Nachbarschaft).": "Counts and measures connected objects (8-connectivity).", " Ohne Massstab werden Pixel gemessen.": " Without a scale, pixels are measured.",
+  "Rot markiert, was zu Objekten wird. Schieberegler stellen die Grenzen von Hand ein.": "Red marks what becomes an object. The sliders set the limits by hand.",
+  "Klick übernimmt eine Methode. Spalten: Schwelle, Objektanteil.": "Click takes over a method. Columns: threshold, object share.", "Von Hand": "By hand",
+  "Schwellen gehen nur mit Graustufen. Erst ": "Thresholds work with greyscale only. First choose ", "Bild ▸ RGB in 8-bit Graustufen": "Image ▸ RGB to 8-bit greyscale", " oder einen Farbkanal wählen.": " or a colour channel.",
+  // Meldungen
+  "Zum Zuschneiden zuerst eine Fläche auswählen (z. B. Rechteck).": "To crop, first select an area (e.g. a rectangle).",
+  "Das Bild hat noch keinen Massstab. Erst kalibrieren.": "The image has no scale yet. Calibrate first.",
+  "Auswahlen wurden verworfen, weil das Bild gedreht oder gespiegelt wurde.": "Selections were discarded because the image was rotated or flipped.",
+  "Erst eine Linie über eine bekannte Länge ziehen (oder die Pixellänge eintragen).": "First draw a line across a known length (or enter the length in pixels).",
+  "Bitte eintragen, welcher Länge die Linie entspricht.": "Please enter which length the line corresponds to.", "Bitte eine Pixelgrösse grösser als null eintragen.": "Please enter a pixel size greater than zero.",
+  "Das aktuelle Bild hat keinen Massstab, der sich übertragen liesse.": "The current image has no scale that could be applied.", "Keine Zielbilder gewählt.": "No target images chosen.",
+  "Erst einen Massstab festlegen, dann als Vorlage speichern.": "Set a scale first, then save it as a preset.",
+  "Massstab entfernt: Messungen in Pixeln.": "Scale removed: measurements in pixels.",
+  "Sobald ein Massstab festgelegt ist, bekommen neue Bilder ohne Kalibrierung denselben.": "As soon as a scale is set, new images without calibration get the same one.",
+  "Keine Auswahl. Erst mit einem Werkzeug eine Auswahl zeichnen.": "No selection. Draw a selection with a tool first.", "Die Liste der Auswahlen ist leer.": "The list of selections is empty.",
+  "Gemessen auf den Grauwerten vor der Schwelle; Flächen und Formen gelten für die Auswahl.": "Measured on the grey values before the threshold; areas and shapes refer to the selection.",
+  "Für ein Linienprofil zuerst mit dem Linienwerkzeug eine Linie ziehen.": "For a line profile, first draw a line with the line tool.",
+  "Die Partikelanalyse braucht ein Binärbild. Erst im Tab Schwelle eine Schwelle anwenden.": "Particle analysis needs a binary image. Apply a threshold in the Threshold tab first.",
+  "„Nur innerhalb der Auswahl“: erst eine Fläche auswählen.": "“Only inside the selection”: select an area first.",
+  "Schwelle angewendet. Weiter mit Binär-Operationen oder im Tab Partikel.": "Threshold applied. Continue with binary operations or in the Particles tab.",
+  "Keine lesbare Protokolldatei (JSON).": "Not a readable protocol file (JSON).", "Die Datei enthält kein gültiges Protokoll.": "The file contains no valid protocol.",
+  "Tabelle in die Zwischenablage kopiert (für Excel).": "Table copied to the clipboard (for Excel).", "Kopieren nicht erlaubt; bitte CSV speichern.": "Copying not allowed; please save as CSV.",
+  "Bilddaten nicht lesbar": "Image data not readable", "Ordner öffnen": "Open folder",
+  "Beispielbild: 16-bit, 0,25 µm/px, Partikel auf ungleichmässigem Hintergrund. Versuche: Prozess ▸ Hintergrund abziehen, Binär ▸ Schwelle, Partikel analysieren.": "Sample image: 16-bit, 0.25 µm/px, particles on an uneven background. Try: Process ▸ Subtract background, Binary ▸ Threshold, Analyse particles.",
+  "Klick öffnet „Massstab“.": "Click opens “Scale”.", "ohne Massstab – festlegen": "no scale – set one",
+  "Messungen sind in Pixeln. Klick öffnet „Massstab“.": "Measurements are in pixels. Click opens “Scale”.",
+  "Aktuelles Bild": "Current image", "Abbildungen (Bild mit Massstab, Partikel, Histogramm, Verteilungen)": "Figures (image with scale, particles, histogram, distributions)",
+  "Daten (Partikel- und Profil-CSV, für pgfplots)": "Data (particle and profile CSV, for pgfplots)",
+  "Keine Verbindung zum Modul": "No connection to the module",
+  "von Hand festgelegt": "set by hand", "von Hand entfernt": "removed by hand", "aus der Bilddatei": "from the image file", "Pixelgrösse eingegeben ": "Pixel size entered",
+  "automatisch übernommen": "taken over automatically",
+  " · quadratische Pixel angenommen (Höhe = Breite)": " · square pixels assumed (height = width)", " (automatisch, etwa ein Fünftel der Bildbreite)": " (automatic, about one fifth of the image width)",
+  " – länger als das Bild, bitte kürzer wählen.": " – longer than the image, please choose a shorter one.",
+  "Auf andere Bilder": "To other images",
+  "Mittelwerte und D-Werte randkorrigiert (Miles-Lantuéjoul). ": "Means and D values edge-corrected (Miles-Lantuéjoul). ", "mit Lochrändern": "with hole boundaries", "äussere Kontur": "outer contour",
+  "Mehr ▾": "More ▾",
+  "Gewichtet (0,299 R + 0,587 G + 0,114 B)": "Weighted (0.299 R + 0.587 G + 0.114 B)", "Kanal": "Channel", "Rot": "Red", "Grün": "Green", "Blau": "Blue",
+  "Gesättigte Pixel [%]": "Saturated pixels [%]", "Sigma [Pixel]": "Sigma [pixels]", "Radius [Pixel]": "Radius [pixels]", "Gewicht (0,1–0,9)": "Weight (0.1–0.9)",
+  "Radius [Pixel] (grösser als die Objekte)": "Radius [pixels] (larger than the objects)", "Heller Hintergrund": "Light background", "Operation": "Operation",
+  "Addieren": "Add", "Multiplizieren": "Multiply", "Logarithmus": "Logarithm", "Quadratwurzel": "Square root", "Betrag": "Absolute value",
+  "Richtung": "Direction", "im Uhrzeigersinn": "clockwise", "gegen den Uhrzeigersinn": "counter-clockwise", "horizontal": "horizontal", "vertikal": "vertical",
+  "Summe": "Sum", "Standardabweichung": "Standard deviation", "Durchgänge": "Passes", "Mindesthöhe h der Maxima [Pixel]": "Minimum height h of the maxima [pixels]",
+  "Pixelgrösse": "Pixel size", "Übersicht": "Overview", "Phase entfernen": "Remove phase", "Diesen Schritt entfernen": "Remove this step", "Grauwert von": "Grey value from",
+  "Weitere Bilder öffnen, um den Massstab zu übertragen.": "Open more images to apply the scale to them.",
+  "Das Bild ist bereits binär. Weiter mit": "The image is already binary. Continue with", "-Operationen oder im Tab": " operations or in the tab",
+  "Die Liste gehört zum Bild und geht mit in den Bericht.": "The list belongs to the image and goes into the report.",
+  "Partikel, deren Begrenzungsrechteck den Rand des Bildes bzw. der Auswahl berührt, werden nicht vermessen; die übrigen werden nach Miles und Lantuéjoul gewichtet, damit grosse Partikel nicht unterschätzt werden. Der Flächenanteil zählt alle Partikel.":
+    "Particles whose bounding box touches the edge of the image or of the selection are not measured; the others are weighted after Miles and Lantuéjoul so that large particles are not underestimated. The area fraction counts all particles.",
+  "Üblich ist der äussere Umfang (Löcher gefüllt). Angekreuzt zählen auch die Ränder von Löchern.": "The outer perimeter is usual (holes filled). When ticked, the boundaries of holes count as well.",
+};
+const EN_RX = [
+  [/^Linie (\S+) px$/, (a) => `Line ${a} px`],
+  [/^Linie (.+) px = (.+)$/, (a, b) => `Line ${a} px = ${b}`],
+  [/^(.+?): Massstab (.+) automatisch übernommen\.$/, (n, c) => `${n}: scale ${c} taken over automatically.`],
+  [/^Massstab (.+) für (.+)\.$/, (c, n) => `Scale ${c} for ${n}.`],
+  [/^Massstab (.+) auf (\d+) Bild\(er\) übertragen\.(.*)$/, (c, n, r) => `Scale ${c} applied to ${n} image(s).${r}`],
+  [/^Massstab (.+)$/, (c) => `Scale ${c}`],
+  [/^Vorlage „(.+)“ gespeichert\.$/, (n) => `Preset “${n}” saved.`],
+  [/^Vorlage „(.+)“: (.+)\.(.*)$/, (n, c, r) => `Preset “${n}”: ${c}.${r}`],
+  [/^Kalibrierung aus der Datei: (.+)\.(.*)$/, (c, r) => `Calibration from the file: ${c}.${r}`],
+  [/^Neue Bilder ohne Kalibrierung bekommen (.+)\.$/, (c) => `New images without calibration get ${c}.`],
+  [/^Balkenstil auf (\d+) Bilder übernommen\.(.*)$/, (n, r) => `Bar style applied to ${n} images.${r}`],
+  [/^ Unter „Auf andere Bilder übertragen“ für weitere Bilder übernehmen\.$/, () => " Use “Apply to other images” for further images."],
+  [/^ Partikelanalyse bei (\d+) Bild\(ern\) neu ausführen\.$/, (n) => ` Run the particle analysis again for ${n} image(s).`],
+  [/^Bereich gewählt: (\d+) Pixel(.*)$/, (n, r) => `Region selected: ${n} pixels${r ? " (the whole image – choose a smaller tolerance?)" : ""}`],
+  [/^(\d+) Partikel; die Tabelle zeigt die ersten (\d+)\. Export und Bericht enthalten alle\.$/, (n, m) => `${n} particles; the table shows the first ${m}. Export and report contain all of them.`],
+  [/^Protokoll mit (\d+) Schritt\(en\) angewendet\.$/, (n) => `Protocol with ${n} step(s) applied.`],
+  [/^Protokoll auf (\d+) weitere Bilder angewendet\.$/, (n) => `Protocol applied to ${n} further images.`],
+  [/^Exportiert: (.+)$/, (f) => `Exported: ${f}`],
+  [/^Modul nicht erreichbar: (.+)$/, (e) => `Module not reachable: ${e}`],
+  [/^Aktuelles Bild \((.+)\)$/, (n) => `Current image (${n})`],
+  [/^Alle (\d+) Bilder als Vergleich$/, (n) => `All ${n} images as a comparison`],
+  [/^(\d+)×(\d+) px · (.+?) · (\d+) Ebenen · (\d+) Schritt\(e\)$/, (w, h, t, s, n) => `${w}×${h} px · ${t} · ${s} slices · ${n} step(s)`],
+  [/^(.+?) · (\d+) Ebenen$/, (a, n) => `${a} · ${n} slices`],
+  [/^ · (\d+) Schritt\(e\)$/, (n) => ` · ${n} step(s)`],
+  [/^ · Ebene (\d+)\/(\d+)$/, (a, b) => ` · slice ${a}/${b}`],
+  [/^Bild (.+) × (.+) (\S+) · Quelle: (.+)$/, (w, h, u, s) => `Image ${w} × ${h} ${u} · source: ${s.replace(/^Datei \(/, "file (")}`],
+  [/^Quelle: (.+)\. Klick öffnet die Einstellungen\.$/, (s) => `Source: ${s.replace(/^Datei \(/, "file (")}. Click opens the settings.`],
+  [/^ Pixelhöhe (.+) (\S+)$/, (a, u) => ` pixel height ${a} ${u}`],
+  [/^ · Pixelhöhe (.+)$/, (a) => ` · pixel height ${a}`],
+  [/^Balken: (.+) = (.+) \(automatisch, etwa ein Fünftel der Bildbreite\)$/, (a, b) => `Bar: ${a} = ${b} (automatic, about one fifth of the image width)`],
+  [/^Schwelle \(binär machen\) \(manuell (.+)\)$/, (r) => `Threshold (make binary) (manual ${r.replace(/,/g, ".")})`],
+  [/^Schwelle \(binär machen\) \((.+)\)$/, (m) => `Threshold (make binary) (${m})`],
+  [/^Ergibt$/, () => "Gives"], [/^ · Bildbreite (.+)$/, (a) => ` · image width ${a}`],
+  [/^(\d+) Punkte · Länge (.+) · Min (.+) · Max (.+) · Mittel (.+)$/, (n, l, a, b, m) => `${n} points · length ${l} · min ${a} · max ${b} · mean ${m}`],
+  [/^Abstand \[(.+)\]$/, (u) => `Distance [${u}]`], [/^Grauwert$/, () => "Grey value"],
+  [/^(.+): (\d+(?:[.,]\d+)?) % der Pixel werden zu Objekten\.(.*)$/, (m, p, r) => `${m === "Von Hand" ? "By hand" : m}: ${p} % of the pixels become objects.${r}`],
+  [/^Fläche \[(.+)²\]$/, (u) => `Area [${u}²]`], [/^Umfang \[(.+)\]$/, (u) => `Perimeter [${u}]`], [/^Länge \[(.+)\]$/, (u) => `Length [${u}]`],
+  [/^Umfang: (mit Lochrändern|äussere Kontur)\. Geht mit diesen Einstellungen in Export und Bericht\. Ein neuer Bearbeitungsschritt verwirft das Ergebnis\.$/,
+    (p) => `Perimeter: ${p === "äussere Kontur" ? "outer contour" : "with hole boundaries"}. Goes into export and report with these settings. A new processing step discards the result.`],
+  [/^Mittelwerte und D-Werte randkorrigiert \(Miles-Lantuéjoul\)\. Umfang: (.+)\. Geht mit diesen Einstellungen in Export und Bericht\. Ein neuer Bearbeitungsschritt verwirft das Ergebnis\.$/,
+    (p) => `Means and D values edge-corrected (Miles-Lantuéjoul). Perimeter: ${p === "äussere Kontur" ? "outer contour" : "with hole boundaries"}. Goes into export and report with these settings. A new processing step discards the result.`],
+  [/^Der Ordner\n(.+)\nenthält schon Dateien\. Überschreiben\?$/, (f) => `The folder\n${f}\nalready contains files. Overwrite?`],
+];
+const I18N_DOM = (() => {
+  const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CANVAS", "CODE"]);
+  const nodes = new WeakMap();                       // Textknoten -> {de, en}
+  const attrs = new WeakMap();                       // Element -> {attr: {de, en}}
+  let on = false, busy = false;
+  const en = (s) => {
+    const t = s.trim();
+    if (!t) return null;
+    let e = EN_TXT[t];
+    if (e === undefined) for (const [rx, f] of EN_RX) { const m = t.match(rx); if (m) { e = f(...m.slice(1)); break; } }
+    if (e === undefined && /\(binär\)|Schritt\(e\)|\bDatei \(/.test(t)) e = t.replace(/\(binär\)/g, "(binary)").replace(/Schritt\(e\)/g, "step(s)").replace(/\bDatei \(/g, "file (");   // Bausteine aus dem Server
+    return e === undefined ? null : s.replace(t, e);
+  };
+  const doText = (n) => {
+    const known = nodes.get(n);
+    if (known && n.nodeValue === known.en) return;   // von uns gesetzt
+    if (!on) { nodes.delete(n); return; }
+    const e = en(n.nodeValue);
+    if (e !== null) { nodes.set(n, { de: n.nodeValue, en: e }); n.nodeValue = e; } else nodes.delete(n);
+  };
+  const doAttrs = (el) => {
+    for (const a of ["title", "placeholder", "aria-label"]) {
+      if (!el.hasAttribute || !el.hasAttribute(a)) continue;
+      const rec = attrs.get(el) || {}, cur = el.getAttribute(a);
+      if (rec[a] && rec[a].en === cur) continue;
+      if (!on) { delete rec[a]; continue; }
+      const e = en(cur);
+      if (e !== null) { rec[a] = { de: cur, en: e }; el.setAttribute(a, e); attrs.set(el, rec); } else delete rec[a];
+    }
+  };
+  const walk = (root) => {
+    if (root.nodeType === 3) return doText(root);
+    if (root.nodeType !== 1 || SKIP.has(root.tagName)) return;
+    doAttrs(root);
+    for (const c of root.childNodes) walk(c);
+  };
+  const restore = (root) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_ALL);
+    for (let n = w.currentNode; n; n = w.nextNode()) {
+      if (n.nodeType === 3) { const k = nodes.get(n); if (k && n.nodeValue === k.en) n.nodeValue = k.de; nodes.delete(n); }
+      else if (n.nodeType === 1) { const r = attrs.get(n); if (r) { for (const a in r) if (n.getAttribute(a) === r[a].en) n.setAttribute(a, r[a].de); attrs.delete(n); } }
+    }
+  };
+  const mo = new MutationObserver((list) => {
+    if (busy || !on) return;
+    busy = true;
+    try {
+      for (const m of list) {
+        if (m.type === "characterData") doText(m.target);
+        else if (m.type === "attributes") doAttrs(m.target);
+        else for (const n of m.addedNodes) walk(n);
+      }
+    } finally { busy = false; mo.takeRecords(); }
+  });
+  return {
+    apply(isEn) {
+      on = !!isEn;
+      busy = true;
+      try { if (on) walk(document.body); else restore(document.body); } finally { busy = false; }
+      mo.disconnect();
+      mo.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
+    },
+    // deutscher Text -> englischer, wenn die Sprache EN ist (für Menüeinträge und Meldungen, die nicht im DOM stehen)
+    t(s) { if (LabCore.lang() !== "en") return s; const e = en(String(s)); return e === null ? s : e; },
+  };
+})();
+const LT = (s) => I18N_DOM.t(s);
 let OV = null;
 const NF = {};
 function fmt(v, nd = 3) {
   if (v === null || v === undefined || !isFinite(v)) return "–";
   const a = Math.abs(v);
   const d = a >= 10000 ? 0 : a >= 1000 ? Math.min(nd, 1) : nd;
-  NF[d] = NF[d] || new Intl.NumberFormat("de-DE", { maximumFractionDigits: d, useGrouping: false });
-  return NF[d].format(v);
+  const loc = window.LabUI && LabUI.lang && LabUI.lang() === "en" ? "en-US" : "de-DE";        // Dezimalkomma deutsch, Punkt englisch
+  const k = loc + d;
+  NF[k] = NF[k] || new Intl.NumberFormat(loc, { maximumFractionDigits: d, useGrouping: false });
+  return NF[k].format(v);
 }
-const csvNum = (v) => (v === null || v === undefined || (typeof v === "number" && !isFinite(v))) ? "" :
-  typeof v === "number" ? String(+v.toPrecision(7)).replace(".", ",") : String(v).includes(";") ? `"${String(v).replace(/"/g, '""')}"` : String(v);
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const r2 = (v) => Math.round(v * 100) / 100;
 const AREA = new Set(["rect", "oval", "polygon", "freehand", "traced"]);
 const TYPE_DE = { rect: "Rechteck", oval: "Ellipse", polygon: "Polygon", freehand: "Freihand", traced: "Zauberstab", line: "Linie", point: "Punkt", image: "Ganzes Bild" };
@@ -600,10 +963,7 @@ const S = {
 };
 const cur = () => S.imgs[S.sel] || null;
 // Browser-Speicher nur für Bequemlichkeiten (Vorlagen, zuletzt benutzter Balkenstil); darf fehlen
-const store = {
-  get(k, d) { try { const v = localStorage.getItem("folio.mikro." + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem("folio.mikro." + k, JSON.stringify(v)); } catch (e) { /* ohne Speicher */ } },
-};
+const store = LabCore.store("folio.mikro.");
 // Massstabsbalken: thick/font in % der kürzeren Bildseite, len in der Einheit der Kalibrierung (null = automatisch).
 // Gleiche Bedeutung wie charts.SCALEBAR_DEFAULT auf dem Server.
 const SB_DEF = { len: null, pos: "br", color: "white", thick: 1.2, font: 3, label: true, box: false };
@@ -612,34 +972,10 @@ const unitOf = (img) => { const c = calOf(img); return c.unit !== "px" ? c.unit 
 function calOf(img) { return img.calib || (img.proc && img.proc.calib) || img.info.calib || { pw: 1, ph: 1, unit: "px" }; }
 
 // ---------------------------------------------------------------- Server
-async function api(path, body, raw) {
-  const opt = { method: body === undefined ? "GET" : "POST" };
-  if (body !== undefined) {
-    opt.body = raw ? body : JSON.stringify(body);
-    opt.headers = { "Content-Type": raw ? "application/octet-stream" : "application/json" };
-  }
-  try {
-    const r = await fetch(path, opt);
-    const j = await r.json().catch(() => ({ error: "Antwort unlesbar" }));
-    j._status = r.status;
-    return j;
-  } catch (e) {
-    return { error: "Keine Verbindung zum Modul (" + e.message + ")", _status: 0 };
-  }
-}
-function busy(d) { S.busy += d; $("#busy").hidden = S.busy <= 0; }
-async function withBusy(fn) { busy(1); try { return await fn(); } finally { busy(-1); } }
-
-function toast(msg, err = false, folder = null) {
-  const t = document.createElement("div");
-  t.className = "toast" + (err ? " err" : "");
-  t.innerHTML = esc(msg) + (folder ? ` <a href="#">Ordner öffnen</a>` : "");
-  if (folder) t.querySelector("a").addEventListener("click", (e) => { e.preventDefault(); api("api/open", { folder }); });
-  $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), err ? 9000 : 6000);
-}
-
 // ---------------------------------------------------------------- Bilder laden
+const IMG_ACCEPT = ".tif,.tiff,.png,.jpg,.jpeg,.bmp,.gif";
+async function pickImages() { const fs = await LabFile.pick({ accept: IMG_ACCEPT, multiple: true }); if (fs.length) openFiles(fs); }
+async function pickProtocol() { const fs = await LabFile.pick({ accept: ".json" }); if (fs[0]) loadProtocol(fs[0]); }
 async function openFiles(files) {
   for (const f of files) {
     const buf = await f.arrayBuffer();
@@ -720,7 +1056,7 @@ async function loadPixels(img, pipeline = img.pipeline) {
   busy(1);
   try {
     const r = await fetch("api/pixels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: img.id, pipeline, slice: img.slice }) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "Bilddaten nicht lesbar"); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((LabCore.lang() === "en" && j.error_en) || j.error || L("Bilddaten nicht lesbar", "Image data not readable")); }
     const kind = r.headers.get("X-Kind"), w = +r.headers.get("X-W"), h = +r.headers.get("X-H");
     const buf = await r.arrayBuffer();
     img.px = { kind, w, h, data: kind === "rgb" ? new Uint8Array(buf) : new Float32Array(buf) };
@@ -756,6 +1092,11 @@ function autoDisplay(img) {
   return { min: s.lo + a * s.bw, max: s.lo + (b + 1) * s.bw };
 }
 
+// Text of the server's note on the last step of the pipeline (steps that changed nothing), in the language of the page
+function stepNote(img) {
+  const n = ((img.proc && img.proc.notes) || []).find(x => x.step === img.pipeline.length);
+  return n ? (LabCore.lang() === "en" ? n.en : n.de) : "";
+}
 async function pushStep(step) {
   const img = cur();
   if (!img) return;
@@ -765,6 +1106,8 @@ async function pushStep(step) {
     await refresh(img);
     img.redo = [];
     afterPipeline(img, step);
+    const nt = stepNote(img);
+    if (nt) toast(nt);                                // a step that changed nothing says so (e.g. a threshold on a binary image)
   } catch (e) {
     img.pipeline = old;
     toast(e.message, true);
@@ -791,6 +1134,7 @@ function afterPipeline(img, step) {
     toast("Auswahlen wurden verworfen, weil das Bild gedreht oder gespiegelt wurde.");
   }
   img.part = null; img.partImg = null; img.particles = null; img.region = null;
+  img.grainRes = null; img.grain = null; img.phasesRes = null; img.phases = null;
   S.thr = null; S.thrAll = null;
   renderBase(img);
   if (img.view.fit) fit(img);
@@ -1294,7 +1638,7 @@ function status(ix, iy) {
 const opItem = (op, extra = {}) => ({ op, ...extra });
 const MENUS = [
   { label: "Datei", tkey: "mk.m_file", items: [
-    { label: "Bild öffnen …", key: "Strg+O", act: () => $("#file").click(), always: true },
+    { label: "Bild öffnen …", key: "Strg+O", act: () => pickImages(), always: true },
     { label: "Beispielbild laden", act: loadSample, always: true },
     "-",
     { label: "Umgebungen …", act: () => ENVS.dialog(), always: true },
@@ -1302,7 +1646,7 @@ const MENUS = [
     "-",
     { label: "Exportieren (PNG, CSV, Protokoll)", act: () => doExport() },
     { label: "Protokoll speichern …", act: saveProtocol },
-    { label: "Protokoll laden …", act: () => $("#protoFile").click() },
+    { label: "Protokoll laden …", act: () => pickProtocol() },
     { label: "Protokoll auf alle Bilder anwenden", act: applyAll, enabled: () => S.imgs.length > 1 },
     "-",
     { label: "Bild schliessen", act: () => closeImage(S.sel) },
@@ -1367,45 +1711,24 @@ function needsOk(needs) {
   if (needs === "gray") return k === "gray";
   return true;
 }
-let menusBound = false;
-function buildMenus() {                 // auch nach einem Sprachwechsel (UI-07): Leiste neu, Dokument-Klick nur einmal
-  const bar = $("#menubar");
-  closeMenus(); bar.innerHTML = "";
-  MENUS.forEach((m, mi) => {
-    const w = document.createElement("div");
-    w.className = "m";
-    const b = document.createElement("button");
-    b.textContent = m.tkey ? tr(m.tkey) : m.label;
-    b.addEventListener("click", (e) => { e.stopPropagation(); const open = b.classList.contains("open"); closeMenus(); if (!open) openMenu(mi, w, b); });
-    b.addEventListener("mouseenter", () => { if ($(".dd") && !b.classList.contains("open")) { closeMenus(); openMenu(mi, w, b); } });
-    w.appendChild(b);
-    bar.appendChild(w);
-  });
-  if (!menusBound) { document.addEventListener("click", closeMenus); menusBound = true; }
+// Menüleiste über LabMenu (Pfeiltasten, Esc, Sprachwechsel). Die Einträge stehen deutsch in MENUS; LT() liefert bei EN den englischen Text.
+let MB = null;
+function menuItem(it) {
+  if (it === "-") return "-";
+  const def = it.op ? META.ops[it.op] : null;
+  const needs = it.needs || (def ? def.needs : null);
+  let ok = it.always || !!cur();
+  if (ok && !it.always && needs) ok = needsOk(needs);
+  if (ok && it.enabled) ok = !!it.enabled();
+  const en = LabCore.lang() === "en";
+  const label = it.tkey ? tr(it.tkey) : it.op ? ((en && def.en ? def.en : def.de) + (def.params.length ? " …" : "")) : LT(it.label);
+  return { label: () => label, hotkey: it.key ? LT(it.key) : undefined, enabled: ok, check: !!(it.check && it.check()), act: () => (it.op ? runOp(it.op) : it.act()) };
 }
-function closeMenus() { $$(".dd").forEach(d => d.remove()); $$("#menubar button.open").forEach(b => b.classList.remove("open")); }
-function openMenu(mi, w, b) {
-  b.classList.add("open");
-  const dd = document.createElement("div");
-  dd.className = "dd"; dd.setAttribute("role", "menu");
-  for (const it of MENUS[mi].items) {
-    if (it === "-") { dd.appendChild(document.createElement("hr")); continue; }
-    const def = it.op ? META.ops[it.op] : null;
-    const label = (it.tkey && window.LabUI ? tr(it.tkey) : it.label) || (def.de + (def.params.length ? " …" : ""));   // UR: tkey für übersetzte Einträge
-    const needs = it.needs || (def ? def.needs : null);
-    let ok = it.always || !!cur();
-    if (ok && !it.always && needs) ok = needsOk(needs);
-    if (ok && it.enabled) ok = !!it.enabled();
-    const x = document.createElement("button");
-    x.type = "button"; x.disabled = !ok; x.setAttribute("role", "menuitem");
-    if (it.check && it.check()) x.classList.add("on");
-    if (!ok && needs && cur()) x.title = needs === "binary" ? "Erst eine Schwelle anwenden (Binär ▸ Schwelle)" : needs === "rgb" ? "Nur für Farbbilder" : "Nur für Graustufenbilder";
-    x.innerHTML = `<span>${esc(label)}</span>${it.key ? `<span class="k">${esc(it.key)}</span>` : ""}`;
-    x.addEventListener("click", (e) => { e.stopPropagation(); closeMenus(); it.op ? runOp(it.op) : it.act(); });
-    dd.appendChild(x);
-  }
-  w.appendChild(dd);
+function buildMenus() {
+  if (MB) return MB.rebuild();
+  MB = LabMenu.bar($("#menubar"), MENUS.map(m => ({ label: () => (m.tkey ? tr(m.tkey) : LT(m.label)), items: () => m.items.map(menuItem) })), { label: () => L("Menü", "Menu") });
 }
+const closeMenus = () => { if (MB) MB.close(); };
 
 // ---------------------------------------------------------------- Bearbeitungsschritte mit Dialog
 function runOp(op) {
@@ -1459,19 +1782,21 @@ function opDialog(op) {
     await loadPixels(img);
     renderBase(img); draw(); updateDisplayPane();
   };
-  dialog(def.de, def.params.map(p => paramField(p, vals[p.key])).join("") +
-    `<p class="small">${esc(opHelp(op))}</p>`,
-    [{ label: "Abbrechen", value: "cancel" }, { label: "Anwenden", value: "ok", primary: true }],
-    `<label class="chk" style="margin:0"><input type="checkbox" id="dlgPrev"> Vorschau</label>`,
-    (body) => {
+  LabDialog.open({
+    title: LabCore.lang() === "en" && def.en ? def.en : def.de, ok: L("Anwenden", "Apply"), cancel: L("Abbrechen", "Cancel"), dirty: false,
+    body: def.params.map(p => paramField(p, vals[p.key])).join("") + `<p class="small">${esc(LT(opHelp(op)))}</p>`,
+    left: `<label class="chk" style="margin:0"><input type="checkbox" id="dlgPrev"> ${esc(L("Vorschau", "Preview"))}</label>`,
+    onOpen: (body) => {
       const pv = $("#dlgPrev");
       const upd = () => { if (pv.checked) preview(); else restore().then(() => { previewed = false; }); };
       pv.addEventListener("change", upd);
       $$("input,select", body).forEach(el => el.addEventListener("change", () => { if (pv.checked) preview(); }));
-    }).then(async (v) => {
-      if (v === "ok") { const st = read(); LAST[op] = st; await pushStep(st); }
-      else await restore();
-    });
+    },
+    check: () => read(),                                           // der Schritt, wie er im Dialog steht
+  }).then(async (st) => {
+    if (st) { LAST[op] = st; await pushStep(st); }
+    else await restore();
+  });
 }
 function defaultDisplayRaw(img) { const s = img.px.stat; return { min: s.min, max: s.max }; }
 function opHelp(op) {
@@ -1489,26 +1814,6 @@ function opHelp(op) {
     open: "Erodieren, dann Dilatieren: entfernt kleine Störungen und trennt dünne Brücken.",
     close: "Dilatieren, dann Erodieren: schliesst kleine Lücken.",
   }[op] || "";
-}
-
-// generischer Dialog: resolves mit dem value des gedrueckten Knopfes
-function dialog(title, bodyHtml, buttons, leftHtml = "", onOpen = null, wide = false) {
-  const d = $("#dlg");
-  d.classList.toggle("wide", wide);
-  $("#dlgTitle").textContent = title;
-  $("#dlgBody").innerHTML = bodyHtml;
-  $("#dlgFoot").innerHTML = (leftHtml ? `<div class="left">${leftHtml}</div>` : "") +
-    buttons.map(b => `<button value="${b.value}" ${b.primary ? 'class="primary"' : ""} ${b.type === "button" ? 'type="button"' : ""}>${esc(b.label)}</button>`).join("");
-  if (onOpen) onOpen($("#dlgBody"));
-  if (window.LabUI && LabUI.sizes) LabUI.sizes("mikroskopie", $("#dlgBody"));   // UR: Zeichenflächen im Dialog (data-size-h) ziehbar
-  return new Promise((res) => {
-    const done = () => { d.removeEventListener("close", done); res(d.returnValue || "cancel"); };
-    d.returnValue = "";
-    d.addEventListener("close", done);
-    d.showModal();
-    const f = $("input,select", $("#dlgBody"));
-    if (f) f.focus();
-  });
 }
 
 // ---------------------------------------------------------------- Massstab
@@ -1531,6 +1836,7 @@ function setCalib(list, cal, from) {
     o.calib = cal ? { pw: cal.pw, ph: cal.ph, unit: cal.unit } : null;
     o.calibFrom = cal ? (from || "") : "";
     o.calSrc = null;                                 // Herkunft für die Messunsicherheit setzt der Aufrufer
+    if (o.grainRes) { o.grainRes = null; o.grain = null; }
     if (o.part || o.particles) { o.part = null; o.partImg = null; o.particles = null; dropped++; }
   }
   if (cal && cal.unit !== "px") S.lastCal = { pw: cal.pw, ph: cal.ph, unit: cal.unit, from: from || "" };
@@ -1623,6 +1929,8 @@ function updateScalePane() {
     ? `<b>${fmt(c.pw, 5)} ${esc(c.unit)}/px</b> · ${fmt(1 / c.pw, 4)} px/${esc(c.unit)}${Math.abs(c.ph - c.pw) > 1e-12 * c.pw ? ` · Pixelhöhe ${fmt(c.ph, 5)} ${esc(c.unit)}` : ""}<br>
        <span class="small">Bild ${fmt(img.px.w * c.pw, 4)} × ${fmt(img.px.h * c.ph, 4)} ${esc(c.unit)} · Quelle: ${esc(calSource(img))}</span>`
     : `<b>Ohne Massstab.</b> Längen und Flächen werden in Pixeln gemessen.${calSource(img) ? "" : " Die Datei enthält keine Kalibrierung."}`;
+  const dropped = img.info.info && img.info.info.dropped_frames;
+  if (dropped) note.innerHTML += `<br><span class="small">${esc(tr("mk.dropped", { n: dropped }))}</span>`;
   $("#cFile").disabled = !(img.info.calib && img.info.calib.unit !== "px") || !img.calib;
   $("#cClear").disabled = c.unit === "px";
   // Eingaben nur beim Bildwechsel vorbelegen, damit Tippen nicht überschrieben wird
@@ -1770,16 +2078,22 @@ async function profile() {
   if (!r || r.type !== "line") return toast("Für ein Linienprofil zuerst mit dem Linienwerkzeug eine Linie ziehen.", true);
   const j = await withBusy(() => api("api/profile", { id: img.id, pipeline: img.pipeline, slice: img.slice, roi: r, calib: img.calib }));
   if (j.error) return toast(j.error, true);
-  const v = await dialog("Linienprofil", `<canvas id="profCanvas" data-size-h="prof"></canvas><div class="small" id="profInfo"></div>`,
-    [{ label: "CSV speichern", value: "csv" }, { label: "Linie zur Liste", value: "add" }, { label: "Schliessen", value: "cancel", primary: true }],
-    "", () => {
-      const pc = $("#profCanvas"), redraw = () => plotXY(pc, j.d, j.v, `Abstand [${j.unit}]`, "Grauwert");
+  const v = await LabDialog.open({
+    title: L("Linienprofil", "Line profile"), wide: true, dirty: false, ok: null, cancel: null,
+    body: `<canvas id="profCanvas" data-size-h="prof"></canvas><div class="small" id="profInfo"></div>`,
+    buttons: [{ label: L("CSV speichern", "Save CSV"), value: "csv", check: false }, { label: L("Linie zur Liste", "Add line to list"), value: "add", check: false },
+      { label: L("Schliessen", "Close"), value: "cancel", primary: true, cancel: true, check: false }],
+    onOpen: (body) => {
+      if (window.LabUI && LabUI.sizes) LabUI.sizes("mikroskopie", body);                // Zeichenfläche (data-size-h) ziehbar
+      const pc = $("#profCanvas"), redraw = () => plotXY(pc, j.d, j.v, L(`Abstand [${j.unit}]`, `Distance [${j.unit}]`), L("Grauwert", "Grey value"));
       requestAnimationFrame(redraw);
       if (window.LabUI && LabUI.onResize) LabUI.onResize(pc, redraw);   // UR: Höhe gezogen oder Dialog breiter: neu zeichnen
       const mn = Math.min(...j.v), mx = Math.max(...j.v), mean = j.v.reduce((a, b) => a + b, 0) / j.v.length;
-      $("#profInfo").textContent = `${j.v.length} Punkte · Länge ${fmt(j.d[j.d.length - 1])} ${j.unit} · Min ${fmt(mn)} · Max ${fmt(mx)} · Mittel ${fmt(mean)}`;
-    }, true);
-  if (v === "csv") download(`${stem(img.name)}_profil.csv`, "Abstand [" + j.unit + "];Grauwert\n" + j.d.map((x, i) => csvNum(x) + ";" + csvNum(j.v[i])).join("\n") + "\n");
+      $("#profInfo").textContent = L(`${j.v.length} Punkte · Länge ${fmt(j.d[j.d.length - 1])} ${j.unit} · Min ${fmt(mn)} · Max ${fmt(mx)} · Mittel ${fmt(mean)}`,
+        `${j.v.length} points · length ${fmt(j.d[j.d.length - 1])} ${j.unit} · min ${fmt(mn)} · max ${fmt(mx)} · mean ${fmt(mean)}`);
+    },
+  });
+  if (v === "csv") download(`${stem(img.name)}_${L("profil", "profile")}.csv`, LabCore.csv([[L(`Abstand [${j.unit}]`, `Distance [${j.unit}]`), L("Grauwert", "Grey value")], ...j.d.map((x, i) => [x, j.v[i]])]));
   if (v === "add") addRoi();
 }
 function plotXY(cv, xs, ys, xl, yl) {
@@ -1875,6 +2189,108 @@ function updatePartPane() {
   renderCmp();
 }
 
+// ---------------------------------------------------------------- Korngrösse und Phasenanteile
+// img.grain / img.phases: Einstellungen des letzten Laufs (gehen in Export und Bericht), img.grainRes / img.phasesRes: Ergebnis,
+// img.phCls: die Phasenliste im Formular. Ein neuer Bearbeitungsschritt oder eine neue Kalibrierung verwirft das Ergebnis.
+function phDraw(img) {
+  const cls = img.phCls || (img.phCls = [{ name: "", lo: "", hi: "" }]);
+  $("#phList").innerHTML = cls.map((c, i) => `<div class="row" data-ph="${i}" style="align-items:flex-end">
+    <div style="flex:2"><label>${esc(tr("mk.ph_name"))}</label><input data-k="name" value="${esc(c.name)}" placeholder="Phase ${i + 1}"></div>
+    <div style="flex:1"><label>${esc(tr("mk.ph_lo"))}</label><input type="number" step="any" data-k="lo" value="${esc(c.lo)}"></div>
+    <div style="flex:1"><label>${esc(tr("mk.ph_hi"))}</label><input type="number" step="any" data-k="hi" value="${esc(c.hi)}"></div>
+    <button type="button" class="link" data-del="${i}" title="${esc(tr("mk.ph_del"))}">×</button></div>`).join("");
+}
+function kornRegion(id, img) {
+  if (!$(id).checked) return null;
+  const r = img.active;
+  if (!r || !AREA.has(r.type)) { toast(tr("mk.gr_region_err"), true); return false; }
+  return r;
+}
+async function runGrain() {
+  const img = cur();
+  if (!img) return;
+  if (img.proc.kind !== "binary") return toast(tr("mk.gr_need_bin"), true);
+  const region = kornRegion("#grRegion", img);
+  if (region === false) return;
+  const n = Math.max(1, Math.round(+$("#grN").value || 5));
+  const params = { method: $("#grMethod").value, boundary: $("#grBoundary").value, pattern: $("#grPattern").value, n_lines: n, circles: Math.min(10, n),
+    min_px: Math.max(0, Math.round(+$("#grMin").value || 0)), ...(region ? { region } : {}) };
+  const j = await withBusy(() => api("api/grain", { id: img.id, pipeline: img.pipeline, slice: img.slice, calib: img.calib, params }));
+  if (j.error) return toast(j.error, true);
+  img.grain = params; img.grainRes = j.result;
+  if (window.ENVS) ENVS.save();
+  renderKorn(); renderTasks();
+}
+async function runPhases() {
+  const img = cur();
+  if (!img) return;
+  const region = kornRegion("#phRegion", img);
+  if (region === false) return;
+  const classes = (img.phCls || []).map((c, i) => ({ name: (c.name || "").trim() || `Phase ${i + 1}`, lo: c.lo === "" ? null : +c.lo, hi: c.hi === "" ? null : +c.hi }));
+  const params = { classes, grid: $("#phGridOn").checked ? { rows: Math.round(+$("#phRows").value), cols: Math.round(+$("#phCols").value) } : null, ...(region ? { region } : {}) };
+  const j = await withBusy(() => api("api/phases", { id: img.id, pipeline: img.pipeline, slice: img.slice, calib: img.calib, params }));
+  if (j.error) return toast(j.error, true);
+  img.phases = params; img.phasesRes = j.result;
+  if (window.ENVS) ENVS.save();
+  renderKorn(); renderTasks();
+}
+function renderKorn() {
+  const img = cur();
+  const bin = !!(img && img.proc && img.proc.kind === "binary");
+  $("#grRun").disabled = !bin; $("#grClear").disabled = !(img && img.grainRes); $("#phRun").disabled = !img; $("#phClear").disabled = !(img && img.phasesRes);
+  const note = $("#grNote");
+  note.className = img && !bin ? "note err" : "note";
+  note.textContent = img && !bin ? tr("mk.gr_need_bin") : tr("mk.gr_note");
+  if (!img) { $("#grOut").innerHTML = ""; $("#phOut").innerHTML = ""; $("#phList").innerHTML = ""; return; }
+  if (S.kornFor !== img.id) {                                      // Formular nur beim Bildwechsel aus den Einstellungen füllen
+    S.kornFor = img.id;
+    const g = img.grain;
+    if (g) { $("#grMethod").value = g.method; $("#grBoundary").value = g.boundary; $("#grPattern").value = g.pattern; $("#grN").value = g.n_lines; $("#grMin").value = g.min_px; $("#grRegion").checked = !!g.region; }
+    const p = img.phases;
+    $("#phGridOn").checked = !!(p && p.grid); $("#phRows").value = p && p.grid ? p.grid.rows : 10; $("#phCols").value = p && p.grid ? p.grid.cols : 10; $("#phRegion").checked = !!(p && p.region);
+    if (!img.phCls && p) img.phCls = p.classes.map(c => ({ ...c }));
+    phDraw(img);
+  }
+  $("#phGridRow").hidden = !$("#phGridOn").checked;
+  const g = img.grainRes, el = $("#grOut");
+  if (!g) el.innerHTML = "";
+  else {
+    const it = g.intercept, pl = g.planimetric, u = esc(g.unit);
+    el.innerHTML = `<dl class="kv">` +
+      (it ? `<dt>${esc(tr("mk.gr_P"))}</dt><dd>${it.P}</dd><dt>${esc(tr("mk.gr_L"))}</dt><dd>${fmt(it.L)} ${u}</dd>` +
+        (it.lbar != null ? `<dt>${esc(tr("mk.gr_lbar"))}</dt><dd>${fmt(it.lbar)} ${u}</dd>` : "") +
+        (it.G != null ? `<dt>${esc(tr("mk.gr_G_int"))}</dt><dd><b>${fmt(it.G, 2)}</b></dd>` : "") : "") +
+      (pl ? `<dt>${esc(tr("mk.gr_N"))}</dt><dd>${pl.N_in} / ${pl.N_int}</dd>` +
+        (pl.NA != null ? `<dt>${esc(tr("mk.gr_NA"))}</dt><dd>${pl.NA_mm2 != null ? fmt(pl.NA_mm2, 1) + " mm⁻²" : fmt(pl.NA, 4) + " px⁻²"}</dd>` : "") +
+        (pl.G != null ? `<dt>${esc(tr("mk.gr_G_pl"))}</dt><dd><b>${fmt(pl.G, 2)}</b></dd>` : "") : "") +
+      `</dl>` + (g.unit === "px" ? `<p class="small">${esc(tr("mk.gr_noscale"))}</p>` : "") + `<p class="small">${esc(tr("mk.gr_foot"))}</p>`;
+  }
+  const ph = img.phasesRes, pe = $("#phOut");
+  if (!ph) pe.innerHTML = "";
+  else {
+    const pts = !!ph.grid;
+    const row = (name, r) => `<dt>${esc(name)}</dt><dd>${fmt(r.fraction, 2)} %${pts && r.points ? ` · ${fmt(r.points.fraction, 1)} ± ${fmt(r.points.se, 1)} %` : ""}</dd>`;
+    pe.innerHTML = `<dl class="kv">${ph.rows.map(r => row(r.name, r)).join("")}${row(tr("mk.ph_rest"), ph.rest)}</dl>` +
+      `<p class="small">${esc(tr("mk.ph_area"))}${pts ? " · " + esc(tr("mk.ph_points")) + ` (${ph.grid_points})` : ""}. ${esc(tr("mk.ph_foot"))}</p>`;
+  }
+}
+function bindKorn() {
+  $("#grRun").addEventListener("click", runGrain);
+  $("#phRun").addEventListener("click", runPhases);
+  $("#grClear").addEventListener("click", () => { const img = cur(); if (img) { img.grainRes = null; img.grain = null; if (window.ENVS) ENVS.save(); renderKorn(); renderTasks(); } });
+  $("#phClear").addEventListener("click", () => { const img = cur(); if (img) { img.phasesRes = null; img.phases = null; if (window.ENVS) ENVS.save(); renderKorn(); renderTasks(); } });
+  $("#phGridOn").addEventListener("change", () => { $("#phGridRow").hidden = !$("#phGridOn").checked; });
+  $("#phAdd").addEventListener("click", () => { const img = cur(); if (!img) return; (img.phCls = img.phCls || []).push({ name: "", lo: "", hi: "" }); phDraw(img); });
+  $("#phList").addEventListener("input", (e) => { const img = cur(), k = e.target.dataset.k, row = e.target.closest("[data-ph]"); if (img && k && row) img.phCls[+row.dataset.ph][k] = e.target.value; });
+  $("#phList").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-del]"), img = cur();
+    if (!b || !img) return;
+    img.phCls.splice(+b.dataset.del, 1);
+    if (!img.phCls.length) img.phCls.push({ name: "", lo: "", hi: "" });
+    phDraw(img);
+  });
+}
+
 // ---------------------------------------------------------------- I-04: Vergleichsverteilung aus einem Datensatz
 // img.cmp = { share, version, mode, key, name, unit, title, created, producer, values_m, latest } – Werte in Metern, damit
 // eine andere Kalibriereinheit nichts verfälscht. Geht über stateOf() in Export und Bericht (Herkunftskette hält die Version).
@@ -1916,11 +2332,13 @@ async function mkCmpTake(p) {
   if (!info.columns.length) return toast(tr("mk.imp_nolen"), true);
   let key = info.columns[0].key;
   if (info.columns.length > 1) {
-    const r = await dialog(tr("mk.cmp_h") + " · " + (info.title || ""),
-      `<label>${esc(tr("mk.cmp_col"))}</label><select id="cmpCol">${info.columns.map(c => `<option value="${esc(c.key)}">${esc(c.name)} [${esc(c.unit)}] · n = ${c.n}</option>`).join("")}</select>`,
-      [{ value: "cancel", label: tr("mk.cmp_cancel") }, { value: "ok", label: tr("mk.cmp_ok"), primary: true }]);
-    if (r !== "ok") return;
-    key = $("#cmpCol").value;
+    const chosen = await LabDialog.open({
+      title: tr("mk.cmp_h") + " · " + (info.title || ""), ok: tr("mk.cmp_ok"), cancel: tr("mk.cmp_cancel"), dirty: false,
+      body: `<label>${esc(tr("mk.cmp_col"))}</label><select id="cmpCol">${info.columns.map(c => `<option value="${esc(c.key)}">${esc(c.name)} [${esc(c.unit)}] · n = ${c.n}</option>`).join("")}</select>`,
+      check: (b) => $("#cmpCol", b).value,
+    });
+    if (!chosen) return;
+    key = chosen;
   }
   const j = await withBusy(() => mkCmpFetch({ share: p.id, key }, p.mode, p.version));
   if (j.error) return toast(j.error, true);
@@ -2061,6 +2479,8 @@ function updateResults() {
     return `<td>${typeof v === "number" ? fmt(v) : esc(c[0] === "Type" ? (TYPE_DE[v] || v) : v ?? "")}</td>`;
   }).join("") + "</tr>").join("");
   el.innerHTML = `<table class="res"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  const cimg = cur();
+  LabTable.enhance($("table", el), { sort: true, tool: true, csv: S.resView === "part" ? `${stem(cimg ? cimg.name : "bild")}_${L("partikel", "particles")}.csv` : L("messungen.csv", "measurements.csv") });
   if (S.resView === "part") {
     $$("tbody tr", el).forEach(tr => tr.addEventListener("click", () => {
       $$("tr.hl", el).forEach(t => t.classList.remove("hl"));
@@ -2073,38 +2493,20 @@ function updateResults() {
     }));
   }
 }
-function resCsv() {
-  const { cols, rows, unit } = resTable();
-  if (!rows.length) return null;
-  const u = unit || (rows[0] && rows[0]._unit) || "px";
-  return cols.map(c => headOf(c, u)).join(";") + "\n" + rows.map(r => cols.map(c => csvNum(r[c[0]])).join(";")).join("\n") + "\n";
-}
-
 // ---------------------------------------------------------------- Seitenleiste
-function switchTab(t) {
+const TABS = ["aufgaben", "anzeige", "massstab", "schwelle", "partikel", "korn", "rois", "ergebnisse", "protokoll"];
+// UI-07: nur Aufgaben, Anzeige und der gerade offene Tab; Werkzeuge und Tabellen unter „Mehr“ oder über die Aufgaben (LabTabs)
+let TB = null;
+function tabEnter(t) {
   const was = S.tab;
   S.tab = t;
-  $$(".tabs button").forEach(b => b.classList.toggle("sel", b.dataset.tab === t));
   $$("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== t);
   if (t === "schwelle") thrEnter();
   else if (was === "schwelle") { const img = cur(); if (img) { renderBase(img); draw(); } }
   updateAll();
 }
-// UI-07: nur Aufgaben, Anzeige und der gerade offene Tab; Werkzeuge und Tabellen unter „Mehr“ oder über die Aufgaben
-const TABS = ["aufgaben", "anzeige", "massstab", "schwelle", "partikel", "rois", "ergebnisse", "protokoll"];
-const TAB_MAIN = window.LabUI ? ["aufgaben", "anzeige"] : TABS;
-const tabShown = (t) => TAB_MAIN.includes(t) || t === S.tab;
-function renderTabs() {
-  $$(".tabs button[data-tab]").forEach(b => { b.hidden = !tabShown(b.dataset.tab); });
-  $("#tabMore").hidden = TABS.every(tabShown);
-}
-function openTabMenu() {
-  const rest = TABS.filter(t => !tabShown(t));
-  const p = LabUI.popover($("#tabMore"), `<div class="tabmenu" role="menu">${rest.map(t =>
-    `<button type="button" role="menuitem" data-go="${t}"><b>${esc(tr("mk.tab_" + t))}</b><small>${esc(tr("mk.tab_h_" + t))}</small></button>`).join("")}</div>`);
-  p.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { LabUI.closePop(); switchTab(b.dataset.go); } });
-  p.querySelector("button")?.focus();
-}
+const switchTab = (t) => TB.set(t);
+const renderTabs = () => { if (TB) TB.render(); };
 // Aufgabenliste: die Bearbeitungsmenüs als Arbeitsablauf; Stand je Schritt für das aktuelle Bild
 const opsOf = (mi) => MENUS[mi].items.filter(it => it && it.op && META && META.ops[it.op]);
 function opsPicker(anchor, ops) {
@@ -2126,7 +2528,7 @@ function taskDefs() {
   const binOps = new Set(opsOf(3).map(it => it.op)), nBin = img ? img.pipeline.filter(s => binOps.has(s.op)).length : 0;
   const L = [
     { id: "open", label: tr("mk.t_open"), hint: tr("mk.t_open_h"), always: true, st: S.imgs.length ? done(trn("mk.s_imgs", S.imgs.length)) : chip("info", tr("mk.s_none")),
-      act: () => $("#file").click(), extra: `<button type="button" class="mini" data-sample>${esc(tr("mk.t_sample"))}</button>` },
+      act: () => pickImages(), extra: `<button type="button" class="mini" data-sample>${esc(tr("mk.t_sample"))}</button>` },
     { id: "scale", label: tr("mk.t_scale"), hint: tr("mk.t_scale_h"), st: img ? (cal.unit !== "px" ? done(calText(cal)) : chip("warn", tr("mk.s_px"))) : "", act: () => switchTab("massstab") },
     { id: "improve", label: tr("mk.t_improve"), hint: tr("mk.t_improve_h"), st: nImp ? chip("info", trn("mk.s_steps", nImp)) : "", act: (b) => opsPicker(b, impOps) },
     { id: "thr", label: tr("mk.t_thr"), hint: tr("mk.t_thr_h"), st: k === "binary" ? done(tr("mk.s_binary")) : k ? chip("info", tr(k === "rgb" ? "mk.s_rgb" : "mk.s_gray")) : "",
@@ -2135,6 +2537,8 @@ function taskDefs() {
       act: (b) => opsPicker(b, opsOf(3)) },
     { id: "part", label: tr("mk.t_part"), hint: tr("mk.t_part_h"), st: img && img.part ? done(trn("mk.s_parts", img.part.summary.Count)) : img && k !== "binary" ? chip("warn", tr("mk.s_need_bin")) : "",
       act: () => switchTab("partikel") },
+    { id: "korn", label: tr("mk.t_korn"), hint: tr("mk.t_korn_h"), st: img && img.grainRes && (img.grainRes.intercept || img.grainRes.planimetric) ? done(tr("mk.s_korn", { g: fmt(((img.grainRes.intercept || {}).G ?? (img.grainRes.planimetric || {}).G), 1) })) : img && img.phasesRes ? done(tr("mk.s_phases", { n: img.phasesRes.rows.length })) : "",
+      act: () => switchTab("korn") },
     { id: "meas", label: tr("mk.t_meas"), hint: tr("mk.t_meas_h"), st: S.results.length ? done(trn("mk.s_meas", S.results.length)) : "", act: () => measure(false) },
     { id: "res", label: tr("mk.t_res"), hint: tr("mk.t_res_h"), always: true, st: "", act: () => switchTab("ergebnisse") },
   ];
@@ -2233,7 +2637,7 @@ function updateAll() {
   const sb = $("#sliceBar");
   sb.hidden = !img || !img.proc || img.proc.slices < 2;
   if (!sb.hidden) { $("#slice").max = img.proc.slices - 1; $("#slice").value = img.slice; $("#sliceV").textContent = `${img.slice + 1} / ${img.proc.slices}`; }
-  updateDisplayPane(); updateScalePane(); updateThrPane(); updatePartPane(); updateRois(); updateResults(); updateProto(); showSelInfo(); draw();
+  updateDisplayPane(); updateScalePane(); updateThrPane(); updatePartPane(); renderKorn(); updateRois(); updateResults(); updateProto(); showSelInfo(); draw();
   uncSync(); renderUnc();
   renderTabs(); renderTasks();
   if (OV && OV.changed) OV.changed();                                 // ausgehende Verbindungen nachführen
@@ -2329,7 +2733,7 @@ async function thrAuto() {
   const method = $("#thrMethod").value, dark = $("#thrDark").checked;
   const j = await withBusy(() => api("api/threshold", { id: img.id, pipeline: img.pipeline, slice: img.slice, method, dark, stack: $("#thrStack").checked }));
   if (j.error) return toast(j.error, true);
-  S.thr = { lo: j.lo, hi: j.hi, method, dark, manual: false, value: j.value };
+  S.thr = { lo: j.lo, hi: j.hi, method, dark, manual: false, value: j.value, trimmed: !!j.range_trimmed };
   thrShow();
 }
 function thrShow() {
@@ -2356,7 +2760,7 @@ function updateThrPane() {
   for (const [id, k] of [["#tLo", "lo"], ["#tHi", "hi"]]) { const el = $(id); el.min = rg.min; el.max = rg.max; el.step = rg.step; if (t) el.value = t[k]; }
   $("#tLoV").textContent = t ? fmt(t.lo) : ""; $("#tHiV").textContent = t ? fmt(t.hi) : "";
   drawHist($("#histT"), img.px.stat, t ? { thr: [t.lo, t.hi] } : {});
-  $("#thrInfo").textContent = t ? `${t.manual ? "Von Hand" : META.methods[t.method]}: ${fmt(fgFraction(img, t.lo, t.hi), 2)} % der Pixel werden zu Objekten.` : "";
+  $("#thrInfo").textContent = t ? `${t.manual ? "Von Hand" : META.methods[t.method]}: ${fmt(fgFraction(img, t.lo, t.hi), 2)} % der Pixel werden zu Objekten.${t.trimmed ? " " + tr("mk.trimmed") : ""}` : "";
   if (S.thrAll) {
     $("#thrAllList").innerHTML = `<div class="small" style="margin-bottom:4px">Klick übernimmt eine Methode. Spalten: Schwelle, Objektanteil.</div>` +
       Object.entries(S.thrAll).map(([k, v]) => `<div class="m ${t && !t.manual && t.method === k ? "sel" : ""}" data-m="${k}"><span>${esc(META.methods[k])}</span><span>${fmt(v.value)}</span><span>${fmt(fgFraction(img, v.lo, v.hi), 1)} %</span></div>`).join("");
@@ -2373,9 +2777,10 @@ async function thrAll() {
 function thrApply() {
   const t = S.thr;
   if (!t) return;
+  if (cur() && cur().proc && cur().proc.kind === "binary") return toast(L("Die Schwelle ändert nichts: Das Bild ist bereits binär.", "The threshold changes nothing: the image is already binary."), true);
   const step = t.manual ? { op: "threshold", lo: r2(t.lo), hi: r2(t.hi), dark: $("#thrDark").checked } : { op: "threshold", method: t.method, dark: $("#thrDark").checked };
   if ($("#thrStack").checked) step.stack = true;
-  pushStep(step).then(() => { if (cur() && cur().proc.kind === "binary") toast("Schwelle angewendet. Weiter mit Binär-Operationen oder im Tab Partikel."); });
+  pushStep(step).then(() => { if (cur() && cur().proc.kind === "binary" && !stepNote(cur())) toast("Schwelle angewendet. Weiter mit Binär-Operationen oder im Tab Partikel."); });
 }
 
 // Auswahlen-Liste
@@ -2411,14 +2816,6 @@ function updateProto() {
     const r = await setPipeline(img, pl);
     if (r === true) img.redo = [];
   }));
-}
-function stem(n) { return n.replace(/\.[^.]+$/, ""); }
-function download(name, text, type = "text/csv;charset=utf-8") {
-  const blob = new Blob(["﻿" + text], { type });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function saveProtocol() {
   const img = cur();
@@ -2472,7 +2869,7 @@ function uncReq(img, forState = false) {
     out.unc = { method: img.unc.method || "gum", p: img.unc.p || 0.95, k: img.unc.k || null, specs: img.unc.specs || {}, lang: uiLang(),
       cal: img.calSrc || (c.unit !== "px" ? { mode: "px", pw: c.pw } : {}) };
   }
-  const eqs = [...S.eqs.map(({ sym, label, expr, unit, digits, source }) => ({ sym, label, expr, unit, digits, source })), ...(TK ? TK.defs() : [])];
+  const eqs = [...S.eqs.map(({ sym, label, expr, unit, digits, source, anywhere }) => ({ sym, label, expr, unit, digits, source, anywhere })), ...(TK ? TK.defs() : [])];
   if (eqs.length) out.equations = eqs;                             // Indexwerte: je eine Zeile für den Bericht
   if (S.taken && S.taken.length) out.ext_values = S.taken;
   if (!forState) out.lang = uiLang();
@@ -2565,7 +2962,7 @@ function renderEqs() {
   if (!S.eqs.length) { el.innerHTML = `<p class="small">${esc(tr("mk.eq_none"))}</p>`; return; }
   el.innerHTML = `<dl class="kv">${S.eqs.map((e, i) => {
     const r = res.find(x => x.sym === e.sym);
-    const v = r ? (r.error ? `<span class="small">${esc(r.error)}</span>` : esc(r.text_pm || r.text || fmt(r.value))) : `<span class="small">${esc(tr("mk.eq_run"))}</span>`;
+    const v = r ? (r.error ? `<span class="small">${esc(r.error)}</span>` : esc(r.text_pm || r.text || fmt(r.value))) : e.anywhere ? `<span class="small">–</span>` : `<span class="small">${esc(tr("mk.eq_run"))}</span>`;
     return `<dt title="${esc(e.label || "")}"><code>${esc(e.sym)} = ${esc(e.expr)}</code></dt><dd>${v} <button type="button" class="link" data-eqe="${i}">✎</button> <button type="button" class="link" data-eqd="${i}" title="${esc(tr("mk.eq_del"))}">×</button></dd>`;
   }).join("")}</dl>`;
   $$("[data-eqe]", el).forEach(b => b.addEventListener("click", () => eqDialog(S.eqs[+b.dataset.eqe])));
@@ -2586,18 +2983,28 @@ async function eqDialog(e) {
     <label for="eqExpr">${esc(tr("mk.eq_expr"))}</label><input id="eqExpr" value="${esc(e.expr)}" placeholder="(D90 - D10)/D50" style="font-family:ui-monospace,Consolas,monospace">
     <div class="row" style="flex-wrap:wrap">${vars.map(v => `<button type="button" class="link" data-ins="${esc(v.name)}" title="${esc(v.label || "")}">${esc(v.name)}</button>`).join(" ")}</div>
     ${hasRef ? `<details${e.source && (e.source.title || e.source.doi) ? " open" : ""}><summary>${esc(tr("mk.eq_src"))}</summary>${LabRef.form(e.source || { type: "book" })}</details>` : ""}`;
-  const r = await dialog(e.id ? e.sym : tr("mk.eq_t"), html, [{ value: "cancel", label: tr("mk.eq_cancel") }, { value: "ok", label: tr("mk.eq_save"), primary: true }], "",
-    (b) => $$("[data-ins]", b).forEach(x => x.addEventListener("click", () => {
-      const i = $("#eqExpr", b), p = i.selectionStart ?? i.value.length;
-      i.value = i.value.slice(0, p) + x.dataset.ins + i.value.slice(i.selectionEnd ?? p); i.focus();
-    })), true);
-  if (r !== "ok") return;
-  const b = $("#dlgBody"), g = (id) => $(id, b).value.trim();
-  let source = null;
-  if (hasRef) { const s = LabRef.read(b); if (s && (s.title || s.doi || s.url)) source = s; }
-  const j = await api("api/equations/save", { item: { id: e.id, sym: g("#eqSym"), unit: g("#eqUnit"), digits: e.digits || 4, label: g("#eqLab"), expr: g("#eqExpr"), source } });
-  if (j.error) return toast(j.error, true);
-  S.eqs = j.items || []; renderEqs(); uncSoon();
+  const r = await LabDialog.open({
+    title: e.id ? e.sym : tr("mk.eq_t"), body: html, ok: tr("mk.eq_save"), cancel: tr("mk.eq_cancel"), wide: true,
+    onOpen: (b) => $$("[data-ins]", b).forEach(x => x.addEventListener("click", () => LabCore.caret.insert($("#eqExpr", b), x.dataset.ins))),
+    // Prüfen und Speichern, bevor der Dialog schliesst: bei einem Fehler bleiben alle Eingaben stehen und der Fehler steht im Dialog
+    check: async (b) => {
+      const g = (id) => $(id, b).value.trim();
+      let source = null;
+      if (hasRef) { const s = LabRef.read(b); if (s && (s.title || s.doi || s.url)) source = s; }
+      const j = await api("api/equations/save", { item: { id: e.id, sym: g("#eqSym"), unit: g("#eqUnit"), digits: e.digits || 4, label: g("#eqLab"), expr: g("#eqExpr"), source } });
+      if (j.error) {
+        // the field the message is about (symbol, source or expression)
+        const msg = String(j.error);
+        const sel = /^(Name: |[„“"][^“”"]*[“”"] (ist ein reservierter Name|ist eine Konstante|ist bereits ein Messwert|is a reserved name|is a constant|is already a measured value))/.test(msg) ? "#eqSym"
+          : /^(Quelle: |Source: )/.test(msg) ? (/DOI/.test(msg) ? "input[data-lr=doi]" : /URL/i.test(msg) ? "input[data-lr=url]" : /Jahr|year/i.test(msg) ? "input[data-lr=year]" : "input[data-lr=title]") : "#eqExpr";
+        return { error: msg, field: sel };
+      }
+      S.eqs = j.items || [];
+      return true;
+    },
+  });
+  if (!r) return;
+  renderEqs(); uncSoon();
 }
 
 // Export und Bericht
@@ -2606,6 +3013,8 @@ function stateOf(img) {
     pipeline: img.pipeline, slice: img.slice, display: { min: img.display.min, max: img.display.max, lut: img.display.lut },
     calib: img.calib, rois: img.rois, particles: img.particles, region: img.particles ? img.region : null,
     scalebar: img.scalebar ? { ...img.sb } : false, compare: cmpRecord(img.cmp),
+    scale_origin: { from: calSource(img), src: img.calSrc || null },
+    grain: img.grainRes ? img.grain : undefined, phases: img.phasesRes ? img.phases : undefined,
     ...uncReq(img, true),                                          // Messunsicherheit und eigene Gleichungen nur, wenn gesetzt
   };
 }
@@ -2620,32 +3029,33 @@ async function doExport(overwrite = false) {
   if (!img) return;
   const j = await withBusy(() => api("api/export", { id: img.id, ...stateOf(img), overwrite }));
   if (j.exists) {
-    if (confirm(`Der Ordner\n${j.folder}\nenthält schon Dateien. Überschreiben?`)) return doExport(true);
+    if (await LabDialog.confirm(L(`Der Ordner\n${j.folder}\nenthält schon Dateien. Überschreiben?`, `The folder\n${j.folder}\nalready contains files. Overwrite?`),
+      { danger: true, okLabel: L("Überschreiben", "Overwrite") })) return doExport(true);
     return;
   }
   if (j.error) return toast(j.error, true);
-  toast(`Exportiert: ${j.files.join(", ")}`, false, j.folder);
+  toast(L(`Exportiert: ${j.files.join(", ")}`, `Exported: ${j.files.join(", ")}`), "ok", { folder: j.folder });
 }
 function sendToReport() {
   const img = cur();
   if (!img || !window.Lab) return;
-  const scopes = [{ id: "sel", label: `Aktuelles Bild (${img.name})` }];
-  if (S.imgs.length > 1) scopes.push({ id: "all", label: `Alle ${S.imgs.length} Bilder als Vergleich` });
+  const scopes = [{ id: "sel", label: L(`Aktuelles Bild (${img.name})`, `Current image (${img.name})`) }];
+  if (S.imgs.length > 1) scopes.push({ id: "all", label: L(`Alle ${S.imgs.length} Bilder als Vergleich`, `All ${S.imgs.length} images as a comparison`) });
   window.Lab.sendToReport({
     module: "mikroskopie",
-    title: "Bildanalyse " + stem(img.name),
+    title: (lg) => (lg === "en" ? "Image analysis " : "Bildanalyse ") + stem(img.name),
     scopes,
     include: [
-      { id: "figures", label: "Abbildungen (Bild mit Massstab, Partikel, Histogramm, Verteilungen)" },
-      { id: "tables", label: "Tabellen (Messungen, Partikelanalyse)" },
-      { id: "values", label: "Kennwerte als \\labval" },
-      { id: "data", label: "Daten (Partikel- und Profil-CSV, für pgfplots)" },
-      { id: "citations", label: "Quellen (Bilddatei, Schwellenmethode)" },
-      { id: "text", label: "Textbausteine (Methodik, Ergebnisse)" },
+      { id: "figures", label: L("Abbildungen (Bild mit Massstab, Partikel, Histogramm, Verteilungen)", "Figures (image with scale bar, particles, histogram, distributions)") },
+      { id: "tables", label: L("Tabellen (Messungen, Partikelanalyse)", "Tables (measurements, particle analysis)") },
+      { id: "values", label: L("Kennwerte als \\labval", "Values as \\labval") },
+      { id: "data", label: L("Daten (Partikel- und Profil-CSV, für pgfplots)", "Data (particle and profile CSV, for pgfplots)") },
+      { id: "citations", label: L("Quellen (Bilddatei, Schwellenmethode)", "Sources (image file, threshold method)") },
+      { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
     build: ({ scope, lang, include, title }) => {
       const list = scope === "all" ? S.imgs : [img];
-      return api("api/bundle", { items: list.map(o => ({ id: o.id, state: stateOf(o) })), lang, include, title });
+      return api("api/bundle", { items: list.map(o => ({ id: o.id, state: stateOf(o) })), lang, include, title, ...LabUI.deviceBody() });
     },
   });
 }
@@ -2666,17 +3076,11 @@ function bind() {
   }, { passive: false });
   new ResizeObserver(sizeView).observe($("#stage"));
 
-  $("#file").addEventListener("change", (e) => { openFiles([...e.target.files]); e.target.value = ""; });
-  $("#protoFile").addEventListener("change", (e) => { if (e.target.files[0]) loadProtocol(e.target.files[0]); e.target.value = ""; });
-  $("#emptyOpen").addEventListener("click", () => $("#file").click());
+  $("#emptyOpen").addEventListener("click", pickImages);
   $("#emptySample").addEventListener("click", loadSample);
-  const stage = $("#stage");
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drop"); });
-  stage.addEventListener("dragleave", () => stage.classList.remove("drop"));
-  stage.addEventListener("drop", (e) => { e.preventDefault(); stage.classList.remove("drop"); openFiles([...e.dataTransfer.files]); });
+  LabFile.drop($("#stage"), { accept: IMG_ACCEPT, multiple: true, onFiles: (fs) => openFiles(fs) });
 
-  $$(".tabs button[data-tab]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-  $("#tabMore").addEventListener("click", openTabMenu);
+  TB = LabTabs.create($(".tabs"), { tabs: TABS.map(id => ({ id, label: () => tr("mk.tab_" + id), hint: () => tr("mk.tab_h_" + id) })), main: ["aufgaben", "anzeige"], onSwitch: tabEnter });
   $("#taskList").addEventListener("click", (e) => {
     if (e.target.closest("[data-sample]")) return loadSample();
     const b = e.target.closest("[data-task]"); if (!b || b.disabled) return;
@@ -2741,30 +3145,31 @@ function bind() {
   $("#rAdd").addEventListener("click", addRoi);
   $("#rMeasure").addEventListener("click", () => measure(true));
   $("#rDel").addEventListener("click", () => { const img = cur(); if (img && S.roiSel >= 0) { img.rois.splice(S.roiSel, 1); S.roiSel = -1; updateRois(); draw(); } });
-  $("#rClear").addEventListener("click", () => { const img = cur(); if (img && img.rois.length && confirm("Alle Auswahlen dieses Bildes aus der Liste entfernen?")) { img.rois = []; S.roiSel = -1; updateRois(); draw(); } });
+  $("#rClear").addEventListener("click", async () => {
+    const img = cur();
+    if (img && img.rois.length && await LabDialog.confirm(L("Alle Auswahlen dieses Bildes aus der Liste entfernen?", "Remove all selections of this image from the list?"), { danger: true, okLabel: L("Entfernen", "Remove") })) { img.rois = []; S.roiSel = -1; updateRois(); draw(); }
+  });
   $("#rShow").addEventListener("change", draw);
 
   // Ergebnisse
   $$("[data-res]").forEach(b => b.addEventListener("click", () => { S.resView = b.dataset.res; updateResults(); }));
-  $("#resCsv").addEventListener("click", () => { const t = resCsv(); if (!t) return; const img = cur(); download(S.resView === "part" ? `${stem(img.name)}_partikel.csv` : "messungen.csv", t); });
-  $("#resCopy").addEventListener("click", async () => { const t = resCsv(); if (!t) return; try { await navigator.clipboard.writeText(t.replace(/;/g, "\t")); toast("Tabelle in die Zwischenablage kopiert (für Excel)."); } catch (e) { toast("Kopieren nicht erlaubt; bitte CSV speichern.", true); } });
   $("#resClear").addEventListener("click", () => { if (S.resView === "part") $("#pClear").click(); else { S.results = []; updateResults(); } });
 
   // Protokoll
   $("#pUndo").addEventListener("click", undo);
   $("#pRedo").addEventListener("click", redo);
-  $("#pReset").addEventListener("click", async () => { const img = cur(); if (img && confirm("Alle Bearbeitungsschritte entfernen und zum Original zurück?")) { const old = img.pipeline; if (await setPipeline(img, []) === true) img.redo = [...old].reverse(); updateProto(); } });
+  $("#pReset").addEventListener("click", async () => { const img = cur(); if (img && await LabDialog.confirm(L("Alle Bearbeitungsschritte entfernen und zum Original zurück?", "Remove all processing steps and go back to the original?"), { danger: true, okLabel: L("Zurücksetzen", "Reset") })) { const old = img.pipeline; if (await setPipeline(img, []) === true) img.redo = [...old].reverse(); updateProto(); } });
   $("#pSave").addEventListener("click", saveProtocol);
-  $("#pLoad").addEventListener("click", () => $("#protoFile").click());
+  $("#pLoad").addEventListener("click", () => pickProtocol());
   $("#pAll").addEventListener("click", applyAll);
 
   document.addEventListener("keydown", (e) => {
     if (e.key === " " && !e.target.matches("input, textarea, select, button")) { spaceDown = true; e.preventDefault(); return; }
-    if (e.target.matches("input, textarea, select") || $("#dlg").open) return;
+    if (e.target.matches("input, textarea, select") || LabDialog.isOpen()) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && k === "m") { e.preventDefault(); measure(false); }
     else if (mod && k === "k") { e.preventDefault(); profile(); }
-    else if (mod && k === "o") { e.preventDefault(); $("#file").click(); }
+    else if (mod && k === "o") { e.preventDefault(); pickImages(); }
     else if (mod && k === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
     else if (mod || e.altKey) return;
@@ -2788,9 +3193,17 @@ async function init() {
   buildMenus();
   bind();
   META = await api("api/meta");
+  LabUI.syncNote(META);
   if (META.error) { toast("Modul nicht erreichbar: " + META.error, true); return; }
   S.eqs = Array.isArray(META.equations) ? META.equations : [];
+  if (window.LabUI && LabUI.onLibrary) LabUI.onLibrary(async (d) => {   // Änderung im Sammelfenster
+    if (d.type && !["equation", "unit", "constant"].includes(d.type)) return;
+    const j = await api("api/equations/list", {});
+    if (!j.error) { S.eqs = j.items || []; renderEqs(); uncSoon(); }
+  });
   bindUnc();
+  $("#histFold").addEventListener("toggle", () => { const img = cur(); if (img && $("#histFold").open) { updateDisplayPane(); } });
+  bindKorn();
   for (const [k, v] of Object.entries(META.luts)) LUT[k] = new Uint8Array(v.table.flat());
   $("#lut").innerHTML = Object.entries(META.luts).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join("");
   $("#thrMethod").innerHTML = Object.entries(META.methods).map(([k, v]) => `<option value="${k}" ${k === "otsu" ? "selected" : ""}>${esc(v)}</option>`).join("");
@@ -2803,7 +3216,7 @@ async function init() {
   // A2: Bilder und Arbeitsstand der Umgebung wiederherstellen
   window.ENVS = LabEnv.create({
     api, toast, label: $("#envName"),
-    keep: ["name", "pipeline", "redo", "slice", "display", "calib", "calibFrom", "rois", "scalebar", "sb", "showPart", "showNums", "cmp", "unc", "calSrc"],
+    keep: ["name", "pipeline", "redo", "slice", "display", "calib", "calibFrom", "rois", "scalebar", "sb", "showPart", "showNums", "cmp", "unc", "calSrc", "grain", "phases", "phCls", "grainRes", "phasesRes"],
     list: () => S.imgs, sel: () => S.sel,
     reset: () => { S.imgs = []; S.sel = -1; S.ext = []; S.taken = []; },
     add: (d, saved) => addImage(d, saved), summary: envSummary,
@@ -2814,7 +3227,7 @@ async function init() {
     done: (sel, extra) => { S.ext = (extra && Array.isArray(extra.ext)) ? extra.ext : []; S.taken = (extra && Array.isArray(extra.taken)) ? extra.taken : []; renderExt(); selectImage(sel); if (S.taken.length) uncRefresh().catch(e => toast(e.message, true)); if (OV) setTimeout(() => OV.sync(), 0); mkCmpFollow().catch(() => {}); },
   });
   await withBusy(() => ENVS.open());
-  if (window.LabUI) { LabUI.langSwitch($("#langSw")); LabUI.apply(); LabUI.folds("mikroskopie"); hookSizes(); LabUI.onLang(() => { buildMenus(); renderTabs(); renderTasks(); renderUnc(); if (cur() && cur().unc) uncSoon(); }); }
+  if (window.LabUI) { LabUI.langSwitch($("#langSw")); LabUI.deviceSlot({ category: "microscope" }); LabUI.apply(); LabUI.folds("mikroskopie"); hookSizes(); I18N_DOM.apply(LabCore.lang() === "en"); LabUI.onLang(() => { I18N_DOM.apply(LabCore.lang() === "en"); renderTabs(); renderTasks(); renderUnc(); updateAll(); if (cur() && cur().unc) uncSoon(); }); }
   // UI-07 (Q27): Startansicht Übersicht – Umgebungen und Projektindex
   if (window.LabOverview) {
     OV = LabOverview.create({

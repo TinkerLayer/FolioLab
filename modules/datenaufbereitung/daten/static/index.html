@@ -31,7 +31,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+body > *, main > * { min-width: 0; }                 /* a grid child never pushes the side panel off screen */
 body.lov-board { grid-template-rows: auto minmax(0, 1fr) auto; }
 button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
@@ -111,7 +112,7 @@ main.noside aside { display: none; }
 #sheetTabs button.sel { background: var(--cell); color: var(--ink); font-weight: 600; box-shadow: 0 2px 0 var(--accent) inset; }
 #sheetTabs button small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 
-aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+aside { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-left: 1px solid var(--line); }
 .pane { padding: 10px 12px 16px; overflow-y: auto; flex: 1; min-height: 0; }
 .pane h3 { margin: 0 0 6px; font-size: 13px; }
 .pane details.lab-fold > summary { margin: 14px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
@@ -150,16 +151,11 @@ ol.steps .x, .x { border: 0; background: transparent; padding: 0 5px; color: var
 .mkmenu .mkroles button { border-color: var(--line); padding: 2px 8px; }
 footer { display: flex; align-items: center; gap: 12px; padding: 4px 12px; background: var(--panel); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); min-height: 26px; }
 footer #stSel { flex: 1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#toasts { position: fixed; right: 14px; bottom: 40px; display: flex; flex-direction: column; gap: 6px; z-index: 90; }
-.toast { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); max-width: 420px; }
-.toast.err { border-left-color: var(--err-ink); }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 16px; max-width: 640px; width: 94vw; }
 dialog::backdrop { background: rgba(0,0,0,.3); }
 dialog textarea { width: 100%; height: 220px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 dialog.wide { max-width: 860px; max-height: 90vh; overflow: auto; }
 /* UR: Einfügen-Dialog auf eine Höhe gezogen: das Textfeld wächst mit */
-#pasteDlg.lab-rs[style*="height"] > form { display: flex; flex-direction: column; height: 100%; }
-#pasteDlg.lab-rs[style*="height"] textarea { flex: 1; min-height: 120px; height: auto; }
 #tpF { max-height: 150px; overflow: auto; }
 ul.dslist { list-style: none; margin: 4px 0; padding: 0; font-size: 12.5px; }
 ul.dslist li { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -203,8 +199,18 @@ table.stp td.n { text-align: right; font-variant-numeric: tabular-nums; white-sp
 ul.fll { list-style: none; padding: 0; margin: 4px 0; font-size: 12px; max-height: 180px; overflow: auto; }
 ul.fll li { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px solid var(--line); }
 ul.fll li span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gxbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0; }
+.gxbar label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.gxbar .seg { display: inline-flex; } .gxbar .seg button { border-radius: 0; margin-left: -1px; } .gxbar .seg button:first-child { border-radius: 6px 0 0 6px; margin: 0; } .gxbar .seg button:last-child { border-radius: 0 6px 6px 0; }
+.gxbar .seg button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.gxbar input.w { width: 150px; }
+#gxS { position: relative; height: 260px; min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+#gxS:focus-visible { outline: 2px solid var(--accent); }
+#gxC { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#gxO { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+#gxB { position: absolute; pointer-events: none; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .linkbtn { border: 0; background: none; color: var(--accent); padding: 0 2px; text-decoration: underline; }
-@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } aside { display: none; } header { flex-wrap: wrap; } header .chips { order: 9; flex-basis: 100%; } }
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) minmax(0, 46vh); } aside { border-left: 0; border-top: 1px solid var(--line); overflow: auto; } main.noside { grid-template-rows: minmax(0, 1fr); } header { flex-wrap: wrap; } header .chips { order: 9; flex-basis: 100%; } }
 </style>
 </head>
 <body>
@@ -263,41 +269,26 @@ ul.fll li span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 </footer>
 
 <div id="toasts"></div>
-<input type="file" id="file" multiple hidden>
-<dialog id="pasteDlg">
-  <form method="dialog">
-    <b data-i18n="dp.paste_h">Zellen einfügen</b>
-    <div class="small" data-i18n="dp.paste_t">Aus Excel, LibreOffice oder einer Textdatei kopierte Zellen. Tabulator, Semikolon, Komma und Leerzeichen werden erkannt.</div>
-    <label for="pasteName" data-i18n="dp.name">Name</label>
-    <input type="text" id="pasteName" maxlength="80" style="width:100%">
-    <label for="pasteText" data-i18n="dp.cells">Zellen</label>
-    <textarea id="pasteText" spellcheck="false"></textarea>
-    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px">
-      <button value="cancel" data-i18n="dp.cancel">Abbrechen</button><button value="ok" class="primary" data-i18n="dp.take">Übernehmen</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="askDlg">
-  <form method="dialog">
-    <b id="askHead"></b>
-    <div id="askFields"></div>
-    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px">
-      <button value="cancel" formnovalidate data-i18n="dp.cancel">Abbrechen</button><button value="ok" class="primary" data-i18n="dp.take">Übernehmen</button>
-    </div>
-  </form>
-</dialog>
 
 <script src="/lab/sdk.js"></script>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
+<script src="labplot.js"></script>
+<script src="static/exclgraph.js"></script>
 <script src="labenv.js"></script>
 <script src="labindex.js"></script>
-<script src="labui.js"></script>
 <script src="labboard.js"></script>
 <script src="laboverview.js"></script>
 <script src="labunc.js"></script>
 <script>
 /* Rückfall: ein älterer Modulserver liefert die gemeinsamen Dateien nicht */
 (function (g) {
-  const msg = "Modulserver neu starten (ältere Version läuft)";
+  const msg = g.LabUI && g.LabUI.lang && g.LabUI.lang() === "en" ? "Restart the module server (an older version is running)" : "Modulserver neu starten (ältere Version läuft)";
+  if (!g.LabCore && g.LabUI && g.LabUI.staleBanner) g.LabUI.staleBanner();
   if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg, true) }) };
   const no = () => g.toast && g.toast(msg, true);
   if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
@@ -342,7 +333,14 @@ const DP_T = {
     "mk.unit": "Einheit zuweisen …", "mk.name": "Name …",
     "dp.open": "Datei laden …", "dp.paste": "Zellen einfügen …", "dp.busy": "liest …", "dp.paste_h": "Zellen einfügen",
     "dp.paste_t": "Aus Excel, LibreOffice oder einer Textdatei kopierte Zellen. Tabulator, Semikolon, Komma und Leerzeichen werden erkannt.",
-    "dp.name": "Name", "dp.cells": "Zellen", "dp.cancel": "Abbrechen", "dp.take": "Übernehmen",
+    "dp.name": "Name", "dp.cells": "Zellen", "dp.cancel": "Abbrechen", "dp.take": "Übernehmen", "dp.nothing": "Nichts eingefügt",
+    "imp.h": "Importoptionen", "imp.t": "Textdatei mit anderem Trennzeichen, Dezimalzeichen oder anderer Zeichenkodierung neu einlesen. Ohne Auswahl wird geraten.",
+    "imp.sep": "Trennzeichen", "imp.dec": "Dezimalzeichen", "imp.enc": "Zeichenkodierung", "imp.auto": "automatisch", "imp.tab": "Tabulator", "imp.semicolon": "Semikolon",
+    "imp.comma": "Komma", "imp.space": "Leerzeichen", "imp.point": "Punkt", "imp.reread": "Neu einlesen", "imp.done": "„{n}“ neu eingelesen", "imp.guessed": "geraten", "imp.chosen": "gewählt",
+    "s.row": "Zeile {n}", "s.rows": "Zeilen {a}–{b}", "s.ranges": "{n} Bereiche", "dp.file1": "1 Datei", "dp.filesN": "{n} Dateien", "dp.empty_env": "leer",
+    "ds.csvp": "CSV-Format", "ds.csv_plain": "Allgemein (Komma, Punkt)", "ds.csv_de": "Excel deutsch (Semikolon, Dezimalkomma)", "ds.csv_en": "Excel englisch (Komma, Punkt)",
+    "ds.csv_flags": "Spalten „verwendet“ und „Markierungen“ anhängen", "ds.srcrow": "Quellzeile als Spalte speichern", "ds.srcrow_t": "Eine Spalte „Quellzeile“ nennt die Zeile des Blatts, aus der jede Zeile stammt (bleibt beim Sortieren und Filtern erhalten).",
+    "rp.data_thin": "Lange Tabellen im Bericht ausdünnen (über 5000 Zeilen; abwählen = alle Zeilen einbetten)",
     "m.file": "Datei", "m.view": "Ansicht", "m.envs": "Umgebungen …", "m.index": "Projektindex …", "m.remove": "Datei schliessen",
     "m.rename": "Umbenennen …", "m.side": "Seitenleiste", "m.goto": "Gehe zu …", "m.all": "Alles markieren",
     "s.sel": "Auswahl", "s.none": "Keine Auswahl.", "s.cells": "Zellen", "s.numbers": "Zahlen", "s.text": "Text",
@@ -399,6 +397,13 @@ const DP_T = {
     "cl.steps": "Protokoll", "cl.step": "Schritt", "cl.rowsba": "Zeilen", "cl.flagsba": "Markierungen", "cl.exba": "ausgeschl.",
     "cl.checks": "Prüfung", "cl.marks": "Markierungen", "cl.excl": "ausschliessen", "cl.excl_q": "Grund für den Ausschluss von Zeile {r}", "cl.row": "Zeile",
     "cl.more": "… {n} weitere",
+    "gx.h": "Grafik: Punkte ausschliessen", "gx.t": "Klick auf einen Punkt oder Rahmen aufziehen schliesst aus (Umschalt: wieder aufnehmen). Es entsteht ein gewöhnlicher Schritt „Ausschliessen“ in der Liste.",
+    "gx.y": "Spalte", "gx.x": "gegen", "gx.row": "Zeilennummer", "gx.select": "Auswählen", "gx.zoom": "Zoom", "gx.undo": "Rückgängig", "gx.redo": "Wiederholen",
+    "gx.show": "Ausgeschlossene zeigen", "gx.reason": "Grund", "gx.reason_d": "Ausreisser (Grafik)", "gx.need_reason": "Bitte einen Grund eingeben.",
+    "gx.n_ex": "{n} Zeile(n) ausgeschlossen", "gx.n_back": "{n} Zeile(n) wieder aufgenommen",
+    "gx.skip": "{n} Zeile(n) stammen aus einem anderen Schritt: dort in der Liste ändern.", "gx.shown": "{a} von {b} Punkten gezeigt (längere Spalten sind ausgedünnt; Schritt „Zeilenbereich behalten“ nutzen).",
+    "gx.pt": "Zeile {r}: {x} | {y}", "gx.none": "Keine Zahlenspalte zum Zeichnen.", "gx.ex_pt": "ausgeschlossen", "gx.fl_pt": "markiert",
+    "gx.aria": "Grafik der Spalte; Punkte lassen sich anklicken. Dasselbe geht über die Zeilenliste der Markierungen.",
     // DP-08..10: Datensatz-Bereich
     "ds.check": "Prüfung", "ds.check_b": "Prüfen", "ds.steps_n": "{n} Schritte im Protokoll", "ds.export": "Exportieren", "ds.export_t": "Mit Einheiten; XLSX enthält ein Blatt „Protokoll“ (Dateien, Rezept, Schritte, Markierungen).",
     "ds.exported": "{f} gespeichert ({b})", "ds.report": "An Bericht senden …", "ds.report_na": "Berichte gibt es nur, wenn das Modul aus Folio Lab geöffnet ist.",
@@ -453,7 +458,14 @@ const DP_T = {
     "mk.unit": "Assign unit …", "mk.name": "Name …",
     "dp.open": "Load file …", "dp.paste": "Paste cells …", "dp.busy": "reading …", "dp.paste_h": "Paste cells",
     "dp.paste_t": "Cells copied from Excel, LibreOffice or a text file. Tab, semicolon, comma and space are recognised.",
-    "dp.name": "Name", "dp.cells": "Cells", "dp.cancel": "Cancel", "dp.take": "Add",
+    "dp.name": "Name", "dp.cells": "Cells", "dp.cancel": "Cancel", "dp.take": "Add", "dp.nothing": "Nothing pasted",
+    "imp.h": "Import options", "imp.t": "Read a text file again with another delimiter, decimal sign or character encoding. Without a choice the module guesses.",
+    "imp.sep": "Delimiter", "imp.dec": "Decimal sign", "imp.enc": "Character encoding", "imp.auto": "automatic", "imp.tab": "Tab", "imp.semicolon": "Semicolon",
+    "imp.comma": "Comma", "imp.space": "Space", "imp.point": "Point", "imp.reread": "Read again", "imp.done": "“{n}” read again", "imp.guessed": "guessed", "imp.chosen": "chosen",
+    "s.row": "Row {n}", "s.rows": "Rows {a}–{b}", "s.ranges": "{n} ranges", "dp.file1": "1 file", "dp.filesN": "{n} files", "dp.empty_env": "empty",
+    "ds.csvp": "CSV format", "ds.csv_plain": "General (comma, point)", "ds.csv_de": "Excel German (semicolon, decimal comma)", "ds.csv_en": "Excel English (comma, point)",
+    "ds.csv_flags": "Append the columns “used” and “flags”", "ds.srcrow": "Save source row as a column", "ds.srcrow_t": "A column “Quellzeile” names the sheet row each row came from (kept when sorting and filtering).",
+    "rp.data_thin": "Thin long tables in the report (over 5000 rows; untick to embed all rows)",
     "m.file": "File", "m.view": "View", "m.envs": "Environments …", "m.index": "Project index …", "m.remove": "Close file",
     "m.rename": "Rename …", "m.side": "Side panel", "m.goto": "Go to …", "m.all": "Select all",
     "s.sel": "Selection", "s.none": "Nothing selected.", "s.cells": "Cells", "s.numbers": "Numbers", "s.text": "Text",
@@ -508,6 +520,13 @@ const DP_T = {
     "cl.steps": "Log", "cl.step": "Step", "cl.rowsba": "Rows", "cl.flagsba": "Flags", "cl.exba": "excl.",
     "cl.checks": "Checks", "cl.marks": "Flags", "cl.excl": "exclude", "cl.excl_q": "Reason for excluding row {r}", "cl.row": "Row",
     "cl.more": "… {n} more",
+    "gx.h": "Graph: exclude points", "gx.t": "Click a point or drag a box to exclude (Shift: bring back). This creates an ordinary “Exclude” step in the list.",
+    "gx.y": "Column", "gx.x": "against", "gx.row": "Row number", "gx.select": "Select", "gx.zoom": "Zoom", "gx.undo": "Undo", "gx.redo": "Redo",
+    "gx.show": "Show excluded", "gx.reason": "Reason", "gx.reason_d": "Outlier (graph)", "gx.need_reason": "Please enter a reason.",
+    "gx.n_ex": "{n} row(s) excluded", "gx.n_back": "{n} row(s) brought back",
+    "gx.skip": "{n} row(s) come from another step: change them there in the list.", "gx.shown": "{a} of {b} points shown (longer columns are thinned; use the “Keep a row range” step).",
+    "gx.pt": "Row {r}: {x} | {y}", "gx.none": "No numeric column to draw.", "gx.ex_pt": "excluded", "gx.fl_pt": "flagged",
+    "gx.aria": "Graph of the column; points can be clicked. The flag list offers the same by row.",
     "ds.check": "Checks", "ds.check_b": "Check", "ds.steps_n": "{n} steps in the log", "ds.export": "Export", "ds.export_t": "With units; XLSX has a “Protokoll” sheet (files, recipe, steps, flags).",
     "ds.exported": "{f} saved ({b})", "ds.report": "Send to report …", "ds.report_na": "Reports are available when the module is opened from Folio Lab.",
     "rp.figures": "Figure (preview with flags)", "rp.tables": "Tables (columns, first rows, flags)", "rp.values": "Values as \\labval (rows, used, excluded, version)",
@@ -529,39 +548,15 @@ const DP_T = {
 };
 if (window.LabUI) LabUI.strings(DP_T);
 const tr = (k, v) => (window.LabUI ? LabUI.t(k, v) : (DP_T.de[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v && v[x] !== undefined ? v[x] : m)));
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const nf = (x, d = 6) => (x === undefined || x === null ? "–" : Number(x).toLocaleString(window.LabUI && LabUI.lang() === "en" ? "en" : "de-CH", { maximumSignificantDigits: d }));
+const { $, esc, L, api, withBusy, toast, download } = LabCore;                  // shared helpers (api never throws, toast, busy, download)
+const ulang = () => (window.LabUI && LabUI.lang() === "en" ? "en" : "de");             // language of the texts the server writes for the page
+const nf = (x, d = 6) => LabCore.num.fmt(x, { sig: d });                         // decimal comma in German, point in English, no grouping
 
 // ================================================================== Zustand
-const S = { files: [], sel: -1, busy: 0, side: true };
+const S = { files: [], sel: -1, side: true };
 let META = null, OV = null;
 const T_EMPTY = 0, T_NUM = 1, T_TEXT = 2, T_BOOL = 3, T_DATE = 4, T_ERR = 5, T_FORM = 6;
 
-async function api(path, body, raw) {
-  const opt = { method: body === undefined ? "GET" : "POST" };
-  if (body !== undefined) {
-    opt.body = raw ? body : JSON.stringify(body);
-    opt.headers = { "Content-Type": raw ? "application/octet-stream" : "application/json" };
-  }
-  try {
-    const r = await fetch(path, opt);
-    const j = await r.json().catch(() => ({ error: "Antwort unlesbar" }));
-    j._status = r.status;
-    return j;
-  } catch (e) {
-    return { error: "Keine Verbindung zum Modul (" + e.message + ")", _status: 0 };
-  }
-}
-function busy(d) { S.busy += d; $("#busy").hidden = S.busy <= 0; }
-async function withBusy(fn) { busy(1); try { return await fn(); } finally { busy(-1); } }
-function toast(msg, err = false) {
-  const t = document.createElement("div");
-  t.className = "toast" + (err ? " err" : "");
-  t.textContent = msg;
-  $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), err ? 9000 : 5000);
-}
 window.toast = toast;
 // DP-M1: an empty environment shows an empty measurement sheet; the first value typed creates it on the server
 let PHF = null;
@@ -968,7 +963,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { re
 function fileObj(d, saved = {}) {
   return { id: d.id, name: saved.name || d.name, file: d.file, bytes: d.bytes, sha256: d.sha256, sheets: d.sheets,
            sheet: Math.min(saved.sheet || 0, d.sheets.length - 1), selByS: {}, colW: saved.colW || {},
-           recipes: saved.recipes || {}, prev: {}, manual: !!d.manual, rev: d.rev || 0, undo: [], redo: [],
+           recipes: saved.recipes || {}, prev: {}, manual: !!d.manual, text: !!d.text, import: d.import || {}, rev: d.rev || 0, undo: [], redo: [],
            datasets: saved.datasets || {}, dataset: d.dataset || null, repeats: Array.isArray(saved.repeats) ? saved.repeats : [] };
 }
 function addFile(d, saved) { S.files.push(fileObj(d, saved)); }
@@ -990,16 +985,20 @@ async function pasteText(text, name) {
   S.sel = S.files.length - 1;
   afterChange();
 }
-function pasteDialog(text = "") {
-  const d = $("#pasteDlg");
-  $("#pasteText").value = text;
-  $("#pasteName").value = (window.LabUI && LabUI.lang() === "en" ? "Pasted " : "Eingefügt ") + (S.files.length + 1);
-  d.showModal();
-  d.onclose = () => { if (d.returnValue === "ok" && $("#pasteText").value.trim()) pasteText($("#pasteText").value, $("#pasteName").value.trim()); };
+async function pasteDialog(text = "") {
+  const v = await LabDialog.open({
+    title: tr("dp.paste_h"), ok: tr("dp.take"), cancel: tr("dp.cancel"), wide: true, size: "paste",
+    body: `<div class="small">${esc(tr("dp.paste_t"))}</div>
+      <label>${esc(tr("dp.name"))}<input type="text" name="name" maxlength="80" style="width:100%" value="${esc(L("Eingefügt ", "Pasted ") + (S.files.length + 1))}"></label>
+      <label>${esc(tr("dp.cells"))}<textarea name="text" spellcheck="false" style="width:100%;min-height:160px">${esc(text)}</textarea></label>`,
+    check: (b) => (b.querySelector("[name=text]").value.trim() ? { text: b.querySelector("[name=text]").value, name: b.querySelector("[name=name]").value.trim() }
+      : { error: tr("dp.nothing"), field: "text" }),
+  });
+  if (v) pasteText(v.text, v.name);
 }
 async function removeFile(i) {
   const f = S.files[i];
-  if (!f || !confirm(tr("q.remove"))) return;
+  if (!f || !(await LabDialog.confirm(tr("q.remove"), { danger: true, okLabel: tr("m.remove") }))) return;
   await api("api/remove", { id: f.id });
   S.files.splice(i, 1);
   S.sel = Math.min(S.sel, S.files.length - 1);
@@ -1008,7 +1007,7 @@ async function removeFile(i) {
 async function renameFile() {
   const f = cur();
   if (!f) return;
-  const n = prompt(tr("q.rename"), f.name);
+  const n = await LabDialog.prompt(tr("m.rename"), tr("q.rename"), f.name, { selectBase: true });
   if (!n || !n.trim()) return;
   const j = await api("api/rename", { id: f.id, name: n.trim() });
   if (j.error) return toast(j.error, true);
@@ -1269,7 +1268,7 @@ async function sheetOp(op) {
     if (!v) return;
     req.name = v[0];
   }
-  if (op === "remove" && !confirm(tr("mt.rmsheet_q", { n: f.sheets[k].name }))) return;
+  if (op === "remove" && !(await LabDialog.confirm(tr("mt.rmsheet_q", { n: f.sheets[k].name }), { danger: true, okLabel: tr("mt.rmsheet") }))) return;
   const j = await api("api/manual/sheet", req);
   if (j.error) return toast(j.error, true);
   if (op === "remove") { const r = f.recipes; f.recipes = {}; Object.keys(r).forEach((x) => { if (+x < k) f.recipes[x] = r[x]; else if (+x > k) f.recipes[+x - 1] = r[x]; }); f.prev = {}; f.undo = []; f.redo = []; }
@@ -1685,17 +1684,8 @@ function colpropDialog(ser) {
   };
   const sy = d.querySelector("#cpSym"); sy.focus(); sy.select();
 }
-// small form dialog instead of window.prompt: resolves to the field values, or null when cancelled
-function ask(head, fields) {
-  const d = $("#askDlg"), box = $("#askFields");
-  $("#askHead").textContent = head;
-  box.innerHTML = fields.map((f, i) => `<label for="ask${i}">${esc(f.label)}</label><input type="text" id="ask${i}" maxlength="80" style="width:100%" value="${esc(f.value || "")}"${f.req ? " required" : ""}${f.list ? ` list="${esc(f.list)}" autocomplete="off" spellcheck="false"` : ""}>`).join("");
-  d.returnValue = "";
-  d.showModal();
-  const first = $("#ask0");
-  if (first) { first.focus(); first.select(); }
-  return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "ok" ? fields.map((_, i) => $(`#ask${i}`).value) : null), { once: true }));
-}
+// small form dialog: resolves to the field values, or null when cancelled
+const ask = (head, fields) => LabDialog.form(head, fields.map((f) => ({ ...f, list: typeof f.list === "string" ? [...document.querySelectorAll(`#${f.list} option`)].map((o) => o.value) : f.list })), { okLabel: tr("dp.take"), cancelLabel: tr("dp.cancel") });
 function markMenu(anchor) {
   if (!window.LabUI) return;
   const has = !!sel(), b = blockOf(), rep = steps().some((x) => x.op === "repeat"), wide = steps().some((x) => x.op === "wide");
@@ -1761,7 +1751,7 @@ function bindMark() {
   $("#pane").querySelectorAll("[data-mkb]").forEach((b) => b.addEventListener("click", () => {
     const a = b.dataset.mkb;
     if (a === "guess") guessRecipe();
-    else if (a === "reset") { if (confirm(tr("mk.reset_q"))) resetRecipe(); }
+    else if (a === "reset") { LabDialog.confirm(tr("mk.reset_q"), { danger: true }).then((ok) => { if (ok) resetRecipe(); }); }
     else if (a === "menu") markMenu(b);
     else if (a === "check") checkDataset();
     else if (a === "tpl") tplSave();
@@ -1797,7 +1787,7 @@ function dsSave(f, k, quiet) {
   if (!d) return Promise.resolve();
   const key = f.id + ":" + k;
   dsQ[key] = (dsQ[key] || Promise.resolve()).then(async () => {
-    const j = await api("api/ds/publish", { id: f.id, sheet: k, steps: f.recipes[k] || [], title: d.title, share: d.share || undefined });
+    const j = await api("api/ds/publish", { id: f.id, sheet: k, steps: f.recipes[k] || [], title: d.title, share: d.share || undefined, source_row: ST.get("srcrow", false) || undefined });
     if (j.error) { d.status = { err: j.error }; if (!quiet) toast(j.error, true); }
     else {
       const first = !d.share;
@@ -1831,6 +1821,7 @@ async function dsCreate() {
   if (f.datasets[k] && !f.datasets[k].share) delete f.datasets[k];
   renderSide();
 }
+const srcRowHtml = () => `<label class="small" style="display:block" title="${esc(tr("ds.srcrow_t"))}"><input type="checkbox" data-srcrow${ST.get("srcrow", false) ? " checked" : ""}> ${esc(tr("ds.srcrow"))}</label>`;
 function dsHtml() {
   const f = cur();
   if (!f || f.placeholder) return "";
@@ -1848,12 +1839,12 @@ function dsHtml() {
     const me = dsById(d.share);
     h += `<dl class="kv"><dt>${esc(tr("ds.title"))}</dt><dd>${esc(d.title)}${OV && OV.shareButton ? " " + OV.shareButton(d.share, "env.datasets") : ""}</dd><dt>${esc(tr("ds.version"))}</dt><dd>v${d.version}${me ? ` · ${nf(me.rows, 9)} × ${me.columns.length}` : ""}</dd></dl>`;
     if (d.status && d.status.err) h += `<div class="note err">${esc(d.status.err)}</div>`;
-    h += `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" data-ds="auto" ${d.auto !== false ? "checked" : ""}> ${esc(tr("ds.auto"))}</label>`;
+    h += `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" data-ds="auto" ${d.auto !== false ? "checked" : ""}> ${esc(tr("ds.auto"))}</label>` + srcRowHtml();
     h += `<div class="row"><button data-ds="save">${esc(tr("ds.savenow"))}</button><button class="primary" data-ds="derive" data-id="${esc(d.share)}">${esc(tr("ds.derive"))}</button><button data-ds="unlink" class="x" title="${esc(tr("ds.unlink_t"))}">${esc(tr("ds.unlink"))}</button></div>`;
     const kids = DSL.list.filter((x) => x.derive && x.derive.parent === d.share);
     if (kids.length) h += `<div class="small" style="margin-top:6px">${esc(tr("ds.kids"))}</div>` + dsRows(kids);
   } else if (!f.dataset) {
-    h += can ? `<p class="small">${esc(tr("ds.intro"))}</p><div class="row"><button class="primary" data-ds="create">${esc(tr("ds.create"))}</button></div>`
+    h += can ? `<p class="small">${esc(tr("ds.intro"))}</p>${srcRowHtml()}<div class="row"><button class="primary" data-ds="create">${esc(tr("ds.create"))}</button></div>`
              : `<p class="small">${esc(tr("ds.needread"))}</p>`;
   }
   if (f.dataset) {
@@ -1870,13 +1861,13 @@ const chipsHtml = (cks) => `<div class="cks">${(cks || []).map((c) => `<span cla
 function stepTable(steps) {
   if (!steps || !steps.length) return "";
   return `<table class="stp"><thead><tr><th>${esc(tr("cl.step"))}</th><th>${esc(tr("cl.rowsba"))}</th><th>${esc(tr("cl.flagsba"))}</th><th>${esc(tr("cl.exba"))}</th></tr></thead><tbody>${steps.map((s) =>
-    `<tr><td>${esc(s.text || s.op)}</td><td class="n">${s.rows_before === s.rows_after ? nf(s.rows_after, 9) : `${nf(s.rows_before, 9)} → ${nf(s.rows_after, 9)}`}</td>
+    `<tr><td>${esc((ulang() === "en" && s.text_en) || s.text || s.op)}</td><td class="n">${s.rows_before === s.rows_after ? nf(s.rows_after, 9) : `${nf(s.rows_before, 9)} → ${nf(s.rows_after, 9)}`}</td>
       <td class="n">${s.flags_before === s.flags_after ? nf(s.flags_after, 9) : `${nf(s.flags_before, 9)} → ${nf(s.flags_after, 9)}`}</td><td class="n">${s.excluded_before === s.excluded_after ? nf(s.excluded_after || 0, 9) : `${nf(s.excluded_before, 9)} → ${nf(s.excluded_after, 9)}`}</td></tr>`).join("")}</tbody></table>`;
 }
 function dsTools(id, ver) {
-  const key = id + "@" + ver, t = DSC[key];
+  const key = id + "@" + ver + "@" + ulang(), t = DSC[key];
   if (!t && !DSC_ON[key]) {
-    DSC_ON[key] = api("api/ds/checks", { share: id, version: ver }).then((j) => {
+    DSC_ON[key] = api("api/ds/checks", { share: id, version: ver, lang: ulang() }).then((j) => {
       DSC[key] = j.error ? { checks: [{ level: "bad", text: j.error }], steps: [] } : j;
       renderSide();
     });
@@ -1885,19 +1876,18 @@ function dsTools(id, ver) {
   let h = `<details class="lab-fold" data-fold="dschk"><summary>${esc(tr("ds.check"))}${t ? (warn ? " ⚠" : " ✓") : ""}</summary>`;
   h += t ? chipsHtml(t.checks) + (t.steps && t.steps.length ? `<div class="small">${esc(tr("ds.steps_n", { n: t.steps.length }))}</div>` + stepTable(t.steps) : "") : `<div class="small">…</div>`;
   h += `</details><details class="lab-fold" data-fold="dsexp"><summary>${esc(tr("ds.export"))}</summary><div class="small">${esc(tr("ds.export_t"))}</div>
+    <div class="row"><label class="small">${esc(tr("ds.csvp"))} <select data-csvp>${["plain", "excel_de", "excel_en"].map((p) => `<option value="${p}"${CSV_PRESET.get() === p ? " selected" : ""}>${esc(tr("ds.csv_" + { plain: "plain", excel_de: "de", excel_en: "en" }[p]))}</option>`).join("")}</select></label>
+    <label class="small"><input type="checkbox" data-csvf${CSV_FLAGS.get() ? " checked" : ""}> ${esc(tr("ds.csv_flags"))}</label></div>
     <div class="row">${["csv", "xlsx", "json", "parquet"].map((x) => `<button data-ds="export" data-id="${esc(id)}" data-fmt="${x}" data-ver="${ver}">${x.toUpperCase()}</button>`).join("")}</div></details>`;
   if (window.Lab) h += `<div class="row"><button data-ds="report" data-id="${esc(id)}" data-ver="${ver}">${esc(tr("ds.report"))}</button></div>`;
   return h;
 }
 async function dsExport(id, ver, fmt) {
-  const j = await withBusy(() => api("api/ds/export", { share: id, version: ver, format: fmt }));
+  const j = await withBusy(() => api("api/ds/export", { share: id, version: ver, format: fmt, csv: fmt === "csv" ? CSV_PRESET.get() : undefined, flags: CSV_FLAGS.get(), lang: ulang() }));
   if (j.error) return toast(j.error, true);
   const bin = atob(j.data), u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([u8], { type: j.mime }));
-  const a = document.createElement("a");
-  a.href = url; a.download = j.filename; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  download(j.filename, new Blob([u8], { type: j.mime }));
   toast(tr("ds.exported", { f: j.filename, b: j.bytes > 2048 ? nf(j.bytes / 1024, 3) + " kB" : j.bytes + " B" }));
 }
 function dsReport(id, ver) {
@@ -1907,8 +1897,8 @@ function dsReport(id, ver) {
     module: "datenaufbereitung", title,
     // pin: Refresh keeps this version; live: Refresh moves to the newest version of the dataset and says so
     scopes: [{ id: "pin", label: tr("rp.scope", { t: title, v: ver }) }, { id: "live", label: tr("rp.live", { t: title }) }],
-    include: ["figures", "tables", "values", "data", "citations", "text"].map((k) => ({ id: k, label: tr("rp." + k) })),
-    build: ({ scope, lang, include, title: t }) => api("api/bundle", { share: id, version: ver, mode: scope === "live" ? "live" : "pin", lang, include, title: t }).then((j) => { delete j._status; return j; }),
+    include: ["figures", "tables", "values", "data", "data_thin", "citations", "text"].map((k) => ({ id: k, label: tr("rp." + k) })),
+    build: ({ scope, lang, include, title: t }) => api("api/bundle", { share: id, version: ver, mode: scope === "live" ? "live" : "pin", lang, include, title: t, ...(window.LabUI ? LabUI.deviceBody() : {}) }).then((j) => { delete j._status; return j; }),
   });
 }
 function dsRows(list) {
@@ -1919,7 +1909,41 @@ function dsRows(list) {
       <div class="acts"><button data-ds="open" data-id="${esc(x.id)}">${esc(tr("ds.open"))}</button>${dv && x.own ? `<button data-ds="edit" data-id="${esc(x.id)}">${esc(tr("ds.edit"))}</button>` : ""}${old ? `<button data-ds="refresh" data-id="${esc(x.id)}">${esc(tr("ds.refresh", { v: x.parent_latest }))}</button>` : ""}</div></li>`;
   }).join("")}</ul>`;
 }
+// remembered choices of this page (CSV format, flag columns, source row)
+const ST = LabCore.store("folio.datenaufbereitung.");
+const CSV_PRESET = { get: () => ST.get("csv", "plain"), set: (v) => ST.set("csv", v) };
+const CSV_FLAGS = { get: () => ST.get("csvflags", true), set: (v) => ST.set("csvflags", !!v) };
+document.addEventListener("change", (e) => {
+  if (e.target.matches("[data-csvp]")) CSV_PRESET.set(e.target.value);
+  else if (e.target.matches("[data-csvf]")) CSV_FLAGS.set(e.target.checked);
+  else if (e.target.matches("[data-srcrow]")) ST.set("srcrow", e.target.checked);
+});
+// import options of a text file (collapsed with the format fold): read it again with another delimiter, decimal sign, encoding
+function importHtml(f) {
+  if (!f || !f.text || !f.id) return "";
+  const o = f.import || {}, sel = (k, opts) => `<label class="small">${esc(tr("imp." + k))} <select data-imp="${k}">${opts.map(([v, l]) => `<option value="${v}"${(o[k] || "auto") === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  return `<div class="small" style="margin-top:6px"><b>${esc(tr("imp.h"))}</b> · ${esc(tr("imp.t"))}</div><div class="row">
+    ${sel("sep", [["auto", tr("imp.auto")], ["tab", tr("imp.tab")], ["semicolon", tr("imp.semicolon")], ["comma", tr("imp.comma")], ["space", tr("imp.space")]])}
+    ${sel("decimal", [["auto", tr("imp.auto")], ["comma", tr("imp.comma")], ["point", tr("imp.point")]])}
+    ${sel("encoding", [["auto", tr("imp.auto")], ["utf-8", "UTF-8"], ["cp1252", "Windows-1252"], ["latin-1", "Latin-1"], ["utf-16", "UTF-16"]])}
+    <button data-impgo>${esc(tr("imp.reread"))}</button></div>`;
+}
+async function rereadFile(root) {
+  const f = cur();
+  if (!f || !f.id) return;
+  const req = { id: f.id };
+  root.querySelectorAll("[data-imp]").forEach((s) => { req[s.dataset.imp] = s.value; });
+  const j = await withBusy(() => api("api/reread", req));
+  if (j.error) return toast(j.error, true);
+  for (let i = 0; i < f.sheets.length; i++) dropCache(f, i);
+  f.sheets = j.sheets; f.import = j.import; f.sheet = 0; f.recipes = {}; f.prev = {}; f.undo = []; f.redo = [];
+  afterChange();
+  guessRecipe();
+  toast(tr("imp.done", { n: f.name }), "ok");
+}
 function bindDs(root = $("#pane")) {
+  const go = root.querySelector("[data-impgo]");
+  if (go) go.onclick = () => rereadFile(root);
   root.querySelectorAll("[data-ds]").forEach((b) => b.addEventListener(b.type === "checkbox" ? "change" : "click", () => dsAct(b.dataset.ds, b.dataset.id, b)));
 }
 async function dsAct(a, id, el) {
@@ -1927,7 +1951,7 @@ async function dsAct(a, id, el) {
   if (a === "create") return dsCreate();
   if (a === "save") return withBusy(() => dsSave(f, k, false));
   if (a === "auto") { f.datasets[k].auto = el.checked; if (ENVS_READY()) window.ENVS.save(); if (el.checked) dsSave(f, k, true); return; }
-  if (a === "unlink") { if (!confirm(tr("ds.unlink_q"))) return; delete f.datasets[k]; if (ENVS_READY()) window.ENVS.save(); return renderSide(); }
+  if (a === "unlink") { if (!(await LabDialog.confirm(tr("ds.unlink_q"), { danger: true }))) return; delete f.datasets[k]; if (ENVS_READY()) window.ENVS.save(); return renderSide(); }
   if (a === "open") return dsOpen(id);
   if (a === "derive") return dsDerive(id);
   if (a === "conns") return OV && OV.connMenu ? OV.connMenu(el) : null;
@@ -1949,14 +1973,20 @@ async function dsOpen(id, version) {
   afterChange();
   guessRecipe();
 }
+// Own windows (datasets, derive, templates, column properties) on LabDialog: the returned object answers like the
+// dialog element (querySelector(All), classList, close) for the code that fills and closes it.
+const DLGS = {};
 function dlg(id, html) {
-  let d = $("#" + id);
-  if (!d) { d = document.createElement("dialog"); d.id = id; document.body.appendChild(d); }
-  d.innerHTML = html;
-  if (!d.open) d.showModal();
+  closeDlg(id);
+  let ctl = null;
+  const p = LabDialog.open({ title: "", label: id, body: html, ok: null, cancel: null, wide: true, dirty: false, size: id, onOpen: (b, c) => { ctl = c; } });
+  const d = { querySelector: (s) => ctl.body.querySelector(s), querySelectorAll: (s) => ctl.body.querySelectorAll(s), close: () => ctl.close(null),
+    get classList() { return ctl.dialog.classList; }, get open() { return true; } };
+  DLGS[id] = d;
+  p.then(() => { if (DLGS[id] === d) delete DLGS[id]; });
   return d;
 }
-function closeDlg(id) { const d = $("#" + id); if (d && d.open) d.close(); }
+function closeDlg(id) { const d = DLGS[id]; if (d) { delete DLGS[id]; d.close(); } }
 async function dsBrowse() {
   const list = await withBusy(() => dsList(true));
   const own = list.filter((x) => x.own), inc = list.filter((x) => !x.own);
@@ -2067,9 +2097,21 @@ async function dsDerive(parentId, edit) {
       <div id="dvS">${cleans.map((o) => clRow(o)).join("")}</div>
       <select data-addstep><option value="">${esc(tr("cl.add"))}</option>${CL_KINDS.map((k) => `<option value="${k}">${esc(tr("cl." + k))}</option>`).join("")}</select>
     </details>
+    <details id="dvGraph"><summary class="dvsec" style="cursor:pointer">${esc(tr("gx.h"))}</summary>
+      <div class="small">${esc(tr("gx.t"))}</div>
+      <div class="gxbar">
+        <label>${esc(tr("gx.y"))} <select data-gx="y"></select></label><label>${esc(tr("gx.x"))} <select data-gx="x"></select></label>
+        <span class="seg" role="group"><button type="button" data-gx="mode" data-m="select" aria-pressed="true">${esc(tr("gx.select"))}</button><button type="button" data-gx="mode" data-m="zoom" aria-pressed="false">${esc(tr("gx.zoom"))}</button></span>
+        <button type="button" data-gx="undo">${esc(tr("gx.undo"))}</button><button type="button" data-gx="redo">${esc(tr("gx.redo"))}</button>
+        <label><input type="checkbox" data-gx="show" checked> ${esc(tr("gx.show"))}</label>
+        <label>${esc(tr("gx.reason"))} <input type="text" data-gx="reason" class="w" value="${esc(tr("gx.reason_d"))}" spellcheck="false"></label>
+      </div>
+      <div id="gxS" tabindex="0" role="img" aria-label="${esc(tr("gx.aria"))}"><canvas id="gxC"></canvas><div id="gxO"></div><div id="gxB" hidden></div></div>
+      <div class="small" id="gxR" aria-live="polite" style="min-height:1.4em"></div><div class="small" id="gxM"></div>
+    </details>
     <div class="dvsec">${esc(tr("dv.mode"))}</div>
-    <label class="small"><input type="radio" name="dvMode" value="live" ${!edit || edit.derive.mode === "live" ? "checked" : ""}> ${esc(tr("dv.live"))}</label><br>
-    <label class="small"><input type="radio" name="dvMode" value="pin" ${edit && edit.derive.mode === "pin" ? "checked" : ""}> ${esc(tr("dv.pin"))}</label>
+    <label class="small"><input type="radio" name="dvMode" value="live" ${edit && edit.derive.mode === "live" ? "checked" : ""}> ${esc(tr("dv.live"))}</label><br>
+    <label class="small"><input type="radio" name="dvMode" value="pin" ${!edit || edit.derive.mode !== "live" ? "checked" : ""}> ${esc(tr("dv.pin"))}</label>
     <div id="dvPrev" class="small" style="margin-top:8px"></div>
     <div class="row" style="justify-content:flex-end"><button data-x>${esc(tr("dp.cancel"))}</button><button class="primary" data-go>${esc(tr(edit ? "dv.update" : "dv.create"))}</button></div>`);
   d.classList.add("wide");
@@ -2096,16 +2138,23 @@ async function dsDerive(parentId, edit) {
     return out;
   };
   let pt = null, seq = 0;
+  const GX = { y: "", x: "", series: null, view: null, bounds: null, pts: [], mode: "select", undo: [], redo: [], V: null, ready: false, show: true };
   const preview = () => {
     clearTimeout(pt);
     pt = setTimeout(async () => {
       const my = ++seq, box = d.querySelector("#dvPrev");
       let ops;
       try { ops = collect(); } catch (e) { box.innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
-      if (!ops.length) { box.innerHTML = esc(tr("dv.empty")); return; }
-      const j = await api("api/ds/preview", { share: parentId, ops, title: d.querySelector("#dvTitle").value });
+      const plot = GX.on() ? { plot: { x: GX.x, y: GX.y } } : {};
+      if (!ops.length) {
+        box.innerHTML = esc(tr("dv.empty"));
+        if (plot.plot) { const g = await api("api/ds/preview", { share: parentId, ops: [], ...plot }); if (my === seq && !g.error) GX.set(g.plot); }
+        return;
+      }
+      const j = await api("api/ds/preview", { share: parentId, ops, title: d.querySelector("#dvTitle").value, lang: ulang(), ...plot });
       if (my !== seq) return;
       if (j.error) { box.innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+      if (j.plot) GX.set(j.plot);
       const cols = j.header.columns, v = j.page.values, flags = j.header.flags || [];
       cols.forEach((c) => { if (!CL.cols.some((x) => x.key === c.key)) CL.cols.push(c); });   // new columns for later steps
       const ex = new Set(flags.filter((f) => f.excluded).map((f) => f.row)), fl = new Set(flags.map((f) => f.row));
@@ -2114,9 +2163,10 @@ async function dsDerive(parentId, edit) {
         <div class="small">${esc(tr("mk.sum", { r: nf(j.header.rows, 9), c: cols.length, b: 1 }))}</div>
         ${(j.checks || []).length ? `<div class="dvsec">${esc(tr("cl.checks"))}</div>${chipsHtml(j.checks)}` : ""}
         ${(j.steps || []).length ? `<div class="dvsec">${esc(tr("cl.steps"))}</div>${stepTable(j.steps)}` : ""}
-        ${flags.length ? `<div class="dvsec">${esc(tr("cl.marks"))} (${nf(flags.length, 9)})</div><ul class="fll" data-size-h="dvflags" data-size-mode="max">${flags.slice(0, 40).map((f) => {
+        ${flags.length ? `<div class="dvsec">${esc(tr("cl.marks"))} (${nf(flags.length, 9)})</div><ul class="fll" data-size-h="dvflags" data-size-mode="max">${flags.slice(0, 40).map((f, fi) => {
+          const fe = ulang() === "en" && j.flags_en && j.flags_en[fi], ftxt = fe ? [fe.reason, fe.rule] : [f.reason, f.rule];
           const c = cols.find((x) => x.key === f.col), val = f.col && v[f.col] && f.row < j.page.r1 ? v[f.col][f.row] : undefined;
-          return `<li><span>${esc(tr("cl.row"))} ${f.row + 1}${c ? ` · ${esc(c.name)}` : ""} · <span class="fb f-${esc(f.code)}">${esc(tr("fl." + f.code))}</span>${f.excluded ? ` <span class="fb f-missing">${esc(tr("fl.excluded"))}</span>` : ""} <span class="small">${esc([f.reason, f.rule].filter(Boolean).join(" · "))}</span></span>${!f.excluded && f.code !== "excluded" ? `<button class="linkbtn" data-exrow="${f.row}">${esc(tr("cl.excl"))}</button>` : ""}</li>`;
+          return `<li><span>${esc(tr("cl.row"))} ${f.row + 1}${c ? ` · ${esc(c.name)}` : ""} · <span class="fb f-${esc(f.code)}">${esc(tr("fl." + f.code))}</span>${f.excluded ? ` <span class="fb f-missing">${esc(tr("fl.excluded"))}</span>` : ""} <span class="small">${esc(ftxt.filter(Boolean).join(" · "))}</span></span>${!f.excluded && f.code !== "excluded" ? `<button class="linkbtn" data-exrow="${f.row}">${esc(tr("cl.excl"))}</button>` : ""}</li>`;
         }).join("")}${flags.length > 40 ? `<li class="small">${esc(tr("cl.more", { n: flags.length - 40 }))}</li>` : ""}</ul>` : ""}`;
       sized(box);                                                   // UR
       box.querySelectorAll("[data-exrow]").forEach((b) => { b.onclick = () => excludeRow(+b.dataset.exrow); });
@@ -2134,7 +2184,7 @@ async function dsDerive(parentId, edit) {
     wire(); preview();
   };
   const wire = () => {
-    d.querySelectorAll("input, select").forEach((x) => { if (x.matches("[data-addstep]")) return; x.oninput = preview; x.onchange = preview; });
+    d.querySelectorAll("input, select").forEach((x) => { if (x.matches("[data-addstep], [data-gx]")) return; x.oninput = preview; x.onchange = preview; });
     d.querySelectorAll("[data-rmrow]").forEach((b) => { b.onclick = () => { b.closest("tr").remove(); preview(); }; });
     d.querySelectorAll("[data-cell]").forEach((b) => { b.onclick = () => dvFromCell(b.closest("tr"), preview); });
     d.querySelectorAll("[data-cidx]").forEach((b) => { b.onclick = () => LabIndex.browse(api, toast, (e) => dvFromIndex(b.closest("tr"), e, preview)); });
@@ -2191,6 +2241,167 @@ async function dsDerive(parentId, edit) {
     DSL.at = 0; await dsList(); renderSide();
     toast(tr("ds.saved", { t: d.querySelector("#dvTitle").value.trim(), v: j.version }));
   };
+  // ---- graph: exclude points by click or box. It only edits the list of cleaning steps above (an "Exclude" step with the
+  // reason), so fingerprints, protocol, report methods and the preview work exactly as for any other exclusion.
+  const gq = (s) => d.querySelector(s);
+  GX.on = () => !!GX.y && gq("#dvGraph").open;
+  const gname = (k) => { const c = CL.cols.find((x) => x.key === k); return c ? c.name + (c.unit ? ` [${c.unit}]` : "") : k; };
+  const gsnap = () => [...d.querySelectorAll("#dvS .cl")].map((r) => clCollect(r, true));
+  const gapply = (ops) => {
+    gq("#dvS").innerHTML = ops.map((o) => clRow(o)).join("");
+    if (ops.length) gq("#dvClean").open = true;
+    wire(); preview();
+  };
+  const gfill = () => {                                           // column choices follow the columns known so far
+    const nums = CL.cols.filter((c) => c.dtype !== "text"), ys = gq("[data-gx=y]"), xs = gq("[data-gx=x]");
+    const key = nums.map((c) => c.key).join("|") + "#" + GX.y + "#" + GX.x;
+    if (ys.dataset.k === key) return;
+    ys.dataset.k = key;
+    ys.innerHTML = nums.map((c) => `<option value="${esc(c.key)}"${c.key === GX.y ? " selected" : ""}>${esc(gname(c.key))}</option>`).join("");
+    xs.innerHTML = `<option value="">${esc(tr("gx.row"))}</option>` + nums.map((c) => `<option value="${esc(c.key)}"${c.key === GX.x ? " selected" : ""}>${esc(gname(c.key))}</option>`).join("");
+  };
+  const gdraw = () => {
+    const s = GX.series, cv = gq("#gxC");
+    if (!s || !cv || !GX.view || !window.LabPlot) return;
+    const { w, h, ctx } = LabPlot.dpr(cv), th = LabPlot.theme(), v = GX.view;
+    const area = { l: 58, t: 10, r: w - 12, b: h - 34 };
+    GX.area = area;
+    ctx.clearRect(0, 0, w, h);
+    LabPlot.drawAxes(ctx, { area, view: v, grid: true, theme: th, xLabel: GX.x ? gname(GX.x) : tr("gx.row"), yLabel: gname(GX.y), xLabelDy: 30, yLabelDx: 46 });
+    const m = LabPlot.mapper(area, v);
+    GX.pts = s.rows.map((_, i) => (s.xv[i] === null || s.yv[i] === null || (s.ex[i] && !GX.show) ? null : { px: m.x(s.xv[i]), py: m.y(s.yv[i]) }));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(area.l, area.t, area.r - area.l, area.b - area.t); ctx.clip();
+    ctx.lineWidth = 1.4;
+    GX.pts.forEach((p, i) => {                                    // excluded: muted cross; then normal dots; flagged rings on top
+      if (!p || !s.ex[i]) return;
+      ctx.strokeStyle = th.muted; ctx.globalAlpha = 0.65;
+      ctx.beginPath(); ctx.moveTo(p.px - 3, p.py - 3); ctx.lineTo(p.px + 3, p.py + 3); ctx.moveTo(p.px - 3, p.py + 3); ctx.lineTo(p.px + 3, p.py - 3); ctx.stroke();
+    });
+    ctx.globalAlpha = 1; ctx.fillStyle = th.accent;
+    GX.pts.forEach((p, i) => { if (p && !s.ex[i]) { ctx.beginPath(); ctx.arc(p.px, p.py, 2.4, 0, 7); ctx.fill(); } });
+    ctx.strokeStyle = "#d97706";
+    GX.pts.forEach((p, i) => { if (p && !s.ex[i] && s.fl[i]) { ctx.beginPath(); ctx.arc(p.px, p.py, 5, 0, 7); ctx.stroke(); } });
+    ctx.restore();
+  };
+  GX.set = (p) => {
+    const note = gq("#gxM");
+    if (!p || p.error) { GX.series = null; note.textContent = p && p.error ? p.error : ""; return; }
+    const first = !GX.series || GX.series.x !== p.x || GX.series.y !== p.y;
+    GX.series = p;
+    const fin = (a) => a.filter((v) => v !== null);
+    const xs = fin(p.xv), ys = fin(p.yv);
+    if (!xs.length || !ys.length) { GX.bounds = null; note.textContent = tr("gx.none"); return; }
+    const lo = (a) => a.reduce((m, v) => Math.min(m, v), Infinity), hi = (a) => a.reduce((m, v) => Math.max(m, v), -Infinity);
+    const pad = (a, b) => { const s = (b - a) || Math.abs(a) || 1; return [a - s * 0.04, b + s * 0.04]; };
+    const [x0, x1] = pad(lo(xs), hi(xs)), [y0, y1] = pad(lo(ys), hi(ys));
+    GX.bounds = { x0, x1, y0, y1 };
+    if (first || !GX.view) GX.view = { ...GX.bounds };
+    note.textContent = p.thinned ? tr("gx.shown", { a: nf(p.rows.length, 9), b: nf(p.total, 9) }) : "";
+    gfill(); gdraw();
+  };
+  const gchange = (idx, restore) => {
+    const s = GX.series;
+    if (!s) return;
+    const rows = ExclLogic.pick(s, idx, restore), reason = gq("[data-gx=reason]").value.trim();
+    if (!rows.length) return;
+    if (!restore && !reason) { toast(tr("gx.need_reason"), true); gq("[data-gx=reason]").focus(); return; }
+    const before = gsnap(), r = ExclLogic.change(before, rows, reason, restore ? "restore" : "exclude");
+    if (r.skipped.length) toast(tr("gx.skip", { n: r.skipped.length }));
+    if (!r.done.length) return;
+    GX.undo.push(before); if (GX.undo.length > 200) GX.undo.shift();
+    GX.redo = [];
+    gapply(r.ops);
+    toast(tr(restore ? "gx.n_back" : "gx.n_ex", { n: r.done.length }), "ok");
+  };
+  const gundo = () => { const p = GX.undo.pop(); if (!p) return toast(tr("mt.nothing")); GX.redo.push(gsnap()); gapply(p); };
+  const gredo = () => { const p = GX.redo.pop(); if (!p) return; GX.undo.push(gsnap()); gapply(p); };
+  const gmode = (m) => {
+    GX.mode = m;
+    gq("#gxO").style.pointerEvents = m === "select" ? "auto" : "none";
+    d.querySelectorAll("[data-gx=mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m)));
+    if (GX.V) GX.V.setTool(m === "zoom" ? "zoom" : "pan");
+  };
+  const ginit = () => {
+    if (GX.ready) return;
+    const nums = CL.cols.filter((c) => c.dtype !== "text");
+    const yc = nums.find((c) => c.role === "y") || nums.find((c) => c.role !== "x") || nums[0], xc = nums.find((c) => c.role === "x" && c !== yc);
+    GX.y = yc ? yc.key : ""; GX.x = xc ? xc.key : ""; GX.show = true;
+    const last = [...d.querySelectorAll('#dvS .cl[data-k="exclude"]')].pop();
+    if (last && last.querySelector('[data-p="reason"]').value.trim()) gq("[data-gx=reason]").value = last.querySelector('[data-p="reason"]').value.trim();
+    gfill();
+    if (!window.LabPlot) { gq("#gxM").textContent = tr("gx.none"); return; }
+    GX.ready = true;
+    const stage = gq("#gxS"), O = gq("#gxO"), B = gq("#gxB"), R = gq("#gxR");
+    GX.V = LabPlot.view(stage, {                                  // wheel zoom, drag in Zoom mode, double click = whole range
+      plotArea: () => GX.area || { l: 58, t: 10, r: stage.clientWidth - 12, b: stage.clientHeight - 34 },
+      get: () => GX.view, set: (v) => { GX.view = v; gdraw(); }, bounds: () => GX.bounds, tools: ["zoom", "pan"], axes: "xy",
+    });
+    const loc = (e) => { const r = O.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
+    let drag = null;
+    const info = (i) => { const s = GX.series; return tr("gx.pt", { r: s.rows[i] + 1, x: s.xv[i] === null ? "–" : nf(s.xv[i], 7), y: s.yv[i] === null ? "–" : nf(s.yv[i], 7) }) + (s.ex[i] ? " · " + tr("gx.ex_pt") : s.fl[i] ? " · " + tr("gx.fl_pt") : ""); };
+    O.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation(); e.preventDefault();
+      try { O.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
+      drag = { p0: loc(e), moved: false };
+      stage.focus({ preventScroll: true });
+    });
+    O.addEventListener("pointermove", (e) => {
+      const p = loc(e);
+      if (drag) {
+        e.stopPropagation();
+        if (!drag.moved && Math.hypot(p.px - drag.p0.px, p.py - drag.p0.py) < 5) return;
+        drag.moved = true;
+        Object.assign(B.style, { left: Math.min(p.px, drag.p0.px) + "px", top: Math.min(p.py, drag.p0.py) + "px", width: Math.abs(p.px - drag.p0.px) + "px", height: Math.abs(p.py - drag.p0.py) + "px" });
+        B.hidden = false;
+        return;
+      }
+      const i = GX.series ? ExclLogic.nearest(GX.pts, p.px, p.py, 9) : -1;
+      R.textContent = i >= 0 ? info(i) : "";
+      O.style.cursor = i >= 0 ? "pointer" : "crosshair";
+    });
+    const end = (e) => {
+      if (!drag) return;
+      e.stopPropagation();
+      const dg = drag, p = loc(e);
+      drag = null; B.hidden = true;
+      if (e.type === "pointercancel" || !GX.series) return;
+      if (dg.moved) gchange(ExclLogic.inBox(GX.pts, dg.p0.px, dg.p0.py, p.px, p.py), e.shiftKey);
+      else {
+        const i = ExclLogic.nearest(GX.pts, p.px, p.py, 9);
+        if (i >= 0) gchange([i], !!GX.series.ex[i]);
+      }
+    };
+    O.addEventListener("pointerup", end);
+    O.addEventListener("pointercancel", end);
+    O.addEventListener("pointerleave", () => { if (!drag) R.textContent = ""; });
+    gq("#dvGraph").addEventListener("keydown", (e) => {            // Ctrl+Z / Ctrl+Y on the graph itself (not inside the fields)
+      if (e.target.closest("input, select, textarea") || !(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); gundo(); } else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); gredo(); }
+    });
+    const rs = () => gdraw(), off = LabPlot.onTheme(gdraw);
+    window.addEventListener("resize", rs);
+    const host = stage.closest("dialog");                         // the shared dialog closes: stop listening to the window
+    if (host) host.addEventListener("close", () => { window.removeEventListener("resize", rs); off(); GX.V.destroy(); }, { once: true });
+    gmode("select");
+  };
+  gq("#dvGraph").addEventListener("toggle", () => { if (gq("#dvGraph").open) { ginit(); preview(); } });
+  gq("#dvGraph").addEventListener("change", (e) => {
+    const t = e.target.closest("[data-gx]");
+    if (!t) return;
+    const k = t.dataset.gx;
+    if (k === "y" || k === "x") { GX[k] = t.value; GX.view = null; GX.series = null; preview(); }
+    else if (k === "show") { GX.show = t.checked; gdraw(); }
+  });
+  gq("#dvGraph").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-gx]");
+    if (!b) return;
+    if (b.dataset.gx === "mode") gmode(b.dataset.m);
+    else if (b.dataset.gx === "undo") gundo();
+    else if (b.dataset.gx === "redo") gredo();
+  });
   wire();
   preview();
 }
@@ -2388,7 +2599,7 @@ async function tplDialog() {
   d.querySelector("[data-x]").onclick = () => d.close();
   const msg = (h) => { d.querySelector("#tpMsg").innerHTML = h; };
   d.querySelectorAll("[data-tdel]").forEach((b) => { b.onclick = async () => {
-    if (!confirm(tr("tp.del_q", { n: b.dataset.n }))) return;
+    if (!(await LabDialog.confirm(tr("tp.del_q", { n: b.dataset.n }), { danger: true }))) return;
     const r = await api("api/tpl/delete", { template: b.dataset.tdel });
     if (r.error) return toast(r.error, true);
     tplDialog();
@@ -2438,7 +2649,7 @@ function renderSide() {
   if (!f || !sh) { $("#pane").innerHTML = `<p class="small">${esc(tr("dp.empty_t"))}</p>`; return; }
   if (f.placeholder) { $("#pane").innerHTML = `<h3>${esc(tr("mt.intro_h"))}</h3><p class="small">${esc(tr("mt.intro"))}</p>`; return; }
   const kv = (rows) => `<dl class="kv">${rows.filter((x) => x[1] !== undefined && x[1] !== null && x[1] !== "").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
-  let h = `<h3>${esc(tr("s.sel"))}${s ? " · " + esc(s.ranges.length > 1 ? s.ranges.length + " Bereiche" : rangeRef(s.ranges[0])) : ""}</h3>`;
+  let h = `<h3>${esc(tr("s.sel"))}${s ? " · " + esc(s.ranges.length > 1 ? tr("s.ranges", { n: s.ranges.length }) : rangeRef(s.ranges[0])) : ""}</h3>`;
   if (!s) h += `<p class="small">${esc(tr("s.none"))}</p>`;
   else if (st) h += kv([[tr("s.cells"), nf(st.cells, 9)], [tr("s.numbers"), nf(st.numbers, 9)], [tr("s.text"), st.text ? nf(st.text, 9) : ""],
     [tr("s.textnum"), st.text_numbers ? nf(st.text_numbers, 9) : ""], [tr("s.empty"), nf(st.empty, 9)], [tr("s.errors"), st.errors || ""],
@@ -2453,10 +2664,11 @@ function renderSide() {
     ...Object.entries(sh.types || {}).map(([k, n]) => [tr({ number: "t.num", text: "t.text", date: "t.date", error: "t.err", formula: "t.form", bool: "t.bool" }[k] || k), nf(n, 9)]),
   ]) + `<div class="legend">${[["num", "t.num"], ["date", "t.date"], ["errc", "t.err"], ["form", "t.form"]].map(([c, k]) => `<span><i style="background:${COL[c]}"></i>${esc(tr(k))}</span>`).join("")}</div></details>`;
   if (m.sep !== undefined) h += `<details class="lab-fold" data-fold="format"><summary>${esc(tr("s.format"))}</summary>` + kv([
-    [tr("s.sep"), { tab: "Tabulator", space: "Leerzeichen" }[m.sep] || m.sep], [tr("s.dec"), m.dec_comma ? "Komma" : "Punkt"],
-    [tr("s.header"), m.header !== null && m.header !== undefined ? `Zeile ${m.header + 1}` : "–"],
-    [tr("s.units"), m.units !== null && m.units !== undefined ? `Zeile ${m.units + 1}` : "–"],
-    [tr("s.block"), m.end > m.start ? `Zeilen ${m.start + 1}–${m.end}` : "–"]]) + `</details>`;
+    [tr("s.sep"), ({ tab: tr("imp.tab"), space: tr("imp.space"), ";": tr("imp.semicolon"), ",": tr("imp.comma") }[m.sep] || m.sep) + " (" + tr(m.sep_guessed === false ? "imp.chosen" : "imp.guessed") + ")"],
+    [tr("s.dec"), (m.dec_comma ? tr("imp.comma") : tr("imp.point")) + " (" + tr(m.decimal_guessed === false ? "imp.chosen" : "imp.guessed") + ")"],
+    [tr("s.header"), m.header !== null && m.header !== undefined ? tr("s.row", { n: m.header + 1 }) : "–"],
+    [tr("s.units"), m.units !== null && m.units !== undefined ? tr("s.row", { n: m.units + 1 }) : "–"],
+    [tr("s.block"), m.end > m.start ? tr("s.rows", { a: m.start + 1, b: m.end }) : "–"]]) + importHtml(f) + `</details>`;
   h += `<details class="lab-fold" data-fold="file"><summary>${esc(tr("s.file"))}</summary>` + kv([
     [tr("s.file"), f.file], ["Bytes", nf(f.bytes, 12)], ["SHA-256", f.sha256.slice(0, 16) + "…"]]) + `</details>`;
   $("#pane").innerHTML = h;
@@ -2525,89 +2737,66 @@ function sized(root) {
 }
 
 // ================================================================== Menüs
-function buildMenus() {
-  const f = cur();
-  const menus = [
-    { label: tr("m.file"), items: [
-      { label: tr("mt.new"), act: newManual },
-      { label: tr("ds.openm"), act: dsBrowse },
-      { label: tr("tp.menu"), act: tplDialog },
-      { label: tr("dp.open"), k: KEY("O"), act: () => $("#file").click() },
-      { label: tr("dp.paste"), k: f && f.manual ? "" : KEY("V"), act: () => pasteDialog() },
-      { sep: true },
-      { label: tr("m.rename"), act: renameFile, off: !f || !f.id },
-      { label: tr("m.remove"), act: () => removeFile(S.sel), off: !f || !f.id },
-      ...(f && f.manual ? [{ sep: true }, { label: tr("mt.undo"), k: KEY("Z"), act: undo }, { label: tr("mt.redo"), k: KEY("Y"), act: redo },
-        { label: tr("mt.addsheet"), act: () => sheetOp("add") }, { label: tr("mt.rensheet"), act: () => sheetOp("rename") },
-        { label: tr("mt.rmsheet"), act: () => sheetOp("remove"), off: f.sheets.length < 2 }] : []),
-      { sep: true },
-      { label: tr("m.envs"), act: () => window.ENVS && window.ENVS.dialog() },
-      { label: tr("m.index"), act: () => LabIndex.browse(api, toast) },
-    ] },
-    { label: tr("m.view"), items: [
-      { label: tr("m.all"), k: KEY("A"), act: () => { const sh = curSheet(); if (sh) setSel({ r0: 0, c0: 0, r1: sh.rows - 1, c1: sh.cols - 1 }); }, off: !f },
-      { label: tr("m.goto"), act: () => $("#refBox").focus(), off: !f },
-      { label: tr("m.side"), act: () => { S.side = !S.side; $("#main").classList.toggle("noside", !S.side); draw(); } },
-      ...(window.LabUI ? [{ sep: true }, { label: tr("ui.resetSizes"), act: () => LabUI.resetSizes("datenaufbereitung") }] : []),   // UR
-    ] },
+const KEY = (k) => L("Strg+", "Ctrl+") + k;
+const isManual = () => { const f = cur(); return !!(f && f.manual); };
+let MENU = null;
+function menuDefs() {
+  return [
+    { label: () => tr("m.file"), items: () => {
+      const f = cur();
+      return [
+        { label: () => tr("mt.new"), act: newManual },
+        { label: () => tr("ds.openm"), act: dsBrowse },
+        { label: () => tr("tp.menu"), act: tplDialog },
+        { label: () => tr("dp.open"), hotkey: KEY("O"), act: pickFiles },
+        { label: () => tr("dp.paste"), hotkey: f && f.manual ? "" : KEY("V"), act: () => pasteDialog() },
+        "-",
+        { label: () => tr("m.rename"), act: renameFile, enabled: !!(f && f.id) },
+        { label: () => tr("m.remove"), act: () => removeFile(S.sel), enabled: !!(f && f.id) },
+        ...(f && f.manual ? ["-", { label: () => tr("mt.undo"), hotkey: KEY("Z"), act: undo }, { label: () => tr("mt.redo"), hotkey: KEY("Y"), act: redo },
+          { label: () => tr("mt.addsheet"), act: () => sheetOp("add") }, { label: () => tr("mt.rensheet"), act: () => sheetOp("rename") },
+          { label: () => tr("mt.rmsheet"), act: () => sheetOp("remove"), enabled: f.sheets.length >= 2 }] : []),
+        "-",
+        { label: () => tr("m.envs"), act: () => window.ENVS && window.ENVS.dialog() },
+        { label: () => tr("m.index"), act: () => LabIndex.browse(api, toast) },
+      ];
+    } },
+    { label: () => tr("m.view"), items: () => {
+      const f = cur();
+      return [
+        { label: () => tr("m.all"), hotkey: KEY("A"), act: () => { const sh = curSheet(); if (sh) setSel({ r0: 0, c0: 0, r1: sh.rows - 1, c1: sh.cols - 1 }); }, enabled: !!f },
+        { label: () => tr("m.goto"), act: () => $("#refBox").focus(), enabled: !!f },
+        { label: () => tr("m.side"), act: () => { S.side = !S.side; $("#main").classList.toggle("noside", !S.side); draw(); } },
+        "-", { label: () => tr("ui.resetSizes"), act: () => LabUI.resetSizes("datenaufbereitung") },
+      ];
+    } },
   ];
-  const bar = $("#menubar");
-  bar.innerHTML = "";
-  menus.forEach((m) => {
-    const w = document.createElement("div");
-    w.className = "m";
-    const b = document.createElement("button");
-    b.textContent = m.label;
-    b.setAttribute("aria-haspopup", "true");
-    w.appendChild(b);
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = w.querySelector(".dd");
-      closeMenus();
-      if (open) return;
-      b.classList.add("open");
-      const dd = document.createElement("div");
-      dd.className = "dd";
-      dd.setAttribute("role", "menu");
-      m.items.forEach((it) => {
-        if (it.sep) { dd.appendChild(document.createElement("hr")); return; }
-        const x = document.createElement("button");
-        x.setAttribute("role", "menuitem");
-        x.disabled = !!it.off;
-        x.innerHTML = `<span>${esc(it.label)}</span>${it.k ? `<span class="k">${esc(it.k)}</span>` : ""}`;
-        x.addEventListener("click", () => { closeMenus(); it.act(); });
-        dd.appendChild(x);
-      });
-      w.appendChild(dd);
-    });
-    bar.appendChild(w);
-  });
 }
-const KEY = (k) => (window.LabUI && LabUI.lang() === "en" ? "Ctrl+" : "Strg+") + k;
-function closeMenus() { document.querySelectorAll("#menubar .dd").forEach((d) => d.remove()); document.querySelectorAll("#menubar button.open").forEach((b) => b.classList.remove("open")); }
-document.addEventListener("click", closeMenus);
+function buildMenus() { if (!MENU) MENU = LabMenu.bar($("#menubar"), menuDefs(), { label: L("Menü", "Menu") }); else MENU.rebuild(); }
+async function pickFiles() {
+  const l = await LabFile.pick({ accept: META ? META.accept.join(",") : "", multiple: true });
+  if (l.length) loadFiles(l);
+}
+LabKeys.bind({
+  "mod+o": pickFiles,
+  "mod+z": () => { if (isManual()) undo(); },
+  "mod+shift+z": () => { if (isManual()) redo(); },
+  "mod+y": () => { if (isManual()) redo(); },
+}, { guard: (e) => !gs.contains(e.target) });                    // in the grid, its own key handler does undo/redo
 
 // ================================================================== Laden, Einfügen, Ziehen
-$("#btnOpen").addEventListener("click", () => $("#file").click());
+$("#btnOpen").addEventListener("click", pickFiles);
 $("#btnPaste").addEventListener("click", () => pasteDialog());
-$("#file").addEventListener("change", (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) loadFiles(l); });
-const box = $("#gbox");
-["dragenter", "dragover"].forEach((t) => box.addEventListener(t, (e) => { e.preventDefault(); box.classList.add("drop"); }));
-["dragleave", "drop"].forEach((t) => box.addEventListener(t, (e) => { e.preventDefault(); box.classList.remove("drop"); }));
-box.addEventListener("drop", (e) => { const l = [...(e.dataTransfer.files || [])]; if (l.length) loadFiles(l); });
+LabFile.drop($("#gbox"), { multiple: true, onFiles: (l) => { if (l.length) loadFiles(l); } });
 document.addEventListener("paste", (e) => {
   const tag = (document.activeElement && document.activeElement.tagName) || "";
-  if (/INPUT|TEXTAREA/.test(tag) || $("#pasteDlg").open || $("#askDlg").open) return;
+  if (/INPUT|TEXTAREA/.test(tag) || LabDialog.isOpen()) return;
   const text = e.clipboardData && e.clipboardData.getData("text/plain");
   if (!text || !text.trim()) return;
   e.preventDefault();
   if (cur() && cur().manual && pasteCells(text)) return;          // DP-M1: into the cells of a measurement sheet
   pasteDialog(text);
-});
-$("#emptyX").addEventListener("click", () => { S.hintOff = true; $("#empty").hidden = true; });
-document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && (e.key === "o" || e.key === "O")) { e.preventDefault(); $("#file").click(); }
-});
+});$("#emptyX").addEventListener("click", () => { S.hintOff = true; $("#empty").hidden = true; });
 
 // ================================================================== Start
 function envSummary() {
@@ -2616,13 +2805,14 @@ function envSummary() {
   const plots = [];
   for (const f of S.files) for (const d of Object.values(f.datasets || {})) if (d && d.thumb && plots.length < 4) plots.push(d.thumb);
   const values = window.LabOverview && LabOverview.summaryValues ? LabOverview.summaryValues(repCatalogue()) : undefined;
-  return { title: n ? `${n} ${n === 1 ? "Datei" : "Dateien"}` : "leer", tags: S.files.slice(0, 6).map((f) => f.name), plots, ...(values ? { values } : {}) };
+  return { title: n ? (n === 1 ? tr("dp.file1") : tr("dp.filesN", { n })) : tr("dp.empty_env"), tags: S.files.slice(0, 6).map((f) => f.name), plots, ...(values ? { values } : {}) };
 }
 async function init() {
+  if (window.LabUI && LabUI.theme) LabUI.theme();
   readColors();
   META = await api("api/meta");
-  if (META.error) { toast("Modul nicht erreichbar: " + META.error, true); return; }
-  $("#file").accept = META.accept.join(",");
+  LabUI.syncNote(META);
+  if (META.error) { toast(L("Modul nicht erreichbar: ", "Module not reachable: ") + META.error, true); return; }
   unitLists();
   buildMenus();
   layout();
@@ -2637,7 +2827,7 @@ async function init() {
   });
   await withBusy(() => ENVS.open());
   if (window.LabUI) {
-    LabUI.langSwitch($("#langSw")); LabUI.apply(); LabUI.folds("datenaufbereitung"); LabUI.sizes("datenaufbereitung");   // UR
+    LabUI.langSwitch($("#langSw")); LabUI.deviceSlot({ category: "" }); LabUI.apply(); LabUI.folds("datenaufbereitung"); LabUI.sizes("datenaufbereitung");   // UR
     LabUI.onLang(() => { buildMenus(); renderTabs(); renderSide(); selChanged(); });
   }
   if (window.LabOverview) {

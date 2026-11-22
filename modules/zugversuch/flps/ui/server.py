@@ -9,16 +9,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import re
 import sys
 import threading
 import traceback
 import uuid
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import unquote
 
 import numpy as np
 
@@ -27,11 +23,16 @@ if _SDK.is_dir() and str(_SDK) not in sys.path:
     sys.path.insert(0, str(_SDK))
 
 import labcite  # noqa: E402
+import labserve  # noqa: E402
 from labproject import EnvError, ModuleEnvs  # noqa: E402
-from labuser import JsonStore  # noqa: E402
+import labdevice  # noqa: E402
+import labentry  # noqa: E402
+import lablib  # noqa: E402
 
 from .. import alloys as alloys_mod  # noqa: E402
-from ..analyse import MANUAL_SHAPE, SHAPES, YIELD_DETENTS, Config, _clean, result_to_dict, run  # noqa: E402
+from .. import warn_en  # noqa: E402
+
+from ..analyse import MANUAL_SHAPE, SHAPES, YIELD_DETENTS, Config, _clean, result_to_dict, run, set_own_shapes  # noqa: E402
 from ..parser import FlpsError, parse_bytes  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -46,8 +47,9 @@ class State:
         self.out_root = out_root
         self.builtin = alloys_mod.load_alloys(alloy_path)
         # Eigene Werkstoffe und Gleichungen: lesbare JSON-Dateien im Ausgabeordner (teilbar, von Hand editierbar)
-        self.own = JsonStore(out_root / "eigene_werkstoffe.json", kind="folio-werkstoffe/1")
-        self.eqs = JsonStore(out_root / "eigene_gleichungen.json", kind="folio-gleichungen/1")
+        # (die Bibliothek der Suite; frühere Dateien des Moduls werden einmal übernommen und bleiben unverändert)
+        self.own = lablib.view(out_root, "material", "zugversuch", out_root / "eigene_werkstoffe.json", "folio-werkstoffe/1")
+        self.eqs = lablib.view(out_root, "equation", "zugversuch", out_root / "eigene_gleichungen.json", "folio-gleichungen/1")
         self.own_errors: list[str] = []
         self.alloys: list = []
         self.rebuild()
@@ -60,9 +62,40 @@ class State:
             rows, self.own_errors = [], [str(e)]
         else:
             self.own_errors = []
-        self.alloys, errs = alloys_mod.merge_own(self.builtin, rows)
+        self.alloys, errs = alloys_mod.merge_own(self.builtin, [x for x in rows if self.tensile(x)])
         self.own_errors += errs
+        set_own_shapes(labentry.rows_of(labentry.specimen_shape, self.own.lib.items("specimen")))
+        self._own_stamp = self.own.lib._stamp
         _ENV_CACHE.clear()
+
+    @staticmethod
+    def tensile(x: dict) -> bool:
+        """Bibliothekseinträge ohne Zugkennwerte (etwa nur Dichte) gehören nicht in den Vergleich."""
+        return bool(x.get("curve")) or all(x.get(k) not in (None, "") for k in ("rm", "a_pct", "e_gpa"))
+
+    def own_rows(self) -> list[dict]:
+        return [x for x in self.own.items() if self.tensile(x)]
+
+    def own_hidden(self) -> list[dict]:
+        """Own materials that carry some tensile data (Rm or Rp) but are not in the comparison, with the values that are
+        missing (`rm`, `a_pct`, `e_gpa`), so the page can say why instead of letting them vanish."""
+        out = []
+        for x in self.own.items():
+            if self.tensile(x) or not any(x.get(k) not in (None, "") for k in ("rm", "rp")):
+                continue
+            out.append({"id": x.get("id"), "name": x.get("name"),
+                        "missing": [k for k in ("rm", "a_pct", "e_gpa") if x.get(k) in (None, "")]})
+        return out
+
+    def refresh_own(self):
+        """Änderungen aus dem Sammelfenster (anderer Prozess) übernehmen."""
+        try:
+            self.own.lib._read()
+        except ValueError:
+            return
+        if self.own.lib._stamp != self._own_stamp:
+            self.rebuild()
+        lablib.sync(self.out_root)                     # eigene Einheiten und Konstanten für die Gleichungen
 
     def alloys_with(self, stored: list[dict] | None) -> list:
         """Werkstoffliste für den Neuaufbau eines Berichts: die im Bundle gespeicherten eigenen Werkstoffe haben
@@ -103,13 +136,13 @@ def reload_env() -> list[dict]:
     with STATE.lock:
         STATE.files.clear()
         STATE.raw.clear()
-    out = []
-    for fid, raw, name, _idx, _n, _x in STATE.envs.stored():
-        try:
-            out.append(add_file(parse_bytes(raw, name), raw, name, fid))
-        except Exception:  # noqa: BLE001 - unlesbare Datei überspringen
-            continue
-    return out
+    def load(fid, raw, name, _idx, _n, _x):
+        return add_file(parse_bytes(raw, name), raw, name, fid)
+
+    out, errors = STATE.envs.reload(load, catch=(FlpsError, ValueError, IndexError, KeyError, TypeError, OSError, EOFError))
+    # Eine nicht lesbare Datei verschwindet nicht still: die Seite bekommt einen Eintrag mit Fehlertext (die Rohdaten
+    # bleiben in der Umgebung erhalten)
+    return out + [{"id": f"unreadable-{i}", "name": e.split(": ", 1)[0], "error": e} for i, e in enumerate(errors)]
 
 
 def env_bundle(stored, report: dict, lang: str) -> dict:
@@ -131,7 +164,8 @@ def env_bundle(stored, report: dict, lang: str) -> dict:
     if not results:
         raise EnvError("Keine Messung dieser Umgebung im Berichtsstand")
     request = {"items": items, "lang": lang, "include": report.get("include") or {},
-               "title": report.get("title") or None, "slug": None, "own_materials": own_used(results)}
+               "title": report.get("title") or None, "slug": None, "own_materials": own_used(results),
+               **({"device": report["device"]} if report.get("device") else {})}
     return bundle_mod.build(results, raw, request, lang=lang, include=request["include"], title=request["title"])
 
 
@@ -218,6 +252,84 @@ def dataset_route(action: str, req: dict) -> dict:
     except ZD.DatasetTestError as e:
         raise ValueError(str(e)) from None
     raise ValueError("unbekannte Datensatzaktion")
+
+
+_CSV_CACHE: dict = {}
+
+
+def csv_route(action: str, req: dict, body: bytes) -> dict:
+    """Direkter Import einer Maschinendatei: columns = Datei lesen, Spalten mit erkannter Grösse und Vorschlag der Rollen
+    (wie dataset/columns); test = Zugversuch anlegen (wie dataset/test), Herkunft ist die CSV-Datei."""
+    import time
+
+    from .. import csvimport
+    from .. import dataset as ZD
+    try:
+        if action == "columns":
+            name = str(req.get("name") or "Messung.csv")
+            ds, info = csvimport.read(body, name, req.get("sep"), req.get("decimal"))
+            token = uuid.uuid4().hex[:12]
+            _CSV_CACHE[token] = (ds, name)
+            while len(_CSV_CACHE) > 6:                          # nur die letzten Dateien im Speicher halten
+                _CSV_CACHE.pop(next(iter(_CSV_CACHE)))
+            return {**ZD.columns_info(ds), "token": token, "title": ds.header.get("title"), "read": info}
+        if action == "test":
+            got = _CSV_CACHE.get(str(req.get("token") or ""))
+            if got is None:
+                raise ValueError("Die Datei ist nicht mehr im Speicher; bitte noch einmal wählen")
+            ds, name = got
+            src = {"share": None, "title": ds.header.get("title"), "version": 1, "mode": "csv", "file": name,
+                   "created": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            raw, fname, cfg = ZD.make_raw(ds, req.get("roles") or {}, req.get("geometry") or {}, src)
+            f = parse_bytes(raw, fname)
+            out = add_file(f, raw, fname)
+            return {**out, "name": fname[:-5], "config": cfg}
+    except ZD.DatasetTestError as e:
+        raise ValueError(str(e)) from None
+    raise ValueError("unbekannte CSV-Aktion")
+
+
+def _series_results(req: dict):
+    results, exclude = [], set()
+    _unc_ready()
+    for i, item in enumerate(req.get("items") or []):
+        f = STATE.files.get(item.get("id"))
+        if f is None:
+            raise LookupError("Datei nicht geladen")
+        results.append(run(f, Config.from_dict(item.get("config")), STATE.alloys))
+        if item.get("exclude"):
+            exclude.add(i)
+    if not results:
+        raise ValueError("Keine Messung gewählt.")
+    return results, exclude
+
+
+def series_export_route(req: dict) -> dict:
+    """Eine Serie als gemeinsame Mappe (Statistik, Einzelwerte, Kurven) und CSV unter <Ausgabe>/Serien."""
+    from ..export.iso_export import write_series
+    results, exclude = _series_results(req)
+    names = " + ".join(r.name for r in results)
+    names = (names[:77] + "...") if len(names) > 80 else names
+    folder = Path(STATE.out_root) / "Serien"
+    folder.mkdir(parents=True, exist_ok=True)
+    base = folder / f"Serie {names}.xlsx"
+    if (base.with_name(base.stem + "_Serie.xlsx").exists()) and not req.get("overwrite"):
+        raise FileExistsError(str(folder))
+    files = write_series(results, base, exclude)
+    return {"folder": str(folder), "files": [p.name for p in files]}
+
+
+def series_route(req: dict) -> dict:
+    """Kennzahlen einer Serie (iso6892.series_stats): items[{id, config, exclude}], alpha, lang."""
+    from .. import iso6892
+    results, exclude = _series_results(req)
+    try:
+        alpha = float(req.get("alpha") or 0.05)
+    except (TypeError, ValueError):
+        alpha = 0.05
+    st = iso6892.series_stats(results, exclude, alpha if 0 < alpha < 0.5 else 0.05, "en" if req.get("lang") == "en" else "de")
+    st["sources"] = {k: labcite.text(iso6892.source(k, "en" if req.get("lang") == "en" else "de"), "en" if req.get("lang") == "en" else "de") for k in iso6892.SOURCES}
+    return st
 
 
 _ENV_CACHE: dict = {}
@@ -329,7 +441,7 @@ def _own_row(d: dict, a) -> dict:
             "source": str(d.get("source") or "").strip()[:300], "curve": a.curve, "no_source": bool(d.get("no_source"))}
 
 
-def _decoded(al) -> dict:
+def _decoded(al, lang: str = "de") -> dict:
     """Entschlüsselte Normbezeichnung je Werkstoff (labcalc.designation; fehlt das Modul, bleibt es leer)."""
     try:
         from labcalc import designation as DG
@@ -340,7 +452,7 @@ def _decoded(al) -> dict:
         if getattr(a, "own", False):
             continue
         try:
-            d = DG.decode_material(a.name, "de")
+            d = DG.decode_material(a.name, lang)
         except Exception:  # noqa: BLE001 – nur ein Hinweis
             continue
         if d and d.get("found"):
@@ -351,242 +463,225 @@ def _decoded(al) -> dict:
 def meta_payload() -> dict:
     al = STATE.alloys
     return {
-        "decoded": _decoded(al),
+        "decoded": _decoded(al), "decoded_en": _decoded(al, "en"),
+        "err_en": [[p, t] for p, t in warn_en.ERRORS],
         "shapes": SHAPES, "detents": YIELD_DETENTS, "defaults": Config().to_dict(),
         "alloys": [a.to_dict() for a in al], "categories": alloys_mod.categories(al),
         "groups": alloys_mod.groups(al), "default_group": alloys_mod.DEFAULT_GROUP,
         "manual_shape": MANUAL_SHAPE, "out_root": str(STATE.out_root),
-        "own": STATE.own.items(), "own_errors": STATE.own_errors, "own_category": alloys_mod.OWN_CATEGORY,
+        "own": STATE.own_rows(), "own_hidden": STATE.own_hidden(), "own_errors": STATE.own_errors, "own_category": alloys_mod.OWN_CATEGORY,
         "equations": STATE.eqs.items(),
+        "library_sync": lablib.sync_status(STATE.out_root),
     }
 
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "FLPS/1.0"
+class Handler(labserve.ModuleHandler):
+    server_version = "FLPS/1.1"
+    module_id = "zugversuch"
+    static_dir = STATIC
+    max_upload = 60 << 20
+    errors = ((FlpsError, 400),)
 
-    def log_message(self, fmt, *args):  # ruhig bleiben
-        pass
-
-    # -- Hilfen -------------------------------------------------------------------
-    def _send(self, code: int, body: bytes, ctype: str):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _json(self, obj, code: int = 200):
-        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
-
-    def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(n) if n else b""
+    def before(self, method, path, query):
+        STATE.refresh_own()
+        self.out_root = STATE.out_root
 
     # -- GET -----------------------------------------------------------------------
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path in ("/labref.js", "/labenv.js", "/labindex.js", "/labui.js", "/labboard.js", "/laboverview.js", "/labimport.js",
-                        "/labunc.js"):
-            return self._send(200, labcite.web_asset(url.path[1:]), "text/javascript; charset=utf-8")
-        if url.path == "/api/meta":
-            return self._json(meta_payload())
-        if url.path == "/api/envelope":
-            q = parse_qs(url.query)
-            return self._json(envelope_payload(q.get("group", [None])[0]))
-        self._send(404, b"nicht gefunden", "text/plain")
+    def get(self, path, query):
+        if path == "/api/meta":
+            return meta_payload()
+        if path == "/api/envelope":
+            return envelope_payload(query.get("group", [None])[0])
+        return None
 
     # -- POST ----------------------------------------------------------------------
-    def do_POST(self):
-        url = urlparse(self.path)
-        origin = self.headers.get("Origin")
-        if origin and not re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$", origin):
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 1 << 20:
-                self.rfile.read(n)                       # read the small body so the answer arrives cleanly
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)
-        try:
-            if url.path == "/api/load":
-                q = parse_qs(url.query)
-                name = unquote(q.get("name", ["Messung.flps"])[0])
-                data = self._body()
-                try:
-                    f = parse_bytes(data, name)
-                except (FlpsError, Exception) as e:  # noqa: BLE001
-                    return self._json({"error": f"{name}: keine lesbare .flps Datei ({e})"}, 400)
-                return self._json(add_file(f, data, name))
-            if url.path == "/api/remove":
-                req = json.loads(self._body() or b"{}")
-                with STATE.lock:
-                    STATE.files.pop(req.get("id"), None)
-                    STATE.raw.pop(req.get("id"), None)
-                STATE.envs.forget(str(req.get("id")))
-                return self._json({"ok": True})
-            if url.path.startswith("/api/env/"):
-                req = json.loads(self._body() or b"{}")
-                try:
-                    return self._json(STATE.envs.route(url.path.rsplit("/", 1)[1], req, reload_env))
-                except EnvError as e:
-                    return self._json({"error": str(e)}, 400)
-            if url.path.startswith("/api/index/") or url.path.startswith("/api/prov/"):   # A7/A8: Projektindex, Herkunft
-                import labindex
-                import labprov
-                from .. import __version__ as flps_version
-                req = json.loads(self._body() or b"{}")
-                act = url.path.rsplit("/", 1)[1]
-                if url.path.startswith("/api/index/"):
-                    return self._json(labindex.route(STATE.envs, "zugversuch", flps_version, act, req))
-                return self._json(labprov.route(STATE.envs, act, req))
-            if url.path.startswith("/api/unc/"):          # Messunsicherheit: Messmittel, Vorschau, Verfahren (labunc)
-                import labunc
-                req = json.loads(self._body() or b"{}")
-                try:
-                    return self._json(labunc.route(STATE.envs, url.path.rsplit("/", 1)[1], req))
-                except EnvError as e:
-                    return self._json({"error": str(e)}, 400)
-            if url.path == "/api/unccompare":              # alle vier Verfahren für einen Kennwert
-                from .. import uncertainty as unc_mod
-                req = json.loads(self._body() or b"{}")
-                f = STATE.files.get(req.get("id"))
+    def post(self, path, query):
+        if path == "/api/load":
+            name = unquote(query.get("name", ["Messung.flps"])[0])
+            data = self.body()
+            try:
+                f = parse_bytes(data, name)
+            except Exception as e:  # noqa: BLE001
+                raise ValueError(f"{name}: keine lesbare .flps Datei ({e})") from None
+            return add_file(f, data, name)
+        if path == "/api/csv/columns":                      # Messdatei aus der Maschine (CSV/TSV/TXT), Spalten erkennen
+            name = unquote(query.get("name", ["Messung.csv"])[0])
+            return csv_route("columns", {"name": name, "sep": query.get("sep", [None])[0],
+                                         "decimal": query.get("decimal", [None])[0]}, self.body())
+        if path == "/api/csv/test":
+            return csv_route("test", self.json(), b"")
+        if path == "/api/remove":
+            req = self.json()
+            with STATE.lock:
+                STATE.files.pop(req.get("id"), None)
+                STATE.raw.pop(req.get("id"), None)
+            STATE.envs.forget(str(req.get("id")))
+            return {"ok": True}
+        if path.startswith("/api/env/"):
+            req = self.json()
+            try:
+                return STATE.envs.route(path.rsplit("/", 1)[1], req, reload_env)
+            except EnvError as e:
+                raise ValueError(str(e)) from None
+        if path.startswith("/api/index/") or path.startswith("/api/prov/"):   # A7/A8: Projektindex, Herkunft
+            import labindex
+            import labprov
+            from .. import __version__ as flps_version
+            req = self.json()
+            act = path.rsplit("/", 1)[1]
+            if path.startswith("/api/index/"):
+                return labindex.route(STATE.envs, "zugversuch", flps_version, act, req)
+            return labprov.route(STATE.envs, act, req)
+        if path.startswith("/api/unc/"):          # Messunsicherheit: Messmittel, Vorschau, Verfahren (labunc)
+            import labunc
+            req = self.json()
+            try:
+                return labunc.route(STATE.envs, path.rsplit("/", 1)[1], req)
+            except EnvError as e:
+                raise ValueError(str(e)) from None
+        if path == "/api/unccompare":              # alle vier Verfahren für einen Kennwert
+            from .. import uncertainty as unc_mod
+            req = self.json()
+            f = STATE.files.get(req.get("id"))
+            if f is None:
+                raise LookupError("Datei nicht geladen")
+            _unc_ready()
+            r = run(f, Config.from_dict(req.get("config")), STATE.alloys)
+            return unc_mod.compare(r, str(req.get("name") or "Rm"), req.get("lang"))
+        if path == "/api/analyse":
+            req = self.json()
+            f = STATE.files.get(req.get("id"))
+            if f is None:
+                raise LookupError("Datei nicht geladen")
+            _unc_ready()
+            cfg = Config.from_dict(req.get("config"))
+            r = run(f, cfg, STATE.alloys)
+            d = result_to_dict(r, lang="en" if req.get("lang") == "en" else "de")
+            d["id"] = req.get("id")
+            d["series"]["dev"] = _clean(r.fit.k * r.t + r.fit.q - r.y)
+            d["field_extra"] = field_extra(r)
+            try:
+                d["sketch_svg"] = sketch_svg(r)
+            except Exception:  # noqa: BLE001 - Skizze ist Beiwerk
+                traceback.print_exc()
+                d["sketch_svg"] = ""
+            return d
+        if path == "/api/series":                  # Kennzahlen einer Serie: Mittelwert, s, VK, Ausreisser, Ausschluss
+            return series_route(self.json())
+        if path == "/api/series/export":
+            try:
+                return series_export_route(self.json())
+            except FileExistsError as e:
+                self.send_json({"exists": True, "folder": str(e)}, 409)
+                return True
+        if path in ("/api/bundle", "/api/bundle/rebuild"):
+            return self._bundle(path)
+        if path == "/api/compare_report":
+            from ..export import write_comparison
+            req = self.json()
+            results, excl = [], set()
+            _unc_ready()
+            for i, item in enumerate(req.get("items", [])):
+                f = STATE.files.get(item.get("id"))
                 if f is None:
-                    return self._json({"error": "Datei nicht geladen"}, 404)
-                _unc_ready()
-                r = run(f, Config.from_dict(req.get("config")), STATE.alloys)
-                return self._json(_clean(unc_mod.compare(r, str(req.get("name") or "Rm"), req.get("lang"))))
-            if url.path == "/api/analyse":
-                req = json.loads(self._body() or b"{}")
-                f = STATE.files.get(req.get("id"))
-                if f is None:
-                    return self._json({"error": "Datei nicht geladen"}, 404)
-                _unc_ready()
-                cfg = Config.from_dict(req.get("config"))
-                r = run(f, cfg, STATE.alloys)
-                d = result_to_dict(r)
-                d["id"] = req.get("id")
-                d["series"]["dev"] = _clean(r.fit.k * r.t + r.fit.q - r.y)
-                d["field_extra"] = field_extra(r)
-                try:
-                    d["sketch_svg"] = sketch_svg(r)
-                except Exception:  # noqa: BLE001 - Skizze ist Beiwerk
-                    traceback.print_exc()
-                    d["sketch_svg"] = ""
-                return self._json(d)
-            if url.path in ("/api/bundle", "/api/bundle/rebuild"):
-                # Ergebnisse fuer den Berichtseditor (Folio Lab). /rebuild bekommt die Quelldateien mitgeliefert.
-                import base64
+                    raise LookupError("Datei nicht geladen")
+                results.append(run(f, Config.from_dict(item.get("config")), STATE.alloys))
+                if item.get("exclude"):
+                    excl.add(i)
+            if len(results) < 2:
+                raise ValueError("Für einen Vergleichsbericht mindestens zwei Messungen laden.")
+            try:
+                p = write_comparison(results, STATE.out_root, overwrite=bool(req.get("overwrite")), exclude=excl)
+            except FileExistsError as e:
+                self.send_json({"exists": True, "file": str(e)}, 409)
+                return True
+            return {"file": str(p), "folder": str(p.parent)}
+        if path == "/api/export":
+            from ..export import output_folder, write_all
+            req = self.json()
+            f = STATE.files.get(req.get("id"))
+            if f is None:
+                raise LookupError("Datei nicht geladen")
+            cfg = Config.from_dict(req.get("config"))
+            _unc_ready()
+            r = run(f, cfg, STATE.alloys)
+            chosen = labdevice.clean_copy(req.get("device"))
+            if chosen:
+                r.device = {**r.device, "chosen": chosen}
+            folder = output_folder(r, STATE.out_root)
+            try:
+                files = write_all(r, STATE.out_root, overwrite=bool(req.get("overwrite")))
+            except FileExistsError:
+                self.send_json({"exists": True, "folder": str(folder)}, 409)
+                return True
+            return {"folder": str(folder), "files": [p.name for p in files]}
+        if path.startswith("/api/dataset/"):       # I-03: ganzer Zugversuch aus einem Datensatz
+            try:
+                return dataset_route(path.rsplit("/", 1)[1], self.json())
+            except EnvError as e:
+                raise ValueError(str(e)) from None
+        if path.startswith("/api/own/"):
+            return self._own(path.rsplit("/", 1)[1])
+        if path.startswith("/api/equations/"):
+            return self._equations(path.rsplit("/", 1)[1])
+        return None
 
-                from .. import bundle as bundle_mod
-                req = json.loads(self._body() or b"{}")
-                results, raw, items = [], {}, []
-                stored = None
-                _unc_ready()
-                if url.path == "/api/bundle":
-                    for item in req.get("items", []):
-                        f = STATE.files.get(item.get("id"))
-                        if f is None:
-                            return self._json({"error": "Datei nicht geladen"}, 404)
-                        name, data = STATE.raw[item["id"]]
-                        cfg = Config.from_dict(item.get("config"))
-                        results.append(run(f, cfg, STATE.alloys))
-                        raw[name] = data
-                        items.append({"name": name, "config": cfg.to_dict()})
-                        o = getattr(f, "origin", None)
-                        if o and o.get("share"):           # I-03: Herkunftskette hält die benutzte Version fest
-                            items[-1]["dataset"] = {"share": o["share"], "version": o.get("version"), "mode": o.get("mode")}
-                else:
-                    src = req.get("source") or {}
-                    files = {k: base64.b64decode(v) for k, v in (src.get("files") or {}).items()}
-                    stored = (src.get("request") or {}).get("own_materials") or None
-                    al = STATE.alloys_with(stored)
-                    for item in (src.get("request") or {}).get("items", []):
-                        data = files.get(item["name"])
-                        if data is None:
-                            return self._json({"error": f"Quelldatei {item['name']} fehlt im Bundle"}, 400)
-                        results.append(run(parse_bytes(data, item["name"]), Config.from_dict(item.get("config")), al))
-                        raw[item["name"]] = data
-                        items.append(item)
-                    old = src.get("request") or {}
-                    req = {**old, **{k: v for k, v in req.items() if k != "source"}}
-                if not results:
-                    return self._json({"error": "Keine Messung gewählt."}, 400)
-                request = {"items": items, "lang": req.get("lang", "de"), "include": req.get("include") or {},
-                           "title": req.get("title") or None, "slug": req.get("slug") or None,
-                           "own_materials": stored if stored is not None else own_used(results)}
-                # the hub's figure styles and the describe request for its editing window pass through (labbundle)
-                for k in ("styles", "describe_figures", "preview"):
-                    if k in req:
-                        request[k] = req[k]
-                try:
-                    b = bundle_mod.build(results, raw, request, lang=request["lang"], include=request["include"],
-                                         title=request["title"])
-                except ValueError as e:
-                    return self._json({"error": str(e)}, 400)
-                return self._json(b)
-            if url.path == "/api/compare_report":
-                from ..export import write_comparison
-                req = json.loads(self._body() or b"{}")
-                results = []
-                _unc_ready()
-                for item in req.get("items", []):
-                    f = STATE.files.get(item.get("id"))
-                    if f is None:
-                        return self._json({"error": "Datei nicht geladen"}, 404)
-                    results.append(run(f, Config.from_dict(item.get("config")), STATE.alloys))
-                if len(results) < 2:
-                    return self._json({"error": "Für einen Vergleichsbericht mindestens zwei Messungen laden."}, 400)
-                try:
-                    path = write_comparison(results, STATE.out_root, overwrite=bool(req.get("overwrite")))
-                except FileExistsError as e:
-                    return self._json({"exists": True, "file": str(e)}, 409)
-                except ValueError as e:
-                    return self._json({"error": str(e)}, 400)
-                return self._json({"file": str(path), "folder": str(path.parent)})
-            if url.path == "/api/export":
-                from ..export import output_folder, write_all
-                req = json.loads(self._body() or b"{}")
-                f = STATE.files.get(req.get("id"))
+    def _bundle(self, path):
+        """Ergebnisse für den Berichtseditor (Folio Lab). /rebuild bekommt die Quelldateien mitgeliefert."""
+        import base64
+
+        from .. import bundle as bundle_mod
+        req = self.json()
+        results, raw, items = [], {}, []
+        stored = None
+        _unc_ready()
+        if path == "/api/bundle":
+            for item in req.get("items", []):
+                f = STATE.files.get(item.get("id"))
                 if f is None:
-                    return self._json({"error": "Datei nicht geladen"}, 404)
-                cfg = Config.from_dict(req.get("config"))
-                _unc_ready()
-                r = run(f, cfg, STATE.alloys)
-                folder = output_folder(r, STATE.out_root)
-                try:
-                    files = write_all(r, STATE.out_root, overwrite=bool(req.get("overwrite")))
-                except FileExistsError:
-                    return self._json({"exists": True, "folder": str(folder)}, 409)
-                return self._json({"folder": str(folder), "files": [p.name for p in files]})
-            if url.path.startswith("/api/dataset/"):   # I-03: ganzer Zugversuch aus einem Datensatz
-                req = json.loads(self._body() or b"{}")
-                try:
-                    return self._json(_clean(dataset_route(url.path.rsplit("/", 1)[1], req)))
-                except EnvError as e:
-                    return self._json({"error": str(e)}, 400)
-            if url.path.startswith("/api/own/"):
-                return self._own(url.path.rsplit("/", 1)[1])
-            if url.path.startswith("/api/equations/"):
-                return self._equations(url.path.rsplit("/", 1)[1])
-            if url.path == "/api/open":
-                req = json.loads(self._body() or b"{}")
-                p = Path(req.get("folder", ""))
-                if p.exists() and STATE.out_root.resolve() in p.resolve().parents and hasattr(os, "startfile"):
-                    os.startfile(str(p))  # noqa: S606 - nur Ordner unterhalb des Ausgabeordners
-                return self._json({"ok": True})
-        except ValueError as e:
-            return self._json({"error": str(e)}, 400)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
-        self._send(404, b"nicht gefunden", "text/plain")
+                    raise LookupError("Datei nicht geladen")
+                name, data = STATE.raw[item["id"]]
+                cfg = Config.from_dict(item.get("config"))
+                results.append(run(f, cfg, STATE.alloys))
+                raw[name] = data
+                items.append({"name": name, "config": cfg.to_dict()})
+                if item.get("exclude"):                 # Probe bleibt im Bericht, geht aber nicht in die Serienstatistik
+                    items[-1]["exclude"] = True
+                o = getattr(f, "origin", None)
+                if o and o.get("share"):           # I-03: Herkunftskette hält die benutzte Version fest
+                    items[-1]["dataset"] = {"share": o["share"], "version": o.get("version"), "mode": o.get("mode")}
+        else:
+            src = req.get("source") or {}
+            files = {k: base64.b64decode(v) for k, v in (src.get("files") or {}).items()}
+            stored = (src.get("request") or {}).get("own_materials") or None
+            al = STATE.alloys_with(stored)
+            for item in (src.get("request") or {}).get("items", []):
+                data = files.get(item["name"])
+                if data is None:
+                    raise ValueError(f"Quelldatei {item['name']} fehlt im Bundle")
+                results.append(run(parse_bytes(data, item["name"]), Config.from_dict(item.get("config")), al))
+                raw[item["name"]] = data
+                items.append(item)
+            old = src.get("request") or {}
+            req = {**old, **{k: v for k, v in req.items() if k != "source"}}
+        if not results:
+            raise ValueError("Keine Messung gewählt.")
+        request = {"items": items, "lang": req.get("lang", "de"), "include": req.get("include") or {},
+                   "title": req.get("title") or None, "slug": req.get("slug") or None,
+                   "own_materials": stored if stored is not None else own_used(results)}
+        # the hub's figure styles and the describe request for its editing window pass through (labbundle)
+        for k in ("styles", "describe_figures", "preview", "device"):
+            if k in req:
+                request[k] = req[k]
+        return bundle_mod.build(results, raw, request, lang=request["lang"], include=request["include"],
+                                title=request["title"])
 
     # -- Eigene Werkstoffe -------------------------------------------------------------
     def _own(self, action):
         S = STATE.own
         if action == "list":
-            return self._json({"items": S.items(), "errors": STATE.own_errors})
-        req = json.loads(self._body() or b"{}")
+            return {"items": S.items(), "errors": STATE.own_errors}
+        req = self.json()
         if action == "save":
             d = dict(req.get("item") or {})
             if d.get("cite"):
@@ -601,16 +696,17 @@ class Handler(BaseHTTPRequestHandler):
             taken = {x.name for x in STATE.builtin} | {x.get("name") for x in S.items() if x.get("id") != d.get("id")}
             if a.name in taken:
                 raise ValueError(f"„{a.name}“ gibt es schon. Bitte einen eindeutigen Namen wählen.")
-            item = S.put({"id": d.get("id"), **_own_row(d, a)})
+            old = S.get(str(d["id"])) if d.get("id") else None
+            item = S.put({"id": d.get("id"), **labentry.merge_tensile(old, _own_row(d, a))})
             STATE.rebuild()
-            return self._json({"item": item, "items": S.items(), "meta": meta_payload()})
+            return {"item": item, "items": S.items(), "meta": meta_payload()}
         if action == "delete":
             S.delete(req.get("id"))
             STATE.rebuild()
-            return self._json({"items": S.items(), "meta": meta_payload()})
+            return {"items": S.items(), "meta": meta_payload()}
         if action == "export":
-            return self._json({"text": json.dumps(S.export(), ensure_ascii=False, indent=1),
-                               "filename": "eigene_werkstoffe.json", "mime": "application/json"})
+            return {"text": json.dumps(S.export(), ensure_ascii=False, indent=1),
+                    "filename": "eigene_werkstoffe.json", "mime": "application/json"}
         if action == "import":
             data = req.get("data") or {}
             rows = data.get("items") if isinstance(data, dict) else data
@@ -637,17 +733,16 @@ class Handler(BaseHTTPRequestHandler):
                 ok.append(_own_row(x, a))
             n = S.import_(ok, bool(req.get("replace")))
             STATE.rebuild()
-            return self._json({"added": n, "skipped": skipped, "no_source": no_source, "items": S.items(),
-                               "meta": meta_payload()})
-        return self._send(404, b"nicht gefunden", "text/plain")
+            return {"added": n, "skipped": skipped, "no_source": no_source, "items": S.items(), "meta": meta_payload()}
+        return None
 
     # -- Eigene Gleichungen ------------------------------------------------------------
     def _equations(self, action):
         from labcalc import formulas as F
         S = STATE.eqs
         if action == "list":
-            return self._json({"items": S.items()})
-        req = json.loads(self._body() or b"{}")
+            return {"items": S.items()}
+        req = self.json()
         if action == "save":
             d = F.clean_defs([req.get("item") or {}])
             if not d:
@@ -662,41 +757,30 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Quelle: " + "; ".join(e))
                 x["source"] = labcite.clean(x["source"])
             x["id"] = (req.get("item") or {}).get("id")
-            return self._json({"item": S.put(x), "items": S.items()})
+            return {"item": S.merge(x), "items": S.items()}
         if action == "delete":
             S.delete(req.get("id"))
-            return self._json({"items": S.items()})
+            return {"items": S.items()}
         if action == "export":
-            return self._json({"text": json.dumps(S.export(), ensure_ascii=False, indent=1),
-                               "filename": "eigene_gleichungen.json", "mime": "application/json"})
+            return {"text": json.dumps(S.export(), ensure_ascii=False, indent=1),
+                    "filename": "eigene_gleichungen.json", "mime": "application/json"}
         if action == "import":
             n = S.import_(req.get("data") or {}, bool(req.get("replace")))
-            return self._json({"added": n, "items": S.items()})
-        return self._send(404, b"nicht gefunden", "text/plain")
+            return {"added": n, "items": S.items()}
+        return None
 
 
 def main(argv=None):
     global STATE
     ap = argparse.ArgumentParser(description="FLPS Auswerte-App, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--aus", default=str(ROOT / "Ausgaben"), help="Wurzelordner der Ausgaben")
+    labserve.add_cli(ap, default_port=8765, default_out=str(ROOT / "Ausgaben"))
     ap.add_argument("--legierungen", help="eigene Werkstoffdatei (Format des früheren alloys.json) statt der gemeinsamen Werkstoffdatenbank")
-    ap.add_argument("--kein-browser", action="store_true")
     a = ap.parse_args(argv)
-    STATE = State(Path(a.aus).resolve(), a.legierungen)
+    STATE = State(Path(a.out).resolve(), a.legierungen)
     STATE.envs.env_bundle = env_bundle
     STATE.envs.env_default_report = env_default_report
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"FLPS Auswerte-App läuft auf {url}  (Beenden mit Strg+C)")
-    print(f"Ausgaben gehen nach {STATE.out_root}")
-    if not a.kein_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    print(f"Ausgaben gehen nach {STATE.out_root}", flush=True)
+    return labserve.serve(Handler, port=a.port, name="FLPS Auswerte-App", open_browser=not a.no_browser)
 
 
 if __name__ == "__main__":

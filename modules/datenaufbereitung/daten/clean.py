@@ -13,12 +13,14 @@ DP-08  outliers (Grubbs, Dixon Q, Tukey/IQR, Hampel/MAD, fit residual) → `outl
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 
 import numpy as np
 
 import labdataset as DS
+import labnum as N
 from labcalc import units as U
 
 MAX_FLAGS = 50_000
@@ -60,12 +62,59 @@ SOURCES = {
 }
 # The fit-residual test has no cited source: the externally studentised residual is a standard regression diagnostic
 # and its threshold k is a rule of thumb (methods page, "Fit residual").
+# Sources whose numbers are not verified against the publication. The Dixon critical values are not checked against the
+# paper (see the comment at DIXON_Q); a report that uses the test says so next to the citation.
+UNVERIFIED = {"dixon": ("Angaben nicht verifiziert (kritische Werte der Tabelle nicht gegen die Veröffentlichung geprüft)",
+                        "not verified (critical values of the table not checked against the publication)")}
 METHOD_SOURCES = {"grubbs": ["grubbs", "nist"], "dixon": ["dixon0", "dixon"], "iqr": ["iqr", "quantile7"],
                   "hampel": ["hampel"], "residual": [], "smooth": ["savgol"]}
 
 
 def _de(x, nd=3) -> str:
     return f"{x:.{nd}g}".replace(".", ",") if isinstance(x, float) and math.isfinite(x) else str(x)
+
+
+def _en(x, nd=3) -> str:
+    return f"{x:.{nd}g}" if isinstance(x, float) and math.isfinite(x) else str(x)
+
+
+# German phrases of the rules, flag reasons and step texts this module writes, with their English twins (longest first).
+# Reports in English print `en_text(text)` for stored texts that have no English version (flags keep one text only).
+_EN = [("sequenziell mit α je Schritt – die Fehlerrate des ganzen Verfahrens ist nicht α",
+        "sequential with α per step – the error rate of the whole procedure is not α"),
+       ("sequenziell: Wert beiseitelegen und erneut prüfen", "sequential: set the value aside and test again"),
+       ("Quartile nach Hyndman–Fan Typ 7, lineare Interpolation", "quartiles by Hyndman–Fan type 7, linear interpolation"),
+       ("extern studentisiertes Residuum", "externally studentised residual"),
+       ("Faustregel, kein Signifikanzniveau", "rule of thumb, not a significance level"),
+       ("Werte nach Position, x-Abstand nicht berücksichtigt", "values by position, x spacing not taken into account"),
+       ("Wert(e) ohne x nicht geprüft", "value(s) without x not tested"),
+       ("Fit-Residuum (Polynom Grad", "Fit residual (polynomial of degree"), ("studentisiertes Residuum", "studentised residual"),
+       ("Ende mit grösserem Q", "end with the larger Q"), ("Ausreisser in", "Outliers in"), ("Tukey-Zäune", "Tukey fences"),
+       ("zweiseitig", "two-sided"), ("nur Maximum", "maximum only"), ("nur Minimum", "minimum only"),
+       ("ein Durchgang", "single pass"), ("je Schritt", "per step"), ("Schritt ", "step "), ("Fenster ±", "window ±"),
+       ("gesamt)", "whole column)"), ("ausserhalb", "outside"), ("Median", "median"), ("wie Zeile", "same as row"),
+       ("gleiche Werte in", "equal values in"), ("Zeile ", "row "), ("jetzt ", "now "),
+       ("Inhalt wiedererkannt", "content recognised"), ("G_krit", "G_crit"), ("Q_krit", "Q_crit"), (" über ", " over "), (" nach ", " by "), (" je ", " per "),
+       (" markiert", " flagged"), ("Mittelwert enthält markierte Werte", "mean contains flagged values"),
+       ("aus Zeile(n)", "from row(s)")]
+
+
+def en_text(s: str) -> str:
+    """English version of a German rule, flag reason or step text written by this module (phrase table, decimal
+    comma to point). Text the table does not know (names, reasons typed by the user) stays as it is."""
+    s = str(s).replace("“", "”").replace("„", "“")
+    for de, en in _EN:
+        s = s.replace(de, en)
+    return re.sub(r"(?<=\d),(?=\d)", ".", s)
+
+
+class Msg(str):
+    """Step text in German (the string itself) with its English twin in `.en` (reports in English print that one)."""
+
+    def __new__(cls, de: str, en: str):
+        s = super().__new__(cls, de)
+        s.en = en
+        return s
 
 
 # ----------------------------------------------------------------------------- working copy
@@ -145,14 +194,41 @@ def _value(t: Table, key: str, v):
         raise CleanError(f"„{v}“ ist keine Zahl ({t.find(key)[1]['name']})") from None
 
 
+# ----------------------------------------------------------------------------- row fingerprints
+def row_fp(t: Table, r: int) -> str:
+    """Short hash of the values of one row (all columns, as they are in the working table at that step)."""
+    parts = []
+    for c in t.cols:
+        v = t.data[c["key"]][r]
+        parts.append(("" if not math.isfinite(float(v)) else format(float(v), ".12g")) if c["dtype"] == "number" else str(v))
+    return hashlib.sha1("\x1f".join(parts).encode("utf-8")).hexdigest()[:12]
+
+
+def _rows_with_fp(t: Table, want: str) -> list[int]:
+    return [r for r in range(t.n) if row_fp(t, r) == want]
+
+
 # ----------------------------------------------------------------------------- DP-07 rows
 def op_trim(t: Table, op: dict, ctx=None) -> str:
+    """Keep rows first … last (1-based). The first run stores a fingerprint of the first and last kept row in the step;
+    a replay on a changed parent refuses when those rows are no longer the same ones (row numbers move)."""
     first = int(op.get("first") or 1)
     last = int(op.get("last") or t.n)
     if first < 1 or last < first:
         raise CleanError("Zeilenbereich ungültig (von ≥ 1, bis ≥ von)")
-    t.take(np.arange(first - 1, min(last, t.n)))
-    return f"Zeilen {first}–{min(last, first - 1 + t.n)} behalten"
+    hi = min(last, t.n)
+    if first > hi:
+        raise CleanError(f"Zeilenbereich {first}–{last} liegt ausserhalb der Tabelle ({t.n} Zeilen)")
+    fp = op.get("fp")
+    if isinstance(fp, dict) and fp.get("first") and fp.get("last"):
+        for what, r, want in (("erste", first - 1, fp["first"]), ("letzte", hi - 1, fp["last"])):
+            if row_fp(t, r) != want:
+                raise CleanError(f"die {what} behaltene Zeile {r + 1} ist nicht mehr dieselbe wie beim Anlegen des Schritts "
+                                 f"(die Quelle hat sich geändert) – Zeilenbereich neu wählen")
+    else:
+        op["fp"] = {"first": row_fp(t, first - 1), "last": row_fp(t, hi - 1)}
+    t.take(np.arange(first - 1, hi))
+    return Msg(f"Zeilen {first}–{min(last, first - 1 + t.n)} behalten", f"Rows {first}–{min(last, first - 1 + t.n)} kept")
 
 
 _CMP = {"<": np.less, "<=": np.less_equal, ">": np.greater, ">=": np.greater_equal, "==": np.equal, "!=": np.not_equal}
@@ -175,23 +251,27 @@ def op_filter(t: Table, op: dict, ctx=None) -> str:
         else:
             raise CleanError(f"Vergleich {cmp} für Text nicht möglich")
         txt = f"„{c['name']}“ {cmp} „{val}“"
+        txt_en = f"“{c['name']}” {cmp} “{val}”"
     else:
         a = t.data[key]
+        unit = c.get("unit") or ""
         if cmp == "notnan":
-            m, txt = np.isfinite(a), f"„{c['name']}“ hat einen Wert"
+            m, txt, txt_en = np.isfinite(a), f"„{c['name']}“ hat einen Wert", f"“{c['name']}” has a value"
         elif cmp == "between":
             lo, hi = sorted((_value(t, key, op.get("value")), _value(t, key, op.get("value2"))))
             m = np.isfinite(a) & (a >= lo) & (a <= hi)
-            txt = f"{_de(lo)} ≤ „{c['name']}“ ≤ {_de(hi)} {c.get('unit') or ''}".rstrip()
+            txt = f"{_de(lo)} ≤ „{c['name']}“ ≤ {_de(hi)} {unit}".rstrip()
+            txt_en = f"{_en(lo)} ≤ “{c['name']}” ≤ {_en(hi)} {unit}".rstrip()
         elif cmp in _CMP:
             val = _value(t, key, op.get("value"))
             with np.errstate(invalid="ignore"):
                 m = np.isfinite(a) & _CMP[cmp](a, val)
-            txt = f"„{c['name']}“ {cmp} {_de(val)} {c.get('unit') or ''}".rstrip()
+            txt = f"„{c['name']}“ {cmp} {_de(val)} {unit}".rstrip()
+            txt_en = f"“{c['name']}” {cmp} {_en(val)} {unit}".rstrip()
         else:
             raise CleanError(f"Vergleich „{cmp}“ unbekannt")
     t.take(np.where(m)[0])
-    return "Zeilen mit " + txt + " behalten"
+    return Msg("Zeilen mit " + txt + " behalten", "Rows with " + txt_en + " kept")
 
 
 def op_sort(t: Table, op: dict, ctx=None) -> str:
@@ -207,7 +287,8 @@ def op_sort(t: Table, op: dict, ctx=None) -> str:
         if op.get("desc"):
             idx = idx[::-1]
     t.take(idx)
-    return f"Nach „{c['name']}“ {'absteigend' if op.get('desc') else 'aufsteigend'} sortiert"
+    return Msg(f"Nach „{c['name']}“ {'absteigend' if op.get('desc') else 'aufsteigend'} sortiert",
+               f"Sorted by “{c['name']}” {'descending' if op.get('desc') else 'ascending'}")
 
 
 def _empty(t: Table, key) -> np.ndarray:
@@ -222,7 +303,8 @@ def op_drop_empty(t: Table, op: dict, ctx=None) -> str:
     for k in keys:
         m &= _empty(t, k)
     t.take(np.where(~m)[0])
-    return "Leere Zeilen entfernt (" + ", ".join(t.find(k)[1]["name"] for k in keys[:6]) + ")"
+    names = ", ".join(t.find(k)[1]["name"] for k in keys[:6])
+    return Msg("Leere Zeilen entfernt (" + names + ")", "Empty rows removed (" + names + ")")
 
 
 def op_duplicates(t: Table, op: dict, ctx=None) -> str:
@@ -238,7 +320,7 @@ def op_duplicates(t: Table, op: dict, ctx=None) -> str:
             n += 1
         else:
             seen[sig] = i
-    return f"Doppelte Zeilen markiert ({n})"
+    return Msg(f"Doppelte Zeilen markiert ({n})", f"Duplicate rows flagged ({n})")
 
 
 def op_replicates(t: Table, op: dict, ctx=None) -> str:
@@ -325,10 +407,14 @@ def op_replicates(t: Table, op: dict, ctx=None) -> str:
                       "rule": ("Mittelwert enthält markierte Werte" + (f" ({rec['rules'][0]})" if rec["rules"] else ""))[:300],
                       "reason": (f"aus Zeile(n) {', '.join(map(str, rows[:20]))}" + (" …" if len(rows) > 20 else ""))[:300]})
     t.cols, t.data, t.n, t.flags = cols, data, len(keep), flags
-    return (f"Wiederholungen gemittelt: {len(keep)} Gruppen aus {rows_in} Zeilen" +
-            (f"; {nex} ausgeschlossene Zeile(n) vor dem Mitteln weggelassen" if nex else "") +
-            (f"; {len(flags)} Markierung(en) auf die Mittelwerte übertragen" if flags else "") +
-            (f"; {dropped} Markierung(en) nicht gemittelter Spalten entfallen" if dropped else ""))
+    return Msg(f"Wiederholungen gemittelt: {len(keep)} Gruppen aus {rows_in} Zeilen" +
+               (f"; {nex} ausgeschlossene Zeile(n) vor dem Mitteln weggelassen" if nex else "") +
+               (f"; {len(flags)} Markierung(en) auf die Mittelwerte übertragen" if flags else "") +
+               (f"; {dropped} Markierung(en) nicht gemittelter Spalten entfallen" if dropped else ""),
+               f"Replicates averaged: {len(keep)} groups from {rows_in} rows" +
+               (f"; {nex} excluded row(s) left out before averaging" if nex else "") +
+               (f"; {len(flags)} flag(s) carried over to the means" if flags else "") +
+               (f"; {dropped} flag(s) of columns that were not averaged dropped" if dropped else ""))
 
 
 # ----------------------------------------------------------------------------- DP-07 join, smooth
@@ -387,25 +473,12 @@ def op_join(t: Table, op: dict, ctx=None) -> str:
             cut.append(f"„{key}“: {rows.size} interpolierte Werte, nur die ersten {MAX_INTERP_FLAGS} markiert")
         added.append(key)
     outside = int((np.isfinite(x) & ((x < lo) | (x > hi))).sum())
-    return (f"Verbunden mit „{title}“ v{ver} über {cx['name']}: " + ", ".join(added) +
-            (f"; {outside} Zeile(n) ausserhalb des Bereichs leer" if outside else "") +
-            ("; GEKÜRZT: " + "; ".join(cut) if cut else ""))
-
-
-def sg_coeffs(w: int, p: int) -> np.ndarray:
-    h = w // 2
-    return np.linalg.pinv(np.vander(np.arange(-h, h + 1, dtype=float), p + 1, increasing=True))[0]
-
-
-def savgol(y: np.ndarray, w: int, p: int) -> np.ndarray:
-    """Savitzky–Golay smoothing; the edges use the polynomial fitted to the first/last window ("interp")."""
-    n, h = len(y), w // 2
-    out = np.empty(n)
-    out[h:n - h] = np.correlate(y, sg_coeffs(w, p), mode="valid")
-    xs = np.arange(w, dtype=float)
-    out[:h] = np.polyval(np.polyfit(xs, y[:w], p), xs[:h])
-    out[n - h:] = np.polyval(np.polyfit(xs, y[n - w:], p), xs[w - h:])
-    return out
+    return Msg(f"Verbunden mit „{title}“ v{ver} über {cx['name']}: " + ", ".join(added) +
+               (f"; {outside} Zeile(n) ausserhalb des Bereichs leer" if outside else "") +
+               ("; GEKÜRZT: " + "; ".join(cut) if cut else ""),
+               f"Joined with “{title}” v{ver} on {cx['name']}: " + ", ".join(added) +
+               (f"; {outside} row(s) outside the range left empty" if outside else "") +
+               ("; TRUNCATED: " + "; ".join(cut) if cut else ""))
 
 
 def op_smooth(t: Table, op: dict, ctx=None) -> str:
@@ -429,7 +502,7 @@ def op_smooth(t: Table, op: dict, ctx=None) -> str:
         while e + 1 < t.n and fin[e + 1]:
             e += 1
         if e - k + 1 >= w:
-            out[k:e + 1] = savgol(a[k:e + 1].astype(float), w, p)
+            out[k:e + 1] = N.savgol(a[k:e + 1].astype(float), w, p, edge="interp")     # edges: polynomial of the first/last window
         else:
             short += e - k + 1
         k = e + 1
@@ -450,7 +523,11 @@ def op_smooth(t: Table, op: dict, ctx=None) -> str:
         d = np.diff(xv[np.isfinite(xv)])
         if d.size > 2 and np.median(np.abs(d)) > 0 and np.max(np.abs(d - np.median(d))) > 0.01 * np.median(np.abs(d)):
             warn = f"; Achtung: „{xs[0]['name']}“ nicht gleichabständig"
-    return f"„{c['name']}“ geglättet, {label}" + (f"; {short} Werte in kurzen Abschnitten ungeglättet" if short else "") + warn
+    uneven = f"; Achtung: „{xs[0]['name']}“ nicht gleichabständig" if warn else ""
+    return Msg(f"„{c['name']}“ geglättet, {label}" + (f"; {short} Werte in kurzen Abschnitten ungeglättet" if short else "") + warn,
+               f"“{c['name']}” smoothed, Savitzky–Golay (window {w}, order {p})"
+               + (f"; {short} values in short sections left unsmoothed" if short else "")
+               + (f"; note: “{xs[0]['name']}” is not evenly spaced" if uneven else ""))
 
 
 # ----------------------------------------------------------------------------- DP-08 statistics
@@ -631,22 +708,55 @@ def hampel(x, k: float = 3.0, window: float = 0, xs=None) -> list[dict]:
     if xs is not None:
         xs = np.asarray(xs, float)
         fin = fin[np.isfinite(xs[fin])]
-        for i in fin:
-            w = x[fin[np.abs(xs[fin] - xs[i]) <= window]]
-            med = np.median(w)
-            mad = 1.4826 * np.median(np.abs(w - med))
-            if mad > 0 and abs(x[i] - med) > k * mad:
-                out.append({"i": int(i), "med": float(med), "mad": float(mad), "n": int(w.size)})
+        if fin.size == 0:
+            return out
+        order = np.argsort(xs[fin], kind="stable")           # windows of equal x-distance are contiguous in x order
+        idx, xv, yv = fin[order], xs[fin][order], x[fin][order]
+        lo = np.searchsorted(xv, xv - window, side="left")
+        hi = np.searchsorted(xv, xv + window, side="right")
+        last = xv.size - 1
+        for _ in range(xv.size + 1):                        # |x_j − x_i| ≤ window exactly as written (rounding, ties at the edges)
+            lo0, hi0 = lo.copy(), hi.copy()
+            lo = np.where((lo < hi) & (np.abs(xv[np.minimum(lo, last)] - xv) > window), lo + 1, lo)
+            lo = np.where((lo > 0) & (np.abs(xv[np.maximum(lo - 1, 0)] - xv) <= window), lo - 1, lo)
+            hi = np.where((hi > lo) & (np.abs(xv[np.maximum(hi - 1, 0)] - xv) > window), hi - 1, hi)
+            hi = np.where((hi < xv.size) & (np.abs(xv[np.minimum(hi, last)] - xv) <= window), hi + 1, hi)
+            if np.array_equal(lo, lo0) and np.array_equal(hi, hi0):
+                break
+        med, mad, sz = _window_stats(yv, lo, hi)
+        hit = np.nonzero((mad > 0) & (np.abs(yv - med) > k * mad))[0]
+        for q in sorted(hit, key=lambda q: idx[q]):
+            out.append({"i": int(idx[q]), "med": float(med[q]), "mad": float(mad[q]), "n": int(sz[q])})
         return out
     window = int(window)
-    for p, i in enumerate(fin):
-        w = x[fin[max(0, p - window):p + window + 1]]
-        med = np.median(w)
-        mad = 1.4826 * np.median(np.abs(w - med))
-        if mad > 0 and abs(x[i] - med) > k * mad:
-            out.append({"i": int(i), "med": float(med), "mad": float(mad)})
+    yv = x[fin]
+    pos = np.arange(fin.size)
+    lo, hi = np.maximum(0, pos - window), np.minimum(fin.size, pos + window + 1)
+    med, mad, _ = _window_stats(yv, lo, hi)
+    for q in np.nonzero((mad > 0) & (np.abs(yv - med) > k * mad))[0]:
+        out.append({"i": int(fin[q]), "med": float(med[q]), "mad": float(mad[q])})
     return out
 
+
+def _window_stats(v, lo, hi):
+    """Median and scaled MAD (1,4826 · median |v − median|) of v[lo:hi] for every row, in blocks of equal window size
+    (one vectorised median per block instead of one call per row), and the window sizes."""
+    n = lo.size
+    med, mad, sz = np.empty(n), np.empty(n), hi - lo
+    for k in np.unique(sz):
+        rows = np.nonzero(sz == k)[0]
+        if k == 0:
+            med[rows], mad[rows] = np.nan, np.nan
+            continue
+        step = max(1, int(4_000_000 // k))                  # at most about 32 MB per block
+        cols = np.arange(k)
+        for a in range(0, rows.size, step):
+            r = rows[a:a + step]
+            m = v[lo[r][:, None] + cols]
+            md = np.median(m, axis=1)
+            med[r] = md
+            mad[r] = 1.4826 * np.median(np.abs(m - md[:, None]), axis=1)
+    return med, mad, sz
 
 def residual(x, y, k: float = 3.0, degree: int = 1) -> list[dict]:
     """Points far from a polynomial fit: externally studentized (deleted) residual
@@ -764,8 +874,9 @@ def op_outliers(t: Table, op: dict, ctx=None) -> str:
     for i, why in found:
         t.add_flag({"row": int(i), "col": key, "code": "outlier", "rule": rule[:300], "reason": why[:300],
                     **({"alpha": alpha} if method in ("grubbs", "dixon") else {})})
-    return (f"Ausreisser in „{c['name']}“ nach {rule}" + (f" je {t.find(by)[1]['name']}" if by else "")
-            + f": {len(found)} markiert" + extra)
+    de = (f"Ausreisser in „{c['name']}“ nach {rule}" + (f" je {t.find(by)[1]['name']}" if by else "")
+          + f": {len(found)} markiert" + extra)
+    return Msg(de, en_text(de))
 
 
 def op_exclude(t: Table, op: dict, ctx=None) -> str:
@@ -777,10 +888,34 @@ def op_exclude(t: Table, op: dict, ctx=None) -> str:
     rows = sorted({int(r) for r in op.get("rows") or []})
     codes = [str(x) for x in op.get("codes") or []]
     col = op.get("col") or None
+    moved = ""
     if rows:
+        # Row numbers move when the parent changes: the first run stores a fingerprint of every excluded row in the
+        # step; a replay checks it and follows the row when it moved (identical content), else refuses.
+        fps = op.get("fp") if isinstance(op.get("fp"), dict) else {}
         for r in rows:
             if not 0 <= r < t.n:
                 raise CleanError(f"Zeile {r + 1} gibt es nicht (1 … {t.n})")
+        if all(str(r) in fps for r in rows):
+            fixed, notes = [], []
+            for r in rows:
+                want = fps[str(r)]
+                if row_fp(t, r) == want:
+                    fixed.append(r)
+                    continue
+                cand = _rows_with_fp(t, want)
+                if len(cand) != 1:
+                    raise CleanError(f"Zeile {r + 1} ist nicht mehr dieselbe wie beim Ausschliessen (Grund: {reason}) "
+                                     + ("und der Inhalt kommt " + ("mehrfach" if cand else "nicht mehr") + " vor")
+                                     + " – Ausschluss neu festlegen")
+                fixed.append(cand[0])
+                notes.append(f"Zeile {r + 1} jetzt Zeile {cand[0] + 1}")
+            rows = sorted(set(fixed))
+            if notes:
+                moved = " (" + "; ".join(notes) + ", Inhalt wiedererkannt)"
+        else:
+            op["fp"] = {str(r): row_fp(t, r) for r in rows}
+        for r in rows:
             hit = [f for f in t.flags if f["row"] == r and (not col or f.get("col") == col) and f["code"] != "excluded"]
             if hit:
                 for f in hit:
@@ -798,7 +933,7 @@ def op_exclude(t: Table, op: dict, ctx=None) -> str:
         n += len(rs)
     if not rows and not codes:
         raise CleanError("Ausschliessen: Zeilen oder Markierungen wählen")
-    return f"{n} Zeile(n) ausgeschlossen: {reason}"
+    return Msg(f"{n} Zeile(n) ausgeschlossen: {reason}{moved}", f"{n} row(s) excluded: {reason}{en_text(moved)}")
 
 
 OPS = {"trim": op_trim, "filter": op_filter, "sort": op_sort, "drop_empty": op_drop_empty, "duplicates": op_duplicates,
@@ -813,6 +948,9 @@ NONNEG = {"mass": "Masse", "area": "Fläche", "volume": "Volumen", "amount": "St
           "concentration": "Konzentration", "mass_conc": "Massenkonzentration", "density": "Dichte",
           "molar_mass": "molare Masse", "frequency": "Frequenz", "temperature": "absolute Temperatur",
           "rate_const": "Geschwindigkeitskonstante", "activity": "Aktivität", "resistance": "Widerstand"}
+NONNEG_EN = {"mass": "mass", "area": "area", "volume": "volume", "amount": "amount of substance", "concentration": "concentration",
+             "mass_conc": "mass concentration", "density": "density", "molar_mass": "molar mass", "frequency": "frequency",
+             "temperature": "absolute temperature", "rate_const": "rate constant", "activity": "activity", "resistance": "resistance"}
 _SIGNED_PREFIX = re.compile(r"^\s*(?:Δ|δ|∆|d(?=[A-Z]))")                 # ΔL, δm, dL (case-sensitive: not "Dichte")
 _SIGNED_WORD = re.compile(r"^\s*delta(?![a-z])|änderung|aenderung|differenz|verschiebung|verlust|zunahme|abnahme|"
                           r"change|difference|displacement|shift|loss|gain|drift", re.I)
@@ -824,19 +962,23 @@ def signed_name(c: dict) -> bool:
                for s in (str(c.get(f) or "") for f in ("name", "symbol", "key")))
 
 
-def checks(ds: DS.Dataset) -> list[dict]:
-    """Chips: {"key", "level": ok|info|warn|bad, "text"}."""
+def checks(ds: DS.Dataset, lang: str = "de") -> list[dict]:
+    """Chips: {"key", "level": ok|info|warn|bad, "text"}. `lang` "en" writes the texts in English (the page in English)."""
+    en = lang == "en"
+
+    def L(de, e):
+        return e if en else de
     out = []
     used = ds.used_mask()
     nex = int((~used).sum())
-    out.append({"key": "rows", "level": "ok", "text": f"{ds.rows} Zeilen gelesen, {int(used.sum())} verwendet"
-                + (f", {nex} ausgeschlossen" if nex else "")})
+    out.append({"key": "rows", "level": "ok", "text": L(f"{ds.rows} Zeilen gelesen, {int(used.sum())} verwendet" + (f", {nex} ausgeschlossen" if nex else ""),
+                          f"{ds.rows} rows read, {int(used.sum())} used" + (f", {nex} excluded" if nex else ""))})
     nums = [c for c in ds.columns if c["dtype"] == "number"]
     miss = [(c["name"], int((~np.isfinite(ds.data[c["key"]][used])).sum())) for c in nums
             if c.get("role") != "uncertainty"]            # an uncertainty column is often only partly filled
     miss = [m for m in miss if m[1]]
     out.append({"key": "missing", "level": "warn" if miss else "ok",
-                "text": "fehlend: " + ", ".join(f"{n} {k}" for n, k in miss[:6]) if miss else "keine fehlenden Werte"})
+                "text": (L("fehlend: ", "missing: ") + ", ".join(f"{n} {k}" for n, k in miss[:6])) if miss else L("keine fehlenden Werte", "no missing values")})
     fl = {}
     for f in ds.header.get("flags") or []:
         fl[f["code"]] = fl.get(f["code"], 0) + 1
@@ -844,10 +986,14 @@ def checks(ds: DS.Dataset) -> list[dict]:
         names = {"outlier": "Ausreisser", "below_lod": "< Nachweisgrenze", "above_range": "> Messbereich", "missing": "fehlt",
                  "duplicate": "doppelt", "excluded": "ausgeschlossen", "interpolated": "interpoliert",
                  "parse_error": "Lesefehler", "note": "Hinweis"}
+        if en:
+            names = {"outlier": "outlier", "below_lod": "< limit of detection", "above_range": "> range", "missing": "missing",
+                     "duplicate": "duplicate", "excluded": "excluded", "interpolated": "interpolated",
+                     "parse_error": "read error", "note": "note"}
         open_out = sum(1 for f in ds.header["flags"] if f["code"] == "outlier" and not f.get("excluded"))
         out.append({"key": "flags", "level": "warn" if fl.get("parse_error") or open_out else "info",
-                    "text": "Markierungen: " + ", ".join(f"{n} {names.get(k, k)}" for k, n in fl.items())
-                    + (f" ({open_out} Ausreisser ohne Entscheidung)" if open_out else "")})
+                    "text": L("Markierungen: ", "Flags: ") + ", ".join(f"{n} {names.get(k, k)}" for k, n in fl.items())
+                    + (L(f" ({open_out} Ausreisser ohne Entscheidung)", f" ({open_out} outlier(s) not decided)") if open_out else "")})
     xs = [c for c in nums if c.get("role") == "x"] or nums[:1]
     if xs:
         x = ds.data[xs[0]["key"]][used]
@@ -855,19 +1001,21 @@ def checks(ds: DS.Dataset) -> list[dict]:
         if x.size > 2:
             d = np.diff(x)
             if (d > 0).all() or (d < 0).all():
-                out.append({"key": "monotonic", "level": "ok", "text": f"„{xs[0]['name']}“ streng monoton"})
+                out.append({"key": "monotonic", "level": "ok", "text": L(f"„{xs[0]['name']}“ streng monoton", f"“{xs[0]['name']}” strictly monotonic")})
             else:
                 back = int((d < 0).sum()) if (d > 0).sum() >= (d < 0).sum() else int((d > 0).sum())
                 same = int((d == 0).sum())
                 out.append({"key": "monotonic", "level": "warn" if back else "info",
-                            "text": f"„{xs[0]['name']}“ nicht monoton ({back} Rücksprünge" + (f", {same} gleiche Werte)" if same else ")")})
+                            "text": L(f"„{xs[0]['name']}“ nicht monoton ({back} Rücksprünge" + (f", {same} gleiche Werte)" if same else ")"),
+                                         f"“{xs[0]['name']}” not monotonic ({back} reversal(s)" + (f", {same} equal values)" if same else ")"))})
             ad = np.abs(d[d != 0])
             if ad.size > 2:
                 med = float(np.median(ad))
                 gaps = int((ad > 3 * med).sum())
                 if gaps:
                     out.append({"key": "gaps", "level": "warn",
-                                "text": f"„{xs[0]['name']}“: {gaps} Lücke(n) grösser als 3 × typischer Abstand"})
+                                "text": L(f"„{xs[0]['name']}“: {gaps} Lücke(n) grösser als 3 × typischer Abstand",
+                                         f"“{xs[0]['name']}”: {gaps} gap(s) larger than 3 × the typical spacing")})
     for c in ds.columns:
         if c.get("role") in ("group", "label") or (c["dtype"] == "text" and c.get("role") == "condition"):
             a = ds.data[c["key"]][used]
@@ -875,7 +1023,7 @@ def checks(ds: DS.Dataset) -> list[dict]:
             if 1 < vals.size <= 60:
                 small = int((cnt < 3).sum())
                 out.append({"key": "groups:" + c["key"], "level": "warn" if small else "info",
-                            "text": f"n je „{c['name']}“: " + ", ".join(f"{v or '–'} {n}" for v, n in list(zip(vals, cnt))[:8])
+                            "text": L(f"n je „{c['name']}“: ", f"n per “{c['name']}”: ") + ", ".join(f"{v or '–'} {n}" for v, n in list(zip(vals, cnt))[:8])
                             + (" …" if vals.size > 8 else "")})
     for c in nums:
         k = c.get("kind") or ""
@@ -887,20 +1035,21 @@ def checks(ds: DS.Dataset) -> list[dict]:
             bad = int((np.isfinite(si) & (si < 0)).sum())
             if bad:
                 out.append({"key": "impossible:" + c["key"], "level": "bad",
-                            "text": f"„{c['name']}“: {bad} Wert(e) unter null ({NONNEG[k]} kann nicht negativ sein)"})
+                            "text": L(f"„{c['name']}“: {bad} Wert(e) unter null ({NONNEG[k]} kann nicht negativ sein)",
+                                     f"“{c['name']}”: {bad} value(s) below zero ({NONNEG_EN.get(k, NONNEG[k])} cannot be negative)")})
     ukeys = {c.get("u") for c in ds.columns if c.get("u")}
     from .uncert import factor
     for c in nums:                                          # what a ± / uncertainty column holds (default: not stated)
         if c.get("role") == "uncertainty" or c["key"] in ukeys:
-            f, how = factor(c) if c.get("u_type") not in (None, "", "u") else (None, "")
+            f, how = factor(c, lang) if c.get("u_type") not in (None, "", "u") else (None, "")
             out.append({"key": "utype:" + c["key"], "level": "info" if c.get("u_type") else "warn",
-                        "text": f"„{c['name']}“: {DS.u_type_text(c)}" + (f" → {how}" if f is not None else "")})
+                        "text": f"{'“' if en else '„'}{c['name']}{'”' if en else '“'}: {DS.u_type_text(c, lang) if en else DS.u_type_text(c)}" + (f" → {how}" if f is not None else "")})
     nounit = [c["name"] for c in nums if not c.get("unit") and (c.get("kind") or "number") == "number"
               and c.get("role") not in ("group", "label") and not str(c.get("note") or "").startswith("Anzahl")]
     if nounit:
-        out.append({"key": "units", "level": "info", "text": "ohne Einheit: " + ", ".join(nounit[:6])})
+        out.append({"key": "units", "level": "info", "text": L("ohne Einheit: ", "no unit: ") + ", ".join(nounit[:6])})
     else:
-        out.append({"key": "units", "level": "ok", "text": "alle Zahlenspalten mit Einheit"})
+        out.append({"key": "units", "level": "ok", "text": L("alle Zahlenspalten mit Einheit", "all numeric columns have a unit")})
     return out
 
 

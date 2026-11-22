@@ -6,14 +6,7 @@ Original geprüft wurden, tragen den Hinweis in ``note``.
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-from labcalc import sources as S  # noqa: E402
+from labcalc import sources as S
 
 NG = "Angaben nicht am Original geprüft"
 
@@ -93,11 +86,6 @@ REFS: dict[str, dict] = {
         "type": "article", "authors": "Hubbard, C. R.; Snyder, R. L.", "title": "RIR - measurement and use in "
         "quantitative XRD", "container": "Powder Diffraction", "year": "1988", "volume": "3", "pages": "74-77",
         "doi": "10.1017/S0885715600013257"},
-    "savitzky1964": {
-        "type": "article", "authors": "Savitzky, A.; Golay, M. J. E.",
-        "title": "Smoothing and differentiation of data by simplified least squares procedures",
-        "container": "Analytical Chemistry", "year": "1964", "volume": "36", "pages": "1627-1639",
-        "doi": "10.1021/ac60214a047"},
     "thompson1987": {
         "type": "article", "authors": "Thompson, P.; Cox, D. E.; Hastings, J. B.",
         "title": "Rietveld refinement of Debye-Scherrer synchrotron X-ray data from Al2O3",
@@ -191,7 +179,7 @@ REFS: dict[str, dict] = {
         "note": "Marin-Faktoren (Oberfläche, Grösse, Belastung, Temperatur, Zuverlässigkeit); " + NG},
     # ------------------------------------------------------------------ Weibull, Bruch
     "bernard1953": {
-        "type": "article", "authors": "Bernard, A.; Bos-Levenbach, E. J.",
+        "type": "article", "authors": "Benard, A.; Bos-Levenbach, E. C.",
         "title": "Het uitzetten van waarnemingen op waarschijnlijkheids-papier (The plotting of observations on "
                  "probability paper)", "container": "Statistica Neerlandica", "year": "1953", "volume": "7",
         "pages": "163-173", "doi": "10.1111/j.1467-9574.1953.tb00821.x", "note": NG},
@@ -243,9 +231,10 @@ REFS: dict[str, dict] = {
         "container": "McGraw-Hill, New York", "year": "1929"},
     # ------------------------------------------------------------------ Struktur bei T (werk/struktur.py)
     "roberts1953": {
-        "type": "article", "authors": "Roberts, C. S.", "title": "Effect of carbon on the lattice parameters of martensite",
+        "type": "article", "authors": "Roberts, C. S.",
+        "title": "Effect of carbon on the volume fractions and lattice parameters of retained austenite and martensite",
         "container": "Transactions of the AIME (Journal of Metals)", "year": "1953", "volume": "197", "pages": "203-204",
-        "note": NG},
+        "doi": "10.1007/BF03397477", "note": NG},
     "speich1972": {
         "type": "article", "authors": "Speich, G. R.; Leslie, W. C.", "title": "Tempering of steel",
         "container": "Metallurgical Transactions", "year": "1972", "volume": "3", "pages": "1043-1054",
@@ -287,8 +276,8 @@ REFS: dict[str, dict] = {
     "yang2007": {
         "type": "article", "authors": "Yang, H.; Yan, R.; Chen, H.; Lee, D. H.; Zheng, C.",
         "title": "Characteristics of hemicellulose, cellulose and lignin pyrolysis", "container": "Fuel", "year": "2007",
-        "volume": "86", "pages": "1781-1788", "doi": "10.1016/j.fuel.2006.12.013",
-        "note": "Bereiche 220–315 °C (Hemicellulose) und 315–400 °C (Cellulose) an der Kurzfassung geprüft; übrige " + NG},
+        "volume": "86", "issue": "12-13", "pages": "1781-1788", "doi": "10.1016/j.fuel.2006.12.013",
+        "note": "Bereiche 220–315 °C (Hemicellulose) und 315–400 °C (Cellulose) nur in einem Suchauszug gesehen; " + NG},
     # ------------------------------------------------------------------ Cellulose beim Erwärmen (Runde V)
     "lin2009": {
         "type": "article", "authors": "Lin, Y.-C.; Cho, J.; Tompsett, G. A.; Westmoreland, P. R.; Huber, G. W.",
@@ -320,9 +309,13 @@ def _extra() -> dict:
 
 
 def rec(key: str) -> dict:
-    """Quellendatensatz aus diesem Modul, aus labcalc.sources oder aus den Strukturdaten."""
+    """Quellendatensatz aus diesem Modul, aus den gemeinsamen Quellen (labcite.SHARED), aus labcalc.sources oder aus den
+    Strukturdaten."""
+    import labcite
     if key in REFS:
         return dict(REFS[key])
+    if key in labcite.SHARED:
+        return dict(labcite.SHARED[key])
     if key in S.REFS:
         return S.ref(key)
     if key in _extra():
@@ -331,7 +324,8 @@ def rec(key: str) -> dict:
 
 
 def known(key: str) -> bool:
-    return key in REFS or key in S.REFS or key in _extra()
+    import labcite
+    return key in REFS or key in labcite.SHARED or key in S.REFS or key in _extra()
 
 
 def cite(b, keys) -> list[str]:

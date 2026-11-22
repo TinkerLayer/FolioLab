@@ -109,8 +109,8 @@
     "}",
     "",
     "@misc{er-reed2020,",
-    "  author = {Reed, Laura},",
-    "  title = {Digitized NBS Tables of Chemical Thermodynamic Properties},",
+    "  author = {Reed, Janiel J.},",
+    "  title = {The NBS Tables of Chemical Thermodynamic Properties: Selected Values for Inorganic and C1 and C2 Organic Substances in SI Units},",
     "  howpublished = {National Institute of Standards and Technology},",
     "  year = {2020},",
     "  doi = {10.18434/M32124},",
@@ -475,7 +475,7 @@
   {
    "key": "er-reed2020",
    "kind": "citation",
-   "title": "Digitized NBS Tables of Chemical Thermodynamic Properties"
+   "title": "The NBS Tables of Chemical Thermodynamic Properties: Selected Values for Inorganic and C1 and C2 Organic Substances in SI Units"
   },
   {
    "caption": "Standardbildungsgrössen bei 298,15 K und 1 bar; * $\\Delta_\\mathrm{f}G^\\circ$ berechnet aus $\\Delta_\\mathrm{f}H^\\circ$ und $S^\\circ$~\\cite{er-cox1989,er-wagman1982,er-reed2020}.",

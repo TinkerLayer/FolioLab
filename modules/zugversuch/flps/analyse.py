@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import alloys as alloys_mod
+from . import iso6892 as iso
 from . import peaks as peaks_mod
 from .parser import FlpsFile
 from .prepare import Prepared, prepare
@@ -33,7 +34,20 @@ def load_shapes(path: str | Path | None = None) -> dict:
 
 
 SHAPES = load_shapes()
+_BUILTIN_SHAPES = dict(SHAPES)
 MANUAL_SHAPE = "Frei"
+
+
+def set_own_shapes(shapes: list[dict]) -> None:
+    """Eigene Probenformen aus der Bibliothek einhängen; eingebaute Namen bleiben. SHAPES bleibt dasselbe Objekt."""
+    new = {}
+    for sh in shapes:
+        name = sh.get("name")
+        if name:
+            new[name if name not in _BUILTIN_SHAPES else f"{name} (eigene)"] = sh
+    for k in [k for k, v in SHAPES.items() if v.get("own") and k not in new]:
+        del SHAPES[k]
+    SHAPES.update(new)
 
 YIELD_DETENTS = (0.005, 0.01, 0.02, 0.05)
 PLATEAU_FRACTION = 0.8      # Plateau: von 80 % bis 100 % der Zeit vom Kraftanstieg t0 bis zum Maximum
@@ -43,6 +57,43 @@ PHASES = ["Setzen", "elastisch", "plastisch", "Abfall", "Bruch", "nach Bruch", "
 PHASE_ORDER = (0, 1, 2, 6, 7, 3)
 # Elastisch/plastisch-Einteilung (4.4): "auto" teilt nicht bei fortschreitendem Versagen (>= 2 Lastspitzen)
 EP_MODES = ("auto", "ein", "aus")
+
+
+MODULUS_METHODS = ("steepest", "stress", "strain")
+_NEW_FIELDS = {"rp_offset_pct", "rt_strain_pct", "break_fall_pct", "modulus_method", "modulus_lo", "modulus_hi",
+               "compliance_mm_kn", "su_mm2", "final_width_mm", "final_thickness_mm", "final_diameter_mm", "lu_mm",
+               "n_lo_pct", "n_hi_pct", "ops", "r_width_mm", "r_length_mm", "r_thickness_mm"}
+OP_KINDS = ("trim_start", "trim_end", "fit", "break")
+
+
+def _clean_ops(v) -> list | None:
+    """Protokollschritte prüfen: bekannte Art, ganzzahlige nicht negative Indizes; höchstens 200."""
+    out = []
+    for x in v or []:
+        if not isinstance(x, dict) or x.get("op") not in OP_KINDS:
+            continue
+        try:
+            e = {"op": x["op"], "idx": int(float(x["idx"]))}
+            if x["op"] == "fit":
+                e["hi"] = int(float(x["hi"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if e["idx"] < 0 or e.get("hi", 0) < 0:
+            continue
+        out.append(e)
+    return out[:200] or None
+
+
+def ops_state(cfg: "Config") -> dict:
+    """Wirksame Schritte: von jeder Art gilt der letzte. Rückgabe {trim_start, trim_end, fit: (lo, hi) | None, break}."""
+    st: dict = {"trim_start": None, "trim_end": None, "fit": None, "break": None}
+    for e in cfg.ops or []:
+        if e["op"] == "fit":
+            lo, hi = sorted((e["idx"], e["hi"]))
+            st["fit"] = (lo, hi)
+        else:
+            st[e["op"]] = e["idx"]
+    return st
 
 
 @dataclass
@@ -90,6 +141,27 @@ class Config:
     ext_values: list | None = None
     # Messunsicherheit (flps/uncertainty.py): Verfahren, Kraft-/Extensometerklasse, ± an den Eingabefeldern
     unc: dict | None = None
+    # --- Auswertung nach ISO 6892-1 (flps/iso6892.py); alle Felder fehlen in to_dict(), solange sie auf dem Standard stehen
+    rp_offset_pct: float = 0.2            # Dehngrenze Rp bei dieser bleibenden Dehnung in %
+    rt_strain_pct: float = 0.5            # Rt bei dieser Gesamtdehnung in %
+    break_fall_pct: float | None = None   # Bruch beim ersten Punkt nach Fmax unter diesem Anteil von Fmax in % (None: wie bisher)
+    modulus_method: str = "steepest"      # "steepest" (steilstes Fenster), "stress" (Spannungsbereich), "strain" (Dehnungsbereich)
+    modulus_lo: float | None = None       # Bereich: % von Rm (stress) bzw. % Dehnung (strain)
+    modulus_hi: float | None = None
+    compliance_mm_kn: float | None = None  # Nachgiebigkeit des Aufbaus in mm je kN, wird von der Dehnung abgezogen
+    su_mm2: float | None = None           # Querschnitt der gebrochenen Probe (Z)
+    final_width_mm: float | None = None
+    final_thickness_mm: float | None = None
+    final_diameter_mm: float | None = None
+    lu_mm: float | None = None            # Messlänge nach dem Bruch (A von Hand)
+    n_lo_pct: float | None = None         # Bereich der wahren plastischen Dehnung für n, in %
+    n_hi_pct: float | None = None
+    # r-Wert einer Flachprobe (ISO 10113): Breite, Messlänge und (statt der Messlänge) Dicke nach dem Versuch, von Hand gemessen
+    r_width_mm: float | None = None
+    r_length_mm: float | None = None
+    r_thickness_mm: float | None = None
+    # Von Hand gesetzte Schritte (Protokoll): [{"op": "trim_start"|"trim_end"|"fit"|"break", "idx": i, "hi": j}], Indizes der Datei
+    ops: list | None = None
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Config":
@@ -123,6 +195,13 @@ class Config:
             if f.name == "unc":
                 kw[f.name] = v if isinstance(v, dict) and v else None
                 continue
+            if f.name == "ops":
+                kw[f.name] = _clean_ops(v)
+                continue
+            if f.name == "modulus_method":
+                v = str(v or "").strip().lower()
+                kw[f.name] = v if v in MODULUS_METHODS else "steepest"
+                continue
             if f.name == "elastic_plastic":
                 v = str(v or "").strip().lower()
                 kw[f.name] = v if v in EP_MODES else "auto"
@@ -147,6 +226,9 @@ class Config:
         d = asdict(self)
         if d.get("unc") is None:          # ohne Unsicherheit wie bisher (Berichtsquelle, Goldens)
             d.pop("unc", None)
+        for f in fields(self):            # neue Felder nur, wenn sie vom Standard abweichen (alte Berichte bleiben gleich)
+            if f.name in _NEW_FIELDS and d.get(f.name) == f.default:
+                d.pop(f.name, None)
         return d
 
     def area(self) -> float | None:
@@ -225,6 +307,67 @@ def line_fit(t: np.ndarray, y: np.ndarray, lo: int, hi: int) -> LineFit:
     return LineFit(lo, hi, float(k), float(q), r2, float(np.max(np.abs(r))))
 
 
+EXACT_ROUNDS = 400   # so viele Runden (je eine Zeile links und rechts) wachsen Punkt für Punkt; danach galoppiert die Suche
+
+
+def _gallop(t, y, lo, hi, best, tol, n):
+    """Schnelle Vorsuche für lange Kurven: das Fenster wächst zunächst Punkt für Punkt (wie bisher); danach wird
+    die grösste Rundenzahl s gesucht (Verdopplung, dann Halbierung), bei der das um s Punkte je Seite gewachsene Fenster die
+    Toleranz noch einhält. Gerade aus Summen (O(1)), Abweichung vektorisiert; angenommen wird, dass die
+    Abweichung mit dem Fenster praktisch monoton wächst. Der Rest wächst wieder genau wie im Einzelschritt."""
+    # exakte Anfangsphase
+    for _ in range(EXACT_ROUNDS):
+        grew = False
+        for side in (-1, 1):
+            nlo, nhi = (lo - 1, hi) if side < 0 else (lo, hi + 1)
+            if nlo < 0 or nhi >= n:
+                continue
+            cand = line_fit(t, y, nlo, nhi)
+            if cand.max_dev < tol:
+                lo, hi, best = nlo, nhi, cand
+                grew = True
+        if not grew:
+            return lo, hi, best
+    t0_, y0_ = float(t[lo]), float(y[lo])
+    tc = np.asarray(t[:n], dtype=float) - t0_
+    yc = np.asarray(y[:n], dtype=float) - y0_
+    S = [np.concatenate([[0.0], np.cumsum(a)]) for a in (tc, yc, tc * tc, tc * yc)]
+
+    def dev(a, b):
+        m = b - a + 1
+        sx, sy, sxx, sxy = (s[b + 1] - s[a] for s in S)
+        den = m * sxx - sx * sx
+        if den <= 0:
+            return math.inf
+        k = (m * sxy - sx * sy) / den
+        q = (sy - k * sx) / m
+        return float(np.max(np.abs(yc[a:b + 1] - (k * tc[a:b + 1] + q))))
+
+    def window(s):
+        return max(0, lo - s), min(n - 1, hi + s)
+
+    s_ok, s_bad = 0, None
+    step = 1
+    while s_bad is None:
+        a, b = window(s_ok + step)
+        if (a, b) == window(s_ok):
+            break                                   # beide Seiten am Rand
+        if dev(a, b) < tol:
+            s_ok += step
+            step *= 2
+        else:
+            s_bad = s_ok + step
+    if s_bad is not None:
+        while s_bad - s_ok > 1:
+            mid = (s_ok + s_bad) // 2
+            if dev(*window(mid)) < tol:
+                s_ok = mid
+            else:
+                s_bad = mid
+    lo, hi = window(s_ok)
+    return lo, hi, line_fit(t, y, lo, hi)
+
+
 def grow_fit_window(t: np.ndarray, y: np.ndarray, center: int, tol: float, start: int = 3,
                     end: int | None = None) -> LineFit:
     """Start mit `start` Punkten beidseits der groessten Steigung, abwechselnd links und rechts
@@ -237,6 +380,8 @@ def grow_fit_window(t: np.ndarray, y: np.ndarray, center: int, tol: float, start
     n = len(y) if end is None else max(2, min(len(y), end + 1))
     lo, hi = max(0, center - start), min(n - 1, center + start)
     best = line_fit(t, y, lo, hi)
+    if n > EXACT_ROUNDS * 4:
+        lo, hi, best = _gallop(t, y, lo, hi, best, tol, n)
     while True:
         grew = False
         for side in (-1, 1):  # abwechselnd links, rechts
@@ -328,6 +473,7 @@ class Result:
     equations: list = field(default_factory=list)       # ausgewertete eigene Gleichungen (labcalc.formulas)
     variables: dict = field(default_factory=dict)       # Messwerte als Variablen für die Gleichungen
     unc: dict | None = None                             # Messunsicherheit der Kennwerte (flps/uncertainty.py)
+    true: dict | None = None                            # wahre Spannung/Dehnung bis Fmax (iso6892.true_curve)
 
     @property
     def shape_info(self) -> dict:
@@ -421,6 +567,93 @@ def _fix_dataset_geometry(f: FlpsFile, cfg: Config, warnings: list) -> None:
                 setattr(cfg, k, want)
 
 
+def _iso_values(cfg, kv, t, y, force, strain, e_mod, fit, imax, a0, l0, resolution, ep_on, progressive, warnings,
+                timestamps) -> dict:
+    """Kennwerte nach ISO 6892-1 in kv eintragen (flps/iso6892.py). Rp, Rt, ReH/ReL, n brauchen Dehnung und Spannung und
+    eine Einteilung elastisch/plastisch; Z und A(Lu) brauchen die Masse der gebrochenen Probe bzw. die Länge danach."""
+    out: dict = {}
+    measured = cfg.displacement_source == "probe"
+    app = "" if measured else " (scheinbar: Weg nicht an der Probe gemessen)"
+    if a0 and strain is not None and e_mod and ep_on and not progressive:
+        off = (cfg.rp_offset_pct or 0.2) / 100.0
+        rp = iso.rp_offset(strain, y, e_mod, off, imax)
+        if rp is not None:
+            rp["uhrzeit"] = timestamps[rp["idx"]].strftime("%H:%M:%S")
+            rp["apparent"] = not measured
+            rp["pct"] = off * 100.0
+        kv["Rp02"] = rp
+        if rp is None:
+            _warn(warnings, "6.1", f"Keine Dehngrenze Rp{fmt(off * 100, 1)}: die Kurve schneidet die Parallele zum elastischen "
+                                   "Teil vor der Höchstkraft nicht." + app, "info")
+        elif not measured:
+            _warn(warnings, "6.1", f"Rp{fmt(off * 100, 1)} ist scheinbar: die Dehnung stammt nicht aus einer Messung an der "
+                                   "Probe (Nachgiebigkeit des Aufbaus, Anfahrbereich).", "info")
+        tt = (cfg.rt_strain_pct or 0.5) / 100.0
+        rt = iso.rt_total(strain, y, tt, imax)
+        if rt is not None:
+            rt["apparent"] = not measured
+        kv["Rt05"] = rt
+        yp = iso.yield_point(y, fit.hi, imax, max(fit.max_dev, resolution))
+        kv["ReH_ReL"] = yp
+        # Wahre Kurve bis zur Höchstkraft und n
+        sig_t, eps_t = iso.true_curve(strain, y, imax)
+        out["_true"] = {"stress": sig_t, "strain": eps_t}
+        kv["true_max"] = {"stress": float(sig_t[-1]), "strain": float(eps_t[-1])}
+        ag_pl = float((eps_t - sig_t / e_mod)[-1] * 100.0)           # wahre plastische Dehnung bei Höchstkraft
+        lo = cfg.n_lo_pct if cfg.n_lo_pct is not None else 5.0
+        hi = cfg.n_hi_pct if cfg.n_hi_pct is not None else ag_pl
+        nv = iso.n_value(strain, y, e_mod, imax, lo, hi)
+        kv["n_value"] = nv
+        if nv is None and cfg.n_lo_pct is not None:
+            _warn(warnings, "6.2", "n: im gewählten Bereich der wahren plastischen Dehnung liegen weniger als 5 Punkte.", "info")
+    else:
+        for k in ("Rp02", "Rt05", "ReH_ReL", "n_value", "true_max"):
+            kv[k] = None
+    # Z und A aus den Massen nach dem Bruch
+    su = iso.final_area(cfg.section, cfg.final_width_mm, cfg.final_thickness_mm, cfg.final_diameter_mm, cfg.su_mm2)
+    kv["Su_mm2"] = su
+    kv["Z_pct"] = iso.reduction_of_area(a0, su) if a0 else None
+    kv["A_lu_pct"] = iso.elongation_after_fracture(l0, cfg.lu_mm)
+    # r-Wert: nur mit eingegebenen Massen nach dem Versuch an einer Flachprobe (kv bekommt den Schlüssel sonst nicht)
+    if cfg.section == "rechteckig" and cfg.r_width_mm:
+        rv = iso.plastic_strain_ratio(cfg.width_mm, l0, cfg.r_width_mm, cfg.r_length_mm, cfg.thickness_mm, cfg.r_thickness_mm)
+        if rv is None:
+            _warn(warnings, "6.3", "r-Wert nicht bestimmt: es braucht die Ausgangsbreite, die Breite nach dem Versuch und entweder die "
+                                   "Messlänge vor und nach dem Versuch oder die Dicke vor und nach dem Versuch; die Dickendehnung darf nicht null sein.", "info")
+        else:
+            kv["r_value"] = rv
+            if rv["r"] <= 0:
+                _warn(warnings, "6.3", "r-Wert nicht positiv: Breite und Messlänge nach dem Versuch prüfen.", "info")
+            ag = kv.get("Ag_pct")
+            if rv.get("elong_pct") is not None and ag is not None and rv["elong_pct"] > ag + 0.5:
+                _warn(warnings, "6.3", f"r-Wert: die Dehnung bei der Messung ({fmt(rv['elong_pct'], 1, '%')}) liegt über der "
+                                       f"Gleichmassdehnung Ag ({fmt(ag, 1, '%')}); der r-Wert gilt nur im Bereich der gleichmässigen Dehnung.", "info")
+    return out
+
+
+def _range_window(y: np.ndarray, end: int, lo: float, hi: float) -> tuple[int, int] | None:
+    """Zusammenhängendes Fenster der ersten Belastung (bis Index `end`), in dem lo <= y <= hi; None unter 3 Punkten."""
+    stop = min(end, len(y))
+    start = next((i for i in range(stop) if y[i] >= lo), None)
+    if start is None:
+        return None
+    last = start
+    for i in range(start, stop):
+        if y[i] > hi:
+            break
+        last = i
+    return (start, last) if last - start >= 2 else None
+
+
+def _measured_ext_mm(f: FlpsFile, prep, n: int):
+    """Verlängerung in mm (Vorzeichen so, dass Zug positiv ist) im aktiven Abschnitt, wenn ein Datensatz sie enthält."""
+    o = getattr(f, "origin", None) or {}
+    if not ((o.get("roles") or {}).get("ext") and f.displacement_unit_code == 4):
+        return None
+    sg = float((o.get("geometry") or {}).get("ext_sign") or 1.0)
+    return sg * np.asarray(prep.displacement[:n], dtype=float) / 1000.0
+
+
 def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) -> Result:
     cfg = cfg or Config()
     if alloy_list is None:
@@ -428,7 +661,25 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
     warnings: list[dict] = []
     _fix_dataset_geometry(f, cfg, warnings)
 
-    prep = prepare(f, cfg.break_upper, cfg.break_lower)
+    ops = ops_state(cfg)
+    s_trim = ops["trim_start"] or 0
+    prep = prepare(f, cfg.break_upper, cfg.break_lower,
+                   fall_frac=cfg.break_fall_pct / 100.0 if cfg.break_fall_pct else None,
+                   break_at=None if ops["break"] is None else ops["break"] - s_trim,
+                   start=s_trim, end=ops["trim_end"])
+    if prep.n_dropped:
+        _warn(warnings, "8.1", f"{prep.n_dropped} Messpunkt(e) mit ungültigem Kraftwert (keine Zahl) entfernt.")
+    if prep.n_backwards:
+        _warn(warnings, "8.2", f"Die Zeitstempel laufen {prep.n_backwards}-mal rückwärts (Uhrumstellung oder zusammengesetzte "
+                               "Datei): Steigungsfenster, Dehnung und Zeiten sind dann nicht verlässlich.")
+    if prep.break_mode == "manual":
+        _warn(warnings, "4.6", "Bruchpunkt von Hand gesetzt (Protokoll).", "info")
+    elif prep.break_mode == "fall":
+        _warn(warnings, "4.6", f"Bruch beim ersten Punkt unter {fmt(cfg.break_fall_pct, 0, '%')} von Fmax "
+                               "(Abschaltschwelle der Maschine), der Bruchpunkt ist der Vorgänger.", "info")
+    if prep.offset or ops["trim_end"] is not None:
+        _warn(warnings, "8.3", f"Zuschnitt: Punkte {prep.offset} bis {prep.offset + prep.n_total - 1 + prep.n_dropped} der Datei "
+                               "werden ausgewertet (Protokoll).", "info")
     n = prep.n_active
     t = prep.t_fine[:n] - prep.t_fine[0]
     force = prep.force_abs[:n]
@@ -462,7 +713,30 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
     pk_idx = peaks_mod.detect(y, peaks_mod.threshold(ymax, resolution, frac)[0])
     search_end = pk_idx[0][0] + 1 if len(pk_idx) >= 2 else n
     center = int(np.argmax(slope[:max(1, search_end)]))
-    fit = grow_fit_window(t, y, center, tol, cfg.fit_start_points, search_end - 1 if len(pk_idx) >= 2 else None)
+    manual_fit = None
+    if ops["fit"] is not None:
+        lo_f, hi_f = ops["fit"][0] - prep.offset, ops["fit"][1] - prep.offset
+        if 0 <= lo_f < hi_f < n and hi_f - lo_f >= 2:
+            manual_fit = (lo_f, hi_f)
+        else:
+            _warn(warnings, "4.2", "Das von Hand gesetzte Fitfenster liegt nicht im ausgewerteten Verlauf (mindestens "
+                                   "3 Punkte) und wird ignoriert.")
+    rng = None
+    if manual_fit is None and cfg.modulus_method == "stress":
+        lo_p, hi_p = (cfg.modulus_lo or 10.0) / 100.0, (cfg.modulus_hi or 40.0) / 100.0
+        rng = _range_window(y, search_end, lo_p * ymax, hi_p * ymax)
+        if rng is None:
+            _warn(warnings, "4.2", "Der Spannungsbereich für den Modul liefert weniger als 3 Punkte; es gilt das steilste Fenster.")
+    if manual_fit is not None:
+        fit = line_fit(t, y, *manual_fit)
+        _warn(warnings, "4.2", f"Fitfenster von Hand gesetzt: Punkte {manual_fit[0] + prep.offset} bis "
+                               f"{manual_fit[1] + prep.offset} (Protokoll).", "info")
+    elif rng is not None:
+        fit = line_fit(t, y, *rng)
+        _warn(warnings, "4.2", f"Modul aus dem Spannungsbereich {fmt(lo_p * 100, 0)} bis {fmt(hi_p * 100, 0, '%')} von Rm "
+                               "(statt des steilsten Fensters).", "info")
+    else:
+        fit = grow_fit_window(t, y, center, tol, cfg.fit_start_points, search_end - 1 if len(pk_idx) >= 2 else None)
 
     # 4.3
     if fit.k > 0:
@@ -471,6 +745,50 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
         t0 = float(t[0]) if len(t) else 0.0
         _warn(warnings, "4.3", "Kein steigender linearer Abschnitt gefunden: der Fusspunkt t0 ist der erste Messpunkt, "
                                "Modul und Dehnungen sind nicht aussagekräftig.")
+
+    # Dehnung (2.5), Nachgiebigkeit, Modul
+    ext_mm = _measured_ext_mm(f, prep, n)
+    from_channel = bool(l0 and ext_mm is not None and (getattr(f, "origin", None) or {}).get("time_from") == "elongation")
+    comp = (cfg.compliance_mm_kn / 1000.0) if (cfg.compliance_mm_kn and cfg.compliance_mm_kn > 0) else None   # mm je N
+
+    def _strain(t0_):
+        if not (v and l0):
+            return None
+        if from_channel:
+            # Datensatz mit gemessenem Weg: die Dehnung kommt aus dem Kanal, nicht aus der aus dem Weg gebauten Zeit
+            # (diese ist nur eine streng steigende Hilfsachse). Nullpunkt: Wert der Verlängerung am Fusspunkt t0.
+            e = (ext_mm - float(np.interp(t0_, t, ext_mm))) / l0
+        else:
+            e = (t - t0_) * v / l0
+        if comp:                       # Nachgiebigkeit des Aufbaus: Verlängerung − F · C
+            e = e - force * comp / l0
+        return e
+
+    strain = _strain(t0)
+    if cfg.modulus_method == "strain" and manual_fit is None and strain is not None:
+        # Modul aus einem Dehnungsbereich (Sehne): erst Dehnung mit dem Fusspunkt des steilsten Fensters, dann neues Fenster
+        lo_e, hi_e = (cfg.modulus_lo if cfg.modulus_lo is not None else 0.05) / 100.0, \
+                     (cfg.modulus_hi if cfg.modulus_hi is not None else 0.25) / 100.0
+        w = _range_window(strain, search_end, lo_e, hi_e)
+        if w is not None:
+            fit = line_fit(t, y, *w)
+            if fit.k > 0:
+                t0 = -fit.q / fit.k
+                strain = _strain(t0)
+            _warn(warnings, "4.2", f"Modul aus dem Dehnungsbereich {fmt(lo_e * 100, 2)} bis {fmt(hi_e * 100, 2, '%')} "
+                                   "(Sehne, statt des steilsten Fensters).", "info")
+        else:
+            _warn(warnings, "4.2", "Der Dehnungsbereich für den Modul liefert weniger als 3 Punkte; es gilt das steilste Fenster.")
+    # Modul in der Dehnung: Steigung von y über der Dehnung im Fitfenster (bei Zeitdehnung ohne Korrektur = k·L0/v)
+    e_mod = None
+    if strain is not None and fit.k > 0:
+        if from_channel or comp:
+            xs, ys_ = strain[fit.lo:fit.hi + 1], y[fit.lo:fit.hi + 1]
+            e_mod = float(np.polyfit(xs, ys_, 1)[0]) if np.ptp(xs) > 0 else None
+            if e_mod is not None and e_mod <= 0:
+                e_mod = None
+        else:
+            e_mod = fit.k * l0 / v
 
     # 4.5
 
@@ -514,13 +832,12 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
         phases[drop_idx] = 4
 
     # Dehnung (2.5)
-    strain = (t - t0) * v / l0 if (v and l0) else None
-
     # 4.7 Abgeleitete Kennwerte
     kv: dict = {}
     kv["n_total"] = prep.n_total
     kv["n_active"] = n
     kv["n_cut"] = prep.n_cut
+    kv["trim_offset"] = prep.offset            # Zahl der vorn abgeschnittenen Punkte (Indizes der Seite zählen ab dem Zuschnitt)
     kv["rate_hz"] = prep.rate_hz
     kv["dt_s"] = prep.dt
     kv["test_type"] = prep.test_type
@@ -575,7 +892,7 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
         # m_E ist die Steigung des linearen Abschnitts in derselben Dehnung (dy/dε = k·L0/v), also dieselbe
         # Nachgiebigkeit wie in der gemessenen Dehnung.
         # Ohne Einteilung elastisch/plastisch gibt es keinen elastischen Anteil abzuziehen: Ag und A entfallen.
-        m_e = fit.k * l0 / v if (fit.k > 0 and ep_on) else None
+        m_e = e_mod if (fit.k > 0 and ep_on) else None
         agt = float(strain[imax] * 100)
         at = float(strain[break_idx] * 100) if break_idx is not None else None
         kv["strain_max_pct"] = agt                 # alter Schlüssel, = Agt
@@ -584,14 +901,21 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
         kv["At_pct"] = at
         kv["Ag_pct"] = agt - 100.0 * ymax / m_e if m_e else None
         kv["A_pct"] = (at - 100.0 * float(y[break_idx]) / m_e) if (m_e and at is not None) else None
-        kv["E_fit"] = fit.k * l0 / v if fit.k > 0 else None                         # MPa (Spannung) bzw. N (Kraft) je Dehnung 1
+        kv["E_fit"] = e_mod                         # MPa (Spannung) bzw. N (Kraft) je Dehnung 1
+        kv["strain_from"] = "channel" if from_channel else "time"
+        if comp:
+            kv["compliance_mm_kn"] = cfg.compliance_mm_kn
 
     # 4.8 scheinbarer Modul
     e_schein = None
-    if v and l0 and a0:
-        k_n = fit.k * a0 if a0 else fit.k
-        e_schein = k_n * (1.0 / v) * (l0 / a0) / 1000.0
+    if v and l0 and a0 and e_mod:
+        e_schein = e_mod / 1000.0
     kv["E_schein_GPa"] = e_schein
+
+    # ISO 6892-1: Rp, Rt, ReH/ReL, Z, A(Lu), wahre Kurve, n (nur mit Dehnung und Spannung, nicht bei fortschreitendem Versagen)
+    res_iso = _iso_values(cfg, kv, t, y, force, strain, e_mod, fit, imax, a0, l0, resolution, ep_on, progressive, warnings,
+                          prep.timestamps)
+    true_c = res_iso.pop("_true", None)
 
     # 5.4 Vergleich innerhalb der Vergleichsgruppe
     reference = alloys_mod.find(alloy_list, cfg.material_ref)
@@ -601,8 +925,9 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
     ref_cmp = None
     if a0:
         ys = kv["yield"]["y"] if kv["yield"] else None
-        comparison = alloys_mod.compare(ymax, ys, float(force[imax]), group_list, group)
-        ref_cmp = alloys_mod.reference_comparison(ymax, ys, e_schein, reference)
+        rp_like = (kv.get("Rp02") or {}).get("y") if (cfg.displacement_source == "probe" and (cfg.rp_offset_pct or 0.2) == 0.2) else None
+        comparison = alloys_mod.compare(ymax, ys, float(force[imax]), group_list, group, rp02=rp_like)
+        ref_cmp = alloys_mod.reference_comparison(ymax, ys, e_schein, reference, rp02=rp_like)
     if reference is not None and not a0:
         ref_cmp = alloys_mod.reference_comparison(None, None, None, reference)
         # Rueckrechnung: Flaeche, bei der Fmax genau dem Rm des Referenzwerkstoffs entspraeche
@@ -689,7 +1014,7 @@ def run(f: FlpsFile, cfg: Config | None = None, alloy_list: list | None = None) 
         t=t, y=y, force=force, slope=slope, window_points=wp, fit=fit, t0=t0, strain=strain,
         yield_idx=yield_idx, yield_table=yield_table, imax=imax, break_idx=break_idx, drop_idx=drop_idx,
         phases=phases, kv=kv, warnings=warnings, comparison=comparison, e_schein_gpa=e_schein,
-        alloys=group_list, all_alloys=alloy_list, reference=reference, ref_cmp=ref_cmp, group=group,
+        alloys=group_list, all_alloys=alloy_list, reference=reference, ref_cmp=ref_cmp, group=group, true=true_c,
     )
     kv["phases"] = res.phase_bounds()
     # 4.9 Lastspitzen (fortschreitendes Versagen)
@@ -770,6 +1095,20 @@ def equation_variables(r: "Result") -> dict:
     put("hold", kv["hold"]["dauer"], "s", "Haltezeit über der Halteschwelle (zusammenhängend um das Maximum)")
     put("ratio", kv.get("ratio"), "", "Verhältnis Maximum/Fliessbeginn (Schwelle, keine Rp0,2)")
     put("E", r.e_schein_gpa, "GPa", "Elastizitätsmodul (scheinbar)")
+    app = "" if r.config.displacement_source == "probe" else " (scheinbar)"
+    if kv.get("Rp02"):
+        put("Rp02", kv["Rp02"]["y"], "MPa", "Dehngrenze Rp" + app)
+    if kv.get("Rt05"):
+        put("Rt05", kv["Rt05"]["y"], "MPa", "Rt bei Gesamtdehnung" + app)
+    if kv.get("ReH_ReL"):
+        put("ReH", kv["ReH_ReL"]["ReH"], "MPa", "Obere Streckgrenze" + app)
+        put("ReL", kv["ReH_ReL"]["ReL"], "MPa", "Untere Streckgrenze" + app)
+    put("Z", kv.get("Z_pct"), "%", "Brucheinschnürung Z")
+    put("A_lu", kv.get("A_lu_pct"), "%", "Bruchdehnung aus Lu")
+    if kv.get("r_value"):
+        put("r_val", kv["r_value"]["r"], "", "r-Wert (plastisches Dehnungsverhältnis)")
+    if kv.get("n_value"):
+        put("n_hard", kv["n_value"]["n"], "", "Verfestigungsexponent n" + app)
     put("A0", r.a0, "mm²", "Ausgangsquerschnitt")
     put("L0", r.l0, "mm", "Messlänge")
     put("v", r.config.speed_mm_min, "mm/min", "Prüfgeschwindigkeit")
@@ -821,7 +1160,8 @@ def measured_elongation_mm(r: "Result") -> np.ndarray | None:
     o = r.device.get("origin") or {}
     if not ((o.get("roles") or {}).get("ext") and r.device.get("displacement_unit_code") == 4):
         return None
-    return np.asarray(r.prep.displacement[:len(r.t)], dtype=float) / 1000.0
+    sg = float((o.get("geometry") or {}).get("ext_sign") or 1.0)
+    return sg * np.asarray(r.prep.displacement[:len(r.t)], dtype=float) / 1000.0
 
 
 def work_to_break(r: "Result") -> tuple[float, str] | None:
@@ -883,17 +1223,36 @@ def material_label(r: Result) -> str:
     return ""
 
 
-def specimen_label(r: Result) -> str:
+def device_label(r: Result, sep: str = ", ") -> str:
+    """Gerät für die Ausgaben: das auf der Seite gewählte (ohne Seriennummer), sonst die Angabe aus der Datei."""
+    d = r.device
+    if d.get("chosen"):
+        import labdevice
+        return labdevice.sentence(d["chosen"], "de", tex=False)
+    return f"{d['model']}{sep}SN {d['serial']}"
+
+
+def specimen_label(r: Result, lang: str = "de") -> str:
     c = r.config
+    en = lang == "en"
+
+    def mm(v):                                    # decimal point in English
+        s = fmt(v, 2, "mm")
+        return s.replace(",", ".") if en else s
     if c.specimen_mode == "manuell" or c.shape == MANUAL_SHAPE:
-        base = "Manuell"
+        base = "Manual" if en else "Manuell"
     else:
         base = c.shape
     if c.section == "rund":
-        return f"{base}, rund d = {fmt(c.diameter_mm, 2, 'mm')}"
+        return f"{base}, {'round' if en else 'rund'} d = {mm(c.diameter_mm)}"
     if c.section == "rohr":
-        return f"{base}, Rohr D = {fmt(c.outer_d_mm, 2, 'mm')}, t = {fmt(c.wall_mm, 2, 'mm')}"
-    return f"{base}, b = {fmt(c.width_mm, 2, 'mm')}, Dicke {fmt(c.thickness_mm, 2, 'mm')}"
+        return f"{base}, {'tube' if en else 'Rohr'} D = {mm(c.outer_d_mm)}, t = {mm(c.wall_mm)}"
+    parts = []                                    # a shape given only by its cross-section has neither width nor thickness
+    if c.width_mm:
+        parts.append(f"b = {mm(c.width_mm)}")
+    if c.thickness_mm:
+        parts.append(f"{'thickness' if en else 'Dicke'} {mm(c.thickness_mm)}")
+    return base + (", " + ", ".join(parts) if parts else "")
 
 
 def _clean(o):
@@ -912,7 +1271,7 @@ def _clean(o):
     return o
 
 
-def result_to_dict(r: Result, include_series: bool = True) -> dict:
+def result_to_dict(r: Result, include_series: bool = True, lang: str = "de") -> dict:
     d = {
         "source": r.source, "name": r.name, "config": r.config.to_dict(), "device": r.device,
         "mode": r.mode, "unit": r.unit, "a0": r.a0, "a0_source": r.config.area_source(), "l0": r.l0,
@@ -934,4 +1293,27 @@ def result_to_dict(r: Result, include_series: bool = True) -> dict:
             "phase": r.phases[:len(r.t)],
             "line": r.fit.k * r.t + r.fit.q,
         }
-    return _clean(d)
+        if r.true:                                     # wahre Spannung und Dehnung bis zur Höchstkraft
+            d["series"]["true_stress"] = r.true["stress"]
+            d["series"]["true_strain"] = r.true["strain"]
+    d = _clean(d)
+    if lang == "en":                                   # Hinweise und feste Texte der Seite auf Englisch (Kopie, r bleibt deutsch)
+        from .warn_en import translate as tx
+        for w in d["warnings"]:
+            w["text"] = tx(w["text"], "en")
+        c = d.get("comparison")
+        if c:
+            for k in ("criterion", "ratio_basis", "hinweis"):
+                c[k] = tx(c.get(k), "en")
+        ref = d.get("reference")
+        if ref and ref.get("d_rp_basis"):
+            ref["d_rp_basis"] = tx(ref["d_rp_basis"], "en")
+        d["kv"]["break_duration_text"] = tx(d["kv"].get("break_duration_text"), "en")
+        d["a0_source"] = tx(d.get("a0_source"), "en")
+        from .warn_en import translate_label as tl
+        for v in d.get("variables") or []:
+            v["label"] = tl(v.get("label"), "en")
+        fit = ((d["kv"].get("peaks") or {}).get("fit") or {})
+        if fit.get("reason"):
+            fit["reason"] = tx(fit["reason"], "en")
+    return d

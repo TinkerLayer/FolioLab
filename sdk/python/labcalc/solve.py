@@ -44,6 +44,9 @@ def free_names(node, ctx) -> list:
     out = []
 
     def walk(n, bound):
+        if isinstance(n, ast.BinOp) and E.is_transpose(n, ctx):      # A^T: T ist hier kein Name
+            walk(n.left, bound)
+            return
         if isinstance(n, ast.Name):
             k = n.id
             if (k not in bound and k not in ctx.names and k not in U.CONSTANTS and k not in _FIXED
@@ -52,7 +55,8 @@ def free_names(node, ctx) -> list:
             return
         if isinstance(n, ast.Call):
             fn = n.func.id if isinstance(n.func, ast.Name) else None
-            if fn in E.SPECIAL and fn not in ("if", "if_") and len(n.args) >= 2 and isinstance(n.args[1], ast.Name):
+            indefinite = fn == "integral" and len(n.args) < 3     # ohne Grenzen bleibt x eine echte Variable
+            if fn in E.SPECIAL and fn not in ("if", "if_") and not indefinite and len(n.args) >= 2 and isinstance(n.args[1], ast.Name):
                 walk(n.args[0], bound | {n.args[1].id})
                 for a in n.args[2:]:
                     walk(a, bound)

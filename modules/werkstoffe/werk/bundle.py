@@ -8,19 +8,14 @@ from __future__ import annotations
 
 import math
 import re
-import sys
-from pathlib import Path
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
+import labcite
+from labbundle import _UNI, Bundle, booktabs, num, slugify, step_tag, tex_escape
 
-import labcite  # noqa: E402
-from labbundle import _UNI, Bundle, booktabs, num, slugify, step_tag, tex_escape  # noqa: E402
-
-from . import charts as CH  # noqa: E402
-from . import refs as RF  # noqa: E402
-from . import tools as T  # noqa: E402
+from . import charts as CH
+from . import laminate as LMN
+from . import refs as RF
+from . import tools as T
 
 _EXTRA = {"ε̇": r"$\dot\varepsilon$", "η": r"$\eta$", "κ": r"$\kappa$", "½": r"$\frac{1}{2}$", "⅓": r"$\frac{1}{3}$",
           "⅔": r"$\frac{2}{3}$", "ϑ": r"$\vartheta$", "Θ": r"$\Theta$", "′": "'", "″": r"\ensuremath{^{\prime\prime}}", "⁄": "/", "Å": r"\AA{}", "≠": r"$\neq$",
@@ -117,6 +112,19 @@ def used_items(sections: list[dict]) -> list[str]:
     return out
 
 
+def decimal_ticks(fig, lang: str) -> None:
+    """Tick labels of the linear axes with the decimal mark of the report language (comma in German) and a true minus.
+    Log axes and axes with their own labels (categories, text) keep their formatter."""
+    from matplotlib.ticker import ScalarFormatter
+
+    import labstyle
+    for ax in fig.axes:
+        x = ax.get_xscale() == "linear" and isinstance(ax.xaxis.get_major_formatter(), ScalarFormatter)
+        y = ax.get_yscale() == "linear" and isinstance(ax.yaxis.get_major_formatter(), ScalarFormatter)
+        if x or y:
+            labstyle.comma_ticks(ax, lang, x=x, y=y)
+
+
 class Sec:
     """Sammelt, was ein Abschnitt schreibt."""
 
@@ -160,15 +168,42 @@ class Sec:
             self.own.append(key)
         return key
 
+    def own_cite_rec(self, name: str, rec) -> str:
+        """Structured source record of an own library entry as a literature entry; the key, empty without a usable record."""
+        if not rec or not isinstance(rec, dict) or labcite.errors(rec) or not self.inc.get("citations", True):
+            return ""
+        key = "own-" + slugify(name, 30)
+        if key not in self.own:
+            n0 = len(self.b.bib)
+            labcite.to_bib(self.b, key, rec)
+            _sortkey(self.b, n0, name[:40])
+            self.own.append(key)
+        return key
+
     def c(self, keys) -> str:
         k = self.cite(keys)
         return f"~\\cite{{{','.join(k)}}}" if k else ""
 
     def fig(self, f, id, caption, cites=None, width="0.8"):
         if self.inc.get("figures", True):
+            decimal_ticks(f, self.lang)
             self.b.add_figure(f, self.id(id), caption, width=width, dpi=150, cites=self.cite(cites or []), steps=[self.pid])
         else:
             CH.close(f)
+
+    def warn(self, msg: str, where: str = ""):
+        """Was im Bericht fehlt oder zweifelhaft ist, steht in ``bundle["warnings"]`` und auf stderr (nie stumm)."""
+        self.b.warn(msg, where=where or self.pid)
+
+    def try_fig(self, draw, id, caption, cites=None, width="0.8") -> bool:
+        """Abbildung, die scheitern darf: ``draw()`` liefert die Figur; ein Fehler wird als Warnung gemeldet."""
+        try:
+            f = draw()
+        except Exception as e:  # noqa: BLE001 - jeder Fehler wird gemeldet, nicht verschluckt
+            self.warn(f"Abbildung „{id}“ nicht gezeichnet / figure not drawn: {type(e).__name__}: {e}")
+            return False
+        self.fig(f, id, caption, cites=cites, width=width)
+        return True
 
     def table(self, id, head, rows, align, caption, cites=None, notes="", small=False):
         if self.inc.get("tables", True) and rows:
@@ -219,10 +254,6 @@ def _file_cite(s: Sec, it: dict) -> str:
                          howpublished=s.L("Messdatei", "Data file"))
         _sortkey(s.b, n0, it["name"])
     return f"~\\cite{{{key}}}"
-
-
-def _src_keys(res) -> list[str]:
-    return [r["key"] for r in (res.get("refs") or [])]
 
 
 def _unchecked(s: Sec, res) -> str:
@@ -381,15 +412,12 @@ def w_kristall(s: Sec, res: dict, req: dict):
     pc = _phase_cite(s, res)
     s.cite(pc)
     name = res["name"]
+    lam_de = f"{lam:.5f}".replace(".", ",")                                  # decimal comma in the German caption
     s.fig(CH.fig_lines(res, s.lang), "linien",
-          tx(s.L(f"Berechnetes Pulverdiagramm von {name} (λ = {lam:.5f} Å, Linien und Profil, Pseudo-Voigt).",
+          tx(s.L(f"Berechnetes Pulverdiagramm von {name} (λ = {lam_de} Å, Linien und Profil, Pseudo-Voigt).",
                  f"Computed powder pattern of {name} (λ = {lam:.5f} Å, lines and profile, pseudo-Voigt).")),
           cites=["cullity", "itc_c"] + pc)
-    try:
-        f = CH.fig_cell(res, s.lang)
-        s.fig(f, "zelle", tx(s.L(f"Elementarzelle von {name}.", f"Unit cell of {name}.")), cites=pc, width="0.5")
-    except Exception:  # noqa: BLE001 - 3D-Bild ist Beigabe
-        pass
+    s.try_fig(lambda: CH.fig_cell(res, s.lang), "zelle", tx(s.L(f"Elementarzelle von {name}.", f"Unit cell of {name}.")), cites=pc, width="0.5")
     L = res["lines"][:30]
     s.table("linien", ["hkl", "d [Å]", "2θ [°]", "m", "I_rel [%]"],
             [[tx(x["hkl"]), num(x["d"], 4, s.lang), num(x["tth"], 3, s.lang), str(x["m"]), num(x["Irel"], 1, s.lang)] for x in L],
@@ -398,8 +426,9 @@ def w_kristall(s: Sec, res: dict, req: dict):
     va = s.val("a", "a", c["a"], 4, "Å")
     vv = s.val("V", s.L("Zellvolumen", "Cell volume"), c["V"], 2, "Å³")
     vr = s.val("rho", s.L("Röntgendichte", "X-ray density"), res.get("rho"), 3, "g/cm³")
-    s.r.append(s.L(f"{tx(name)} ({tx(res['spacegroup'])}): a = {va}, Zellvolumen {vv}" + (f", Röntgendichte {vr}." if vr else "."),
-                   f"{tx(name)} ({tx(res['spacegroup'])}): a = {va}, cell volume {vv}" + (f", X-ray density {vr}." if vr else ".")))
+    sg = f" ({tx(res['spacegroup'])})" if res.get("spacegroup") else ""        # an own cell has no space group
+    s.r.append(s.L(f"{tx(name)}{sg}: a = {va}, Zellvolumen {vv}" + (f", Röntgendichte {vr}." if vr else "."),
+                   f"{tx(name)}{sg}: a = {va}, cell volume {vv}" + (f", X-ray density {vr}." if vr else ".")))
     s.m.append(s.L("Reflexlagen aus der Bragg-Gleichung mit dem metrischen Tensor der Zelle; Intensitäten "
                    "$I = m\\,|F_{hkl}|^2\\,LP$ mit dem Strukturfaktor aus den Atomlagen (Symmetrie und Zentrierung "
                    f"ausgeschrieben), Atomformfaktoren nach Cromer und Mann{s.c('itc_c')}, isotropem Debye-Waller-Faktor "
@@ -520,12 +549,8 @@ def w_struktur(s: Sec, res: dict, req: dict):
     shown = str(req.get("show") or "")
     panels = sorted(res.get("panels") or [], key=lambda p: p["id"] != shown)
     for p in panels:
-        try:
-            f = CH.fig_panel(p, lang)
-        except Exception:  # noqa: BLE001 - eine Ansicht darf den Bericht nicht verhindern
-            continue
-        s.fig(f, "a-" + re.sub(r"[^a-z0-9]+", "-", p["id"].lower()).strip("-"), _panel_caption(s, p, name, at),
-              cites=_panel_cites(p) or keys[:3], width="0.85" if p.get("kind") == "sketch" else "0.75")
+        s.try_fig(lambda p=p: CH.fig_panel(p, lang), "a-" + re.sub(r"[^a-z0-9]+", "-", p["id"].lower()).strip("-"),
+                  _panel_caption(s, p, name, at), cites=_panel_cites(p) or keys[:3], width="0.85" if p.get("kind") == "sketch" else "0.75")
     cells = [p for p in panels if p.get("phase")]
     if cells:
         rows = []
@@ -534,7 +559,7 @@ def w_struktur(s: Sec, res: dict, req: dict):
             c = ph.get("cell") or {}
             rows.append([tx(ph.get("name") or ""), tx(ph.get("formula") or ""), tx(ph.get("spacegroup") or "–"),
                          ", ".join(num(c[k], 3, lang) for k in ("a", "b", "c") if c.get(k)) or "–",
-                         tx(f"COD {ph['cod']}" if ph.get("cod") else s.L("Literatur", "literature") if ph.get("art") == "lit" else s.L("eingebaut", "built-in"))])
+                         tx(f"COD {ph['cod']}" if ph.get("cod") else s.L("Literatur", "literature") if ph.get("art") == "lit" else s.L("eigene", "own") if ph.get("art") == "own" else s.L("eingebaut", "built-in"))])
         s.table("phasen", [s.L("Phase", "Phase"), s.L("Formel", "Formula"), s.L("Raumgruppe", "Space group"), "a, b, c [Å]", s.L("Daten", "Data")],
                 rows, "lllll", tx(s.L(f"Phasen und Elementarzellen von {name} {at}.", f"Phases and unit cells of {name} {at}.")),
                 cites=[k for p in cells for k in _panel_cites(p)])
@@ -734,8 +759,8 @@ def w_xrd(s: Sec, res: dict, req: dict):
         try:
             ph = s.ctx.phase(st["id"])
             pcs += _phase_cite(s, {"q": ph.get("q"), "source": ph.get("source"), "name": ph.get("name"), "id": ph["id"]})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001 - ohne Phase fehlt die Quelle der Linien: das steht in den Warnungen
+            s.warn(f"Quelle der Vergleichsphase „{st.get('id')}“ nicht aufgelöst, Linien ohne Quellenangabe / source of reference phase not resolved: {type(e).__name__}: {e}")
     s.fig(CH.fig_xrd(res, s.lang), "diagramm",
           tx(s.L(f"Diffraktogramm {name} mit Untergrund und gefundenen Reflexen"
                  + (" sowie berechneten Linien der Vergleichsphasen." if sticks else "."),
@@ -816,7 +841,8 @@ def w_xrd(s: Sec, res: dict, req: dict):
         def _pn(pid, fallback):
             try:
                 return pname(s.ctx.phase(pid), s.lang)
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
+                s.warn(f"Phasenname „{pid}“ nicht aufgelöst / phase name not resolved: {type(e).__name__}: {e}")
                 return fallback
         rows = [[str(i + 1), tx(_pn(r["id"], r["name"])), num(r["score"], 1, s.lang), num(100 * r["coverage"], 0, s.lang),
                  num(100 * r["explained"], 0, s.lang), num(r["shift"], 3, s.lang)] for i, r in enumerate(sr[:8])]
@@ -909,14 +935,11 @@ def w_phasen(s: Sec, res: dict, req: dict):
             s.r.append(tx(lv["note"]))
     mic = res.get("micro")
     if mic and lv:
-        try:
-            p = {"kind": "sketch", "id": "gefuege", "title": mic.get("name") or "", "sketch": mic["sketch"]}
-            s.fig(CH.fig_panel(p, s.lang), "gefuege-punkt",
+        p = {"kind": "sketch", "id": "gefuege", "title": mic.get("name") or "", "sketch": mic.get("sketch")}
+        s.try_fig(lambda: CH.fig_panel(p, s.lang), "gefuege-punkt",
                   tx(s.L(f"Gefüge bei {lv['T']:g} °C und x = {lv['x']:g} nach langsamer Abkühlung (Skizze, schematisch). {mic.get('caption', '')}",
                          f"Microstructure at {lv['T']:g} °C and x = {lv['x']:g} after slow cooling (sketch, schematic). {mic.get('caption', '')}")),
                   cites=list(mic.get("refs") or [])[:4], width="0.75")
-        except Exception:  # noqa: BLE001 - die Skizze darf den Bericht nicht verhindern
-            pass
     for k, cst in enumerate(res.get("constituents") or []):
         rows = [[tx(pt["name"]), num(100 * pt["frac"], 1, s.lang)] for pt in cst["parts"]]
         s.table(f"gefuege{k + 1}" if k else "gefuege", [s.L("Gefügebestandteil", "Microconstituent"), s.L("Anteil [%]", "Fraction [%]")],
@@ -1005,6 +1028,11 @@ CRIT = {"maxstress": ("Maximalspannung", "Maximum stress"), "tsaihill": ("Tsai-H
 def w_laminat(s: Sec, res: dict, req: dict):
     mat = res.get("material")
     mq = sorted({v["key"] for v in (mat or {}).get("src", {}).values() if v.get("key")})
+    recs = [v["rec"] for v in (mat or {}).get("src", {}).values() if not v.get("key") and v.get("rec")]
+    if recs:                                    # an own ply of the library: its structured source goes into the references
+        k = s.own_cite_rec(str(mat.get("name") or "ply"), recs[0])
+        if k:
+            mq.append(k)
     layup = req.get("layup") or ""
     e = res["eng"]
     rows = [[tx("E_x"), num(e["Ex"], 2, s.lang, "GPa")], [tx("E_y"), num(e["Ey"], 2, s.lang, "GPa")],
@@ -1021,7 +1049,7 @@ def w_laminat(s: Sec, res: dict, req: dict):
         if not f:
             continue
         rows.append([tx(CRIT.get(k, (k, k))[0 if s.de else 1]), num(f["R"], 2, s.lang), str(f["ply"]), num(f["angle"], 0, s.lang),
-                     tx(f.get("mode") or "")])
+                     tx(LMN.mode_name(f.get("mode") or "", s.lang))])
         s.val(f"R-{k}", s.L(f"Reservefaktor {CRIT.get(k, (k,))[0]}", f"Reserve factor {CRIT.get(k, (k, k))[1]}"), f["R"], 2)
     s.table("versagen", [s.L("Kriterium", "Criterion"), "R", s.L("Lage", "Ply"), s.L("Winkel [°]", "Angle [°]"), s.L("Art", "Mode")],
             rows, "lrrrl", tx(s.L("Erstes Lagenversagen: Reservefaktor R (Last mal R bis zum Versagen der ersten Lage).",
@@ -1077,6 +1105,9 @@ def w_ermuedung(s: Sec, res: dict, req: dict):
                            "gleichwertige Wechselamplituden umgerechnet.",
                            f"Mean stresses were converted to equivalent fully reversed amplitudes after {names.get(model, model)}"
                            f"{s.c(['swt1970'] if model == 'swt' else ['dowling'])}."))
+            if res.get("compressive"):
+                s.m.append(s.L("Druckmittelspannungen wurden dabei konservativ nicht angerechnet ($\\sigma_{ar} = \\sigma_a$).",
+                               "Compressive mean stresses were conservatively not credited ($\\sigma_{ar} = \\sigma_a$)."))
         if res.get("S_at_N"):
             vn = s.val("SatN", s.L("Dauerfestigkeit bei N", "Strength at N"), res["S_at_N"], 0, "MPa")
             s.r.append(s.L(f"Bei N = {big(float(req['N_target']), s.lang)} ergibt die Linie {vn}.",
@@ -1110,6 +1141,9 @@ def w_ermuedung(s: Sec, res: dict, req: dict):
         if mi:
             vd = s.val("D", s.L("Schadenssumme", "Damage sum"), mi["D"], 4, text=f"{mi['D']:.4g}")
             s.m.append(s.L(f"Schadenssumme linear nach Palmgren-Miner{s.c('miner1945')}.", f"Damage summed linearly after Palmgren-Miner{s.c('miner1945')}."))
+            if mi.get("compressive") and not res.get("compressive"):
+                s.m.append(s.L("Druckmittelspannungen der Zyklen wurden konservativ nicht angerechnet ($\\sigma_{ar} = \\sigma_a$).",
+                               "Compressive mean stresses of the cycles were conservatively not credited ($\\sigma_{ar} = \\sigma_a$)."))
             s.r.append(s.L(f"Schadenssumme je Durchlauf D = {vd}" + (f", rechnerisch {num(mi['blocks_to_failure'], 0, s.lang)} Durchläufe bis zum Bruch." if mi.get("blocks_to_failure") and mi["blocks_to_failure"] < 1e12 else "."),
                            f"Damage per pass D = {vd}" + (f", i.e. {num(mi['blocks_to_failure'], 0, s.lang)} passes to failure." if mi.get("blocks_to_failure") and mi["blocks_to_failure"] < 1e12 else ".")))
 
@@ -1222,8 +1256,9 @@ def w_haerte(s: Sec, res: dict, req: dict):
             s.r.append(tx(cv.get("note") or ""))
     elif res.get("rule"):
         v = s.val("RmRule", s.L("Zugfestigkeit (Faustregel)", "Tensile strength (rule of thumb)"), res["rule"]["value"], 0, "MPa")
-        s.r.append(s.L(f"Nur als Faustregel für Stahl{s.c('callister')}: $R_m \\approx 3{{,}}3\\cdot HV$ = {v} (keine Umwertung nach Norm).",
-                       f"Only as a rule of thumb for steel{s.c('callister')}: $R_m \\approx 3.3\\cdot HV$ = {v} (not a standard conversion)."))
+        # no citation: the origin of the factor is not confirmed (the page says so as well)
+        s.r.append(s.L(f"Nur als Faustregel für Stahl (Herkunft des Faktors nicht bestätigt): $R_m \\approx 3{{,}}3\\cdot HV$ = {v} (keine Umwertung nach Norm).",
+                       f"Only as a rule of thumb for steel (origin of the factor not confirmed): $R_m \\approx 3.3\\cdot HV$ = {v} (not a standard conversion)."))
     g = res.get("grain")
     if g:
         vg = s.val("G", s.L("Korngrössenkennzahl G", "Grain size number G"), g["G"], 1)
@@ -1341,6 +1376,7 @@ def build(request: dict, ctx: T.Ctx, files: dict[str, bytes]) -> dict:
     title = request.get("title") or ((("Werkstoffe: " if lang == "de" else "Materials: ") + ", ".join(dict.fromkeys(labels))))
     b = Bundle(module="werkstoffe", module_name="Werkstoffe" if lang == "de" else "Materials", title=title, lang=lang,
                slug=request.get("slug") or None, summary=" · ".join(dict.fromkeys(labels)))
+    b.use_device(request.get("device"), cite=inc.get("citations", True))
     count: dict[str, int] = {}
     methods, results, pids = [], [], []
     for x in secs:

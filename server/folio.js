@@ -8,7 +8,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { HttpError, readText } = require('./util');
+const { HttpError, readText, isBundleRel } = require('./util');
 const P = require('./projects');
 const lab = require('./lab');
 const suite = require('./suite');
@@ -135,7 +135,7 @@ async function envPieces(module, env, lang, target) {
     await fsp.mkdir(path.join(dir, 'files'), { recursive: true });
     const texts = {};
     for (const [rel, b64] of Object.entries(fresh.files || {})) {
-      if (!/^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,120}$/.test(rel) || rel.includes('..')) continue;
+      if (!isBundleRel(rel)) continue;
       const abs = path.join(dir, 'files', rel);
       await fsp.mkdir(path.dirname(abs), { recursive: true });
       const buf = Buffer.from(b64, 'base64');
@@ -162,7 +162,7 @@ async function stageBundle(stage) {
 /** A preview or text file of a staged bundle (PNG previews in the dialog). */
 async function stageFile(stage, rel) {
   await stageBundle(stage);
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,120}$/.test(String(rel || '')) || rel.includes('..')) throw new HttpError(400, 'Invalid path');
+  if (!isBundleRel(rel)) throw new HttpError(400, 'Invalid path');
   return path.join(STAGE, stage, 'files', rel);
 }
 
@@ -193,7 +193,7 @@ async function importEnv(id, body = {}, opts = {}) {
   if (missing.length && !opts.slug) throw new HttpError(400, `Not in this environment: ${missing.join(', ')}`);
   const dir = path.join(STAGE, body.source.stage, 'files');
   const readStaged = (rel) => {
-    if (!/^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,120}$/.test(String(rel || '')) || rel.includes('..')) return '';
+    if (!isBundleRel(rel)) return '';
     try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { return ''; }
   };
   // an Update keeps the variants of the result: they stand in for their pieces in the methods text

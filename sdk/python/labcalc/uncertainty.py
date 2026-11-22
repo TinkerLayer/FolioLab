@@ -159,7 +159,7 @@ def _part(p: dict, value: float, unit: str, lang: str = "de") -> dict:
                    dof=(n - 1) if n > 1 else math.inf, a=half, a_note=f"{_g(lvl)} %")
         out["label"] = label or (f"Vertrauensbereich {_g(lvl)} %" if de else f"confidence interval {_g(lvl)} %")
     elif kind == "instrument":
-        sub = instrument_parts(str(p.get("id") or ""), value, unit, p.get("params") or {}, lang)
+        sub = instrument_parts(str(p.get("id") or ""), value, unit, p.get("params") or {}, lang, p.get("instr"))
         return {"kind": "instrument", "id": p.get("id"), "parts": sub}
     if p.get("dof") not in (None, "", "inf"):
         out["dof"] = max(1.0, _num(p.get("dof"), "Freiheitsgrade"))
@@ -263,9 +263,13 @@ def instrument(iid: str) -> dict:
     raise UncError(f"Messmittel „{iid}“ unbekannt")
 
 
-def instrument_parts(iid: str, value: float, unit: str, params: dict | None = None, lang: str = "de") -> list[dict]:
-    """Beiträge eines Messmittels für einen Messwert (Grenzen als Ausdruck in x = |Wert in der Messmittel-Einheit|)."""
-    it = instrument(iid)
+def instrument_parts(iid: str, value: float, unit: str, params: dict | None = None, lang: str = "de",
+                     snapshot: dict | None = None) -> list[dict]:
+    """Beiträge eines Messmittels für einen Messwert (Grenzen als Ausdruck in x = |Wert in der Messmittel-Einheit|).
+
+    ``snapshot`` ist die mit der Messung gespeicherte Kopie eines eigenen Geräts: Sie gilt auch, wenn das Gerät
+    inzwischen geändert oder gelöscht wurde, damit ein Bericht beim Aktualisieren gleich bleibt."""
+    it = check_own_instrument({**snapshot, "id": iid}) if isinstance(snapshot, dict) and snapshot.get("parts") else instrument(iid)
     iu = str(it.get("unit") or "")
     conv = 1.0
     x = abs(value)
@@ -635,12 +639,106 @@ def monte_carlo(f, ins, R=None, p=P_DEFAULT, seed=20261119, ndig=2, max_trials=M
             "budget": _budget(ins, cs, math.sqrt(sum((c * x["u"]) ** 2 for x, c in zip(ins, cs)))), "notes": notes}
 
 
+# ============================================================================== Eigene Konstanten mit Unsicherheit
+# An own constant of the library (labcalc.units.CUSTOM_CONSTANTS) may carry a standard uncertainty `u` in the unit of the
+# constant. In an expression the constant is a fixed number, so without this step its `u` would never count. Every own
+# constant with u > 0 that an expression model uses becomes an input quantity: value = the SI value the expression uses
+# anyway (the result y does not move), one type B contribution with u converted to SI. A constant without `u` adds nothing
+# and the call is the same as before. A model that is a Python function cannot be read: its constants stay exact; such a
+# caller names the constants it uses itself (``own_constants_among``).
+def _u_si(c: dict) -> float:
+    """The standard uncertainty of an own constant in SI units; 0.0 when it has none (or none that can be read)."""
+    try:
+        u = float(c.get("u"))
+        if not u > 0 or u == float("inf"):
+            return 0.0
+        return float(U.to_si(u, str(c.get("unit") or "1"), diff=True))
+    except (TypeError, ValueError, U.UnitError):
+        return 0.0
+
+
+def _model_names(model) -> tuple[list[str], set]:
+    """(names the expression uses in order of appearance, names the model supplies itself); ([], set()) for a function."""
+    import ast
+    if isinstance(model, str):
+        expr, funcs, consts = model, {}, {}
+    elif isinstance(model, dict) and model.get("expr"):
+        expr, funcs, consts = str(model["expr"]), model.get("functions") or {}, model.get("constants") or {}
+    else:
+        return [], set()
+    try:
+        node = E.parse(expr, E.Ctx().callables() | frozenset(funcs))
+    except Exception:                                  # noqa: BLE001 – the evaluation reports an unreadable model itself
+        return [], set()
+    names = []
+    for n in ast.walk(node):
+        if isinstance(n, ast.Name) and n.id not in names:
+            names.append(n.id)
+    return names, set(consts)
+
+
+def own_constants_among(names, skip=()) -> list[dict]:
+    """Own library constants with u > 0 among `names`: `{"name", "value" (SI), "unit" (SI), "u" (as entered), "unit_u", "u_si", "c"}`."""
+    out = []
+    for n in names:
+        c = U.CUSTOM_CONSTANTS.get(n)
+        if c is None or n in skip or n not in U.CONSTANTS:
+            continue
+        u = _u_si(c)
+        if u > 0:
+            out.append({"name": n, "value": U.CONSTANTS[n][0], "unit": U.CONSTANTS[n][1], "u": float(c["u"]),
+                        "unit_u": str(c.get("unit") or ""), "u_si": u, "c": c})
+    return out
+
+
+def own_constant_inputs(model, inputs, lang: str = "de") -> tuple[list, list[dict]]:
+    """`inputs` plus one input per own library constant with u > 0 that the expression `model` uses.
+
+    Returns `(inputs, added)`; `added` lists `{"name", "value", "u", "unit", "u_si"}` of the constants that entered (empty:
+    `inputs` is returned as it came). A name the caller already gave as an input, or that the model supplies as a constant of
+    its own, is left alone."""
+    if not U.CUSTOM_CONSTANTS:
+        return inputs, []
+    used, supplied = _model_names(model)
+    given = {str(s.get("name") or "").strip() for s in (inputs or []) if isinstance(s, dict)}
+    en = lang == "en"
+    extra, added = [], []
+    for a in own_constants_among(used, skip=given | supplied):
+        n, c, u = a["name"], a["c"], a["u_si"]
+        src = c.get("source") if isinstance(c.get("source"), dict) else None
+        label = "uncertainty of the own constant (library)" if en else "Unsicherheit der eigenen Konstante (Bibliothek)"
+        extra.append({"name": n, "value": a["value"], "unit": a["unit"],
+                      "label": str(c.get("name_en") or c.get("name") or n) if en else str(c.get("name") or n),
+                      "source": src, "note": "own constant", "parts": [{"kind": "u", "u": u, "label": label, "source": src}]})
+        added.append({"name": n, "value": a["value"], "u": a["u"], "unit": a["unit_u"], "u_si": u})
+    if not added:
+        return inputs, []
+    if len(list(inputs or [])) + len(extra) > MAX_INPUTS:
+        raise UncError("Zu viele Eingangsgrössen (mit den eigenen Konstanten, die eine Unsicherheit tragen)")
+    return list(inputs or []) + extra, added
+
+
+def constant_note(added: list[dict], lang: str) -> str:
+    """The sentence that names the own constants that entered a result (display note and methods paragraph)."""
+    def one(a):
+        u = f"{a['u']:.6g}" + (" " + a["unit"] if a["unit"] else "")
+        return f"{a['name']} (u = {u.replace('.', ',') if lang == 'de' else u})"
+    names = ", ".join(one(a) for a in added)
+    if lang == "en":
+        return f"Own constants from the library entered as inputs with their stated standard uncertainty: {names}."
+    return f"Eigene Konstanten aus der Bibliothek gingen mit ihrer angegebenen Standardunsicherheit als Eingangsgrössen ein: {names}."
+
+
 def evaluate(model, inputs, method: str = "gum", corr=None, p: float = P_DEFAULT, k=None, seed=20261119,
              lang: str = "de", unit: str = "", label: str = "", name: str = "") -> dict:
-    """Unsicherheit eines Ergebnisses nach einem Verfahren. Rückgabe JSON-fähig (``text`` für die Anzeige)."""
+    """Unsicherheit eines Ergebnisses nach einem Verfahren. Rückgabe JSON-fähig (``text`` für die Anzeige).
+
+    Eigene Konstanten der Bibliothek mit Standardunsicherheit, die ein Ausdruck verwendet, gehen als Eingangsgrössen ein
+    (``r["own_constants"]``); ohne solche ist das Ergebnis dasselbe wie ohne diese Zeilen."""
     if method not in METHODS:
         raise UncError(f"Verfahren „{method}“ unbekannt")
     f = _as_model(model)
+    inputs, own = own_constant_inputs(model, inputs, lang)
     ins = _prep(inputs, lang)
     R = _corr_matrix(ins, corr)
     p = float(p or P_DEFAULT)
@@ -662,6 +760,9 @@ def evaluate(model, inputs, method: str = "gum", corr=None, p: float = P_DEFAULT
              inputs_n=len(ins), uncertain_n=sum(1 for x in ins if not x["exact"]))
     r["text"] = fmt_result(r, lang)
     r["note_texts"] = note_texts(r["notes"], lang)
+    if own:
+        r["own_constants"] = own
+        r["note_texts"].append(constant_note(own, lang))
     r["refs_full"] = refs_text(r, lang)
     return _jsonable(r)
 
@@ -688,13 +789,22 @@ def refs_text(r: dict, lang: str = "de") -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def gum_rows(model, values: dict, u: dict) -> dict:
+def gum_rows(model, values: dict, u: dict, own_constants=None) -> dict:
     """GUM linear Zeile für Zeile (Tabellenspalten, Kurvenpunkte), unabhängige Eingangsgrössen.
 
     values: Name -> Zahl oder Feld (gleiche Länge); u: Name -> Standardunsicherheit (Zahl oder Feld), fehlend = exakt.
     Rückgabe {"value": Feld, "u": Feld, "cu": {Name: |cᵢ|·uᵢ als Feld}}; Zeilen ohne endlichen Wert bleiben NaN.
+
+    Eigene Konstanten der Bibliothek mit u > 0 (siehe ``own_constants_among``) zählen mit, wenn der Ausdruck sie verwendet
+    (Modell als Text oder {"expr"}); bei einer Python-Funktion nennt der Aufrufer sie in ``own_constants`` (Namen). Sie
+    stehen dann in ``cu`` und in ``r["own_constants"]``; ein Name, den ``values`` schon hat, bleibt unberührt.
     """
     f = _as_model(model)
+    used, supplied = _model_names(model)
+    own = own_constants_among(list(dict.fromkeys(list(used) + list(own_constants or []))), skip=set(values) | supplied)
+    if own:
+        values = {**values, **{a["name"]: a["value"] for a in own}}
+        u = {**(u or {}), **{a["name"]: a["u_si"] for a in own}}
     n = max([np.size(v) for v in values.values()] + [1])
     X = {k: np.broadcast_to(np.asarray(v, float), (n,)).astype(float) for k, v in values.items()}
     with np.errstate(all="ignore"):
@@ -713,7 +823,10 @@ def gum_rows(model, values: dict, u: dict) -> dict:
             c = (yp - ym) / (2 * h)
             cu[k] = np.abs(c * np.where(uk > 0, uk, 0))
             var += cu[k] ** 2
-    return {"value": y, "u": np.sqrt(var), "cu": cu}
+    out = {"value": y, "u": np.sqrt(var), "cu": cu}
+    if own:
+        out["own_constants"] = [{k: a[k] for k in ("name", "value", "u", "unit_u", "u_si")} for a in own]
+    return out
 
 
 def compare(model, inputs, corr=None, p=P_DEFAULT, k=None, seed=20261119, lang="de", unit="", label="", name="") -> dict:
@@ -831,9 +944,9 @@ TX = {
            "cap": "Unsicherheitsbudget für {y} ({m}).", "exact": "exakt",
            "gum": "Die Messunsicherheit von {ys} wurde nach dem Leitfaden zur Angabe der Unsicherheit beim Messen bestimmt "
                   "(GUM, lineare Fortpflanzung, {c1}); die erweiterte Unsicherheit gilt mit k = {k} für eine "
-                  "Überdeckungswahrscheinlichkeit von etwa {p} %{dof}.",
+                  "Überdeckungswahrscheinlichkeit von etwa {p}\\,\\%{dof}.",
            "mc": "Die Messunsicherheit von {ys} wurde mit dem Monte-Carlo-Verfahren nach GUM Supplement 1 bestimmt "
-                 "({c1}; {M} Versuche); angegeben ist das wahrscheinlichkeitssymmetrische {p}-%-Überdeckungsintervall.",
+                 "({c1}; {M} Versuche); angegeben ist das wahrscheinlichkeitssymmetrische {p}-\\%-Überdeckungsintervall.",
            "gauss": "Die Unsicherheit von {ys} wurde mit dem Gaussschen Fehlerfortpflanzungsgesetz aus den "
                     "Standardunsicherheiten der Eingangsgrössen bestimmt ({c1}); angegeben ist die Standardunsicherheit.",
            "worst": "Für {ys} wurde der Grösstfehler aus den Grenzen der Eingangsgrössen bestimmt ({c1}): das Modell wurde "
@@ -843,15 +956,23 @@ TX = {
            "cap": "Uncertainty budget for {y} ({m}).", "exact": "exact",
            "gum": "The measurement uncertainty of {ys} was evaluated following the Guide to the Expression of Uncertainty "
                   "in Measurement (GUM, linear propagation, {c1}); the expanded uncertainty uses k = {k} for a coverage "
-                  "probability of about {p} %{dof}.",
+                  "probability of about {p}\\,\\%{dof}.",
            "mc": "The measurement uncertainty of {ys} was evaluated with the Monte Carlo method of GUM Supplement 1 "
-                 "({c1}; {M} trials); the probabilistically symmetric {p} % coverage interval is given.",
+                 "({c1}; {M} trials); the probabilistically symmetric {p}\\,\\% coverage interval is given.",
            "gauss": "The uncertainty of {ys} was evaluated with the Gaussian law of error propagation from the standard "
                     "uncertainties of the inputs ({c1}); the standard uncertainty is given.",
            "worst": "For {ys} the worst-case deviation was evaluated from the limits of the inputs ({c1}): the model was "
                     "evaluated at every combination of the limits.",
            "dof": "; effective degrees of freedom after Welch–Satterthwaite ν = {n}"},
 }
+
+
+def report_label(text, lang: str = "de") -> str:
+    """A label as printed in a report. A value taken from the project index carries its origin in the label
+    ("... (Projektindex g-1 · rechner)"); ``labtaken.MARK`` is the stored marker and stays German, so the English
+    report translates it here, where it is written."""
+    text = str(text or "")
+    return text.replace("Projektindex ", "Project index ") if lang == "en" else text
 
 
 def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dict:
@@ -876,6 +997,7 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
         if not r or r.get("error") or r.get("value") is None:
             continue
         key = re.sub(r"[^A-Za-z0-9-]", "-", f"{prefix}{r.get('name') or 'y'}").strip("-") or "y"
+        rl = report_label(r.get("label") or key, lang)
         unit_tex = (r"\," + RD.unit_tex(r["unit"])) if r.get("unit") else ""
         ck = []
         for rk in r.get("refs") or REF_KEYS[r["method"]]:
@@ -895,7 +1017,7 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
         if m in ("gum", "gauss"):
             ys, us, _ = round_pm(r["value"], r["U"])
             pm = f"{loc(ys)} \\pm {loc(us)}"
-            vals += [(f"{key}-pm", tex_escape(r.get("label") or key), f"$({pm}){unit_tex}$" if unit_tex else f"${pm}$",
+            vals += [(f"{key}-pm", tex_escape(rl), f"$({pm}){unit_tex}$" if unit_tex else f"${pm}$",
                       r.get("text", "")),
                      (f"{key}-U", "U", f"${loc(us)}{unit_tex}$", us)]
         else:
@@ -903,13 +1025,13 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
             ys, _, d = round_pm(r["value"], Um or 1e-12)
             dm = max(d, 0)
             lo, hi = f"{r['lo']:.{dm}f}", f"{r['hi']:.{dm}f}"
-            vals += [(f"{key}-pm", tex_escape(r.get("label") or key), f"${loc(ys)}{unit_tex}\\;[{loc(lo)};\\,{loc(hi)}]$",
+            vals += [(f"{key}-pm", tex_escape(rl), f"${loc(ys)}{unit_tex}\\;[{loc(lo)};\\,{loc(hi)}]$",
                       r.get("text", ""))]
         if r.get("u") is not None:
             vals.append((f"{key}-u", "u", f"${loc(round_pm(r['value'], r['u'])[1])}{unit_tex}$", round_pm(r["value"], r["u"])[1]))
         rows = []
         for row in r.get("budget") or []:
-            nm = f"${RD.sym_tex(row['name'])}$" + (" " + tex_escape(row["label"]) if row.get("label") and row["label"] != row["name"] else "")
+            nm = f"${RD.sym_tex(row['name'])}$" + (" " + tex_escape(report_label(row["label"], lang)) if row.get("label") and row["label"] != row["name"] else "")
             if row.get("exact"):
                 rows.append([nm, _tnum(row["value"], lang) + (r"\," + f"${RD.unit_tex(row['unit'])}$" if row.get("unit") else ""),
                              L["exact"], "", "", "", "", "", ""])
@@ -922,15 +1044,17 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
         if rows:
             tid = f"{key}-budget"
             b.add_table(tid, booktabs(L["h"], rows, escape_header=False),
-                        caption=L["cap"].format(y=tex_escape(r.get("label") or key), m=tex_escape(r.get("method_name") or m)))
+                        caption=L["cap"].format(y=tex_escape(rl), m=tex_escape(r.get("method_name") or m)))
             tables.append(tid)
-        lab = str(r.get("label") or key)
+        lab = rl
         ys_txt = f"${RD.sym_tex(lab)}$" if re.fullmatch(r"[A-Za-z]+_[A-Za-z0-9]+", lab) else tex_escape(lab)
         dof_t = ""
         if m == "gum" and r.get("dof") not in (None, "inf") and isinstance(r.get("dof"), (int, float)) and math.isfinite(r["dof"]):
             dof_t = L["dof"].format(n=_tnum(r["dof"], lang, 3))
         args = dict(c1=cite(ck, sep=" ").strip() if ck else "", k=_tnum(r.get("k") or 0, lang, 3),
                     p=round((r.get("p") or 0.95) * 100), dof=dof_t, M=r.get("M", ""))
+        if r.get("own_constants"):                   # the methods text names the own constants that contributed
+            args["own"] = constant_note(r["own_constants"], lang)
         gk = (m, tuple(sorted(args.items())))
         if texts and texts[-1][0] == gk:              # gleiches Verfahren, gleiche Angaben: ein Satz für alle Grössen
             texts[-1][1].append(ys_txt)
@@ -939,7 +1063,8 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
     out = []
     for (m, _), names, args in texts:
         ys = names[0] if len(names) == 1 else ", ".join(names[:-1]) + (" und " if lang == "de" else " and ") + names[-1]
-        out.append(L[m].format(ys=ys, **args))
+        own = args.pop("own", "")
+        out.append(L[m].format(ys=ys, **args) + (" " + tex_escape(own) if own else ""))
     b.add_values(vals)
     return {"values": [v[0] for v in vals], "tables": tables, "cites": list(dict.fromkeys(cites)), "latex": "\n".join(out)}
 

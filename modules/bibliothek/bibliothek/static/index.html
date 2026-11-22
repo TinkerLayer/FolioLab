@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bibliothek</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f1; --panel: #ffffff; --ink: #1f2219; --muted: #62685a; --line: #d9dcd2; --soft: #eef0e9;
+  --accent: #5b6b3a; --accent-ink: #ffffff; --accent-soft: rgba(91,107,58,.12); --warn: #a15c07; --err: #b42318; --ok: #2f7d3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14160f; --panel: #1c1f16; --ink: #e8eadf; --muted: #a0a695; --line: #363a2d; --soft: #262a1e;
+    --accent: #b1c585; --accent-ink: #171a10; --accent-soft: rgba(177,197,133,.15); --warn: #f0b252; --err: #f39c92; --ok: #8fd19b;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 3px 7px; }
+button.ghost:hover { color: var(--ink); background: var(--soft); }
+button.danger { color: var(--err); }
+.top { display: flex; align-items: center; gap: 10px; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.top b { font-size: 15px; }
+.brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.brand svg { color: var(--accent); }
+.top #q { flex: 0 1 300px; }
+.grow { flex: 1; }
+.shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+nav { background: var(--panel); border-right: 1px solid var(--line); padding: 8px; overflow: auto; }
+nav button { display: flex; width: 100%; justify-content: space-between; gap: 8px; border: 0; background: transparent; text-align: left; padding: 7px 10px; border-radius: 6px; }
+nav button[aria-current="true"] { background: var(--accent-soft); font-weight: 600; }
+nav button span { color: var(--muted); font-variant-numeric: tabular-nums; }
+main { overflow: auto; padding: 14px 18px 40px; }
+main.drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.lhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lhead h1 { font-size: 17px; margin: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 9px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; text-align: left; display: block; width: 100%; }
+.card b { display: block; overflow-wrap: anywhere; }
+.card .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.chip { font-size: 11.5px; padding: 0 7px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.chip.warn { color: var(--warn); }
+.chip.err { color: var(--err); }
+.chip.ok { color: var(--ok); }
+.empty { color: var(--muted); padding: 34px 10px; text-align: center; }
+.empty button { margin-top: 10px; }
+.std h2 { font-size: 13.5px; margin: 20px 0 6px; color: var(--muted); }
+.drawer { position: fixed; inset: 0 0 0 auto; width: min(780px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 28px rgba(0,0,0,.18); display: flex; flex-direction: column; z-index: 20; }
+.drawer[hidden] { display: none; }
+.dhead { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--line); }
+.dhead h2 { font-size: 15px; margin: 0; }
+.dbody { flex: 1; overflow: auto; padding: 12px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+.dfoot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+#edMsg { color: var(--err); font-size: 12.5px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.w2 { grid-column: 1 / -1; }
+label.f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+label.f > input, label.f > select, label.f > textarea { color: var(--ink); font-size: 14px; }
+section > h3 { font-size: 12.5px; margin: 0 0 5px; color: var(--muted); font-weight: 600; }
+details.fold { border-top: 1px solid var(--line); padding-top: 7px; }
+details.fold > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+details.fold[open] > summary { margin-bottom: 8px; }
+.vr { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 96px 26px; gap: 6px; align-items: center; padding: 2px 0; }
+.vr label { font-size: 13px; overflow-wrap: anywhere; }
+.vr .vv { text-align: right; font-variant-numeric: tabular-nums; }
+.vr.calc .vv::placeholder { color: var(--accent); opacity: 1; }
+.vr .vu { font-size: 12.5px; }
+.fx { padding: 0; width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--accent-soft); color: var(--accent); font-style: italic; font-family: Georgia, serif; }
+.fxinfo { grid-column: 1 / -1; font-size: 12px; color: var(--muted); background: var(--soft); border-radius: 6px; padding: 4px 8px; }
+.note { font-size: 12.5px; border-radius: 6px; padding: 5px 9px; background: var(--soft); }
+.note.warn { color: var(--warn); }
+.note.err { color: var(--err); }
+.note button { padding: 0 7px; margin-left: 6px; font-size: 12px; }
+#strBox { height: 440px; border: 1px solid var(--line); border-radius: 6px; position: relative; overflow: hidden; background: #fff; }
+.strRow { display: flex; gap: 6px; }
+.strRow input { flex: 1; }
+.strprev { background: #fff; border-radius: 6px; border: 1px solid var(--line); display: inline-block; line-height: 0; }
+.eqprev { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 18px; padding: 7px 10px; background: var(--soft); border-radius: 6px; overflow-x: auto; }
+.eqprev sup, .eqprev sub { font-size: .72em; }
+.eqprev .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; }
+.eqprev .frac > span:first-child { border-bottom: 1px solid currentColor; }
+table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.mt th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 600; padding: 2px 4px; }
+table.mt td { padding: 2px; }
+table.mt input, table.mt select { width: 100%; padding: 3px 5px; }
+table.mt input.mp { width: 64px; }
+.comp { font-size: 12.5px; color: var(--muted); }
+.imp-sum { margin: 4px 0 8px; }
+.imp-list { max-height: 180px; overflow: auto; font-size: 12.5px; margin: 4px 0 8px; padding-left: 18px; color: var(--muted); }
+.imp-mode { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.imp-mode label { display: flex; gap: 6px; align-items: baseline; }
+.imp-rows { max-height: 240px; padding-left: 0; }
+.imp-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.imp-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.imp-row select { flex: 0 0 auto; max-width: 48%; }
+.syncnote { margin: 0 0 10px; }
+.syncnote > summary { cursor: pointer; }
+.syncnote ul { margin: 6px 0 0; padding-left: 18px; }
+.bk-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+body.embed .top { padding: 7px 12px; }
+@media (max-width: 720px) {
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  nav { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 4px; }
+  nav button { width: auto; white-space: nowrap; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .vr { grid-template-columns: minmax(0, 1fr) 90px 76px 26px; }
+}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><b id="ttl">Bibliothek</b></div>
+  <input id="q" type="search" autocomplete="off">
+  <span class="grow"></span>
+  <button id="btnImport" type="button"></button>
+  <button id="btnExport" type="button"></button>
+  <button id="btnBackups" class="ghost" type="button"></button>
+  <span id="langSw"></span>
+  <button id="btnClose" class="ghost" type="button" hidden aria-label="Close">✕</button>
+</div>
+<div class="shell">
+  <nav id="types"></nav>
+  <main id="list"></main>
+</div>
+<aside class="drawer" id="ed" hidden>
+  <div class="dhead"><h2 id="edT"></h2><span class="grow"></span><button class="ghost" id="edX" type="button" aria-label="Close">✕</button></div>
+  <div class="dbody" id="edB"></div>
+  <div class="dfoot"><button class="primary" id="edSave" type="button"></button><button id="edCancel" type="button"></button><span id="edMsg" role="alert"></span><span class="grow"></span><button class="danger" id="edDel" type="button" hidden></button></div>
+</aside>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labfile.js"></script>
+<script src="labref.js"></script>
+<script src="static/libmerge.js"></script>
+<script>
+"use strict";
+const { $, $$, esc, num } = LabCore;
+const T = LabCore.L, en = () => LabCore.lang() === "en";
+const params = new URLSearchParams(location.search);
+const EMBED = params.get("embed") === "1", FROM = params.get("from") || "";
+const COMMON = {
+  material: ["rho", "E", "nu", "Rp", "Rm", "A"], substance: ["M", "density", "mp", "bp"], constant: ["value", "u"],
+  device: ["res", "mpe", "U_cal", "k_cal", "cap"], phase: ["a", "b", "c", "alpha", "beta", "gamma", "Z", "M"],
+  irband: ["nu", "low", "high"], specimen: ["d0", "t0", "a0", "b0", "S0", "L0"], unit: ["factor"],
+};
+const SING = {
+  substance: ["Neuer Stoff", "New substance"], material: ["Neuer Werkstoff", "New material"], equation: ["Neue Gleichung", "New equation"],
+  constant: ["Neue Konstante", "New constant"], unit: ["Neue Einheit", "New unit"], device: ["Neues Gerät", "New device"],
+  phase: ["Neue Kristallphase", "New crystal phase"], irband: ["Neue IR-Bande", "New IR band"], specimen: ["Neue Probenform", "New specimen shape"],
+};
+const S = { meta: null, type: params.get("type") || "substance", items: [], q: "", std: null, ed: null, t: null, error: null, sync: null };
+
+// Every call carries the language; errors come back as {error}. Nothing throws.
+const call = (path, body) => LabCore.api("api/" + path, { lang: LabCore.lang(), ...(body || {}) });
+const fail = (j) => { LabCore.toast(j.error, "err"); return j; };
+const tell = (kind, data) => { if (EMBED && parent !== window) parent.postMessage({ lab: "library", kind, ...data }, location.origin); };
+const typeName = (t) => { const x = S.meta.types.find((y) => y.id === t); return x ? (en() ? x.en : x.de) : t; };
+const fnum = (v) => (v == null || v === "" ? "" : typeof v === "string" ? v : Number.isFinite(v) ? num.fmt(v, { sig: 6, expStyle: "e" }) : "");
+const KINDS = () => S.meta.value_kinds;
+const kindOf = (v) => (!v || v === "typ" ? "" : v);
+
+// ------------------------------------------------------------------ Liste
+function renderNav() {
+  $("#types").innerHTML = S.meta.types.map((t) => `<button type="button" data-t="${t.id}" aria-current="${t.id === S.type}">${esc(en() ? t.en : t.de)}<span>${S.meta.counts[t.id] || ""}</span></button>`).join("");
+}
+function subtitle(x) {
+  const t = x.ltype;
+  if (t === "substance") return [x.formula, x.cas].filter(Boolean).join(" · ");
+  if (t === "material") return [x.designation, x.condition, (S.meta.material_families.find((f) => f.id === x.family) || {})[en() ? "en" : "de"]].filter(Boolean).join(" · ");
+  if (t === "equation") return `${x.sym} = ${x.expr}`;
+  if (t === "constant") { const v = x.values && x.values.value && x.values.value[0]; return `${x.sym} = ${v ? fnum(v.v) : ""} ${x.unit || ""}`; }
+  if (t === "unit") { const v = x.values && x.values.factor && x.values.factor[0]; return `1 ${x.symbol} = ${v ? fnum(v.v) : ""} ${x.base || ""}`; }
+  if (t === "device") return [x.manufacturer, x.model, x.unit].filter(Boolean).join(" · ");
+  if (t === "phase") return [x.formula, x.system, x.spacegroup].filter(Boolean).join(" · ");
+  if (t === "irband") { const v = x.values && x.values.nu && x.values.nu[0]; return [v ? `${fnum(v.v)} cm⁻¹` : "", x.assignment].filter(Boolean).join(" · "); }
+  if (t === "specimen") return [{ round: T("rund", "round"), flat: T("flach", "flat"), tube: T("Rohr", "tube"), other: T("andere", "other") }[x.shape] || x.shape, x.standard].filter(Boolean).join(" · ");
+  return "";
+}
+function chips(x) {
+  const c = [];
+  if (x.source && (x.source.title || x.source.doi || x.source.url)) c.push(`<span class="chip">${esc(LabRef.short(x.source))}</span>`);
+  else c.push(`<span class="chip warn">${T("keine Quelle", "no source")}</span>`);
+  if ((x.conflicts || []).length) c.push(`<span class="chip err">${T("Widerspruch", "contradiction")}</span>`);
+  if ((x.sym || x.symbol) && syncNames().has(x.sym || x.symbol)) c.push(`<span class="chip warn">${T("wird nicht verwendet", "not in use")}</span>`);
+  if (x.cal && x.cal.expired) c.push(`<span class="chip err">${T("Kalibrierung abgelaufen", "calibration expired")}</span>`);
+  else if (x.cal && x.cal.due) c.push(`<span class="chip ok">${T("kalibriert bis", "calibrated until")} ${esc(x.cal.due)}</span>`);
+  const nd = Object.keys(x.derived || {}).length;
+  if (nd) c.push(`<span class="chip">${nd} ${T("berechnet", "calculated")}</span>`);
+  return `<div class="chips">${c.join("")}</div>`;
+}
+async function load() {
+  const j = await call("list", { type: S.type, q: S.q });
+  if (j.error) { S.error = j.error; S.items = []; S.sync = null; }
+  else { S.error = null; S.items = j.items; S.meta.counts = j.counts; S.sync = j.sync || null; }
+  renderNav(); renderList();
+}
+function renderList() {
+  const add = `<button class="primary" type="button" data-new>+ ${esc(T(...SING[S.type]))}</button>`;
+  let h = `<div class="lhead"><h1>${esc(typeName(S.type))}</h1><span class="grow"></span>${S.error ? "" : add}</div>`;
+  if (S.error) h += `<div class="note err" role="alert">${esc(S.error)}<button type="button" data-backups>${T("Sicherungen", "Backups")}</button></div>`;
+  else h += syncNote();
+  if (S.error) { /* nothing to list */ }
+  else if (S.items.length) h += `<div class="cards">${S.items.map((x) => `<button class="card" type="button" data-id="${esc(x.id)}"><b>${esc((en() && x.name_en) || x.name)}</b><div class="sub">${esc(subtitle(x))}</div>${chips(x)}</button>`).join("")}</div>`;
+  else h += `<div class="empty">${esc(S.q ? T("Nichts gefunden.", "Nothing found.") : T("Hier stehen Ihre eigenen Einträge. Sie gelten in allen Modulen und Projekten.", "Your own entries appear here. They apply in all modules and projects."))}</div>`;
+  if (S.type === "device" && !S.error) h += stdHtml();
+  $("#list").innerHTML = h;
+}
+// A failed sync means: the library file is fine, but the other modules cannot use some entries (an own unit or constant they
+// cannot read). Quiet: one folded line above the list, the entries concerned carry a chip.
+const syncNames = () => new Set(((S.sync && S.sync.items) || []).map((i) => i.name).filter(Boolean));
+function syncNote() { return LabUI.syncNoteHtml(S.sync, { scope: "modules", cls: "note warn syncnote" }); }   // shared wording and markup (labui.js)
+function stdHtml() {
+  if (!S.std) return "";
+  const q = S.q.toLowerCase(), rows = S.std.filter((d) => !q || d.name.toLowerCase().includes(q));
+  const groups = {};
+  rows.forEach((d) => (groups[d.group || "–"] = groups[d.group || "–"] || []).push(d));
+  return `<div class="std"><h2>${T("Standardgeräte (Klassen aus Normen, zum Übernehmen als eigenes Gerät)", "Standard devices (classes from standards, use as your own device)")}</h2>` +
+    Object.entries(groups).map(([g, ds]) => `<details class="fold"><summary>${esc(g)} (${ds.length})</summary><div class="cards">${ds.map((d) => `<button class="card" type="button" data-std="${esc(d.id)}"><b>${esc(d.name)}</b><div class="sub">${esc(d.unit)}${d.ref ? " · " + esc(d.ref.short) : ""}</div></button>`).join("")}</div></details>`).join("") + `</div>`;
+}
+
+// ------------------------------------------------------------------ Formular
+const fld = (k, label, val, attrs = "", cls = "") => `<label class="f ${cls}">${esc(label)}<input data-x="${k}" value="${esc(val ?? "")}" ${attrs}></label>`;
+function scopeSelect(x) {
+  const cur = (x.modules || [FROM || "*"])[0], mods = S.meta.equation_modules;
+  const known = cur === "*" || mods.some((m) => m.id === cur);
+  return `<label class="f">${T("Gilt in", "Applies in")}<select data-x="scope"><option value="*">${T("allen Modulen", "all modules")}</option>${mods.map((m) => `<option value="${m.id}"${cur === m.id ? " selected" : ""}>${esc(en() ? m.en : m.de)}</option>`).join("")}${known ? "" : `<option value="${esc(cur)}" selected>${esc(cur)} (${T("liest keine Gleichungen", "does not read equations")})</option>`}</select></label>`;
+}
+function kindSelect(x) {
+  const cur = kindOf(x.value_type), kinds = KINDS().filter((k) => k.id !== "typ");
+  const known = !cur || kinds.some((k) => k.id === cur);
+  return `<label class="f">${T("Art der Werte", "Kind of the values")}<select data-x="value_type"><option value="">${T("Typwert (Standard)", "Typical (default)")}</option>${kinds.map((k) => `<option value="${k.id}"${cur === k.id ? " selected" : ""}>${esc(en() ? k.en : k.de)}</option>`).join("")}${known ? "" : `<option value="${esc(cur)}" selected>${esc(cur)}</option>`}</select></label>`;
+}
+function basics(t, x) {
+  if (t === "substance") return `${fld("formula", T("Summenformel", "Molecular formula"), x.formula, 'placeholder="C2H6O" spellcheck="false"')}${fld("cas", "CAS", x.cas, 'placeholder="64-17-5"')}`;
+  if (t === "material") return `<label class="f">${T("Werkstoffklasse", "Material class")}<select data-x="family"><option value=""></option>${S.meta.material_families.map((f) => `<option value="${f.id}"${x.family === f.id ? " selected" : ""}>${esc(en() ? f.en : f.de)}</option>`).join("")}</select></label>${fld("designation", T("Bezeichnung / Norm", "Designation / standard"), x.designation, 'placeholder="EN AW-6061"')}${fld("condition", T("Zustand", "Condition"), x.condition, 'placeholder="T6"')}${fld("category", T("Familie / Gruppe (Zugversuch, Ashby)", "Family / group (tensile test, Ashby)"), x.category, 'placeholder="Aluminium"')}${kindSelect(x)}`;
+  if (t === "equation") return `<label class="f w2">${T("Gleichung", "Equation")}<input data-x="eq" value="${esc(x.eq != null ? x.eq : x.sym ? `${x.sym} = ${x.expr || ""}` : "")}" placeholder="F = m*a" spellcheck="false" style="font-family:Consolas,monospace"></label><div class="eqprev w2" id="eqPrev" hidden></div><div class="w2" id="eqVars"></div>${fld("unit", T("Einheit des Ergebnisses", "Unit of the result"), x.unit, 'placeholder="N"')}${scopeSelect(x)}`;
+  if (t === "constant") return `${fld("sym", T("Symbol", "Symbol"), x.sym, 'placeholder="k_B" spellcheck="false"')}${fld("unit", T("Einheit", "Unit"), x.unit, 'placeholder="J/K"')}`;
+  if (t === "unit") return `${fld("symbol", T("Neues Einheitenzeichen", "New unit symbol"), x.symbol, 'placeholder="dyn" spellcheck="false"')}${fld("base", T("Basiseinheit", "Base unit"), x.base, 'placeholder="N"')}`;
+  if (t === "device") return `<label class="f">${T("Art", "Kind")}<select data-x="category">${S.meta.device_categories.map((c) => `<option value="${c.id}"${(x.category || "force") === c.id ? " selected" : ""}>${esc(en() ? c.en : c.de)}</option>`).join("")}</select></label>${fld("unit", T("Einheit der Messwerte", "Unit of the readings"), x.unit, 'placeholder="N"')}${fld("manufacturer", T("Hersteller", "Manufacturer"), x.manufacturer)}${fld("model", T("Modell", "Model"), x.model)}${fld("serial", T("Seriennummer (nicht im Bericht)", "Serial number (not in reports)"), x.serial)}${fld("cert", T("Kalibrierschein-Nr.", "Certificate no."), x.cert)}${fld("cal_date", T("Kalibriert am", "Calibrated on"), x.cal_date, 'type="date"')}${fld("cal_months", T("Intervall in Monaten", "Interval in months"), x.cal_months, 'type="number" min="0" step="1" placeholder="12"')}<div class="w2 note" id="calNote" hidden></div>`;
+  if (t === "phase") return `${fld("formula", T("Formel", "Formula"), x.formula, 'placeholder="Fe"')}<label class="f">${T("Kristallsystem", "Crystal system")}<select data-x="system"><option value=""></option>${S.meta.systems.map((s) => `<option${x.system === s ? " selected" : ""}>${s}</option>`).join("")}</select></label>${fld("spacegroup", T("Raumgruppe", "Space group"), x.spacegroup, 'placeholder="Im-3m"')}${fld("structure", T("Strukturtyp", "Structure type"), x.structure, 'placeholder="bcc"')}<label class="f w2">${T("Atomlagen (je Zeile: Element x y z, optional Besetzung)", "Atom sites (one per line: element x y z, optional occupancy)")}<textarea id="phAtoms" rows="3" spellcheck="false" placeholder="Fe 0 0 0" style="font-family:Consolas,monospace">${esc(Array.isArray(x.atoms) ? x.atoms.map((a) => [a.el, a.x, a.y, a.z, ...(a.occ != null ? [a.occ] : [])].join(" ")).join("\n") : String(x.atoms || ""))}</textarea><span style="font:12px system-ui;color:var(--muted)">${T("Nur mit Atomlagen erscheint die Phase im Röntgendiagramm. Bei P-Raumgruppen alle Atome der Zelle eintragen. Trigonal: Gitterkonstanten in hexagonalen Achsen (a, c) oder rhomboedrisch (a, α).", "The phase appears in the X-ray tools only with atom sites. For P space groups, list all atoms of the cell. Trigonal: lattice parameters in hexagonal axes (a, c) or rhombohedral (a, α).")}</span></label>`;
+  if (t === "irband") return `${fld("assignment", T("Zuordnung", "Assignment"), x.assignment, 'placeholder="ν(C=O)"')}${fld("group", T("Funktionelle Gruppe", "Functional group"), x.group, 'placeholder="Ester"')}<label class="f">${T("Intensität", "Intensity")}<select data-x="intensity">${["", "s", "m", "w", "br"].map((v) => `<option value="${v}"${x.intensity === v ? " selected" : ""}>${v ? { s: T("stark", "strong"), m: T("mittel", "medium"), w: T("schwach", "weak"), br: T("breit", "broad") }[v] : ""}</option>`).join("")}</select></label>`;
+  if (t === "specimen") return `<label class="f">${T("Form", "Shape")}<select data-x="shape">${[["round", T("rund", "round")], ["flat", T("flach", "flat")], ["tube", T("Rohr", "tube")], ["other", T("andere", "other")]].map(([v, l]) => `<option value="${v}"${(x.shape || "round") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>${fld("standard", T("Norm", "Standard"), x.standard, 'placeholder="ISO 6892-1"')}`;
+  return "";
+}
+function structureHtml(x) {
+  if (!S.meta.structure) return "";
+  return `<section><h3>${T("Struktur", "Structure")}</h3><div class="strRow"><input id="strIn" value="${esc(x.smiles || "")}" placeholder="${T("SMILES oder Molfile einfügen", "Paste SMILES or molfile")}" spellcheck="false"><button id="strDraw" type="button">${T("Zeichnen", "Draw")}</button></div><div id="strPrev" style="margin-top:6px"></div><div id="strBox" hidden style="margin-top:6px"></div><div id="strMsg" class="note err" hidden style="margin-top:6px"></div></section>`;
+}
+function valueRows(t, x) {
+  const f = S.meta.fields[t] || [];
+  const filled = (k) => x.values && x.values[k] && x.values[k].length;
+  const row = (d) => {
+    const r = filled(d.key) ? x.values[d.key][0] : null;
+    const u = r ? r.u : d.unit;
+    const lockU = !d.unit && t !== "device";
+    const mark = r && r.est ? ` <span class="chip warn" title="${esc(T("Schätzwert", "Estimate") + (r.method ? ": " + r.method : ""))}">≈ ${esc(r.method || T("Schätzwert", "estimate"))}</span>` : "";
+    const ph = r && r.phase ? ` (${esc(r.phase)})` : "";
+    return `<div class="vr" data-k="${d.key}" ${d.calc && !filled(d.key) ? "hidden" : ""}><label for="v-${d.key}">${esc(en() ? d.en : d.de)}${ph}${mark}</label><input class="vv" id="v-${d.key}" inputmode="decimal" autocomplete="off" value="${r ? esc(fnum(r.v)) : ""}" ${d.calc ? "readonly tabindex=-1" : ""}><input class="vu" value="${esc(t === "device" ? (x.unit || "") : u || "")}" ${lockU || d.calc || t === "device" ? "readonly tabindex=-1" : ""} aria-label="${T("Einheit", "Unit")}"><button class="fx" type="button" hidden title="${T("Berechnet: Formel zeigen", "Calculated: show formula")}">ƒ</button></div>`;
+  };
+  const common = COMMON[t] || [];
+  const first = f.filter((d) => !d.ply && (common.includes(d.key) || filled(d.key)));
+  const rest = f.filter((d) => !d.ply && !first.includes(d) && !d.calc);
+  const calc = f.filter((d) => !d.ply && d.calc && !first.includes(d));
+  const ply = f.filter((d) => d.ply);
+  const plyOpen = ply.some((d) => filled(d.key));
+  return `<section><h3>${t === "device" ? T("Genauigkeit (in der Einheit des Geräts)", "Accuracy (in the device's unit)") : T("Werte", "Values")}</h3><div id="vRows">${first.map(row).join("")}${calc.map(row).join("")}</div>
+    ${rest.length ? `<details class="fold" id="moreV" style="margin-top:6px"><summary>${T("Weitere Werte", "More values")} (${rest.length})</summary>${rest.map(row).join("")}</details>` : ""}
+    ${ply.length ? `<details class="fold" id="plyV" style="margin-top:6px"${plyOpen ? " open" : ""}><summary>${T("Verbundschicht (UD-Lage)", "Composite ply (UD)")} (${ply.length})</summary><div style="font-size:12px;color:var(--muted);margin-bottom:5px">${T("Richtung 1 = Faserrichtung. Diese Werte lesen die Laminat-Werkzeuge.", "Direction 1 = fibre direction. The laminate tools read these values.")}</div>${ply.map(row).join("")}</details>` : ""}
+    <div id="vNotes" style="display:flex;flex-direction:column;gap:5px;margin-top:6px"></div></section>`;
+}
+function measHtml(t, x) {
+  if (!["substance", "material"].includes(t)) return "";
+  const rows = [];
+  for (const [k, list] of Object.entries(x.values || {})) (list || []).forEach((r, i) => { if (i >= 1) rows.push({ k, i, ...r }); });
+  const ph = t === "substance";
+  return `<details class="fold" ${rows.length ? "open" : ""}><summary>${T("Eigene Messungen", "Own measurements")} (<span id="mN">${rows.length}</span>)</summary>
+    <table class="mt"><thead><tr><th>${T("Grösse", "Quantity")}</th><th>${T("Wert", "Value")}</th><th>${T("Einheit", "Unit")}</th><th>T (°C)</th>${ph ? `<th>${T("Phase", "Phase")}</th>` : ""}<th>${T("Bemerkung", "Note")}</th><th></th></tr></thead><tbody id="mBody">${rows.map((r) => measRow(t, r)).join("")}</tbody></table>
+    ${ph ? `<datalist id="phases"><option value="cr"><option value="l"><option value="g"><option value="aq"></datalist>` : ""}
+    <button type="button" id="mAdd" style="margin-top:5px">+ ${T("Messung", "Measurement")}</button></details>`;
+}
+function measRow(t, r = {}) {
+  const f = (S.meta.fields[t] || []).filter((d) => !d.calc);
+  const k = r.k || f[0].key;
+  const est = r.est ? `<span class="chip warn" title="${esc(T("Schätzwert", "Estimate") + (r.method ? ": " + r.method : ""))}">≈</span> ` : "";
+  return `<tr data-k0="${esc(r.k || "")}" data-i="${r.i == null ? "" : r.i}"><td>${est}<select class="mk">${f.map((d) => `<option value="${d.key}"${d.key === k ? " selected" : ""}>${esc(en() ? d.en : d.de)}</option>`).join("")}</select></td><td><input class="mv" value="${r.v != null ? esc(fnum(r.v)) : ""}" inputmode="decimal"></td><td><input class="mu" value="${esc(r.u ?? (f.find((d) => d.key === k) || {}).unit ?? "")}"></td><td><input class="mT" value="${r.T != null ? esc(fnum(r.T)) : ""}" inputmode="decimal"></td>${t === "substance" ? `<td><input class="mp" list="phases" value="${esc(r.phase || "")}" autocomplete="off"></td>` : ""}<td><input class="mn" value="${esc(r.txt || "")}"></td><td><button class="ghost mx" type="button" aria-label="${T("Entfernen", "Remove")}">✕</button></td></tr>`;
+}
+function openEditor(x, type, o = {}) {
+  const t = type || (x && x.ltype) || S.type;
+  x = x || {};
+  S.ed = { t, x, assist: null, mol: null, editor: null, dirty: !!o.dirty };
+  $("#edT").textContent = x.id ? ((en() && x.name_en) || x.name) : T(...SING[t]);
+  $("#edSave").textContent = T("Speichern", "Save"); $("#edCancel").textContent = T("Abbrechen", "Cancel"); $("#edDel").textContent = T("Löschen", "Delete");
+  $("#edDel").hidden = !x.id; $("#edMsg").textContent = "";
+  const nameLabel = t === "device" ? T("Name des Geräts", "Device name") : t === "equation" ? T("Bezeichnung", "Label") : T("Name", "Name");
+  const tagText = Array.isArray(x.tags) ? x.tags.join(", ") : x.tags || "", synText = Array.isArray(x.synonyms) ? x.synonyms.join(", ") : x.synonyms || "";
+  $("#edB").innerHTML = `<div class="grid2"><label class="f w2">${esc(nameLabel)}<input data-x="name" value="${esc(x.name || "")}" autocomplete="off"></label><div class="w2 note" id="dup" hidden></div>${basics(t, x)}</div>
+    ${t === "substance" ? structureHtml(x) : ""}${t === "equation" ? "" : valueRows(t, x)}
+    <details class="fold"><summary>${T("Quelle", "Source")}: <span id="srcSum"></span></summary><div id="srcForm">${LabRef.form(x.source)}</div></details>
+    ${measHtml(t, x)}
+    <details class="fold"><summary>${T("Beschreibung und Links", "Description and links")}</summary><div class="grid2">
+      ${fld("name_en", T("Englischer Name", "English name"), x.name_en, "", "w2")}
+      <label class="f w2">${T("Beschreibung", "Description")}<textarea data-x="description" rows="3">${esc(x.description || "")}</textarea></label>
+      ${fld("tags", T("Schlagworte (mit Komma)", "Tags (comma separated)"), tagText, "", "w2")}
+      ${t === "substance" ? fld("synonyms", T("Weitere Namen (mit Komma)", "Other names (comma separated)"), synText, "", "w2") : ""}
+      <div class="w2" id="linkRows">${(x.links || []).map(linkRow).join("")}</div>
+      <div class="w2"><button type="button" id="linkAdd">+ Link</button></div></div></details>`;
+  LabRef.wire($("#srcForm"));
+  syncSrc();
+  $("#ed").hidden = false;
+  const nm = $('[data-x="name"]');
+  if (!x.id && !o.keepFocus) nm.focus();
+  if (t === "substance" && x.smiles) showStructure(x.smiles, x.molfile);
+  scheduleAssist(0);
+}
+const linkRow = (l = {}) => `<div class="strRow" style="margin-bottom:4px"><input class="lk" placeholder="${T("Bezeichnung", "Label")}" value="${esc(l.label || "")}" style="flex:0 1 34%"><input class="lu" placeholder="https://…" value="${esc(l.url || "")}"><button class="ghost lx" type="button" aria-label="${T("Entfernen", "Remove")}">✕</button></div>`;
+
+// Leaving the editor: nothing typed is thrown away without asking.
+const markDirty = () => { if (S.ed) S.ed.dirty = true; };
+async function canLeave() {
+  if (!S.ed || !S.ed.dirty) return true;
+  return LabDialog.confirm(T("Die Änderungen sind noch nicht gespeichert. Verwerfen?", "Your changes are not saved. Discard them?"),
+    { title: T("Ungespeicherte Änderungen", "Unsaved changes"), danger: true, okLabel: T("Verwerfen", "Discard"), cancelLabel: T("Weiter bearbeiten", "Keep editing") });
+}
+function hideEditor() { $("#ed").hidden = true; S.ed = null; }
+async function closeEditor() {
+  if (!(await canLeave())) return false;
+  const isNew = EMBED && params.get("new") === "1";
+  hideEditor();
+  if (isNew) tell("close", {});
+  return true;
+}
+const xval = (k) => { const e = $(`#edB [data-x="${k}"]`); return e ? e.value.trim() : ""; };
+const syncSrc = () => {
+  const r = LabRef.read($("#srcForm")), ok = r.title || r.doi || r.url;
+  $("#srcSum").textContent = ok ? LabRef.short(r) : T("noch keine", "none yet");
+};
+function formValues() {
+  const out = {};
+  $$("#edB .vr").forEach((r) => {
+    const d = (S.meta.fields[S.ed.t] || []).find((f) => f.key === r.dataset.k);
+    if (d.calc) return;
+    const v = $(".vv", r).value.trim();
+    if (v !== "") out[d.key] = { v, u: S.ed.t === "device" ? d.unit : $(".vu", r).value.trim() };
+  });
+  return out;
+}
+function formText() {
+  const out = {};
+  $$("#edB [data-x]").forEach((e) => { out[e.dataset.x] = e.value.trim(); });
+  return out;
+}
+function scheduleAssist(ms = 220) { clearTimeout(S.t); S.t = setTimeout(runAssist, ms); }
+async function runAssist() {
+  const ed = S.ed; if (!ed) return;
+  if (ed.t === "equation") return eqPreview();
+  const r = await call("assist", { type: ed.t, values: formValues(), text: formText() });
+  if (S.ed !== ed) return;
+  if (r.error) { $("#edMsg").textContent = r.error; return; }
+  ed.assist = r;
+  $$("#edB .vr").forEach((row) => {
+    const k = row.dataset.k, dv = r.derived[k], d = S.meta.fields[ed.t].find((f) => f.key === k), inp = $(".vv", row), fx = $(".fx", row);
+    row.nextElementSibling && row.nextElementSibling.classList.contains("fxinfo") && !dv && row.nextElementSibling.remove();
+    row.classList.toggle("calc", !!dv);
+    inp.placeholder = dv ? fnum(dv.v) : "";
+    if (d.calc) { inp.value = dv ? fnum(dv.v) : ""; row.hidden = !dv; }
+    fx.hidden = !dv;
+    fx.dataset.formula = dv ? dv.formula : "";
+    fx.dataset.src = dv && dv.ref ? dv.ref.short : "";
+    if (dv && row.closest("details") && !row.closest("details").open && !d.calc) row.closest("details").open = true;
+  });
+  const notes = [];
+  for (const c of r.conflicts || []) {
+    const lab = (S.meta.fields[ed.t].find((f) => f.key === c.key) || {})[en() ? "en" : "de"];
+    notes.push(`<div class="note warn">${esc(lab)}: ${T("eingetragen", "entered")} ${fnum(c.entered)}, ${T("aus den anderen Werten folgt", "the other values give")} ${fnum(c.calculated)} ${esc(c.unit)} (${esc(c.formula)}, ${num.fmt(c.dev_pct, { dec: 1 })} %).<button type="button" data-fix="${c.key}" data-v="${c.calculated}">${T("Übernehmen", "Use")}</button></div>`);
+  }
+  if (r.M_check) notes.push(`<div class="note warn">${T("Aus der Formel folgt", "The formula gives")} M = ${fnum(r.M_check.calculated)} g/mol (${num.fmt(r.M_check.dev_pct, { dec: 1 })} % ${T("Abweichung", "difference")}).<button type="button" data-fix="M" data-v="${r.M_check.calculated}">${T("Übernehmen", "Use")}</button></div>`);
+  for (const [k, msg] of Object.entries(r.errors || {})) notes.push(`<div class="note err">${esc(k)}: ${esc(msg)}</div>`);
+  for (const n of r.notes || []) notes.push(`<div class="note">${esc(n[en() ? "en" : "de"])}</div>`);
+  if (r.composition) notes.push(`<div class="comp">${esc(r.formula)}: ${r.composition.map((c) => `${esc(c.el)} ${num.fmt(c.frac * 100, { dec: 2 })} %`).join(" · ")}</div>`);
+  const box = $("#vNotes"); if (box) box.innerHTML = notes.join("");
+  const cn = $("#calNote");
+  if (cn) {
+    const c = r.cal;
+    cn.hidden = !(c && (c.due || c.error));
+    if (c) { cn.className = "w2 note" + (c.expired || c.error ? " err" : ""); cn.textContent = c.error || (c.expired ? `${T("Kalibrierung abgelaufen am", "Calibration expired on")} ${c.due}` : `${T("Gültig bis", "Valid until")} ${c.due} (${c.days_left} ${T("Tage", "days")})`); }
+  }
+}
+async function eqPreview() {
+  const box = $("#eqPrev"), src = xval("eq");
+  if (!src) { box.hidden = true; return; }
+  const r = await call("check_equation", { expr: src, unit: xval("unit") });
+  box.hidden = false;
+  if (r.error && r.ok === undefined) { box.textContent = r.error; return; }
+  box.innerHTML = r.ok ? `${r.sym ? esc(r.sym) + " = " : ""}${r.html || esc(src)}<div style="font:12px system-ui;color:var(--muted);margin-top:3px">${T("Grössen", "Quantities")}: ${esc(r.names.join(", ") || "–")}</div>` : `<span style="color:var(--err);font:13px system-ui">${esc(r.error)}</span>`;
+  if (r.ok) eqVarUnits(r.names);
+}
+function eqVarUnits(names) {                       // Zahlenwertgleichungen: in welcher Einheit die Formel eine Grösse erwartet
+  const ed = S.ed, sig = names.join("|");
+  if (!ed || ed.varSig === sig) return;
+  const cur = { ...(ed.x.var_units || {}) };
+  $$("#eqVars .evu").forEach((i) => { cur[i.dataset.n] = i.value.trim(); });
+  ed.varSig = sig;
+  const any = names.some((n) => cur[n]);
+  $("#eqVars").innerHTML = names.length ? `<details class="fold"${any ? " open" : ""}><summary>${T("Einheiten in der Formel", "Units in the formula")}</summary>
+    <div style="font:12px system-ui;color:var(--muted);margin:4px 0">${T("Nur nötig, wenn die Formel bestimmte Einheiten verlangt, etwa d in mm. Sonst gilt SI.", "Only needed if the formula requires specific units, such as d in mm. Otherwise SI applies.")}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 12px">${names.map((n) => `<label style="display:flex;align-items:center;gap:5px;font:13px Consolas,monospace">${esc(n)}<input class="evu" data-n="${esc(n)}" value="${esc(cur[n] || "")}" placeholder="${T("Einheit", "unit")}" spellcheck="false" style="width:84px"></label>`).join("")}</div></details>` : "";
+}
+// What the form holds as an entry for the server. Every value row starts from the stored row (LibMerge), so what the form
+// does not show (phase, estimate flag and method, the source of a single row, a key the form does not know) is kept.
+function gather() {
+  const ed = S.ed, t = ed.t, txt = formText(), x = ed.x, out = { id: x.id || undefined, name: txt.name, name_en: txt.name_en, description: txt.description };
+  for (const k of ["formula", "cas", "family", "designation", "condition", "category", "value_type", "unit", "sym", "symbol", "base", "manufacturer", "model", "serial", "cert", "cal_date", "cal_months", "system", "spacegroup", "structure", "assignment", "group", "intensity", "shape", "standard"]) if (txt[k] !== undefined) out[k] = txt[k];
+  out.tags = (txt.tags || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (t === "substance") { out.synonyms = (txt.synonyms || "").split(",").map((s) => s.trim()).filter(Boolean); out.smiles = ed.smiles ?? x.smiles ?? ""; out.molfile = ed.molfile ?? x.molfile ?? ""; out.kind = x.kind || (out.smiles ? "molecule" : "mixture"); out.classes = x.classes; }
+  if (t === "material") for (const k of ["curve", "rm_min", "rm_max", "basis"]) if (x[k] != null) out[k] = x[k];
+  if (t === "device") { out.parts = x.parts; out.params = x.params; out.note = x.note; }
+  if (t === "phase") out.atoms = $("#phAtoms").value;
+  const src = LabRef.read($("#srcForm"));
+  out.source = src.title || src.doi || src.url ? src : null;
+  out.links = $$("#linkRows > div").map((d) => ({ label: $(".lk", d).value.trim(), url: $(".lu", d).value.trim() })).filter((l) => l.url);
+  if (t === "equation") {
+    const raw = txt.eq || "", i = raw.indexOf("=");
+    out.eq = raw;
+    out.sym = i > 0 ? raw.slice(0, i).trim() : "";
+    out.expr = i > 0 ? raw.slice(i + 1).trim() : raw.trim();
+    out.name = txt.name || out.sym;
+    out.label = txt.name;
+    out.digits = x.digits;
+    out.modules = [txt.scope || "*"];
+    const evu = $$("#eqVars .evu");
+    out.var_units = evu.length ? Object.fromEntries(evu.filter((i) => i.value.trim()).map((i) => [i.dataset.n, i.value.trim()])) : (x.var_units || {});
+    return out;
+  }
+  const extras = $$("#mBody tr").map((tr) => ({
+    k: $(".mk", tr).value, k0: tr.dataset.k0, i: tr.dataset.i === "" ? null : +tr.dataset.i, v: $(".mv", tr).value, u: $(".mu", tr).value.trim(),
+    T: $(".mT", tr).value, txt: $(".mn", tr).value, phase: $(".mp", tr) ? $(".mp", tr).value : undefined,
+  }));
+  out.values = LibMerge.mergeValues(x.values, {
+    fmt: fnum, editable: (S.meta.fields[t] || []).filter((f) => !f.calc).map((f) => f.key),
+    primary: formValues(), extras, keepExtras: !["substance", "material"].includes(t),
+  });
+  return out;
+}
+async function save() {
+  const ed = S.ed;
+  $("#edMsg").textContent = "";
+  const j = await call("save", { type: ed.t, item: gather() });
+  if (j.error) { $("#edMsg").textContent = j.error; return; }
+  S.meta.counts = j.counts;
+  tell("changed", { type: ed.t, id: j.item.id, name: j.item.name });
+  hideEditor();
+  S.type = ed.t;
+  await load();
+  if (EMBED && params.get("new") === "1") tell("close", { id: j.item.id });
+}
+async function del() {
+  const ed = S.ed;
+  if (!ed || !ed.x.id) return;
+  const name = (en() && ed.x.name_en) || ed.x.name;
+  if (!(await LabDialog.confirm(T(`„${name}“ aus der Bibliothek löschen? Berichte behalten ihre Kopie. Vorher wird eine Sicherung angelegt.`, `Delete “${name}” from the library? Reports keep their copy. A backup is made first.`), { danger: true, okLabel: T("Löschen", "Delete") }))) return;
+  const j = await call("delete", { id: ed.x.id });
+  if (j.error) return fail(j);
+  tell("changed", { type: ed.t, id: ed.x.id });
+  hideEditor();
+  await load();
+}
+
+// ------------------------------------------------------------------ Struktur (OpenChemLib)
+let OCL = null, oclP = null, oclRes = null;
+const loadOCL = () => (oclP = oclP || import("./vendor/openchemlib/openchemlib.js").then((m) => (OCL = m.Molecule ? m : m.default)).catch((e) => { console.warn(e); return null; }));
+function applyMol(mol) {
+  const ed = S.ed; if (!ed || !mol) return;
+  const n = mol.getAllAtoms();
+  const prev = $("#strPrev");
+  if (!n) { ed.smiles = ""; ed.molfile = ""; if (prev) prev.innerHTML = ""; return; }
+  ed.smiles = mol.toSmiles();
+  ed.molfile = mol.toMolfile();
+  $("#strIn").value = ed.smiles;
+  const f = mol.getMolecularFormula().formula;
+  const fi = $('[data-x="formula"]');
+  if (fi && f) fi.value = f;
+  if (prev && $("#strBox").hidden) prev.innerHTML = `<span class="strprev">${mol.toSVG(220, 130, undefined, { suppressChiralText: true })}</span>`;
+  scheduleAssist(120);
+}
+async function showStructure(text, molfile) {
+  if (!(await loadOCL())) return;
+  const msg = $("#strMsg");
+  if (!msg) return;
+  const read = (s) => {
+    try { return /M\s+END|V2000|V3000/.test(s) ? OCL.Molecule.fromMolfile(s) : OCL.Molecule.fromSmiles(s.trim()); } catch (e) { return null; }
+  };
+  let mol = molfile ? read(molfile) : null;
+  if (!mol || !mol.getAllAtoms()) mol = read(text || "");
+  msg.hidden = !!(mol && mol.getAllAtoms());
+  msg.textContent = T("Struktur nicht lesbar", "Structure not readable");
+  if (!mol || !mol.getAllAtoms()) return;
+  if (S.ed && S.ed.editor) S.ed.editor.setMolecule(mol);
+  applyMol(mol);
+}
+async function toggleDraw() {
+  const box = $("#strBox"), ed = S.ed;
+  if (!(await loadOCL())) { $("#strMsg").hidden = false; $("#strMsg").textContent = T("Der Struktureditor ist nicht verfügbar.", "The structure editor is not available."); return; }
+  if (!box.hidden) { box.hidden = true; if (ed.editor) applyMol(ed.editor.getMolecule()); $("#strDraw").textContent = T("Zeichnen", "Draw"); return; }
+  box.hidden = false; $("#strPrev").innerHTML = ""; $("#strDraw").textContent = T("Fertig", "Done");
+  oclRes = oclRes || OCL.Resources.registerFromUrl().catch((e) => console.warn("OCL", e));
+  await oclRes;
+  if (!ed.editor) {
+    ed.editor = new OCL.CanvasEditor(box, { initialMode: "molecule" });
+    ed.editor.setOnChangeListener(() => { markDirty(); clearTimeout(ed.mt); ed.mt = setTimeout(() => { if (S.ed === ed) applyMol(ed.editor.getMolecule()); }, 250); });
+  }
+  const s = $("#strIn").value.trim();
+  if (s) { try { ed.editor.setMolecule(/M\s+END|V2000/.test(s) ? OCL.Molecule.fromMolfile(s) : OCL.Molecule.fromSmiles(s)); } catch (e) { /* Hinweis erscheint beim Einfügen */ } }
+}
+
+// ------------------------------------------------------------------ Import, Export, Sicherungen
+const kb = (n) => `${num.fmt(Math.max(1, Math.round(n / 1024)), { dec: 0 })} KB`;
+const IMP_CHOICES = () => [["skip", T("meinen behalten", "keep mine")], ["update", T("überschreiben", "overwrite")], ["both", T("beide behalten", "keep both")]];
+const IMP_ROWS_MAX = 300;                          // rows with their own choice; the rest follow "for all"
+function importBody(plan) {
+  const c = plan.counts, conflicts = plan.rows.filter((r) => r.status === "conflict");
+  const list = (rows, f) => rows.length ? `<ul class="imp-list">${rows.slice(0, 40).map(f).join("")}${rows.length > 40 ? `<li>… ${rows.length - 40} ${T("weitere", "more")}</li>` : ""}</ul>` : "";
+  let h = `<div class="imp-sum">${T("Neu", "New")}: <b>${c.new}</b> · ${T("schon vorhanden und gleich", "already there, identical")}: <b>${c.same}</b> · ${T("schon vorhanden, aber anders", "already there, but different")}: <b>${c.conflict}</b></div>`;
+  h += `<div class="note">${T("Es wird noch nichts geschrieben. Gleiche Einträge werden nie ein zweites Mal angelegt.", "Nothing is written yet. Identical entries are never added a second time.")}</div>`;
+  if (conflicts.length) {
+    h += `<div style="margin-top:8px">${T("Schon vorhanden, aber anders", "Already there, but different")}:</div>`;
+    h += `<div class="imp-mode"><span class="comp">${T("Für alle:", "For all:")}</span>${IMP_CHOICES().map(([v, l], i) => `<label><input type="radio" name="mode" value="${v}"${i === 0 ? " checked" : ""}> ${esc(v === "update" ? l + " " + T("(vorher wird eine Sicherung angelegt)", "(a backup is made first)") : l)}</label>`).join("")}</div>`;
+    h += `<div class="imp-list imp-rows">${conflicts.slice(0, IMP_ROWS_MAX).map((r) => `<div class="imp-row"><span>${esc(typeName(r.ltype))}: ${esc(r.name)}${r.match && r.match.name !== r.name ? ` (${esc(r.match.name)})` : ""}</span><select data-row="${r.index}" aria-label="${esc(r.name)}"><option value="">${T("wie für alle", "as for all")}</option>${IMP_CHOICES().map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></div>`).join("")}${conflicts.length > IMP_ROWS_MAX ? `<div>… ${conflicts.length - IMP_ROWS_MAX} ${T("weitere folgen der Wahl für alle", "more follow the choice for all")}</div>` : ""}</div>`;
+  }
+  if (plan.skipped.length) h += `<div style="margin-top:8px">${T("Wird nicht übernommen", "Not taken")} (${plan.skipped.length}):</div>` + list(plan.skipped, (s) => `<li>${esc(s.name)}: ${esc(s.reason)}</li>`);
+  return h;
+}
+// What the dialog decides: one default for all changed entries and, where the user picked, a choice per entry.
+function importChoice(body) {
+  const r = body.querySelector("input[name=mode]:checked"), choices = {};
+  body.querySelectorAll("select[data-row]").forEach((s) => { if (s.value) choices[s.dataset.row] = s.value; });
+  return { mode: r ? r.value : "skip", choices };
+}
+function importReport(j) {
+  const bits = [T(`${j.imported} neu`, `${j.imported} new`) + (j.kept_both ? T(` (davon ${j.kept_both} als zweiter Eintrag neben dem vorhandenen)`, ` (${j.kept_both} of them next to the existing entry)`) : "")];
+  if (j.updated) bits.push(T(`${j.updated} überschrieben`, `${j.updated} overwritten`));
+  if (j.kept) bits.push(T(`${j.kept} vorhandene behalten`, `${j.kept} existing kept`));
+  if (j.unchanged) bits.push(T(`${j.unchanged} schon vorhanden und gleich`, `${j.unchanged} already there, identical`));
+  if (j.skipped.length) bits.push(T(`${j.skipped.length} nicht übernommen`, `${j.skipped.length} not taken`));
+  const added = j.imported + j.updated;
+  return bits.join(", ") + "." + (added ? "" : " " + T("Es wurde nichts hinzugefügt oder geändert.", "Nothing was added or changed."));
+}
+async function importFile(f) {
+  let data;
+  try { data = await LabFile.readJson(f); } catch (e) { return fail({ error: e.message }); }
+  if (!(await canLeave())) return;
+  const plan = await call("import_plan", { data });
+  if (plan.error) return fail(plan);
+  const c = plan.counts;
+  if (!c.new && !c.conflict) {
+    if (plan.skipped.length) await LabDialog.alert(importBody(plan), { html: true, title: T("Import", "Import") });
+    else LabCore.toast(T(`Nichts zu importieren: alle ${c.same} Einträge sind schon vorhanden und gleich. Es wurde nichts hinzugefügt.`, `Nothing to import: all ${c.same} entries are already there and identical. Nothing was added.`), "info");
+    return;
+  }
+  const pick = await LabDialog.open({
+    title: T("Bibliothek importieren", "Import library"), wide: true, dirty: false, ok: T("Importieren", "Import"),
+    body: importBody(plan), check: (b) => importChoice(b),
+  });
+  if (!pick) return;
+  const j = await call("import", { data, on_conflict: pick.mode, choices: pick.choices });
+  if (j.error) return fail(j);
+  LabCore.toast(importReport(j), "ok");
+  tell("changed", {});
+  await refreshAll();
+}
+async function exportLibrary() {
+  const here = typeName(S.type);
+  const pick = await LabDialog.open({
+    title: T("Exportieren", "Export"), dirty: false, ok: null, cancel: T("Abbrechen", "Cancel"),
+    body: `<p class="lab-dlg-msg">${T("Was soll in die Datei?", "What goes into the file?")}</p>`,
+    buttons: [{ value: "all", label: T("Alle Einträge", "All entries"), primary: true }, { value: "type", label: T(`Nur ${here}`, `Only ${here}`) }, { value: null, label: T("Abbrechen", "Cancel"), cancel: true }],
+  });
+  if (!pick) return;
+  const j = await call("export", { type: pick === "type" ? S.type : null });
+  if (j.error) return fail(j);
+  const { _status, ...file } = j;
+  LabCore.download(pick === "type" ? `bibliothek-${S.type}.json` : "bibliothek.json", JSON.stringify(file, null, 1), { type: "application/json" });
+}
+async function showBackups() {
+  const j = await call("backups");
+  if (j.error) return fail(j);
+  const body = j.backups.length
+    ? `<p class="lab-dlg-msg">${T("Vor dem Löschen, Überschreiben und Importieren legt die Bibliothek automatisch eine Sicherung an. Die letzten Stände bleiben erhalten.", "Before deleting, overwriting or importing, the library makes a backup automatically. The latest copies are kept.")}</p>${j.backups.map((b) => `<div class="bk-row"><span>${esc(b.time)}</span><span style="color:var(--muted)">${kb(b.size)}</span><span class="grow"></span><button type="button" data-restore="${esc(b.name)}">${T("Wiederherstellen", "Restore")}</button></div>`).join("")}`
+    : `<p class="lab-dlg-msg">${T("Noch keine Sicherung. Sie entsteht automatisch vor dem ersten Löschen, Überschreiben oder Importieren.", "No backup yet. One is made automatically before the first delete, overwrite or import.")}</p>`;
+  await LabDialog.open({
+    title: T("Sicherungen", "Backups"), dirty: false, ok: null, cancel: T("Schliessen", "Close"), body,
+    onOpen: (b, ctl) => b.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-restore]"); if (!btn) return;
+      const row = btn.closest(".bk-row").firstElementChild.textContent;
+      if (!(await LabDialog.confirm(T(`Die Bibliothek wird durch den Stand vom ${row} ersetzt. Der jetzige Stand wird vorher gesichert.`, `The library is replaced by the copy from ${row}. The current state is backed up first.`), { danger: true, okLabel: T("Wiederherstellen", "Restore") }))) return;
+      const r = await call("restore", { name: btn.dataset.restore });
+      if (r.error) return fail(r);
+      LabCore.toast(T(`${r.restored} Einträge wiederhergestellt.`, `${r.restored} entries restored.`), "ok");
+      tell("changed", {});
+      ctl.close(true);
+      await refreshAll();
+    }),
+  });
+}
+async function refreshAll() {
+  S.meta = await LabCore.api("api/meta");
+  if (!S.meta.types) { LabCore.toast(S.meta.error || "?", "err"); return; }
+  await load();
+}
+
+// ------------------------------------------------------------------ Ereignisse
+function useTemplate(id) {
+  const d = (S.std || []).find((x) => x.id === id); if (!d) return;
+  openEditor({ name: d.name, category: d.category, unit: d.unit, note: d.note, parts: d.parts, params: d.params, source: d.source || undefined, description: d.note || undefined }, "device");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.t) { if (await canLeave()) { hideEditor(); S.type = b.dataset.t; load(); } return; }
+  if ("new" in b.dataset) { if (await canLeave()) openEditor(null, S.type); return; }
+  if (b.dataset.id) {
+    if (!(await canLeave())) return;
+    const j = await call("get", { id: b.dataset.id });
+    if (j.error) return fail(j);
+    openEditor(j.item);
+    return;
+  }
+  if (b.dataset.std) { if (await canLeave()) useTemplate(b.dataset.std); return; }
+  if ("backups" in b.dataset) return showBackups();
+  if (b.classList.contains("fx")) {
+    const row = b.closest(".vr"), nx = row.nextElementSibling;
+    if (nx && nx.classList.contains("fxinfo")) { nx.remove(); return; }
+    row.insertAdjacentHTML("afterend", `<div class="fxinfo">${esc(b.dataset.formula)}${b.dataset.src ? " · " + esc(b.dataset.src) : ""}</div>`);
+    return;
+  }
+  if (b.dataset.fix) { const i = $(`#v-${b.dataset.fix}`); if (i) { i.value = fnum(+b.dataset.v); markDirty(); scheduleAssist(0); } return; }
+  if (b.id === "strDraw") return toggleDraw();
+  if (b.id === "mAdd") { $("#mBody").insertAdjacentHTML("beforeend", measRow(S.ed.t)); $("#mN").textContent = $$("#mBody tr").length; markDirty(); return; }
+  if (b.classList.contains("mx")) { b.closest("tr").remove(); $("#mN").textContent = $$("#mBody tr").length; markDirty(); return; }
+  if (b.id === "linkAdd") { $("#linkRows").insertAdjacentHTML("beforeend", linkRow()); markDirty(); return; }
+  if (b.classList.contains("lx")) { b.closest("div").remove(); markDirty(); }
+});
+let dupT = null;
+$("#edB").addEventListener("input", async (e) => {
+  const t = e.target;
+  markDirty();
+  if (t.closest("#srcForm")) syncSrc();
+  if (t.id === "strIn") { clearTimeout(S.st); S.st = setTimeout(() => { const v = t.value.trim(); if (v) showStructure(v); }, 350); return; }
+  if (t.matches('[data-x="name"]') && ["substance", "material"].includes(S.ed.t) && !S.ed.x.id) {
+    clearTimeout(dupT);
+    dupT = setTimeout(async () => {
+      const box = $("#dup"); if (!box) return;
+      const j = await call("lookup", { type: S.ed.t, q: t.value });
+      const hits = j.hits || [];
+      box.hidden = !hits.length;
+      box.textContent = hits.length ? `${T("Schon in der Sammlung", "Already in the collection")}: ${hits.slice(0, 3).map((h) => h.name + (h.detail ? ` (${h.detail})` : "")).join(", ")}` : "";
+    }, 300);
+  }
+  if (t.matches(".vv, .vu") || t.matches("[data-x]")) scheduleAssist();
+});
+$("#edB").addEventListener("change", (e) => { markDirty(); if (e.target.matches("select[data-x], input[data-x]")) scheduleAssist(0); if (e.target.matches(".mk")) { const d = S.meta.fields[S.ed.t].find((f) => f.key === e.target.value), u = $(".mu", e.target.closest("tr")); if (d && u) u.value = d.unit; } });
+$("#edSave").onclick = save; $("#edCancel").onclick = closeEditor; $("#edX").onclick = closeEditor; $("#edDel").onclick = del;
+$("#q").addEventListener("input", (e) => { clearTimeout(S.qt); S.qt = setTimeout(() => { S.q = e.target.value.trim(); load(); }, 180); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || LabDialog.isOpen() || e.target.closest(".lab-pop")) return;
+  if (S.ed) closeEditor(); else tell("close", {});
+});
+window.addEventListener("beforeunload", (e) => { if (S.ed && S.ed.dirty) { e.preventDefault(); e.returnValue = ""; } });
+$("#btnExport").onclick = exportLibrary;
+$("#btnBackups").onclick = showBackups;
+$("#btnImport").onclick = async () => { const [f] = await LabFile.pick({ accept: ".json,application/json" }); if (f) importFile(f); };
+LabFile.drop($("#list"), { accept: ".json", multiple: false, window: false, cls: "drop", onFiles: (files) => importFile(files[0]) });
+$("#btnClose").onclick = async () => { if (await canLeave()) tell("close", {}); };
+function chrome() {
+  $("#ttl").textContent = T("Bibliothek", "Library");
+  $("#q").placeholder = T("In eigenen Einträgen suchen", "Search your entries");
+  $("#btnImport").textContent = T("Import", "Import");
+  $("#btnExport").textContent = T("Export", "Export");
+  $("#btnBackups").textContent = T("Sicherungen", "Backups");
+  document.title = T("Bibliothek", "Library");
+}
+(async function init() {
+  LabUI.theme();
+  document.body.classList.toggle("embed", EMBED);
+  $("#btnClose").hidden = !EMBED;
+  LabUI.langSwitch($("#langSw"));
+  if (EMBED) $("#langSw").hidden = true;
+  chrome();
+  LabUI.onLang(async () => {
+    chrome();
+    const ed = S.ed, keep = ed ? { x: gather(), t: ed.t, dirty: ed.dirty } : null;     // the typed text survives the language switch
+    const j = await call("standard"); S.std = j.devices || [];
+    renderNav(); renderList();
+    if (keep) openEditor(keep.x, keep.t, { dirty: keep.dirty, keepFocus: true });
+  });
+  S.meta = await LabCore.api("api/meta");
+  if (!S.meta.types) { LabCore.toast(S.meta.error || T("Bibliothek nicht erreichbar", "Library not reachable"), "err"); return; }
+  if (!S.meta.types.some((t) => t.id === S.type)) S.type = "substance";
+  S.std = (await call("standard")).devices || [];
+  await load();
+  if (params.get("new") === "1") openEditor(params.get("name") ? { name: params.get("name") } : null, S.type);
+  else if (params.get("id")) { const j = await call("get", { id: params.get("id") }); if (!j.error) openEditor(j.item); }
+})();
+</script>
+</body>
+</html>

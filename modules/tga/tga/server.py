@@ -12,45 +12,37 @@ import base64
 import csv
 import json
 import math
-import os
-import re
 import sys
 import threading
-import traceback
 import uuid
-import webbrowser
 from collections import OrderedDict
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import unquote
 
+import labcite
+import labfs
+import lablib
+import labserve
 import numpy as np
+from labproject import EnvError, ModuleEnvs
 
-_SDK = Path(__file__).resolve().parents[3] / "sdk" / "python"
-if _SDK.is_dir() and str(_SDK) not in sys.path:
-    sys.path.insert(0, str(_SDK))
-
-import labcite  # noqa: E402
-from labproject import EnvError, ModuleEnvs  # noqa: E402
-from labuser import JsonStore  # noqa: E402
-
-from . import __version__  # noqa: E402
-from . import composition as CO  # noqa: E402
-from . import deconv as DC  # noqa: E402
-from . import kinetics as KI  # noqa: E402
-from . import process as PR  # noqa: E402
-from . import search as SR  # noqa: E402
-from . import steps as ST  # noqa: E402
-from . import synth as SY  # noqa: E402
-from . import uncert as UC  # noqa: E402
-from .analysis import run as analyse  # noqa: E402
-from .library import GRID, MODEL_ID, Libraries  # noqa: E402
-from .readers import ROLE_LABEL, ReadError, Run, load_bytes, to_csv  # noqa: E402
-from .refs import REFS  # noqa: E402
+from . import __version__
+from . import composition as CO
+from . import deconv as DC
+from . import kinetics as KI
+from . import messages as MSG
+from . import process as PR
+from . import search as SR
+from . import steps as ST
+from . import synth as SY
+from . import uncert as UC
+from .analysis import run as analyse
+from .library import GRID, MODEL_ID, Libraries
+from .readers import ROLE_LABEL, ReadError, Run, load_bytes, to_csv
+from .refs import REFS
 
 STATIC = Path(__file__).resolve().parent / "static"
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 MAX_FILE = 100 * 1024 * 1024
 
 
@@ -66,12 +58,21 @@ class State:
         self.lock = threading.Lock()
         self.out_root = out_root
         self.libs = Libraries(out_root / "bibliotheken")
-        self.eqs = JsonStore(out_root / "eigene_gleichungen.json", kind="folio-gleichungen/1")
+        self.eqs = lablib.view(out_root, "equation", "tga", out_root / "eigene_gleichungen.json", "folio-gleichungen/1")
         self.egs: dict = {}                     # TGA-04: Gasspektren-Serien (nur im Speicher)
         self.envs = ModuleEnvs(out_root, "tga")  # A2: Umgebungen im aktiven Projekt
 
 
 STATE: State | None = None
+
+
+def _sync_library():
+    """Eigene Einheiten und Konstanten aus dem Sammelfenster für die Gleichungen übernehmen."""
+    if STATE is not None:
+        try:
+            lablib.sync(STATE.out_root)
+        except (OSError, ValueError):
+            pass
 
 
 def egs_payload(sid: str, s, k: int = 5) -> dict:
@@ -207,7 +208,8 @@ def env_bundle(stored, report: dict, lang: str) -> dict:
     if not labelled:
         raise EnvError("Kein Lauf dieser Umgebung im Berichtsstand")
     request = {"items": req_items, "lang": lang, "include": report.get("include") or {},
-               "title": report.get("title") or None, "slug": None, "kinetics": report.get("kinetics")}
+               "title": report.get("title") or None, "slug": None, "kinetics": report.get("kinetics"),
+               **({"device": report["device"]} if report.get("device") else {})}
     if report.get("unc_replicates"):
         request["unc_replicates"] = True
     if any(UC.active(x[3]) for x in labelled):
@@ -408,19 +410,20 @@ def run_payload(iid, state, lang="de") -> dict:
         "steps": steps, "loss_T": a.st["loss_T"], "residue": a.st["residue"], "segments": a.st["segments"], "iso": a.st["iso"],
         "dtg_points": d["points"], "comp": a.comp, "reactions": a.reactions, "calib": a.calib, "deconv": a.deconv, "dsc": a.dsc,
         "equations": a.equations, "variables": [{"name": k, **v} for k, v in a.variables.items()],
-        "decim": step, "unc": a.unc,
+        "decim": step, "unc": a.unc, "st_warn": a.st.get("warnings") or [], "dtg_width": a.st.get("width"),
     }
 
 
 def meta_payload() -> dict:
     return {
-        "version": __version__, "ops": PR.OPS, "roles": ROLE_LABEL, "libs": STATE.libs.list(), "lib_errors": STATE.libs.errors,
-        "model_id": MODEL_ID, "samples": {k: v[0] for k, v in SY.SAMPLES.items()}, "reactions": CO.reactions(),
-        "presets": {k: {"label": v["de"], "params": v["params"]} for k, v in CO.PRESETS.items()},
-        "deconv_presets": DC.PRESETS, "its90": CO.ITS90, "models": {k: v[0] for k, v in KI.MODELS.items()},
+        "version": __version__, "ops": PR.ops_meta(), "roles": ROLE_LABEL, "libs": STATE.libs.list(), "lib_errors": STATE.libs.errors,
+        "model_id": MODEL_ID, "samples": {k: v[0] for k, v in SY.SAMPLES.items()}, "samples_en": SY.SAMPLES_EN, "reactions": CO.reactions(),
+        "presets": {k: {"label": v["de"], "label_en": v["en"], "params": v["params"]} for k, v in CO.PRESETS.items()},
+        "deconv_presets": DC.PRESETS, "its90": CO.ITS90, "models": {k: v[0] for k, v in KI.MODELS.items()}, "models_en": KI.MODELS_EN,
         "refs": {k: {"short": labcite.short(v), "text": labcite.text(v)} for k, v in REFS.items()},
         "grid": {"x0": float(GRID[0]), "dx": 1.0, "n": len(GRID)}, "out_root": str(STATE.out_root),
         "step_defaults": ST.DEFAULT,
+        "library_sync": lablib.sync_status(STATE.out_root),          # None, or what the shared library could not load (the page folds it)
     }
 
 
@@ -458,17 +461,28 @@ def derive(req) -> list[dict]:
             raise PR.OpError("Probe und Leerkurve müssen dieselbe Masseneinheit haben (beide mg oder beide %).")
         bx = blank.T if axis == "T" else blank.time()
         x = base.T if axis == "T" else base.time()
+        bm = blank.m
+        conv = ""
+        if base.unit == "%":
+            # Prozentwerte zweier Läufe beziehen sich auf verschiedene Massen: Leerkurve zuerst in mg, dann auf die
+            # Bezugsmasse der Probe umrechnen (sonst werden Prozente verschiedener Bezugsmassen subtrahiert).
+            ref_b = base.meta.get("ref_mg") or base.m0
+            bmg = blank.mg()
+            if ref_b and bmg is not None:
+                bm = bmg / ref_b * 100.0
+                conv = " (Leerkurve über die Massen in mg auf die Bezugsmasse der Probe umgerechnet)"
         if axis == "T":
             keep = bx >= np.maximum.accumulate(bx) - 1e-9
-            bx, by = bx[keep], blank.m[keep]
+            bx, by = bx[keep], bm[keep]
             bx, k = np.unique(bx, return_index=True)
             by = by[k]
         else:
-            by = blank.m
+            by = bm
         corr = np.interp(x, bx, by - by[0])
         m = base.m - corr
         name = f"{base.name} − Leerkurve"
-        meta = dict(base.meta, origin=f"{base.name} minus Leerkurve {blank.name} (über {'Temperatur' if axis == 'T' else 'Zeit'})")
+        org = f"{base.name} minus Leerkurve {blank.name} (über {'Temperatur' if axis == 'T' else 'Zeit'}){conv}"
+        meta = dict(base.meta, origin=org, derived=org)
         r = base.copy(m=m, meta=meta, name=name)
     else:
         x = base.T
@@ -482,9 +496,11 @@ def derive(req) -> list[dict]:
         m = np.nanmean(np.array(ms), axis=0)
         ok = np.isfinite(m)
         name = "Mittel aus " + ", ".join(r_.name for r_ in runs)
-        r = base.copy(T=base.T[ok], m=m[ok], t=base.time()[ok], unit="%", name=name[:120], extra={},
-                      meta=dict(base.meta, origin=name))
-    fname = re.sub(r"[^\w\-]+", "_", r.name)[:60].strip("_") + ".csv"
+        r = base.copy(T=base.T[ok], m=m[ok], t=base.time()[ok], unit="%", name=name[:120],
+                      extra={k: v[ok] for k, v in base.extra.items() if k != "hf"},   # Gas, Segment, Tprog des ersten Laufs
+                      # (der Wärmestrom des ersten Laufs wäre kein Mittel und wird nicht übernommen)
+                      meta=dict(base.meta, origin=name, derived=name))
+    fname = labfs.safe_name(r.name, default="Lauf", maxlen=60) + ".csv"
     raw = to_csv(r).encode("utf-8")
     return load_file(raw, fname)
 
@@ -495,7 +511,7 @@ def export(req) -> dict:
     from . import charts as C
     it = item(req.get("id"))
     a = analyse(it.run, req.get("state") or {}, "de")
-    stem = re.sub(r"[^\w\-]+", "_", it.run.name).strip("_") or "TGA"
+    stem = labfs.safe_name(it.run.name, default="TGA")
     folder = STATE.out_root / stem
     if folder.exists() and any(folder.iterdir()) and not req.get("overwrite"):
         return {"exists": True, "folder": str(folder)}
@@ -505,7 +521,7 @@ def export(req) -> dict:
     f.savefig(folder / "tg_dtg.png", dpi=200, bbox_inches="tight")
     plt.close(f)
     files.append("tg_dtg.png")
-    (folder / "lauf.csv").write_text(to_csv(a.run), encoding="utf-8")
+    labfs.atomic_write_text(folder / "lauf.csv", to_csv(a.run))
     files.append("lauf.csv")
     if a.steps:
         with (folder / "stufen.csv").open("w", newline="", encoding="utf-8-sig") as fh:
@@ -515,76 +531,79 @@ def export(req) -> dict:
                 w.writerow([s["no"]] + [("" if s.get(k) is None else f"{s[k]:.4g}".replace(".", ",")) for k in
                                         ("T_onset", "T_peak", "T_endset", "T_mid", "loss", "loss_mg")])
         files.append("stufen.csv")
-    lines = [f"Lauf: {it.run.name} (Datei {it.fname}, {it.run.meta.get('format')})", "", "Bearbeitung:"]
+    def fnum(v, nd=4):
+        return "" if v is None or not math.isfinite(float(v)) else f"{float(v):.{nd}g}".replace(".", ",")
+    kv = [("T_%d%%" % int(k), fnum(v["T"])) for k, v in (a.st.get("loss_T") or {}).items() if v and v.get("T") is not None]
+    res = a.st.get("residue") or {}
+    if res.get("end") is not None:
+        kv += [("Rueckstand_%", fnum(res["end"])), ("Rueckstand_mg", fnum(res.get("end_mg")))]
+    if kv:
+        with (folder / "kennwerte.csv").open("w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.writer(fh, delimiter=";")
+            w.writerow(["Kennwert", "Wert"])
+            w.writerows(kv)
+        files.append("kennwerte.csv")
+    if a.comp and a.comp.get("rows"):
+        with (folder / "zusammensetzung.csv").open("w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.writer(fh, delimiter=";")
+            w.writerow(["Anteil", "von", "bis", "Prozent", "mg"])
+            for r_ in a.comp["rows"]:
+                w.writerow([r_["name"], r_.get("from", ""), r_.get("to", ""), fnum(r_["pct"]), fnum(r_.get("mg"))])
+        files.append("zusammensetzung.csv")
+    lines = [f"Lauf: {it.run.name} (Datei {it.fname}, {it.run.meta.get('format')})", ""]
+    for key, lab in (("derived", "Ableitung"), ("m0_from", "Einwaage angenommen aus")):
+        if it.run.meta.get(key):
+            lines.append(f"{lab}: {it.run.meta[key]}")
+    lines += [f"Hinweis beim Einlesen: {x}" for x in it.run.meta.get("read_notes") or []]
+    lines += [f"Hinweis: {x}" for x in (a.st.get("warnings") or []) + list((a.comp or {}).get("warnings") or [])]
+    lines += ["", "Bearbeitung:"]
     lines += [f"  {i}. {t}" for i, t in enumerate(a.proc.steps, 1)] or ["  (keine)"]
     lines += ["", "Arbeitsstand als JSON:", json.dumps(clean({k: v for k, v in (req.get("state") or {}).items()
                                                                if k not in ("search", "mixture")}), ensure_ascii=False)]
-    (folder / "protokoll.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    labfs.atomic_write_text(folder / "protokoll.txt", "\n".join(lines) + "\n")
     files.append("protokoll.txt")
     return {"folder": str(folder), "files": files}
 
 
 # ----------------------------------------------------------------------------- HTTP
-class Handler(BaseHTTPRequestHandler):
+class Handler(labserve.ModuleHandler):
+    """Routen des TGA-Moduls auf dem gemeinsamen Server (labserve): Host-/Herkunftsprüfung, Fehlerabbildung,
+    JSON-Bereinigung (NaN, numpy, private Schlüssel) und `/api/open` liefert die Basisklasse."""
     server_version = "FolioTGA/1.0"
+    module_id = "tga"
+    static_dir = STATIC
+    errors = ((PR.OpError, 400), (ReadError, 400), (KI.KinError, 400), (EnvError, 400), (np.linalg.LinAlgError, 400))
+    drop_private = True
+    round_arrays = 6
+    max_upload = MAX_FILE
 
-    def log_message(self, fmt, *args):
-        pass
+    def send_json(self, obj, code: int = 200) -> None:
+        """Every error text (the answer of a failed request and errors inside results) gets its English wording as `error_en`
+        (tga/messages.py); the page shows the one of its language."""
+        super().send_json(MSG.annotate(obj), code)
 
-    def _send(self, code: int, body: bytes, ctype: str):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+    def before(self, method, path, query):
+        if method == "POST" or path == "/api/meta":
+            _sync_library()
 
-    def _json(self, obj, code: int = 200):
-        self._send(code, json.dumps(clean(obj), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"),
-                   "application/json; charset=utf-8")
+    def get(self, path, query):
+        if path == "/api/meta":
+            return meta_payload()
+        return None
 
-    def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_FILE:
-            raise PR.OpError("Datei zu gross.")
-        return self.rfile.read(n) if n else b""
+    def _json(self, obj):
+        return obj
 
     def _req(self) -> dict:
-        return json.loads(self._body() or b"{}")
+        return self.json()
 
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path in ("/labref.js", "/labenv.js", "/labindex.js", "/labui.js", "/labboard.js", "/laboverview.js", "/labimport.js", "/labunc.js"):   # gemeinsame Seitenskripte
-            return self._send(200, labcite.web_asset(url.path[1:]), "text/javascript; charset=utf-8")
-        if url.path == "/api/meta":
-            return self._json(meta_payload())
-        self._send(404, b"nicht gefunden", "text/plain")
+    def _body(self) -> bytes:
+        return self.body()
 
-    def do_POST(self):
-        url = urlparse(self.path)
-        origin = self.headers.get("Origin")
-        if origin and not ORIGIN_OK.match(origin):
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 1 << 20:
-                self.rfile.read(n)                       # read the small body so the answer arrives cleanly
-            return self._json({"error": "Fremde Herkunft abgelehnt"}, 403)
-        try:
-            return self._route(url)
-        except (PR.OpError, ReadError, KI.KinError, EnvError, ValueError, np.linalg.LinAlgError) as e:
-            return self._json({"error": str(e)}, 400)
-        except PermissionError as e:
-            return self._json({"error": str(e)}, 403)
-        except LookupError as e:
-            return self._json({"error": str(e).strip("'\"")}, 404)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+    def post(self, path, query):
+        return self._route(path, query)
 
-    def _route(self, url):
-        p = url.path
-        qs = parse_qs(url.query)
+    def _route(self, p, qs):
         if p == "/api/load":
             name = unquote(qs.get("name", ["Lauf.csv"])[0])
             mapping = json.loads(unquote(qs.get("mapping", ["null"])[0]) or "null")
@@ -654,20 +673,22 @@ class Handler(BaseHTTPRequestHandler):
                 w_raw = req.get("w_curve")
                 w = 0.6 if w_raw in (None, "") else float(w_raw)
             except (TypeError, ValueError):
-                return self._json({"error": "Ungültige Gewichtung der DTG-Kurve (0 bis 1)."}, 400)
+                raise labserve.HttpError(400, "Ungültige Gewichtung der DTG-Kurve (0 bis 1).")
             if not (0.0 <= w <= 1.0):
-                return self._json({"error": "Die Gewichtung der DTG-Kurve muss zwischen 0 und 1 liegen."}, 400)
+                raise labserve.HttpError(400, "Die Gewichtung der DTG-Kurve muss zwischen 0 und 1 liegen.")
             res = SR.search(Q, libs_of(req.get("libs")), req.get("mode") or "both", int(req.get("shift", 20)),
-                            int(req.get("n") or 25), req.get("category") or None, bool(req.get("same_atm")), w_curve=w)
+                            int(req.get("n") or 25), req.get("category") or None, bool(req.get("same_atm")), w_curve=w,
+                            lang="en" if req.get("lang") == "en" else "de")
             return self._json(res)
         if p == "/api/mixture":
             req = self._req()
             Q = query_of(req)
-            return self._json(SR.mixture(Q, libs_of(req.get("libs")), int(req.get("max") or 3), int(req.get("shift", 20))))
+            return self._json(SR.mixture(Q, libs_of(req.get("libs")), int(req.get("max") or 3), int(req.get("shift", 20)),
+                                         lang="en" if req.get("lang") == "en" else "de"))
         if p == "/api/kinetics":
             req = self._req()
             runs = [processed(i, (req.get("pipelines") or {}).get(i) or []) for i in req.get("ids") or []]
-            res = KI.run_all(runs, float(req.get("T_lo")), float(req.get("T_hi")), req.get("opts"))
+            res = KI.run_all(runs, float(req.get("T_lo")), float(req.get("T_hi")), req.get("opts"), "en" if req.get("lang") == "en" else "de")
             res["unc"] = UC.kinetics(res, {"unc_method": req.get("unc_method")}, req.get("lang") or "de")
             return self._json(res)
         if p == "/api/deconv_guess":
@@ -688,18 +709,13 @@ class Handler(BaseHTTPRequestHandler):
             req = self._req()
             it = item(req.get("id"))
             r = processed(req.get("id"), req.get("pipeline"))
-            stem = re.sub(r"[^\w\-]+", "_", it.run.name).strip("_") or "Lauf"
+            stem = labfs.safe_name(it.run.name, default="Lauf")
             return self._json({"text": to_csv(r), "filename": stem + ".csv", "mime": "text/csv"})
         if p == "/api/export":
             return self._json(export(self._req()))
-        if p == "/api/open":
-            folder = Path(self._req().get("folder", ""))
-            if folder.exists() and STATE.out_root.resolve() in folder.resolve().parents and hasattr(os, "startfile"):
-                os.startfile(str(folder))  # noqa: S606 - nur Ordner unterhalb des Ausgabeordners
-            return self._json({"ok": True})
         if p in ("/api/bundle", "/api/bundle/rebuild"):
             return self._bundle(p)
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     # ------------------------------------------------------------------- Bibliotheken
     def _library(self, action, qs):
@@ -751,7 +767,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"name": e["name"], "dtg": lib.dtg(e).astype(np.float32), "tg": lib.tg(e).astype(np.float32),
                                "ref": lib.ref_of(e), "entry": {k: v for k, v in e.items() if not k.startswith("_")}})
         if action == "export":
-            stem = re.sub(r"[^\w\-]+", "_", lib.name).strip("_") or "Bibliothek"
+            stem = labfs.safe_name(lib.name, default="Bibliothek")
             return self._json({"text": json.dumps(clean(lib.export()), ensure_ascii=False, indent=1), "filename": stem + ".json",
                                "mime": "application/json"})
         if action == "import":
@@ -759,7 +775,7 @@ class Handler(BaseHTTPRequestHandler):
                 n = lib.import_(req.get("data") or {})
                 lib.save()
             return self._json({"added": n, "lib": lib.info(), "libs": L.list()})
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     # ------------------------------------------------------------------- Eigene Gleichungen
     def _equations(self, action):
@@ -776,13 +792,16 @@ class Handler(BaseHTTPRequestHandler):
             err = F.check_name(x["sym"])
             if err:
                 raise ValueError(err)
+            if x["expr"]:                                  # Schreibfehler schon beim Speichern melden (nicht erst in der Liste)
+                from labcalc import expr as _E
+                _E.parse(x["expr"])
             if x.get("source"):
                 e = labcite.errors(x["source"])
                 if e:
                     raise ValueError("Quelle: " + "; ".join(e))
                 x["source"] = labcite.clean(x["source"])
             x["id"] = (req.get("item") or {}).get("id")
-            return self._json({"item": S.put(x), "items": S.items()})
+            return self._json({"item": S.merge(x), "items": S.items()})
         if action == "delete":
             S.delete(req.get("id"))
             return self._json({"items": S.items()})
@@ -792,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "import":
             n = S.import_(req.get("data") or {}, bool(req.get("replace")))
             return self._json({"added": n, "items": S.items()})
-        return self._send(404, b"nicht gefunden", "text/plain")
+        return None
 
     # ------------------------------------------------------------------- Bericht
     def _bundle(self, p):
@@ -817,13 +836,13 @@ class Handler(BaseHTTPRequestHandler):
             for x in (src.get("request") or {}).get("items", []):
                 data = files.get(x["name"])
                 if data is None:
-                    return self._json({"error": f"Quelldatei {x['name']} fehlt im Bundle"}, 400)
+                    raise labserve.HttpError(400, f"Quelldatei {x['name']} fehlt im Bundle")
                 items.append((data, x["name"], x.get("mapping"), x.get("state") or {}))
                 req_items.append(x)
             old = src.get("request") or {}
             req = {**old, **{k: v for k, v in req.items() if k != "source"}}
         if not items:
-            return self._json({"error": "Kein Lauf gewählt."}, 400)
+            raise labserve.HttpError(400, "Kein Lauf gewählt.")
         labelled = []
         for (raw, fname, mp, state), x in zip(items, req_items):
             st = dict(state)
@@ -839,7 +858,7 @@ class Handler(BaseHTTPRequestHandler):
         if any(UC.active(st) for (_r, _f, _m, st) in items):
             own_instruments()
         # the hub's figure styles and the describe request for its editing window pass through (labbundle)
-        for k in ("styles", "describe_figures", "preview"):
+        for k in ("styles", "describe_figures", "preview", "device"):
             if k in req:
                 request[k] = req[k]
         return self._json(B.build(labelled, request, lang=request["lang"], include=request["include"], title=request["title"]))
@@ -848,22 +867,12 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv=None):
     global STATE
     ap = argparse.ArgumentParser(description="TGA, lokale Oberfläche")
-    ap.add_argument("--port", type=int, default=8768)
-    ap.add_argument("--out", default=str(ROOT / "Ausgaben"), help="Wurzelordner der Exporte und Bibliotheken")
-    ap.add_argument("--no-browser", action="store_true")
+    labserve.add_cli(ap, default_port=8768, default_out=str(ROOT / "Ausgaben"))
     a = ap.parse_args(argv)
     STATE = State(Path(a.out).resolve())
     STATE.envs.env_bundle = env_bundle
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"TGA läuft auf {url}  (Beenden mit Strg+C)")
-    if not a.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    Handler.out_root = STATE.out_root
+    return labserve.serve(Handler, port=a.port, name="TGA", open_browser=not a.no_browser)
 
 
 if __name__ == "__main__":

@@ -58,7 +58,7 @@ class Declared(unittest.TestCase):
             d = bundle.build([(self.st, self.raw, state()), (self.st, self.raw, state(size_min=6))],
                              {"items": [{"name": self.name}, {"name": self.name}]}, lang)
             self.assertEqual(undeclared(d), [])
-            self.assertFalse(any(it.get("methods") for it in d["items"]))
+            self.assertIn("methods.json", d["files"])      # Methodentext fuer jedes Bild (frueher keiner)
             ids = {it["id"] for it in d["items"] if "id" in it}
             self.assertTrue({"vergleich", "bild1", "bild2", "unsicherheit"} <= ids, ids)
 
