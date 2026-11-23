@@ -90,11 +90,12 @@ PALETTES = {
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$|^#[0-9a-fA-F]{3}$|^[a-z]{3,20}$")
 _LS = {"-", "--", ":", "-.", "solid", "dashed", "dotted", "dashdot"}
 _LOC = {"best", "upper right", "upper left", "lower left", "lower right", "right", "center left", "center right",
-        "lower center", "upper center", "center", "outside"}
+        "lower center", "upper center", "center", "outside", "below"}
 _FONT = re.compile(r"^[\w .&'+,()-]{1,80}$")
 _KEY = re.compile(r"^(?:\d{1,2}|f)\.[a-z]+(?:\d{1,4}|:.{1,120})$", re.S)
 COLOR_KEYS = ("background", "plot", "axes", "ticks", "grid", "text")
 PART_ATTR = "_labpart"             # attribute on an artist: the id of the part it belongs to
+STABLE_ATTR = "_labstable"         # attribute on an artist of a part drawn on demand: its key counts within the part
 _PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,59}$")
 # groups by kind (CS-02) and what each can change
 GROUPS = {
@@ -150,6 +151,22 @@ def _txt(v, n=200):
     return None if v is None else str(v)[:n]
 
 
+def _clean_part_choice(prt) -> dict:
+    """{part id: {"hidden": bool}}: true switches a part off, false switches on one the module leaves off."""
+    if not isinstance(prt, dict):
+        return {}
+    return {str(k): {"hidden": d["hidden"]} for k, d in list(prt.items())[:120]
+            if isinstance(d, dict) and isinstance(d.get("hidden"), bool) and _PART.match(str(k))}
+
+
+def _clean_option_choice(opts) -> dict:
+    """{option id: value} of a figure's options (labcompose); the module checks the value against its choices."""
+    if not isinstance(opts, dict):
+        return {}
+    return {str(k): str(v)[:600] for k, v in list(opts.items())[:20]   # long enough for a list of points left out
+            if _PART.match(str(k)) and isinstance(v, (str, int, float)) and not isinstance(v, bool)}
+
+
 def clean(spec) -> dict:
     """A spec reduced to known keys with checked values (what is stored and applied)."""
     if not isinstance(spec, dict):
@@ -202,6 +219,20 @@ def clean(spec) -> dict:
             e["loc"] = lg["loc"]
         if "frame" in lg:
             e["frame"] = bool(lg["frame"])
+        nc = _num(lg.get("ncol"), 1, 6)
+        if nc is not None:
+            e["ncol"] = int(nc)
+        if isinstance(lg.get("at"), dict):           # dragged by hand: per axes the top left corner, in axes shares,
+            at = {}                                  # or "below" when it was dropped under the x axis
+            for k, v in list(lg["at"].items())[:12]:
+                if str(k).isdigit() and v == "below":
+                    at[str(int(k))] = "below"
+                elif str(k).isdigit() and isinstance(v, (list, tuple)) and len(v) == 2:
+                    x, y = _num(v[0], -1.5, 2.5), _num(v[1], -1.5, 2.5)
+                    if x is not None and y is not None:
+                        at[str(int(k))] = [round(x, 4), round(y, 4)]
+            if at:
+                e["at"] = at
         if e:
             out["legend"] = e
     if spec.get("title") is not None:
@@ -286,12 +317,29 @@ def clean(spec) -> dict:
                 g2[name] = e
         if g2:
             out["groups"] = g2
-    prt = spec.get("parts")
-    if isinstance(prt, dict):
-        p2 = {str(k): {"hidden": True} for k, d in list(prt.items())[:60]
-              if isinstance(d, dict) and d.get("hidden") and _PART.match(str(k))}
-        if p2:
-            out["parts"] = p2
+    p2 = _clean_part_choice(spec.get("parts"))
+    if p2:
+        out["parts"] = p2
+    opts = _clean_option_choice(spec.get("options"))
+    if opts:
+        out["options"] = opts
+    if isinstance(spec.get("spread"), bool):
+        out["spread"] = spec["spread"]
+    cb = spec.get("combine")
+    if isinstance(cb, dict) and isinstance(cb.get("figure"), str) and _PART.match(cb["figure"]):
+        e = {"figure": cb["figure"], "layout": "stack" if cb.get("layout") == "stack" else "side"}
+        ratio = _num(cb.get("ratio"), 0.25, 4)
+        if ratio is not None:
+            e["ratio"] = ratio
+        if "letters" in cb:
+            e["letters"] = bool(cb["letters"])
+        p3 = _clean_part_choice(cb.get("parts"))
+        if p3:
+            e["parts"] = p3
+        o3 = _clean_option_choice(cb.get("options"))
+        if o3:
+            e["options"] = o3
+        out["combine"] = e
     cols = spec.get("colors")
     if isinstance(cols, dict):
         c2 = {k: cols[k] for k in COLOR_KEYS if isinstance(cols.get(k), str) and _COLOR.match(cols[k])}
@@ -406,6 +454,7 @@ def inventory(fig) -> list:
             continue
         in_bars = set()
         seen = {}
+        layered = {}
         nb = 0
         for c in ax.containers:
             if isinstance(c, BarContainer):
@@ -423,8 +472,9 @@ def inventory(fig) -> list:
         for ln in ax.get_lines():
             lab = ln.get_label() or ""
             named = bool(lab) and not lab.startswith("_")
-            key = _nkey(i, "line", lab, seen) if named else f"{i}.line{n}"
-            if not named:
+            key = _nkey(i, "line", lab, seen) if named else _stable_key(i, ln, "line", layered)
+            if not key:
+                key = f"{i}.line{n}"
                 n += 1
             out.append({"key": key, "ax": i, "kind": "line", "named": named, "text": lab if named else _line_text(ln),
                         "group": _line_group(ln), "raw": lab if named else None, "artists": [ln]})
@@ -433,8 +483,9 @@ def inventory(fig) -> list:
             lab = c.get_label() or ""
             named = bool(lab) and not lab.startswith("_")
             kind = _coll_kind(c)
-            key = _nkey(i, "coll", lab, seen) if named else f"{i}.coll{n}"
-            if not named:
+            key = _nkey(i, "coll", lab, seen) if named else _stable_key(i, c, "coll", layered)
+            if not key:
+                key = f"{i}.coll{n}"
                 n += 1
             try:
                 cnt = len(c.get_offsets()) if kind == "markers" else len(c.get_paths())
@@ -451,14 +502,20 @@ def inventory(fig) -> list:
                 break
             lab = p.get_label() or ""
             named = bool(lab) and not lab.startswith("_")
-            key = _nkey(i, "patch", lab, seen) if named else f"{i}.patch{n}"
-            if not named:
+            key = _nkey(i, "patch", lab, seen) if named else _stable_key(i, p, "patch", layered)
+            if not key:
+                key = f"{i}.patch{n}"
                 n += 1
             out.append({"key": key, "ax": i, "kind": "area", "named": named, "group": "areas", "raw": lab if named else None,
                         "text": lab if named else ("shaded band" if type(p).__name__ in ("Rectangle", "Polygon") else "shape"),
                         "artists": [p]})
-        for n, t in enumerate(ax.texts[:120]):
-            out.append({"key": f"{i}.text{n}", "ax": i, "kind": "label" if hasattr(t, "arrow_patch") or type(t).__name__ == "Annotation" else "text",
+        n = 0
+        for t in ax.texts[:120]:
+            key = _stable_key(i, t, "text", layered)
+            if not key:
+                key = f"{i}.text{n}"
+                n += 1
+            out.append({"key": key, "ax": i, "kind": "label" if hasattr(t, "arrow_patch") or type(t).__name__ == "Annotation" else "text",
                         "named": False, "group": "annotations", "raw": t.get_text(),
                         "text": _plain(t.get_text()) or "(empty text)", "artists": [t]})
     sup = getattr(fig, "_suptitle", None)
@@ -476,6 +533,38 @@ def _part_of(arts):
         if p:
             return p
     return None
+
+
+def _stable_key(i, art, kind, counts):
+    """Key of an unnamed artist drawn with ``layer``: it counts within its part, so switching another part on or off
+    does not move it to another element's key. Other artists keep the plain running number (None here)."""
+    part = getattr(art, PART_ATTR, None)
+    if not part or not getattr(art, STABLE_ATTR, False):
+        return None
+    base = f"{part}:{kind}"
+    k = counts.get(base, 0)
+    counts[base] = k + 1
+    return f"{i}.layer:{base}{k}"
+
+
+def layer(artists, part: str):
+    """``mark`` for a part that can be switched on and off at drawing time (labcompose): the artists keep their style
+    keys whatever else is drawn."""
+    from matplotlib.container import Container
+    mark(artists, part)
+    todo = [artists]
+    while todo:
+        a = todo.pop()
+        if a is None:
+            continue
+        if isinstance(a, (list, tuple)) or isinstance(a, Container):
+            todo.extend(list(a))
+            continue
+        try:
+            setattr(a, STABLE_ATTR, True)
+        except Exception:
+            pass
+    return artists
 
 
 def mark(artists, part: str):
@@ -570,7 +659,7 @@ def shown_parts(fig, parts, items=None, spec=None) -> dict:
     """{part id: visible?} for the declared part ids: a part is shown while any of its artists is visible; a part
     hidden in ``spec["parts"]`` is not shown; a part without marked artists counts as shown (nothing to tell)."""
     arts = part_artists(fig, items)
-    hid = set(((spec or {}).get("parts") or {}).keys())
+    hid = {k for k, d in ((spec or {}).get("parts") or {}).items() if d.get("hidden")}
     out = {}
     for p in parts:
         if p in hid:
@@ -857,7 +946,7 @@ def apply(fig, spec) -> dict:
         listed = {id(a) for it in items for a in it["artists"]}
         for ax in fig.axes:
             for a in ax.get_children():
-                if id(a) not in listed and getattr(a, PART_ATTR, None) in prt:
+                if id(a) not in listed and (prt.get(getattr(a, PART_ATTR, None)) or {}).get("hidden"):
                     a.set_visible(False)
     _refit(fig, shown_before)                    # before the axes below, so limits set by hand still win
     # colours of the frame
@@ -883,7 +972,7 @@ def apply(fig, spec) -> dict:
         fig._suptitle.set_color(cols["text"])
     # legend
     lg = s.get("legend") or {}
-    for ax in fig.axes:
+    for ax_i, ax in enumerate(fig.axes):
         old = ax.get_legend()
         want = lg.get("show", old is not None)
         if not want:
@@ -894,14 +983,24 @@ def apply(fig, spec) -> dict:
             continue
         if old is not None and not relabel and not lg and not (pal or series or els or grp or cols.get("text")):
             continue
-        h, l_ = ax.get_legend_handles_labels()
+        pairs = _legend_pairs(ax, old)
+        h, l_ = [p[0] for p in pairs], [p[1] for p in pairs]
         if not h:
             if old is not None:
                 old.remove()
             continue
         kw = {}
         loc = lg.get("loc")
-        if loc == "outside":
+        at = (lg.get("at") or {}).get(str(ax_i))
+        below = at == "below" or (loc == "below" and not at)
+        ncol = lg.get("ncol") or (getattr(old, "_ncols", 1) if old is not None else 1)
+        if ncol > 1:
+            kw["ncols"] = ncol
+        if below:                                    # legends_below places it when the plot's place is settled
+            kw.update(loc="upper center", bbox_to_anchor=(0.5, -0.2), borderaxespad=0)
+        elif at:
+            kw.update(loc="upper left", bbox_to_anchor=(at[0], at[1]), borderaxespad=0)
+        elif loc == "outside":
             kw.update(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0)
         elif loc:
             kw["loc"] = loc
@@ -913,6 +1012,8 @@ def apply(fig, spec) -> dict:
         frame = lg.get("frame", old.get_frame_on() if old is not None else True)
         size = max(4.0, (fs or 9) - 1) if fs else (old.get_texts()[0].get_fontsize() if old is not None and old.get_texts() else None)
         new = ax.legend(h, l_, frameon=frame, **({"fontsize": size} if size else {}), **kw)
+        if below:
+            new._lab_below = int(lg.get("ncol") or 0)  # most columns it may use; 0: as many as fit
         for t in new.get_texts():
             if fam:
                 t.set_fontfamily(fam)
@@ -977,9 +1078,356 @@ def apply(fig, spec) -> dict:
         for lgd in legends:
             if lgd is not None:
                 _style_texts(lgd.get_texts(), grp["series_names"], mtext)
+    _style_second_axes(fig, fam, fs, cols, grp, mtext)
     if notes:
         s["notes"] = notes
     return s
+
+
+def _style_second_axes(fig, fam, fs, cols: dict, grp: dict, mtext) -> None:
+    """A second axis (secondary_yaxis, e.g. N beside MPa) is not in fig.axes: it takes the settings of the frame."""
+    tl = grp.get("tick_labels") or {}
+    for ch in (c for ax in fig.axes for c in ax.child_axes):
+        label = ch.yaxis.label
+        if fs:
+            label.set_fontsize(fs)
+            ch.tick_params(labelsize=max(4.0, fs - 1))
+        if fam:
+            try:
+                ch.tick_params(labelfontfamily=fam[0])
+            except (TypeError, ValueError):
+                pass
+        if cols.get("axes"):
+            for sp in ch.spines.values():
+                sp.set_edgecolor(cols["axes"])
+        if cols.get("ticks"):
+            ch.tick_params(which="both", colors=cols["ticks"])
+        if cols.get("text"):
+            label.set_color(cols["text"])
+            ch.tick_params(which="both", labelcolor=cols["text"])
+        if grp.get("axis_labels"):
+            _style_texts((label,), grp["axis_labels"], mtext)
+        kw = {k: v for k, v in (("labelcolor", tl.get("color")), ("labelsize", tl.get("size"))) if v}
+        if tl.get("hidden"):
+            kw.update(labelleft=False, labelright=False)
+        if kw:
+            ch.tick_params(which="both", **kw)
+
+
+def _legend_pairs(ax, old=None) -> list:
+    """(handle, label) of a legend's visible entries. A legend that also listed the curves of a twin axes (twinx) keeps
+    them, in the order it had."""
+    own = list(zip(*ax.get_legend_handles_labels()))
+    names = [t.get_text() for t in old.get_texts()] if old is not None else []
+    if len(names) > len(own):
+        have = {l for _, l in own}
+        where = tuple(round(v, 4) for v in ax.get_position().bounds)
+        for other in ax.figure.axes:
+            if other is ax or tuple(round(v, 4) for v in other.get_position().bounds) != where:
+                continue
+            if not (ax.get_shared_x_axes().joined(ax, other) or ax.get_shared_y_axes().joined(ax, other)):
+                continue
+            for h, l in zip(*other.get_legend_handles_labels()):
+                if l not in have:
+                    own.append((h, l))
+                    have.add(l)
+        rank = {n: i for i, n in enumerate(names)}
+        own.sort(key=lambda p: rank.get(p[1], len(rank)))
+    return [(h, l) for h, l in own if _handle_visible(h)]
+
+
+def _handle_visible(a) -> bool:
+    """A legend entry stays while its artist is drawn (for a container: any of its artists)."""
+    if hasattr(a, "get_visible"):
+        return bool(a.get_visible())
+    try:
+        kids = [c for c in a.get_children() if c is not None]
+    except Exception:
+        return True
+    return not kids or any(c.get_visible() for c in kids if hasattr(c, "get_visible"))
+
+
+def _is_below(lg) -> bool:
+    return lg is not None and lg.get_visible() and bool(lg.get_texts()) and getattr(lg, "_lab_below", None) is not None
+
+
+def _fit_below(ax, lg, room: float, rend):
+    """A legend below the plot: as many columns as fit ``room`` (pixels). Up to 1 pt smaller when that saves a row."""
+    n = len(lg.get_texts())
+    cap = min(n, lg._lab_below or 6)
+    size = float(lg.get_texts()[0].get_fontsize())
+    best = None
+    for s in (size, size - 0.5, size - 1.0):
+        if s < 6.0:
+            break
+        for ncol in range(cap, 0, -1):
+            lg = _rebuild_legend(ax, lg, ncol, s)
+            if lg.get_window_extent(rend).width <= room:
+                rows = -(-n // ncol)
+                if best is None or rows < best[0]:
+                    best = (rows, ncol, s)
+                break
+        if best and best[1] == cap:
+            break
+    _, ncol, s = best or (n, 1, max(6.0, size - 1.0))
+    return _rebuild_legend(ax, lg, ncol, s)
+
+
+def _push_under(fig, ax, mates, floor: float, rend) -> None:
+    """Move whatever lies under this plot (the next panel or row) down until it starts below ``floor`` (pixels)."""
+    from matplotlib.transforms import Bbox
+    if fig.subfigs:
+        home = next((s for s in fig.subfigs if ax in s.axes), None)
+        if home is None:
+            return
+        for sub in fig.subfigs:
+            if sub is home or sub.bbox.y1 > home.bbox.y0 + 2:
+                continue
+            over = sub.bbox.y1 - floor
+            if over > 0:
+                x0, y0, x1, y1 = sub.bbox_relative.extents
+                d = over / fig.bbox.height
+                sub.bbox_relative.set(Bbox.from_extents(x0, y0 - d, x1, y1 - d))
+        return
+    plot = ax.get_window_extent(rend)
+    under = [o for o in fig.axes if o not in mates and o.get_visible() and o.get_window_extent(rend).y1 <= plot.y0 + 1
+             and o.get_window_extent(rend).x0 < plot.x1 and o.get_window_extent(rend).x1 > plot.x0]
+    if not under:
+        return
+    over = max(o.get_tightbbox(rend).y1 for o in under) - floor
+    if over <= 0:
+        return
+    d = over / fig.bbox.height
+    now = [(o, o.get_position(original=True).frozen()) for o in under]  # twins share a position: read all first
+    for o, p in now:
+        o.set_position(Bbox.from_bounds(p.x0, p.y0 - d, p.width, p.height))
+
+
+def legends_below(fig) -> None:
+    """Legends placed below their plot. The plot keeps the place it has without a legend, the legend wraps to the width
+    of the plot with its axis labels and sits under the x label, and what lies under the plot moves down. The saved
+    region grows by the legend's height; nothing is squeezed."""
+    from matplotlib.transforms import Bbox
+    todo = [ax for ax in fig.axes if _is_below(ax.get_legend())]
+    if not todo:
+        return
+    for ax in todo:
+        ax.get_legend().set_in_layout(False)
+    fig.draw_without_rendering()                     # the layout settles as if these legends were not there
+    if fig.get_layout_engine() is not None:
+        fig.set_layout_engine("none")                # and stays that way when saving
+    rend = fig._get_renderer()
+    gap = 6 * fig.dpi / 72
+    lowest = {}                                      # twin axes share the place under the plot: one legend under the other
+    todo.sort(key=lambda a: -a.get_window_extent(rend).y1)
+    for ax in todo:
+        fig.draw_without_rendering()
+        mates = list(ax._twinned_axes.get_siblings(ax))
+        box = Bbox.union([b for b in (m.get_tightbbox(rend) for m in mates if m.get_visible()) if b is not None])
+        # text runs a little wider at the dpi of the saved image than at the figure's: keep it inside the image
+        lg = _fit_below(ax, ax.get_legend(), box.width * 0.95, rend)
+        lg.set_in_layout(False)
+        w = lg.get_window_extent(rend).width
+        plot = ax.get_window_extent(rend)
+        mid = (plot.x0 + plot.x1) / 2
+        mid = min(max(mid, box.x0 + w / 2), box.x1 - w / 2) if w <= box.width else (box.x0 + box.x1) / 2
+        key = min(id(m) for m in mates)
+        top = min(box.y0, lowest.get(key, box.y0)) - gap
+        x, y = ax.transAxes.inverted().transform((mid, top))
+        lg.set_bbox_to_anchor((float(x), float(y)), ax.transAxes)
+        lowest[key] = lg.get_window_extent(rend).y0
+        _push_under(fig, ax, mates, lowest[key] - gap, rend)
+    for ax in todo:
+        ax.get_legend().set_in_layout(True)
+
+
+def tag_legends(fig) -> dict:
+    """SVG ids of the legends as they are now ({"@legend<i>": ["cleg<i>"]}), so the editing window can drag them."""
+    out = {}
+    for i, ax in enumerate(fig.axes):
+        lgd = ax.get_legend()
+        if lgd is not None and lgd.get_visible():
+            lgd.set_gid(f"cleg{i}")
+            out[f"@legend{i}"] = [f"cleg{i}"]
+    return out
+
+
+def legend_boxes(fig, bb) -> dict:
+    """Per axes with a legend where it sits in an image saved with region ``bb`` (shares from top left)."""
+    out = {}
+    fig.draw_without_rendering()
+    r = fig._get_renderer()
+    for i, ax in enumerate(fig.axes):
+        lgd = ax.get_legend()
+        if lgd is None or not lgd.get_visible():
+            continue
+        e = lgd.get_window_extent(r)
+        d = fig.dpi
+        out[str(i)] = [round((e.x0 / d - bb.x0) / bb.width, 5), round((bb.y1 - e.y1 / d) / bb.height, 5),
+                       round((e.x1 / d - bb.x0) / bb.width, 5), round((bb.y1 - e.y0 / d) / bb.height, 5)]
+    return out
+
+
+def fit_legends(fig) -> None:
+    """In a figure of panels: a legend beside the plot, or a long one inside it, that would leave the axes too little of
+    the panel goes below it (``legends_below`` places those). One that stays in the plot but is wider than its panel
+    uses fewer columns, then a smaller font."""
+    for ax in fig.axes:                              # before any layout: such a legend would collapse the axes
+        lg = ax.get_legend()
+        if lg is None or not lg.get_visible() or not lg.get_texts() or _is_below(lg):
+            continue
+        beside = False
+        if lg._bbox_to_anchor is not None:
+            b = lg.get_bbox_to_anchor().transformed(ax.transAxes.inverted())
+            if lg._loc == 9 and b.y0 < 0:            # the module drew it below the plot
+                lg._lab_below = 0
+                continue
+            beside = b.x0 >= 0.99
+        if lg.get_window_extent(fig._get_renderer()).width > ax.figure.bbox.width * (0.45 if beside else 0.6):
+            _rebuild_legend(ax, lg, 1, float(lg.get_texts()[0].get_fontsize()), below=True)._lab_below = 0
+    fig.draw_without_rendering()
+    for ax in fig.axes:
+        lg = ax.get_legend()
+        if lg is None or not lg.get_visible() or not lg.get_texts() or _is_below(lg):
+            continue
+        room = ax.figure.bbox.width * 0.97
+        ncol = int(getattr(lg, "_ncols", 1) or 1)
+        size = float(lg.get_texts()[0].get_fontsize())
+        for _ in range(12):
+            if lg.get_window_extent(fig._get_renderer()).width <= room or (ncol == 1 and size <= 6.0):
+                break
+            if ncol > 1:
+                ncol -= 1
+            else:
+                size = max(6.0, size * 0.9)
+            lg = _rebuild_legend(ax, lg, ncol, size)
+            fig.draw_without_rendering()
+
+
+def _rebuild_legend(ax, old, ncol: int, size: float, below: bool = False):
+    """The same legend with another number of columns or font size, or moved below the plot."""
+    looks = [(t.get_color(), t.get_fontweight(), t.get_fontfamily()) for t in old.get_texts()]
+    pairs = _legend_pairs(ax, old)
+    kw = {"loc": old._loc, "frameon": old.get_frame_on(), "fontsize": size, "borderaxespad": old.borderaxespad}
+    if below:
+        kw.update(loc="upper center", bbox_to_anchor=(0.5, -0.2), borderaxespad=0)
+    elif old._bbox_to_anchor is not None:
+        kw["bbox_to_anchor"] = old.get_bbox_to_anchor().transformed(ax.transAxes.inverted()).bounds[:2]
+    if ncol > 1:
+        kw["ncols"] = ncol
+    face = old.get_frame().get_facecolor()
+    new = ax.legend([p[0] for p in pairs], [p[1] for p in pairs], **kw)
+    if getattr(old, "_lab_below", None) is not None:
+        new._lab_below = old._lab_below
+    new.get_frame().set_facecolor(face)
+    for t, (color, weight, family) in zip(new.get_texts(), looks):
+        t.set_color(color)
+        t.set_fontweight(weight)
+        t.set_fontfamily(family)
+    return new
+
+
+def _line_samples(ax, px: float):
+    """Points every 3 px along the lines drawn in an axes (pixels); a gap in a line stays a gap."""
+    import numpy as np
+    out = []
+    for ln in ax.get_lines():
+        if not ln.get_visible() or ln.get_linestyle() in ("None", "none", " ", ""):
+            continue
+        xy = np.asarray(ln.get_xydata(), float)
+        if len(xy) < 2:
+            continue
+        p = ln.get_transform().transform(xy)
+        good = np.isfinite(p).all(axis=1)
+        keep = good[:-1] & good[1:]
+        a, b = p[:-1][keep], p[1:][keep]
+        if not len(a):
+            continue
+        n = np.clip(np.ceil(np.hypot(*(b - a).T) / (3 * px)).astype(int), 1, 400)
+        each = np.repeat(np.arange(len(a)), n)
+        frac = (np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)) / np.repeat(n, n)
+        out.append(a[each] + (b[each] - a[each]) * frac[:, None])
+    if not out:
+        return np.empty((0, 2))
+    s = np.concatenate(out)
+    return s[:: max(1, len(s) // 20000)]
+
+
+def spread_labels(fig, axes=None) -> int:
+    """Move number labels (annotations with an offset) apart where they overlap each other, their points, the drawn
+    lines or the legend; a label that had to go further gets a thin line to its point. ``axes``: only these (default
+    all). Returns how many moved."""
+    import math
+
+    import numpy as np
+    from matplotlib.text import Annotation
+    fig.draw_without_rendering()
+    rend = fig._get_renderer()
+    px = fig.dpi / 72.0
+    moved = 0
+
+    def hit(a, b, pad=0.0):
+        w = min(a[2], b[2]) - max(a[0], b[0]) + pad
+        h = min(a[3], b[3]) - max(a[1], b[1]) + pad
+        return w * h if w > 0 and h > 0 else 0.0
+
+    for ax in (fig.axes if axes is None else axes):
+        anns = [t for t in ax.texts if isinstance(t, Annotation) and t.get_visible() and t.get_text().strip()
+                and t.get_anncoords() == "offset points" and getattr(t, "arrow_patch", None) is None]
+        if len(anns) < 2:
+            continue
+        lg = ax.get_legend()
+        lbox = None
+        if lg is not None and lg.get_visible():
+            e = lg.get_window_extent(rend)
+            lbox = (e.x0, e.y0, e.x1, e.y1)
+        frame_ = ax.get_window_extent(rend)
+        pts = [tuple(ax.transData.transform(t.xy)) for t in anns]
+        marks = [(x - 3 * px, y - 3 * px, x + 3 * px, y + 3 * px) for x, y in pts]
+        trace = _line_samples(ax, px)
+        placed = []
+        for i in sorted(range(len(anns)), key=lambda k: pts[k][0]):
+            t = anns[i]
+            b = t.get_window_extent(rend)
+            w, h = b.width, b.height
+            cx0, cy0 = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
+            x, y = pts[i]
+            options = [(cx0, cy0, 0.0)]                  # where the module put it first
+            base = math.hypot(w, h) / 2 + 3 * px
+            for ring, r_ in enumerate((base, base + 5 * px, base + 11 * px, base + 18 * px)):
+                for k in range(12):
+                    ang = math.radians(90 - 30 * k)
+                    options.append((x + r_ * math.cos(ang), y + r_ * math.sin(ang), (ring + 1) + k * 0.01))
+            best, score = None, None
+            for cx, cy, cost in options:
+                box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                s = cost
+                s += sum(hit(box, p, 1.0) for p in placed) * 4
+                s += sum(hit(box, m) for j, m in enumerate(marks) if j != i) * 2
+                if len(trace):
+                    s += 6 * int(np.count_nonzero((trace[:, 0] > box[0]) & (trace[:, 0] < box[2])
+                                                  & (trace[:, 1] > box[1]) & (trace[:, 1] < box[3])))
+                if lbox:
+                    s += hit(box, lbox) * 4
+                over = max(0, frame_.x0 - box[0]) + max(0, box[2] - frame_.x1) + max(0, frame_.y0 - box[1]) \
+                    + max(0, box[3] - frame_.y1)
+                s += over * h
+                if score is None or s < score - 1e-9:
+                    best, score = (cx, cy, box), s
+                if s == 0:
+                    break
+            cx, cy, box = best
+            placed.append(box)
+            if abs(cx - cx0) < 0.5 and abs(cy - cy0) < 0.5:
+                continue
+            ox, oy = t.xyann
+            t.xyann = (ox + (cx - cx0) / px, oy + (cy - cy0) / px)
+            moved += 1
+            if math.hypot(cx - x, cy - y) > math.hypot(w, h) / 2 + 7 * px:
+                ax.annotate("", xy=t.xy, xytext=((cx - x) / px, (cy - y) / px), textcoords="offset points",
+                            arrowprops={"arrowstyle": "-", "lw": 0.4, "color": t.get_color(), "shrinkA": 0, "shrinkB": 2},
+                            zorder=t.get_zorder() - 0.1)
+    return moved
 
 
 def frame(fig, crop=None):
@@ -1013,6 +1461,23 @@ def boxes(fig, bb) -> list:
                             f((bb.y1 - y0) / bb.height)],
                     "xlim": [float(v) for v in ax.get_xlim()], "ylim": [float(v) for v in ax.get_ylim()],
                     "xscale": ax.get_xscale(), "yscale": ax.get_yscale()})
+    return out
+
+
+def point_boxes(fig, bb) -> list:
+    """The points that can be left out of a fit (``ax._lab_points``, see labcompose.points_option) where they sit in an
+    image saved with region ``bb`` (shares from top left). ``panel``: 1 for the second panel of a combination."""
+    second = set(fig.subfigs[1].axes) if len(fig.subfigs) > 1 else set()
+    out = []
+    for ax in fig.axes:
+        sets = getattr(ax, "_lab_points", None) or []        # one dict, or a list when a plot has several fits
+        for d in [sets] if isinstance(sets, dict) else sets:
+            for pid, x, y in d["points"]:
+                px, py = ax.transData.transform((x, y))
+                if not ax.bbox.contains(px, py):             # zoomed out of view
+                    continue
+                out.append({"option": d["option"], "id": str(pid), "panel": 1 if ax in second else 0,
+                            "x": round((px / fig.dpi - bb.x0) / bb.width, 5), "y": round((bb.y1 - py / fig.dpi) / bb.height, 5)})
     return out
 
 

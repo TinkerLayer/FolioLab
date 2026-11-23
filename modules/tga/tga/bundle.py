@@ -19,6 +19,7 @@ from . import charts as C
 from . import kinetics as K
 from . import steps as ST
 from . import uncert as UC
+from . import valuecat as VC
 from .analysis import Analysis, arr, run
 from .lang import one
 from .library import GRID, MODEL_ID
@@ -30,7 +31,7 @@ T = {
            "fig_tg": "Thermogravimetrie von {n}: Masse (TG){{parts}}.", "fig_tg_dtg": "Massenverlustrate (DTG)", "fig_tg_st": "Stufen mit extrapolierten Onsets",
            "fig_cmp": "TG- und DTG-Kurven im Vergleich: {n}.", "fig_search": "Bibliothekssuche für {n}: DTG der Probe (oben) und die besten Treffer{mod}.",
            "fig_search_mod": "; Modellreferenzen sind aus Literaturwerten berechnet, nicht gemessen",
-           "fig_mix": "Mischungsanalyse für {n}: DTG der Probe, angepasste Mischung und Komponenten; unten der Rest.",
+           "fig_mix": "Mischungsanalyse für {n}: DTG der Probe, {{?anpassung|angepasste Mischung und }}Komponenten{{?rest|; unten der Rest}}.",
            "fig_comp": "Zusammensetzung von {n} ({p}).", "fig_dc": "Trennung der DTG von {n} in Fraser-Suzuki-Spitzen.",
            "fig_kin": "Kinetik aus {k} Heizraten: Umsatz α(T) und Aktivierungsenergie Eₐ(α).",
            "tab_steps": "Massenverluststufen von {n}.", "tab_char": "Kennwerte von {n}: Temperatur bei x~\\% Massenverlust und Rückstand.",
@@ -48,7 +49,7 @@ T = {
            "fig_tg": "Thermogravimetry of {n}: mass (TG){{parts}}.", "fig_tg_dtg": "rate of mass loss (DTG)", "fig_tg_st": "steps with extrapolated onsets",
            "fig_cmp": "TG and DTG curves compared: {n}.", "fig_search": "Library search for {n}: DTG of the sample (top) and best hits{mod}.",
            "fig_search_mod": "; model references are calculated from literature values, not measured",
-           "fig_mix": "Mixture analysis for {n}: sample DTG, fitted mixture and components; residual below.",
+           "fig_mix": "Mixture analysis for {n}: sample DTG, {{?anpassung|fitted mixture and }}components{{?rest|; residual below}}.",
            "fig_comp": "Composition of {n} ({p}).", "fig_dc": "Separation of the DTG of {n} into Fraser-Suzuki peaks.",
            "fig_kin": "Kinetics from {k} heating rates: conversion α(T) and activation energy Eₐ(α).",
            "tab_steps": "Mass loss steps of {n}.", "tab_char": "Characteristic values of {n}: temperature at x~\\% mass loss and residue.",
@@ -132,6 +133,213 @@ def _eq_needs(b: Bundle, at: tuple, steps: list):
     b.needs_since(at, steps)
 
 
+# ----------------------------------------------------------------------------- was jede Abbildung zeigen kann (labcompose)
+def _opt_part(pid, label, group, caption="", steps=(), parent="", hint="", cites=()):
+    """Ein Teil, der angeboten, aber erst auf Wunsch gezeichnet wird."""
+    return {"id": pid, "label": label, "group": group, "off": True, "caption": caption, "steps": list(steps), "parent": parent,
+            "hint": hint, "cites": list(cites)}
+
+
+def _key_group(lang: str) -> str:
+    return "Kennzahlen in der Legende" if lang == "de" else "Key figures in the legend"
+
+
+def _x_options(a: Analysis, lang: str) -> list:
+    if not a.run.has_T:
+        return []
+    de = lang == "de"
+    return [{"id": "x", "label": "x-Achse" if de else "x axis", "default": "T",
+             "choices": [["T", "Temperatur" if de else "temperature"], ["t", "Zeit" if de else "time"]]}]
+
+
+def _tg_options(a: Analysis, lang: str) -> list:
+    out = _x_options(a, lang)
+    if C._mg_factor(a.run):
+        out.append({"id": "y", "label": "Masse in" if lang == "de" else "Mass in", "default": "pct", "choices": [["pct", "%"], ["mg", "mg"]]})
+    return out
+
+
+def _tg_parts(b: Bundle, a: Analysis, L: dict, ovs: list, lang: str, cit: bool) -> list:
+    """Alles, was die TG-Abbildung dieses Laufs zeigen kann. Die bisherigen Teile behalten ID, Zustand und Reihenfolge."""
+    de = lang == "de"
+    st = a.steps
+    need = ["dtg", "stufen"]
+    G = {"k": "Kurven" if de else "Curves", "s": "Stufen" if de else "Steps",
+         "t": "Temperatur bei Massenverlust" if de else "Temperature at mass loss", "r": "Rückstand" if de else "Residue",
+         "a": "Abschnitte des Laufs" if de else "Segments of the run", "f": "Referenzen" if de else "References"}
+    out = [{"id": "dtg", "label": "DTG", "group": G["k"], "steps": ["dtg"], "caption": L["fig_tg_dtg"]}]
+    if st:
+        out.append({"id": "stufen", "label": "Stufen" if de else "Steps", "group": G["s"], "steps": ["dtg", "stufen"], "caption": L["fig_tg_st"]})
+        ends = any(s.get(f"{s['x']}_endset") is not None for s in st)
+        if ends:
+            out.append(_opt_part("stufen.endset", "Endset" if de else "Endset", G["s"], "extrapolierten Endsets" if de else "extrapolated endsets",
+                                 need, "stufen", "Gepunktete Linie am Ende jeder Stufe" if de else "Dotted line at the end of each step"))
+        if ends or any(s.get(f"{s['x']}_onset") is not None for s in st):
+            out.append(_opt_part("stufen.werte", "Werte von Onset und Endset" if de else "Onset and endset values", G["s"],
+                                 "Zahlenwerten von Onset und Endset" if de else "onset and endset values", need, "stufen"))
+        out.append(_opt_part("stufen.spitze", "DTG-Spitzen" if de else "DTG peaks", G["s"], "DTG-Spitzentemperaturen" if de else "DTG peak temperatures",
+                             need, "dtg"))
+        if any(s.get("T_mid") is not None or s.get("t_mid") is not None for s in st):
+            out.append(_opt_part("stufen.mitte", "Mittelpunkt der Stufe" if de else "Step midpoint", G["s"],
+                                 "Mittelpunkttemperaturen" if de else "midpoint temperatures", need, "stufen",
+                                 "Halber Massenverlust der Stufe" if de else "Half the mass loss of the step"))
+        if any(s.get("tangent") for s in st):
+            out.append(_opt_part("stufen.tangenten", "Wendetangenten und Basislinien" if de else "Inflection tangents and baselines", G["s"],
+                                 "Wendetangenten und Basislinien" if de else "inflection tangents and baselines", need, "stufen",
+                                 "Daraus folgen Onset und Endset" if de else "Onset and endset follow from them"))
+        if any(s.get("loss_mg") is not None for s in st):
+            out.append(_opt_part("stufen.mg", "Verlust auch in mg" if de else "Loss also in mg", G["s"],
+                                 "Massenverlust in mg" if de else "mass loss in mg", need, "stufen"))
+    for lv, x in (a.st.get("loss_T") or {}).items():
+        if x and (x.get("T") is not None or x.get("t") is not None):
+            sym = "T" if x.get("T") is not None else "t"
+            out.append(_opt_part(f"t{lv}", f"{sym}{C.LEVEL_SUB.get(str(lv), str(lv))} ({lv} % " + ("Massenverlust)" if de else "mass loss)"), G["t"],
+                                 f"${sym}_{{{lv}\\%}}$", need))
+    res = a.st.get("residue") or {}
+    if res.get("end") is not None:
+        out.append({"id": "rueckstand", "label": "Rückstand" if de else "Residue", "group": G["r"]})
+        at = res.get("at") or {}
+        if at.get("T") is not None:
+            tx_T = num(at["T"], 0, lang)
+            out.append(_opt_part("rueckstand.bei", f"Rückstand bei {tx_T} °C" if de else f"Residue at {tx_T} °C", G["r"],
+                                 f"Rückstand bei {tx_T}~°C" if de else f"residue at {tx_T}~°C", parent="rueckstand"))
+    if C.iso_segments(a):
+        out.append(_opt_part("abschnitte.iso", "Isotherme Abschnitte" if de else "Isothermal segments", G["a"],
+                             "isothermen Abschnitten" if de else "isothermal segments"))
+    if C.gas_changes(a):
+        out.append(_opt_part("abschnitte.gas", "Gaswechsel" if de else "Gas switch", G["a"], "Gaswechsel" if de else "gas switch"))
+    for i, o in enumerate(ovs, 1):                     # jede eingeblendete Referenz mit ihrer eigenen Quelle
+        out.append({"id": f"referenz{i}", "label": o.get("name") or f"{i}", "group": G["f"], "list": "Gestrichelt zum Vergleich:" if de else "Dashed for comparison:",
+                    "note": tx(o.get("name", "")) + (((" (modelliert aus Literaturwerten)" if de else " (modelled from literature values)"))
+                                                     if o.get("modelled") else ""),
+                    "cites": ref_keys(b, [o], lang) if cit else []})
+    words = {"k.einwaage": ("Einwaage", "Sample mass"), "k.heizrate": ("Heizrate", "Heating rate"), "k.atmosphaere": ("Atmosphäre", "Atmosphere"),
+             "k.stufen": ("Verlust je Stufe (% und mg)", "Loss per step (% and mg)"), "k.rueckstand": ("Rückstand in mg", "Residue in mg"),
+             "k.iso": ("Verlust je isothermem Abschnitt", "Loss per isothermal segment")}
+    steps = {"k.stufen": need, "k.rueckstand": need}
+    for pid in C.tg_stats(a, lang):
+        out.append(_opt_part(pid, words[pid][0 if de else 1], _key_group(lang), steps=steps.get(pid, ())))
+    return out
+
+
+def _tg_presets(parts: list, lang: str) -> list:
+    de = lang == "de"
+    have = {p["id"] for p in parts}
+    out = [{"id": "bericht", "label": "Standard", "on": [p["id"] for p in parts if not p.get("off")]}]
+    if "stufen" in have:
+        out.append({"id": "stufen", "label": "Stufen im Detail" if de else "Steps in detail",
+                    "on": ["dtg", "stufen", "stufen.endset", "stufen.werte", "stufen.spitze", "stufen.tangenten", "rueckstand"]})
+    lev = [p for p in ("t5", "t10", "t50") if p in have]
+    if lev:
+        out.append({"id": "verlust", "label": "T₅, T₁₀, T₅₀", "on": [*lev, "rueckstand"]})
+    out.append({"id": "schlicht", "label": "Nur die TG-Kurve" if de else "TG curve only", "on": []})
+    return out
+
+
+def _search_parts(drawn: list, hparts: list, lang: str) -> list:
+    de = lang == "de"
+    g = "Treffer" if de else "Hits"
+    out = [dict(p, group=g) for p in hparts]
+    out.append(_opt_part("probe", "Probe über jedem Treffer" if de else "Sample over each hit", g,
+                         hint="Gepunktet, zum direkten Vergleich der Form" if de else "Dotted, to compare the shape directly"))
+    if any(h.get(k) is not None for h in drawn for k in ("curve", "step", "coverage")):
+        out.append(_opt_part("teilwerte", "Teilwerte (Kurve, Stufen, Abdeckung)" if de else "Partial scores (curve, steps, coverage)", g))
+    return out
+
+
+def _mix_parts(mix: dict, mparts: list, lang: str) -> list:
+    de = lang == "de"
+    gk, gc = "Kurven" if de else "Curves", "Komponenten" if de else "Components"
+    out = [{"id": "anpassung", "label": "Angepasste Mischung" if de else "Fitted mixture", "group": gk},
+           {"id": "rest", "label": "Rest (untere Tafel)" if de else "Residual (lower panel)", "group": gk}]
+    out += [dict(p, group=gc) for p in mparts]
+    out.append(_opt_part("werte", "Anteile an den Spitzen" if de else "Fractions at the peaks", gc,
+                         "den Anteilen an den Spitzen" if de else "the fractions at the peaks"))
+    words = {"k.summe": ("Summe der Anteile", "Sum of fractions"), "k.inert": ("Anteil ohne Massenverlust", "Fraction without mass loss"),
+             "k.rueckstand": ("Rückstand aus den Referenzen", "Residue from the references")}
+    for pid in C.mix_stats(mix, lang):
+        out.append(_opt_part(pid, words[pid][0 if de else 1], _key_group(lang)))
+    return out
+
+
+def _comp_options(comp: dict, lang: str) -> list:
+    de = lang == "de"
+    have = C.comp_values(comp)
+    if len(have) < 2:
+        return []
+    names = {"pct": "Anteil wie bestimmt" if de else "Fraction as determined", "dry": "Anteil wasserfrei" if de else "Fraction, moisture-free",
+             "mg": "Masse in mg" if de else "Mass in mg"}
+    words = {"pct": "", "dry": ", wasserfrei" if de else ", moisture-free", "mg": ", in mg"}
+    return [{"id": "wert", "label": "Wert" if de else "Value", "default": "pct", "choices": [[k, names[k]] for k in have],
+             "words": {k: words[k] for k in have}}]
+
+
+def _dc_parts(dc: dict, lang: str) -> list:
+    de = lang == "de"
+    gk, gs = "Kurven" if de else "Curves", "Spitzen" if de else "Peaks"
+    out = [{"id": "summe", "label": "Summe der Spitzen" if de else "Sum of the peaks", "group": gk},
+           {"id": "rest", "label": "Rest (untere Tafel)" if de else "Residual (lower panel)", "group": gk}]
+    out += [{"id": f"spitze{i}", "label": p.get("name") or f"{i}", "group": gs} for i, p in enumerate(dc["peaks"], 1)]
+    out.append(_opt_part("werte", "Lage und Fläche an den Spitzen" if de else "Position and area at the peaks", gs,
+                         "Lage und Fläche an den Spitzen" if de else "position and area at the peaks"))
+    words = {"k.gesamt": ("Fläche der DTG im Bereich", "Area of the DTG in the range"),
+             "k.breiten": ("Halbwertsbreiten (links / rechts)", "Half widths (left / right)")}
+    for pid in C.dc_stats(dc, lang):
+        out.append(_opt_part(pid, words[pid][0 if de else 1], _key_group(lang)))
+    return out
+
+
+def _dsc_parts(dsc: dict, dk: list, lang: str) -> list:
+    de = lang == "de"
+    gp, gg = "Peaks", "Glasübergänge" if de else "Glass transitions"
+    pk = [p for p in dsc.get("peaks") or [] if "error" not in p]
+    gs = [g for g in dsc.get("tg") or [] if "error" not in g]
+    out = []
+    if pk:
+        out.append({"id": "peaks", "label": "Peaks", "group": gp, "cites": dk[:1],
+                    "caption": ("ausgewerteten Peaks (Basislinie gestrichelt, Fläche schattiert)" if de else
+                                "evaluated peaks (baseline dashed, area shaded)")})
+        if any(p.get("T_onset") is not None for p in pk):
+            out.append(_opt_part("peaks.onset", "Onset", gp, "extrapolierten Onsets der Peaks" if de else "extrapolated peak onsets", parent="peaks"))
+        if any(p.get("T_endset") is not None for p in pk):
+            out.append(_opt_part("peaks.endset", "Endset", gp, "extrapolierten Endsets der Peaks" if de else "extrapolated peak endsets", parent="peaks"))
+    if gs:
+        out.append({"id": "glas", "label": gg, "group": gg, "cites": dk[-1:], "caption": "Glasübergängen" if de else "glass transitions"})
+        if any(g.get("T_onset") is not None for g in gs):
+            out.append(_opt_part("glas.onset", "Onset", gg, "Onset der Glasübergänge" if de else "glass transition onsets", parent="glas"))
+        if any(g.get("T_endset") is not None for g in gs):
+            out.append(_opt_part("glas.endset", "Endset", gg, "Endset der Glasübergänge" if de else "glass transition endsets", parent="glas"))
+    words = {"k.peaks": ("Art und Enthalpie je Peak", "Type and enthalpy per peak"), "k.dcp": ("Δcp je Glasübergang", "Δcp per glass transition")}
+    for pid in C.dsc_stats(dsc, lang):
+        out.append(_opt_part(pid, words[pid][0 if de else 1], _key_group(lang),
+                             parent="peaks" if pid == "k.peaks" else "glas"))
+    return out
+
+
+def _kin_parts(res: dict, keys: dict, lang: str) -> list:
+    """Die Verfahren tragen ihre Quellen selbst: ein abgewähltes Verfahren verlässt auch die Bildunterschrift."""
+    de = lang == "de"
+    g = "Verfahren" if de else "Methods"
+    meth = res["iso"]["methods"]
+    src = {"friedman": "friedman", "ofw": "ozawa", "kas": "kas", "vyazovkin": "vyazovkin1997"}
+    out = [{"id": m, "label": C.METHOD_LABEL[m], "group": g, "cites": [keys[src[m]]] if src[m] in keys else []}
+           for m in C.KIN_METHODS if meth.get(m)]
+    if any(r.get("ci") for m in C.KIN_METHODS for r in meth.get(m) or []):
+        out.append({"id": "ci", "label": "95-%-Vertrauensbereiche" if de else "95 % confidence intervals", "group": g})
+    if meth.get("starink"):
+        out.append(_opt_part("starink", "Starink", g, "Starink", cites=[keys["starink"]] if "starink" in keys else []))
+    gk = _key_group(lang)
+    if res["iso"].get("summary"):
+        out.append(_opt_part("k.mittel", "Mittleres Eₐ je Verfahren (α = 0,1–0,9)" if de else "Mean Eₐ per method (α = 0.1–0.9)", gk))
+    stats = C.kin_stats(res, lang)
+    if "k.kissinger" in stats:
+        out.append(_opt_part("k.kissinger", "Eₐ nach Kissinger" if de else "Eₐ by Kissinger", gk, cites=[keys["kissinger"]] if "kissinger" in keys else []))
+    if "k.modell" in stats:
+        out.append(_opt_part("k.modell", "Reaktionsmodell aus dem Master-Plot" if de else "Reaction model from the master plot", gk,
+                             cites=[keys["ictac2011"]] if "ictac2011" in keys else []))
+    return out
+
+
 def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: dict, prefix: str = ""):
     L = T[lang]
     n = tx(a.name)
@@ -176,49 +384,56 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
     st = a.steps
     if inc.get("figures", True):
         de = lang == "de"
-        tparts = [{"id": "dtg", "label": "DTG", "steps": ["dtg"], "caption": L["fig_tg_dtg"]}]
-        if st:
-            tparts.append({"id": "stufen", "label": "Stufen" if de else "Steps", "steps": ["dtg", "stufen"], "caption": L["fig_tg_st"]})
-        if (a.st.get("residue") or {}).get("end") is not None:
-            tparts.append({"id": "rueckstand", "label": "Rückstand" if de else "Residue"})
-        for i, o in enumerate(ovs, 1):                 # jede eingeblendete Referenz mit ihrer eigenen Quelle
-            tparts.append({"id": f"referenz{i}", "label": o.get("name") or f"{i}", "list": "Gestrichelt zum Vergleich:" if de else "Dashed for comparison:",
-                           "note": tx(o.get("name", "")) + (((" (modelliert aus Literaturwerten)" if de else " (modelled from literature values)"))
-                                                            if o.get("modelled") else ""),
-                           "cites": ref_keys(b, [o], lang) if cit else []})
-        b.add_figure(C.fig_tg_dtg(a, lang), f"tg{pid}", L["fig_tg"].format(n=n), width="0.9", dpi=150,
-                     cites=[cites["data"]] if cit else None, steps=[], parts=tparts)
+        of = f" ({a.name})" if prefix else ""          # im Vergleich: Name des Laufs in der Liste der Abbildungen
+        tparts = _tg_parts(b, a, L, ovs, lang, cit)
+        # das Entzerren liefe auch ohne Wahl und verschöbe die bisherigen Beschriftungen; es bleibt im Fenster wählbar
+        b.add_figure(lambda show=None, options=None: C.fig_tg_dtg(a, lang, show=show, options=options), f"tg{pid}",
+                     L["fig_tg"].format(n=n), width="0.9", dpi=150, cites=[cites["data"]] if cit else None, steps=[], parts=tparts,
+                     options=_tg_options(a, lang), presets=_tg_presets(tparts, lang), name="TG/DTG" + of)
+        b.add_panel(lambda show=None, options=None: C.fig_dtg(a, lang, show=show, options=options), f"dtg{pid}", "DTG" + of,
+                    (f"Massenverlustrate (DTG) von {n}{{parts}}." if de else f"Rate of mass loss (DTG) of {n}{{parts}}."),
+                    cites=[cites["data"]] if cit else None, steps=["dtg"], options=_x_options(a, lang),
+                    parts=([{"id": "spitzen", "label": "DTG-Spitzen" if de else "DTG peaks", "steps": ["dtg", "stufen"],
+                             "caption": "DTG-Spitzen" if de else "DTG peaks"}] if st else []), spread=True)
         if hits and q is not None and drawn:
             mod = any(h.get("modelled") for h in drawn)
             hparts = [{"id": f"treffer{i}", "label": h.get("name") or f"{i}", "cites": ref_keys(b, [h], lang) if cit else []}
                       for i, h in enumerate(drawn, 1)]
-            b.add_figure(C.fig_search(GRID, q, hits, lang, a.name), f"suche{pid}",
+            b.add_figure(lambda show=None, options=None: C.fig_search(GRID, q, hits, lang, a.name, show=show, options=options), f"suche{pid}",
                          L["fig_search"].format(n=n, mod=L["fig_search_mod"] if mod else ""), width="0.9", dpi=150,
-                         steps=["suche", "dtg"], parts=hparts)
+                         steps=["suche", "dtg"], parts=_search_parts(drawn, hparts, lang),
+                         name=("Bibliothekssuche" if de else "Library search") + of)
         if mix and mix["query"] is not None:
             mparts = [{"id": f"komponente{i}", "label": x.get("name") or f"{i}", "cites": ref_keys(b, [x], lang) if cit else []}
                       for i, x in enumerate(mix.get("components") or [], 1)]
-            b.add_figure(C.fig_mixture(GRID, mix["query"], mix, lang, a.name), f"mischung{pid}", L["fig_mix"].format(n=n),
-                         width="0.9", dpi=150, steps=["mischung", "dtg"], parts=mparts)
+            b.add_figure(lambda show=None, options=None: C.fig_mixture(GRID, mix["query"], mix, lang, a.name, show=show, options=options),
+                         f"mischung{pid}", L["fig_mix"].format(n=n), width="0.9", dpi=150, steps=["mischung", "dtg"],
+                         parts=_mix_parts(mix, mparts, lang), spread=True, name=("Mischung" if de else "Mixture") + of)
         if a.comp and a.comp.get("rows"):
-            b.add_figure(C.fig_composition(a.comp, lang), f"zusammensetzung{pid}", L["fig_comp"].format(n=n, p=tx(a.comp["label"])),
-                         width="0.9", dpi=150, cites=[cites["comp"]] if cites.get("comp") else None, steps=["zusammensetzung"])
+            copt = _comp_options(a.comp, lang)
+            ccap = L["fig_comp"].format(n=n, p=tx(a.comp["label"]))
+            b.add_figure(lambda show=None, options=None: C.fig_composition(a.comp, lang, show=show, options=options), f"zusammensetzung{pid}",
+                         ccap[:-1] + "{opt:wert}." if copt else ccap,
+                         width="0.9", dpi=150, cites=[cites["comp"]] if cites.get("comp") else None, steps=["zusammensetzung"],
+                         parts=[{"id": "werte", "label": "Zahlenwerte in den Balken" if de else "Values in the bars"}]
+                         + ([_opt_part("bereiche", "Bereiche in der Legende" if de else "Ranges in the legend", "")]
+                            if any(r.get("from") for r in a.comp["rows"]) else []),
+                         options=copt, name=("Zusammensetzung" if de else "Composition") + of)
         if a.deconv and not a.deconv.get("error"):
-            b.add_figure(C.fig_deconv(a.deconv, lang, a.name), f"trennung{pid}", L["fig_dc"].format(n=n), width="0.9", dpi=150,
-                         cites=cites["fs"].split(",") if cites.get("fs") else None, steps=["dtg", "trennung"])
+            b.add_figure(lambda show=None, options=None: C.fig_deconv(a.deconv, lang, a.name, show=show, options=options), f"trennung{pid}",
+                         L["fig_dc"].format(n=n), width="0.9", dpi=150, cites=cites["fs"].split(",") if cites.get("fs") else None,
+                         steps=["dtg", "trennung"], parts=_dc_parts(a.deconv, lang), spread=True,
+                         name=("DTG-Trennung" if de else "DTG separation") + of)
         if a.dsc and any("error" not in p for p in (a.dsc.get("peaks") or []) + (a.dsc.get("tg") or [])):
             dk = cites["dsc"].split(",") if cites.get("dsc") else []
-            dparts = []
-            if any("error" not in p for p in a.dsc.get("peaks") or []):
-                dparts.append({"id": "peaks", "label": "Peaks", "cites": dk[:1],
-                               "caption": ("ausgewerteten Peaks (Basislinie gestrichelt, Fläche schattiert)" if lang == "de" else
-                                           "evaluated peaks (baseline dashed, area shaded)")})
-            if any("error" not in g for g in a.dsc.get("tg") or []):
-                dparts.append({"id": "glas", "label": "Glasübergänge" if lang == "de" else "Glass transitions", "cites": dk[-1:],
-                               "caption": "Glasübergängen" if lang == "de" else "glass transitions"})
-            b.add_figure(C.fig_dsc(a.run, a.dsc, lang), f"dsc{pid}",
+            dparts = _dsc_parts(a.dsc, dk, lang)
+            dpre = [{"id": "bericht", "label": "Standard", "on": [p["id"] for p in dparts if not p.get("off")]},
+                    {"id": "detail", "label": "Onset und Endset" if de else "Onset and endset",
+                     "on": ["peaks", "peaks.onset", "peaks.endset", "glas", "glas.onset", "glas.endset"]},
+                    {"id": "schlicht", "label": "Nur die Kurve" if de else "Curve only", "on": []}]
+            b.add_figure(lambda show=None, options=None: C.fig_dsc(a.run, a.dsc, lang, show=show, options=options), f"dsc{pid}",
                          f"Wärmestrom von {n}{{parts}}." if lang == "de" else f"Heat flow of {n}{{parts}}.",
-                         width="0.9", dpi=150, steps=["dsc"], parts=dparts)
+                         width="0.9", dpi=150, steps=["dsc"], parts=dparts, presets=dpre, spread=True, name="DSC" + of)
     if inc.get("tables", True):
         if st:
             rows = [[str(x["no"]), _n(x.get("T_onset"), 1, lang), _n(x.get("T_peak"), 1, lang), _n(x.get("T_endset"), 1, lang),
@@ -344,6 +559,8 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
             vals.append((f"{k}hqi1", "Trefferwert" if lang == "de" else "Hit score", num(hits[0]["hqi"], 1, lang), f"{hits[0]['hqi']:.1f}"))
         if vals:
             b.add_values(vals, needs={v[0]: _value_steps(v[0][len(k):]) for v in vals if _value_steps(v[0][len(k):])})
+        VC.add_catalogue(b, a, s, hits, mix, lang, prefix)   # alles Weitere aus Abbildungen und Tabellen, mit Gleichungen
+    VC.describe_rest(b, lang, prefix, VC.run_name(a), a.equations)
     if inc.get("data", True):
         r = a.run
         step = max(1, len(r.m) // 3000)
@@ -706,9 +923,27 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
             if res["lifetime"].get("method") == "toop":
                 keys["toop"] = mcite(b, "toop1971")
     if inc.get("figures", True):
-        b.add_figure(C.fig_kinetics(res, lang), "kinetik", T[lang]["fig_kin"].format(k=len(runs)).replace("ₐ", "$_a$").replace("α", r"$\alpha$"),
-                     width="0.95", dpi=150, cites=[keys[x] for x in ("friedman", "ozawa", "kas", "vyazovkin1997") if x in keys] or None,
-                     steps=["kinetik"])
+        kparts = _kin_parts(res, keys, lang)
+        kpre = [{"id": "bericht", "label": "Standard", "on": [p["id"] for p in kparts if not p.get("off")]},
+                {"id": "alle", "label": "Alle Verfahren" if de else "All methods", "on": [*C.KIN_METHODS, "starink", "ci"]},
+                {"id": "friedman", "label": "Nur Friedman" if de else "Friedman only", "on": ["friedman", "ci"]}]
+        b.add_figure(lambda show=None, options=None: C.fig_kinetics(res, lang, show=show, options=options), "kinetik",
+                     T[lang]["fig_kin"].format(k=len(runs)).replace("ₐ", "$_a$").replace("α", r"$\alpha$"),
+                     width="0.95", dpi=150, steps=["kinetik"], parts=kparts, presets=kpre, name="Kinetik" if de else "Kinetics")
+        if (res.get("master") or {}).get("ranking"):
+            best = res["master"]["ranking"][0]["model"]
+            b.add_panel(lambda show=None, options=None: C.fig_master(res, lang, show=show, options=options), "kinetik-master", "Master-Plot",
+                        ("Master-Plot der Kinetik: y(α)/y(0,5) über dem Umsatz α{parts}." if de else
+                         "Master plot of the kinetics: y(α)/y(0.5) over conversion α{parts}.").replace("α", r"$\alpha$"),
+                        cites=[keys["ictac2011"]] if "ictac2011" in keys else None, steps=["kinetik"],
+                        parts=[{"id": "messung", "label": "Messung je Heizrate" if de else "Measurement per heating rate",
+                                "caption": "den Messungen je Heizrate" if de else "the measurements per heating rate"},
+                               {"id": "mittel", "label": "Mittel der Messung" if de else "Mean of the measurement",
+                                "caption": "ihrem Mittel" if de else "their mean"},
+                               {"id": "bestes", "label": f"Bestes Modell ({best})" if de else f"Best model ({best})",
+                                "caption": f"dem am besten passenden Modell {tx(best)}" if de else f"the best-fitting model {tx(best)}"},
+                               _opt_part("modelle", "Alle übrigen Modelle" if de else "All other models", "",
+                                         "den übrigen Reaktionsmodellen" if de else "the other reaction models")])
     meths = ["friedman", "ofw", "kas", "starink", "vyazovkin"]
     if inc.get("tables", True):
         al = [x for x in res["iso"]["alphas"] if abs(round(x * 10) - x * 10) < 1e-6]
@@ -731,6 +966,8 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
         vals.append(("ea-kissinger", "Ea Kissinger", num(kis["E"], 1, lang) + r"\,kJ/mol", f"{kis['E']:.1f} kJ/mol"))
     if inc.get("values", True) and vals:
         b.add_values(vals, needs={v[0]: ["kinetik"] for v in vals})
+    if inc.get("values", True):
+        VC.add_kinetics(b, res, lang)
     st0 = next((a.state for a, _, _ in analyses if UC.active(a.state)), None)
     kin_unc = ""
     if st0 is not None:                                # Vertrauensbereiche im Stil der Messunsicherheit (nicht doppelt)
@@ -855,15 +1092,37 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
             series = []
             for a, _, _ in analyses:
                 d = a.st.get("dtg") or {}
-                series.append({"name": a.name, "x": a.run.T, "m": a.run.pct(), "dtg": -d["dT"] if d.get("dT") is not None else np.zeros(len(a.run.m))})
+                series.append({"name": a.name, "x": a.run.T, "m": a.run.pct(), "dtg": -d["dT"] if d.get("dT") is not None else np.zeros(len(a.run.m)),
+                               "t": a.run.time(), "dtg_t": -d["dt"] if d.get("dt") is not None else None,
+                               "t5": (a.st.get("loss_T") or {}).get("5"), "res": (a.st.get("residue") or {}).get("end"),
+                               "peaks": [s["t_peak"] for s in a.steps]})
             for i, se in enumerate(series, 1):
                 se["part"] = f"lauf{i}"
-            b.add_figure(C.fig_overlay(series, lang), "vergleich", L["fig_cmp"].format(n="").replace(": .", "{parts}."),
-                         width="0.9", dpi=150, steps=[], parts_lead=":",
-                         parts=[{"id": f"lauf{i}", "label": a.name, "caption": tx(a.name)}
-                                for i, (a, _, _) in enumerate(analyses, 1)])
+            de = lang == "de"
+            gl, gm = "Läufe" if de else "Runs", "Marken je Lauf" if de else "Marks per run"
+            head = "Markiert:" if de else "Marked:"
+            vparts = [{"id": f"lauf{i}", "label": a.name, "caption": tx(a.name), "group": gl} for i, (a, _, _) in enumerate(analyses, 1)]
+            if any((se["t5"] or {}).get("t") is not None for se in series):
+                vparts += [dict(_opt_part("t5", "T₅ (5 % Massenverlust)" if de else "T₅ (5 % mass loss)", gm, steps=["dtg", "stufen"]),
+                                note=r"$T_{5\%}$", list=head),
+                           _opt_part("t5.wert", "Wert" if de else "Value", gm, parent="t5")]
+            if any(se["peaks"] for se in series):
+                vparts += [dict(_opt_part("spitzen", "DTG-Spitzen" if de else "DTG peaks", gm, steps=["dtg", "stufen"]),
+                                note="DTG-Spitzen" if de else "DTG peaks", list=head),
+                           _opt_part("spitzen.wert", "Werte" if de else "Values", gm, parent="spitzen")]
+            if any(se["res"] is not None for se in series):
+                vparts += [dict(_opt_part("rueckstand", "Rückstand" if de else "Residue", gm, steps=["dtg", "stufen"]),
+                                note="Rückstand" if de else "residue", list=head),
+                           _opt_part("rueckstand.wert", "Wert" if de else "Value", gm, parent="rueckstand")]
+            vopt = _x_options(analyses[0][0], lang) if all(a.run.has_T and se["dtg_t"] is not None
+                                                           for (a, _, _), se in zip(analyses, series)) else []
+            b.add_figure(lambda show=None, options=None: C.fig_overlay(series, lang, show=show, options=options), "vergleich",
+                         L["fig_cmp"].format(n="").replace(": .", "{parts}."),
+                         width="0.9", dpi=150, steps=[], parts_lead=":", parts=vparts, options=vopt, spread=True,
+                         name="Vergleich" if de else "Comparison")
         rows, raw_vals = [], []
         differing = 0
+        VC.name_runs([a for a, _, _ in analyses])
         for i, (a, fname, rl) in enumerate(analyses, 1):
             cites, hits, mix, eq = _single(b, a, fname, rl, lang, inc, prefix=f"p{i}")
             t5 = (a.st.get("loss_T") or {}).get("5") or {}
@@ -899,6 +1158,8 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
                         L["tab_cmp"] + ((f" Mittelwert ± s aus n = {len(analyses)} Wiederholungen." if lang == "de" else
                                          f" Mean ± s of n = {len(analyses)} replicates.") if repl else ""),
                         steps=["dtg", "stufen"])
+        if inc.get("values", True) and request.get("unc_replicates"):
+            VC.add_replicates(b, raw_vals, lang)
         if request.get("unc_replicates"):              # Wiederholungen derselben Probe: Mittelwert ± U (Typ A + B)
             st0 = (items[0][3] if items else {}) or {}
             rep = UC.replicates([a for a, _, _ in analyses], st0, lang)
@@ -923,6 +1184,7 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
         r = "\n".join(x for x in res if x)
         if r:
             b.add_text("ergebnisse", r, L["results"], steps=_RESULT_STEPS + (["kinetik"] if kin else []))
+    VC.describe_rest(b, lang)
     files = {fname: raw for (raw, fname, _, _) in items}
     b.set_source(request, files)
     return b.to_dict()

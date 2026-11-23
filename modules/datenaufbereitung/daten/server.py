@@ -280,7 +280,9 @@ def ds_route(action: str, req: dict) -> dict:
         if action == "preview":
             pds, penv = D.load(envs, sid, req.get("version"))
             if not req.get("ops") and isinstance(req.get("plot"), dict):     # graph before any step: the parent itself
-                return {"bare": True, "plot": _plot(pds, req["plot"])}
+                plot = _plot(pds, req["plot"])
+                fig = _report_figure(pds, plot)                   # only here: with steps the graph is an unsaved result
+                return {"bare": True, "plot": {**plot, "report": {"figure": fig, "version": penv["version"]}} if fig else plot}
             ds = D.derive(pds, req.get("ops"), str(req.get("title") or penv.get("title") or ""),
                           {"share": sid, "version": penv["version"]}, loader=lambda s2, v=None: D.load(envs, s2, v))
             from . import clean as C
@@ -368,6 +370,17 @@ def _plot(ds, spec: dict) -> dict:
         return plot_series(ds, spec.get("x") or "", spec.get("y"))
     except ValueError as e:
         return {"error": str(e)}
+
+
+def _report_figure(ds, plot: dict) -> str:
+    """The report figure that shows the same as this graph of a published dataset: "vorschau" when the graph has the
+    figure's x column and the figure's only y column. Other columns, or a figure with several y columns, match none."""
+    from . import bundle as B
+    picked = B.plot_columns(ds) if "error" not in plot else None
+    if not picked:
+        return ""
+    xc, ys = picked
+    return "vorschau" if plot.get("x") == xc["key"] and [c["key"] for c in ys] == [plot.get("y")] else ""
 
 
 def _prov_chain(prov: dict) -> list[dict]:
@@ -515,7 +528,8 @@ def bundle_route(action: str, req: dict) -> dict:
     if not sid:
         raise ValueError("Kein Datensatz gewählt")
     ds, env = D.load(STATE.envs, sid, req.get("version"))
-    request = {k: req.get(k) for k in ("lang", "include", "title", "slug", "device") if req.get(k) is not None}
+    # styles and preview: the hub's figure styles and the drawing of one figure for the module's own plot (labbundle)
+    request = {k: req.get(k) for k in ("lang", "include", "title", "slug", "device", "styles", "preview") if req.get(k) is not None}
     request["mode"] = "live" if req.get("mode") == "live" else "pin"
     return B.build(ds, {"share": sid, "version": env["version"]}, request, describe_step)
 

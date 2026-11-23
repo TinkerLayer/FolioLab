@@ -18,7 +18,7 @@ shared core `sdk/python/labcalc/`. The module code is in `modules/elementrechner
 ## How to cite results from this module
 
 State the Folio Lab version and the Elementrechner version. The module version is the `version` field in
-`modules/elementrechner/module.json`, also `elementrechner.__version__`; it is currently 0.14.1. When you send a
+`modules/elementrechner/module.json`, also `elementrechner.__version__`; it is currently 0.15.0. When you send a
 result to a report, the hub writes a `bundle.json` with a `provenance` block that records the Folio Lab version
 (`suite_version`) and the module version (`module_version`).
 

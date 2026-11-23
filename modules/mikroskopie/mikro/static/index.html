@@ -115,6 +115,8 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 .tabs button.sel { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .pane { padding: 10px 12px 16px; overflow-y: auto; flex: 1; min-height: 0; }
 canvas.hist { width: 100%; height: 110px; display: block; background: var(--soft); border-radius: 6px; }
+#histDWrap { height: 110px; }                      /* trägt die Höhe: die angepasste Grafik (Lab.figureView) liegt in diesem Rahmen */
+#histDWrap canvas.hist { height: 100%; }
 #pCmp { margin-top: 10px; }
 #pCmp details > summary { cursor: pointer; font-weight: 600; }
 #pCmp canvas { width: 100%; height: 140px; display: block; background: var(--soft); border-radius: 6px; margin: 6px 0; }
@@ -190,7 +192,8 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 .toast { padding: 9px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.15); font-size: 12.5px; }
 .toast.err { background: var(--err-bg); color: var(--err-ink); }
 .toast a { color: inherit; font-weight: 600; }
-#profCanvas { width: 100%; height: 300px; display: block; }
+#profWrap { height: 300px; }                       /* trägt die Höhe: die angepasste Grafik (Lab.figureView) liegt in diesem Rahmen */
+#profCanvas { width: 100%; height: 100%; display: block; }
 
 @media (max-width: 980px) {
   body { overflow: auto; height: auto; }
@@ -256,7 +259,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
     <section class="pane" data-pane="anzeige" hidden>
       <div class="small" id="imgInfo">Kein Bild geladen.</div>
       <details class="lab-fold" data-fold="hist" id="histFold"><summary data-i18n="mk.f_hist">Histogramm</summary>
-      <canvas class="hist" id="histD" data-size-h="histD"></canvas>
+      <div id="histDWrap" data-size-h="histD"><canvas class="hist" id="histD"></canvas></div>
       <canvas class="ramp" id="ramp"></canvas>
       </details>
       <div id="dispGray">
@@ -1696,7 +1699,7 @@ const MENUS = [
     { label: "Vergrössern", key: "+", act: () => zoomCenter(1.5) },
     { label: "Verkleinern", key: "−", act: () => zoomCenter(1 / 1.5) },
     "-",
-    { label: "Partikelkonturen", check: () => cur() && cur().showPart, act: () => { cur().showPart = !cur().showPart; syncPartView(); draw(); } },
+    { label: "Partikelkonturen", check: () => cur() && cur().showPart, act: () => { cur().showPart = !cur().showPart; syncPartView(); draw(); figViews(); } },
     { label: "Partikelnummern", check: () => cur() && cur().showNums, act: () => { cur().showNums = !cur().showNums; syncPartView(); draw(); } },
     "-",
     { label: "Fenstergrössen zurücksetzen", tkey: "ui.resetSizes", always: true, enabled: () => !!(window.LabUI && LabUI.resetSizes), act: () => LabUI.resetSizes("mikroskopie") },   // UR
@@ -1992,7 +1995,7 @@ function sbChanged() {
   img.sb = { len: L > 0 ? L : null, pos: $("#bPos").value, color: $("#bColor").value, thick: +$("#bThick").value,
              font: +$("#bFont").value, label: $("#bLabel").checked, box: $("#bBox").checked };
   store.set("sbStyle", { ...img.sb, len: null });
-  updateScalePane(); draw();
+  updateScalePane(); draw(); figViews();
 }
 function bindScale() {
   $$("#calMode button").forEach(b => b.addEventListener("click", () => {
@@ -2078,9 +2081,10 @@ async function profile() {
   if (!r || r.type !== "line") return toast("Für ein Linienprofil zuerst mit dem Linienwerkzeug eine Linie ziehen.", true);
   const j = await withBusy(() => api("api/profile", { id: img.id, pipeline: img.pipeline, slice: img.slice, roi: r, calib: img.calib }));
   if (j.error) return toast(j.error, true);
+  let figView = null;
   const v = await LabDialog.open({
     title: L("Linienprofil", "Line profile"), wide: true, dirty: false, ok: null, cancel: null,
-    body: `<canvas id="profCanvas" data-size-h="prof"></canvas><div class="small" id="profInfo"></div>`,
+    body: `<div id="profWrap" data-size-h="prof"><canvas id="profCanvas"></canvas></div><div class="small" id="profInfo"></div>`,
     buttons: [{ label: L("CSV speichern", "Save CSV"), value: "csv", check: false }, { label: L("Linie zur Liste", "Add line to list"), value: "add", check: false },
       { label: L("Schliessen", "Close"), value: "cancel", primary: true, cancel: true, check: false }],
     onOpen: (body) => {
@@ -2091,8 +2095,12 @@ async function profile() {
       const mn = Math.min(...j.v), mx = Math.max(...j.v), mean = j.v.reduce((a, b) => a + b, 0) / j.v.length;
       $("#profInfo").textContent = L(`${j.v.length} Punkte · Länge ${fmt(j.d[j.d.length - 1])} ${j.unit} · Min ${fmt(mn)} · Max ${fmt(mx)} · Mittel ${fmt(mean)}`,
         `${j.v.length} points · length ${fmt(j.d[j.d.length - 1])} ${j.unit} · min ${fmt(mn)} · max ${fmt(mx)} · mean ${fmt(mean)}`);
+      if (window.Lab) {
+        figView = Lab.figureView({ host: "#profWrap", report: sendToReport, state: figState, figure: () => (cur() === img ? profileFig(img, r) : "") });
+      }
     },
   });
+  if (figView) figView.remove();
   if (v === "csv") download(`${stem(img.name)}_${L("profil", "profile")}.csv`, LabCore.csv([[L(`Abstand [${j.unit}]`, `Distance [${j.unit}]`), L("Grauwert", "Grey value")], ...j.d.map((x, i) => [x, j.v[i]])]));
   if (v === "add") addRoi();
 }
@@ -2148,7 +2156,7 @@ async function runParticles() {
   if (window.ENVS) ENVS.save();                                   // Partikelanalyse gehört zum Berichtsstand
   img.partImg = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = "data:image/png;base64," + j.overlay; });
   img.showPart = true;
-  updatePartPane(); updateResults(); draw(); renderUnc();
+  updatePartPane(); updateResults(); draw(); renderUnc(); figViews();
   if (j.truncated) toast(`${j.count} Partikel; die Tabelle zeigt die ersten ${j.rows.length}. Export und Bericht enthalten alle.`);
 }
 function syncPartView() { const img = cur(); if (!img) return; $("#pShow").checked = img.showPart; $("#pNums").checked = img.showNums; }
@@ -2219,7 +2227,7 @@ async function runGrain() {
   if (j.error) return toast(j.error, true);
   img.grain = params; img.grainRes = j.result;
   if (window.ENVS) ENVS.save();
-  renderKorn(); renderTasks();
+  renderKorn(); renderTasks(); figViews();
 }
 async function runPhases() {
   const img = cur();
@@ -2232,7 +2240,7 @@ async function runPhases() {
   if (j.error) return toast(j.error, true);
   img.phases = params; img.phasesRes = j.result;
   if (window.ENVS) ENVS.save();
-  renderKorn(); renderTasks();
+  renderKorn(); renderTasks(); figViews();
 }
 function renderKorn() {
   const img = cur();
@@ -2277,8 +2285,8 @@ function renderKorn() {
 function bindKorn() {
   $("#grRun").addEventListener("click", runGrain);
   $("#phRun").addEventListener("click", runPhases);
-  $("#grClear").addEventListener("click", () => { const img = cur(); if (img) { img.grainRes = null; img.grain = null; if (window.ENVS) ENVS.save(); renderKorn(); renderTasks(); } });
-  $("#phClear").addEventListener("click", () => { const img = cur(); if (img) { img.phasesRes = null; img.phases = null; if (window.ENVS) ENVS.save(); renderKorn(); renderTasks(); } });
+  $("#grClear").addEventListener("click", () => { const img = cur(); if (img) { img.grainRes = null; img.grain = null; if (window.ENVS) ENVS.save(); renderKorn(); renderTasks(); figViews(); } });
+  $("#phClear").addEventListener("click", () => { const img = cur(); if (img) { img.phasesRes = null; img.phases = null; if (window.ENVS) ENVS.save(); renderKorn(); renderTasks(); figViews(); } });
   $("#phGridOn").addEventListener("change", () => { $("#phGridRow").hidden = !$("#phGridOn").checked; });
   $("#phAdd").addEventListener("click", () => { const img = cur(); if (!img) return; (img.phCls = img.phCls || []).push({ name: "", lo: "", hi: "" }); phDraw(img); });
   $("#phList").addEventListener("input", (e) => { const img = cur(), k = e.target.dataset.k, row = e.target.closest("[data-ph]"); if (img && k && row) img.phCls[+row.dataset.ph][k] = e.target.value; });
@@ -2641,6 +2649,7 @@ function updateAll() {
   uncSync(); renderUnc();
   renderTabs(); renderTasks();
   if (OV && OV.changed) OV.changed();                                 // ausgehende Verbindungen nachführen
+  figViews();                                                         // angepasste Grafiken folgen dem Stand
 }
 function sliderRange(img) {
   const s = img.px.stat;
@@ -2785,6 +2794,7 @@ function thrApply() {
 
 // Auswahlen-Liste
 function updateRois() {
+  figViews();
   const img = cur(), el = $("#roiList");
   if (!img || !img.rois.length) { el.innerHTML = `<div class="empty">Keine Auswahlen in der Liste.</div>`; return; }
   el.innerHTML = img.rois.map((r, i) => `<div class="it ${i === S.roiSel ? "sel" : ""}" data-i="${i}"><span class="t">${esc(TYPE_DE[r.type])}</span><input value="${esc(r.name)}" aria-label="Name"><button title="Entfernen">×</button></div>`).join("");
@@ -2795,7 +2805,7 @@ function updateRois() {
       S.roiSel = i; img.active = JSON.parse(JSON.stringify(img.rois[i])); delete img.active.name;
       $$(".it", el).forEach(x => x.classList.toggle("sel", x === it)); changedSel();
     });
-    $("input", it).addEventListener("change", (e) => { img.rois[i].name = e.target.value.trim() || img.rois[i].name; draw(); });
+    $("input", it).addEventListener("change", (e) => { img.rois[i].name = e.target.value.trim() || img.rois[i].name; draw(); figViews(); });
   });
 }
 
@@ -3053,11 +3063,38 @@ function sendToReport() {
       { id: "citations", label: L("Quellen (Bilddatei, Schwellenmethode)", "Sources (image file, threshold method)") },
       { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
-    build: ({ scope, lang, include, title }) => {
+    build: ({ scope, lang, include, title, view }) => {
       const list = scope === "all" ? S.imgs : [img];
-      return api("api/bundle", { items: list.map(o => ({ id: o.id, state: stateOf(o) })), lang, include, title, ...LabUI.deviceBody() });
+      return api("api/bundle", { items: list.map(o => ({ id: o.id, state: stateOf(o) })), lang, include, title, ...LabUI.deviceBody(), ...view });
     },
   });
+}
+// Angepasste Berichtsgrafiken in den eigenen Plots (Lab.figureView). Jeder Plot nennt die Abbildung, die dasselbe zeigt, sonst "".
+function figViews() { if (window.Lab) Lab.viewsChanged(); }
+// Bildfläche: „bild“ für ein Bild vor der Schwelle; ein Binärbild nur mit sichtbaren Partikelkonturen („partikel“, im Bericht auf
+// den Grauwerten vor der Schwelle). Im Tab Schwelle zeigt die Fläche die rote Vorschau einer noch nicht angewendeten Schwelle.
+function viewFig() {
+  const o = cur();
+  if (!o || !o.proc || !o.px || S.tab === "schwelle") return "";
+  if (o.proc.kind !== "binary") return "bild";
+  return o.part && o.partImg && o.showPart ? "partikel" : "";
+}
+// Histogramm der Anzeige: der Bericht zählt nach einer Schwelle die Grauwerte davor, die Seite das aktuelle Bild; RGB hat keine Abbildung.
+function histFig() {
+  const o = cur();
+  return !o || !o.proc || o.proc.kind === "rgb" || o.pipeline.some(s => s.op === "threshold") ? "" : "histogramm";
+}
+// Linienprofil: nur eine Linie aus der Liste hat eine Abbildung (die ersten drei Linien, wie mikro/bundle.py).
+function profileFig(o, r) {
+  const same = (a) => ["x1", "y1", "x2", "y2"].every(k => +a[k] === +r[k]) && (+a.width || 1) === (+r.width || 1);
+  const i = o.rois.filter(x => x.type === "line").slice(0, 3).findIndex(same);
+  return i < 0 ? "" : `profil${i + 1}`;
+}
+// Wovon diese Abbildungen abhängen, ohne Pixel, Zoom und Maus
+function figState() {
+  const o = cur();
+  return o ? { id: o.id, pipeline: o.pipeline, slice: o.slice, display: o.display, calib: o.calib, rois: o.rois, particles: o.particles,
+    region: o.particles ? o.region : null, scalebar: o.scalebar ? o.sb : false, grain: o.grainRes ? o.grain : null, phases: o.phasesRes ? o.phases : null } : null;
 }
 
 // ---------------------------------------------------------------- Ereignisse
@@ -3111,6 +3148,8 @@ function bind() {
   $("#dReset").addEventListener("click", () => { const img = cur(); Object.assign(img.display, defaultDisplay(img)); renderBase(img); updateDisplayPane(); draw(); });
   $("#dApply").addEventListener("click", () => runOp("to8bit"));
   $("#lut").addEventListener("change", (e) => { const img = cur(); img.display.lut = e.target.value; renderBase(img); drawRamp(img); draw(); });
+  $$("#dMin, #dMax, #lut").forEach(e => e.addEventListener("change", figViews));   // beim Loslassen, nicht bei jedem Schritt des Reglers
+  $$("#dAuto, #dReset").forEach(e => e.addEventListener("click", figViews));
 
   // Schwelle
   $("#thrMethod").addEventListener("change", () => { S.thrAll = S.thrAll; thrAuto(); });
@@ -3135,9 +3174,9 @@ function bind() {
 
   // Partikel
   $("#pRun").addEventListener("click", runParticles);
-  $("#pClear").addEventListener("click", () => { const img = cur(); img.part = null; img.partImg = null; img.particles = null; img.region = null; updatePartPane(); updateResults(); draw(); renderUnc(); });
+  $("#pClear").addEventListener("click", () => { const img = cur(); img.part = null; img.partImg = null; img.particles = null; img.region = null; updatePartPane(); updateResults(); draw(); renderUnc(); figViews(); });
   $("#pPix").addEventListener("change", updatePartPane);
-  $("#pShow").addEventListener("change", (e) => { cur().showPart = e.target.checked; draw(); });
+  $("#pShow").addEventListener("change", (e) => { cur().showPart = e.target.checked; draw(); figViews(); });
   $("#pNums").addEventListener("change", (e) => { cur().showNums = e.target.checked; draw(); });
   $("#pTable").addEventListener("click", () => { S.resView = "part"; switchTab("ergebnisse"); });
 
@@ -3209,7 +3248,11 @@ async function init() {
   $("#thrMethod").innerHTML = Object.entries(META.methods).map(([k, v]) => `<option value="${k}" ${k === "otsu" ? "selected" : ""}>${esc(v)}</option>`).join("");
   const pd = META.particle_defaults;
   $("#pEdges").checked = pd.exclude_edges; $("#pHoles").checked = pd.include_holes; $("#pPerimTot").checked = pd.perimeter === "total";
-  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) {
+    $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    Lab.figureView({ host: "#stage", report: sendToReport, state: figState, figure: viewFig });
+    Lab.figureView({ host: "#histDWrap", report: sendToReport, state: figState, figure: histFig });
+  }
   renderChips();
   sizeView();
   updateAll();

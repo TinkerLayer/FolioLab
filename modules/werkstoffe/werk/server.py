@@ -157,7 +157,8 @@ def build_from(req: dict, items: dict, raws: dict) -> dict:
         finfo.append({"id": iid, "name": it["name"], "kind": it["kind"], "file": key})
     request = {"sections": req.get("sections") or [], "files": finfo, "lang": req.get("lang", "de"),
                "include": req.get("include") or {}, "title": req.get("title") or None,
-               "slug": req.get("slug") or None, **({"device": req["device"]} if req.get("device") else {})}
+               "slug": req.get("slug") or None, **({"device": req["device"]} if req.get("device") else {}),
+               **{k: req[k] for k in ("styles", "preview") if req.get(k)}}     # eigene Darstellung im Diagramm der Seite
     if not request["sections"]:
         raise T.ToolError("Nichts für den Bericht gewählt.")
     kept = req.get("own_phases") or own_phases_used(request["sections"])

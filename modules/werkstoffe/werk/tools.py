@@ -692,10 +692,10 @@ def weibull(req: dict, ctx: Ctx) -> dict:
     out["q"] = {P: RL.quantile(best["m"], best["sigma0"], P) for P in (0.01, 0.05, 0.1, 0.5)}
     sz = req.get("size") or {}
     if sz.get("V1") not in (None, "") and sz.get("V2") not in (None, ""):
-        m = best["m"]
-        V1 = RL.v_eff(sz.get("kind1") or "zug", float(sz["V1"]), m, sz.get("Li1") and float(sz["Li1"]), sz.get("L1") and float(sz["L1"]))
-        V2 = RL.v_eff(sz.get("kind2") or "zug", float(sz["V2"]), m, sz.get("Li2") and float(sz["Li2"]), sz.get("L2") and float(sz["L2"]))
-        out["size"] = {"Veff1": V1, "Veff2": V2, "sigma2": RL.size_scale(best["sigma0"], m, V1, V2)}
+        spec = {"kind1": sz.get("kind1") or "zug", "V1": float(sz["V1"]), "Li1": sz.get("Li1") and float(sz["Li1"]),
+                "L1": sz.get("L1") and float(sz["L1"]), "kind2": sz.get("kind2") or "zug", "V2": float(sz["V2"]),
+                "Li2": sz.get("Li2") and float(sz["Li2"]), "L2": sz.get("L2") and float(sz["L2"])}
+        out["size"] = RL.size_effect(best["sigma0"], best["m"], spec)
     keys = set(RL.REFS["weibull"] + RL.REFS["ranks"] + (RL.REFS["mle"] if meth == "mle" else []))
     if out.get("boot"):
         keys.update(RL.REFS["boot"])
@@ -887,8 +887,7 @@ def kriechen(req: dict, ctx: Ctx) -> dict:
         Cv = None if req.get("fitC") else _f(req.get("C"), "C", 1, 60, 20)
         fit = CC.lmp_fit([float(r["s"]) for r in lmp_rows], [float(r["T"]) for r in lmp_rows],
                          [float(r["t"]) for r in lmp_rows], Cv, int(req.get("deg") or 2))
-        P = np.linspace(min(fit["P"]), max(fit["P"]), 80)
-        fit["curve"] = {"P": P.tolist(), "sigma": (10 ** np.polyval(fit["coef"], P / 1e3)).tolist()}
+        fit["curve"] = CC.lmp_curve(fit)
         out["lmp"] = fit
         pr = req.get("predict") or {}
         if pr.get("s") not in (None, "") and pr.get("T") not in (None, ""):

@@ -3,6 +3,9 @@
 Thank you for helping. Folio Lab is scientific software, so a contribution is judged first by whether its results
 are correct and traceable, and only then by its features.
 
+Every change follows the [development rules](docs/RULES.md): what the app calculates must be reachable everywhere it is
+useful, and a tool must do what a serious user of its field expects.
+
 ## Reporting a problem with a result
 
 If you think a number is wrong, open an issue with:

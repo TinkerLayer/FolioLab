@@ -191,7 +191,7 @@ const REF_CMDS = /^(ref|eqref|cref|Cref|autoref|pageref|nameref|vref|Vref|labelc
 const CITE_CMDS = /^(cite|citep|citet|citealp|citealt|citeauthor|citeyear|autocite|parencite|textcite|footcite|smartcite|supercite|fullcite|nocite|Autocite|Textcite|Parencite|Cite|citetitle|Citeauthor|Citet|Citep|footfullcite)$/;
 const IMG_EXT = /\.(png|jpe?g|pdf|eps|gif|bmp|svg|webp|tiff?)$/i;
 
-export function registerLatex(monaco, getSymbols, pinFigure = () => false) {
+export function registerLatex(monaco, getSymbols, pinFigure = () => false, values = null) {
   monaco.languages.register({ id: 'latex', extensions: ['.tex', '.sty', '.cls', '.ltx', '.dtx', '.tikz', '.pgf'] });
   monaco.languages.register({ id: 'bibtex', extensions: ['.bib'] });
 
@@ -308,6 +308,14 @@ export function registerLatex(monaco, getSymbols, pinFigure = () => false) {
       // pgfplots: \addplot table {file}
       let m = /\btable\s*(?:\[[^\]]*\])?\s*\{([^}]*)$/.exec(before);
       if (m) return fileItems(m[1], (f) => /\.(csv|dat|txt|tsv)$/i.test(f), (f) => f);
+
+      // \labval{ or \labval{result}{: every value of the report by name, the ones already in the text first
+      m = /\\labval\s*\{([^{}]*)(?:\}\s*\{([^{}]*))?$/.exec(before);
+      if (m && values) {
+        const close = after.startsWith('}');
+        const range = new monaco.Range(position.lineNumber, position.column - m[0].length + m[0].indexOf('{') + 1, position.lineNumber, position.column + (close ? 1 : 0));
+        return values.suggest(monaco, range, m[2] ?? m[1]);
+      }
 
       m = /\\([a-zA-Z]+)\*?(?:\[[^\]]*\])*\{([^{}]*)$/.exec(before);
       if (m) {
@@ -431,8 +439,17 @@ export function registerLatex(monaco, getSymbols, pinFigure = () => false) {
 
   // ----- hover for citations and references
   monaco.languages.registerHoverProvider('latex', {
-    provideHover(model, position) {
+    async provideHover(model, position) {
       const line = model.getLineContent(position.lineNumber);
+      if (values) {
+        for (const s of line.matchAll(/\\labval\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g)) {
+          if (position.column < s.index + 1 || position.column > s.index + s[0].length + 1) continue;
+          return {
+            range: new monaco.Range(position.lineNumber, s.index + 1, position.lineNumber, s.index + s[0].length + 1),
+            contents: await values.hover(s[1].trim(), s[2].trim()),
+          };
+        }
+      }
       // a value or reference frozen when its Folio Lab result was removed
       for (const s of line.matchAll(/\\labstale(?:\[([^\]]*)\])?\{([^{}]*)\}/g)) {
         if (position.column < s.index + 1 || position.column > s.index + s[0].length + 1) continue;

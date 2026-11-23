@@ -329,11 +329,198 @@
     "% Use as \\labval{ftir-probe-folie-atr}{<key>}.",
     "\\labset{ftir-probe-folie-atr}{npeaks}{14}% Anzahl Banden",
     "\\labset{ftir-probe-folie-atr}{peak1}{724}% stärkste Bande",
+    "\\labset{ftir-probe-folie-atr}{peak1-eq}{\\tilde\\nu_{\\max} = \\tilde\\nu_k,\\quad k = \\arg\\max_i P_i}% eq: stärkste Bande",
     "\\labset{ftir-probe-folie-atr}{hit1}{Polyethylenterephthalat (PET)}% Bester Treffer",
     "\\labset{ftir-probe-folie-atr}{hqi1}{94,1}% HQI bester Treffer",
+    "\\labset{ftir-probe-folie-atr}{hqi1-eq}{\\mathrm{HQI} = 100\\,\\max(r,0)^2\\,\\min(1,\\,c/90),\\quad r = \\operatorname{corr}(q,l)}% eq: HQI bester Treffer",
     "\\labset{ftir-probe-folie-atr}{band1}{8,733}% C=O",
+    "\\labset{ftir-probe-folie-atr}{band1-eq}{F = \\int_{\\tilde\\nu_1}^{\\tilde\\nu_2} (y-y_\\mathrm{b})\\,\\mathrm{d}\\tilde\\nu,\\quad y_\\mathrm{b} = y_1 + \\frac{y_2-y_1}{\\tilde\\nu_2-\\tilde\\nu_1}\\,(\\tilde\\nu-\\tilde\\nu_1)}% eq: C=O",
     "\\labset{ftir-probe-folie-atr}{band2}{6,113}% Ring",
-    "\\labset{ftir-probe-folie-atr}{ratio1}{1,429}% Verhältnis C=O/Ring"
+    "\\labset{ftir-probe-folie-atr}{band2-eq}{F = \\int_{\\tilde\\nu_1}^{\\tilde\\nu_2} (y-y_\\mathrm{b})\\,\\mathrm{d}\\tilde\\nu,\\quad y_\\mathrm{b} = y_1 + \\frac{y_2-y_1}{\\tilde\\nu_2-\\tilde\\nu_1}\\,(\\tilde\\nu-\\tilde\\nu_1)}% eq: Ring",
+    "\\labset{ftir-probe-folie-atr}{ratio1}{1,429}% Verhältnis C=O/Ring",
+    "\\labset{ftir-probe-folie-atr}{ratio1-eq}{R_{1} = F_{1}/F_{2}}% eq: Verhältnis C=O/Ring",
+    "\\labset{ftir-probe-folie-atr}{ratio1-eqn}{R_{1} = 8{,}733/6{,}113 = 1{,}429}% eqn: Verhältnis C=O/Ring",
+    "\\labset{ftir-probe-folie-atr}{pk-fwhm-mean}{13,1\\,cm$^{-1}$}% Mittlere Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk-fwhm-mean-eq}{\\overline{w} = \\frac{1}{n}\\sum_{i=1}^{n} w_i}% eq: Mittlere Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk1-pos}{2969,5\\,cm$^{-1}$}% Bande 1: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk1-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 1: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk1-y}{0,036}% Bande 1: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk1-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 1: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk1-fwhm}{27,3\\,cm$^{-1}$}% Bande 1: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk1-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 1: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk1-prom}{0,0174}% Bande 1: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk1-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 1: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk1-rel}{3,3\\,\\%}% Bande 1: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk1-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 1: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk2-pos}{2360,4\\,cm$^{-1}$}% Bande 2: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk2-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 2: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk2-y}{0,033}% Bande 2: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk2-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 2: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk2-fwhm}{14,0\\,cm$^{-1}$}% Bande 2: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk2-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 2: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk2-prom}{0,0148}% Bande 2: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk2-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 2: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk2-rel}{2,9\\,\\%}% Bande 2: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk2-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 2: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk3-pos}{1714,7\\,cm$^{-1}$}% Bande 3: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk3-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 3: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk3-y}{0,397}% Bande 3: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk3-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 3: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk3-fwhm}{19,9\\,cm$^{-1}$}% Bande 3: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk3-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 3: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk3-prom}{0,380}% Bande 3: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk3-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 3: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk3-rel}{73,1\\,\\%}% Bande 3: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk3-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 3: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk4-pos}{1578,5\\,cm$^{-1}$}% Bande 4: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk4-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 4: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk4-y}{0,033}% Bande 4: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk4-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 4: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk4-fwhm}{6,6\\,cm$^{-1}$}% Bande 4: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk4-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 4: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk4-prom}{0,0143}% Bande 4: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk4-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 4: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk4-rel}{2,8\\,\\%}% Bande 4: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk4-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 4: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk5-pos}{1506,4\\,cm$^{-1}$}% Bande 5: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk5-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 5: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk5-y}{0,038}% Bande 5: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk5-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 5: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk5-fwhm}{7,1\\,cm$^{-1}$}% Bande 5: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk5-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 5: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk5-prom}{0,0202}% Bande 5: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk5-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 5: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk5-rel}{3,9\\,\\%}% Bande 5: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk5-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 5: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk6-pos}{1455,0\\,cm$^{-1}$}% Bande 6: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk6-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 6: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk6-y}{0,047}% Bande 6: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk6-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 6: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk6-fwhm}{9,9\\,cm$^{-1}$}% Bande 6: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk6-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 6: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk6-prom}{0,0264}% Bande 6: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk6-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 6: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk6-rel}{5,1\\,\\%}% Bande 6: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk6-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 6: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk7-pos}{1409,5\\,cm$^{-1}$}% Bande 7: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk7-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 7: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk7-y}{0,088}% Bande 7: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk7-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 7: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk7-fwhm}{9,0\\,cm$^{-1}$}% Bande 7: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk7-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 7: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk7-prom}{0,0685}% Bande 7: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk7-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 7: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk7-rel}{13,2\\,\\%}% Bande 7: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk7-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 7: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk8-pos}{1341,4\\,cm$^{-1}$}% Bande 8: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk8-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 8: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk8-y}{0,091}% Bande 8: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk8-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 8: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk8-fwhm}{8,3\\,cm$^{-1}$}% Bande 8: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk8-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 8: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk8-prom}{0,0668}% Bande 8: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk8-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 8: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk8-rel}{12,9\\,\\%}% Bande 8: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk8-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 8: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk9-pos}{1241,7\\,cm$^{-1}$}% Bande 9: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk9-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 9: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk9-y}{0,469}% Bande 9: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk9-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 9: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk9-fwhm}{24,4\\,cm$^{-1}$}% Bande 9: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk9-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 9: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk9-prom}{0,452}% Bande 9: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk9-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 9: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk9-rel}{87,2\\,\\%}% Bande 9: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk9-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 9: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk10-pos}{1095,5\\,cm$^{-1}$}% Bande 10: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk10-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 10: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk10-y}{0,381}% Bande 10: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk10-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 10: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk10-fwhm}{19,6\\,cm$^{-1}$}% Bande 10: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk10-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 10: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk10-prom}{0,356}% Bande 10: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk10-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 10: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk10-rel}{68,7\\,\\%}% Bande 10: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk10-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 10: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk11-pos}{1018,4\\,cm$^{-1}$}% Bande 11: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk11-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 11: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk11-y}{0,212}% Bande 11: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk11-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 11: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk11-fwhm}{8,7\\,cm$^{-1}$}% Bande 11: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk11-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 11: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk11-prom}{0,186}% Bande 11: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk11-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 11: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk11-rel}{35,8\\,\\%}% Bande 11: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk11-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 11: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk12-pos}{971,6\\,cm$^{-1}$}% Bande 12: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk12-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 12: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk12-y}{0,088}% Bande 12: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk12-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 12: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk12-fwhm}{8,8\\,cm$^{-1}$}% Bande 12: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk12-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 12: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk12-prom}{0,0645}% Bande 12: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk12-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 12: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk12-rel}{12,4\\,\\%}% Bande 12: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk12-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 12: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk13-pos}{873,2\\,cm$^{-1}$}% Bande 13: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk13-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 13: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk13-y}{0,091}% Bande 13: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk13-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 13: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk13-fwhm}{9,1\\,cm$^{-1}$}% Bande 13: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk13-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 13: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk13-prom}{0,0742}% Bande 13: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk13-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 13: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk13-rel}{14,3\\,\\%}% Bande 13: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk13-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 13: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk14-pos}{724,4\\,cm$^{-1}$}% Bande 14: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk14-pos-eq}{\\tilde\\nu_\\mathrm{p} = \\tilde\\nu_i + \\frac{y_{i-1}-y_{i+1}}{2\\,(y_{i-1}-2y_i+y_{i+1})}\\cdot\\frac{\\tilde\\nu_{i+1}-\\tilde\\nu_{i-1}}{2}}% eq: Bande 14: Lage",
+    "\\labset{ftir-probe-folie-atr}{pk14-y}{0,534}% Bande 14: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk14-y-eq}{y_\\mathrm{p} = y_i - \\frac{(y_{i-1}-y_{i+1})^2}{8\\,(y_{i-1}-2y_i+y_{i+1})}}% eq: Bande 14: Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk14-fwhm}{11,1\\,cm$^{-1}$}% Bande 14: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk14-fwhm-eq}{w = \\tilde\\nu_\\mathrm{r} - \\tilde\\nu_\\mathrm{l},\\quad y(\\tilde\\nu_\\mathrm{l,r}) = y_i - P/2}% eq: Bande 14: Halbwertsbreite",
+    "\\labset{ftir-probe-folie-atr}{pk14-prom}{0,519}% Bande 14: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk14-prom-eq}{P = y_i - \\max(y_\\mathrm{l},y_\\mathrm{r})}% eq: Bande 14: Prominenz",
+    "\\labset{ftir-probe-folie-atr}{pk14-rel}{100,0\\,\\%}% Bande 14: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{pk14-rel-eq}{I_\\mathrm{rel} = 100\\,\\frac{P}{\\max_j P_j}}% eq: Bande 14: relative Intensität",
+    "\\labset{ftir-probe-folie-atr}{band1-height}{0,373}% C=O: Höhe",
+    "\\labset{ftir-probe-folie-atr}{band1-height-eq}{H = \\max_{\\tilde\\nu} (y-y_\\mathrm{b}),\\quad y_\\mathrm{b} = y_1 + \\frac{y_2-y_1}{\\tilde\\nu_2-\\tilde\\nu_1}\\,(\\tilde\\nu-\\tilde\\nu_1)}% eq: C=O: Höhe",
+    "\\labset{ftir-probe-folie-atr}{band1-pos}{1714,4\\,cm$^{-1}$}% C=O: Lage des Maximums",
+    "\\labset{ftir-probe-folie-atr}{band1-pos-eq}{\\tilde\\nu_H = \\arg\\max_{\\tilde\\nu} (y-y_\\mathrm{b}),\\quad y_\\mathrm{b} = y_1 + \\frac{y_2-y_1}{\\tilde\\nu_2-\\tilde\\nu_1}\\,(\\tilde\\nu-\\tilde\\nu_1)}% eq: C=O: Lage des Maximums",
+    "\\labset{ftir-probe-folie-atr}{band1-lo}{1650\\,cm$^{-1}$}% C=O: untere Grenze",
+    "\\labset{ftir-probe-folie-atr}{band1-hi}{1780\\,cm$^{-1}$}% C=O: obere Grenze",
+    "\\labset{ftir-probe-folie-atr}{band2-height}{0,501}% Ring: Höhe",
+    "\\labset{ftir-probe-folie-atr}{band2-height-eq}{H = \\max_{\\tilde\\nu} (y-y_\\mathrm{b}),\\quad y_\\mathrm{b} = y_1 + \\frac{y_2-y_1}{\\tilde\\nu_2-\\tilde\\nu_1}\\,(\\tilde\\nu-\\tilde\\nu_1)}% eq: Ring: Höhe",
+    "\\labset{ftir-probe-folie-atr}{band2-pos}{724,4\\,cm$^{-1}$}% Ring: Lage des Maximums",
+    "\\labset{ftir-probe-folie-atr}{band2-pos-eq}{\\tilde\\nu_H = \\arg\\max_{\\tilde\\nu} (y-y_\\mathrm{b}),\\quad y_\\mathrm{b} = y_1 + \\frac{y_2-y_1}{\\tilde\\nu_2-\\tilde\\nu_1}\\,(\\tilde\\nu-\\tilde\\nu_1)}% eq: Ring: Lage des Maximums",
+    "\\labset{ftir-probe-folie-atr}{band2-lo}{700\\,cm$^{-1}$}% Ring: untere Grenze",
+    "\\labset{ftir-probe-folie-atr}{band2-hi}{745\\,cm$^{-1}$}% Ring: obere Grenze",
+    "\\labset{ftir-probe-folie-atr}{snr}{352,6}% Signal-Rausch-Verhältnis",
+    "\\labset{ftir-probe-folie-atr}{snr-eq}{S/N = S_{\\max}/\\sigma_0}% eq: Signal-Rausch-Verhältnis",
+    "\\labset{ftir-probe-folie-atr}{snr-eqn}{S/N = 0{,}4214/0{,}001195 = 352{,}6}% eqn: Signal-Rausch-Verhältnis",
+    "\\labset{ftir-probe-folie-atr}{signal}{0,4214}% Signal (stärkste Bande)",
+    "\\labset{ftir-probe-folie-atr}{signal-eq}{S_{\\max} = \\max(\\bar y - y_\\mathrm{b})}% eq: Signal (stärkste Bande)",
+    "\\labset{ftir-probe-folie-atr}{noise}{0,00120}% Rauschen",
+    "\\labset{ftir-probe-folie-atr}{noise-eq}{\\sigma_0 = 1{,}4826\\,\\operatorname{median}|r|/\\sqrt{1-h_0},\\quad h_0 = 7/21}% eq: Rauschen",
+    "\\labset{ftir-probe-folie-atr}{grp1-found}{2}% Aromatischer Ring: gefundene Banden",
+    "\\labset{ftir-probe-folie-atr}{grp1-needed}{2}% Aromatischer Ring: geforderte Banden",
+    "\\labset{ftir-probe-folie-atr}{grp2-found}{2}% Ester: gefundene Banden",
+    "\\labset{ftir-probe-folie-atr}{grp2-needed}{2}% Ester: geforderte Banden",
+    "\\labset{ftir-probe-folie-atr}{grp3-found}{1}% Keton: gefundene Banden",
+    "\\labset{ftir-probe-folie-atr}{grp3-needed}{1}% Keton: geforderte Banden",
+    "\\labset{ftir-probe-folie-atr}{grp4-found}{1}% Ether (C--O--C): gefundene Banden",
+    "\\labset{ftir-probe-folie-atr}{grp4-needed}{1}% Ether (C--O--C): geforderte Banden",
+    "\\labset{ftir-probe-folie-atr}{hit2}{Polyester-Melamin (Einbrennlack)}% Treffer 2",
+    "\\labset{ftir-probe-folie-atr}{hqi2}{29,4}% HQI Treffer 2",
+    "\\labset{ftir-probe-folie-atr}{hqi2-eq}{\\mathrm{HQI} = 100\\,\\max(r,0)^2\\,\\min(1,\\,c/90),\\quad r = \\operatorname{corr}(q,l)}% eq: HQI Treffer 2",
+    "\\labset{ftir-probe-folie-atr}{hit3}{Ethylacetat}% Treffer 3",
+    "\\labset{ftir-probe-folie-atr}{hqi3}{23,1}% HQI Treffer 3",
+    "\\labset{ftir-probe-folie-atr}{hqi3-eq}{\\mathrm{HQI} = 100\\,\\max(r,0)^2\\,\\min(1,\\,c/90),\\quad r = \\operatorname{corr}(q,l)}% eq: HQI Treffer 3",
+    "\\labset{ftir-probe-folie-atr}{hit4}{Aceton}% Treffer 4",
+    "\\labset{ftir-probe-folie-atr}{hqi4}{20,3}% HQI Treffer 4",
+    "\\labset{ftir-probe-folie-atr}{hqi4-eq}{\\mathrm{HQI} = 100\\,\\max(r,0)^2\\,\\min(1,\\,c/90),\\quad r = \\operatorname{corr}(q,l)}% eq: HQI Treffer 4",
+    "\\labset{ftir-probe-folie-atr}{hit5}{Polyurethan (Polyether-PU)}% Treffer 5",
+    "\\labset{ftir-probe-folie-atr}{hqi5}{19,7}% HQI Treffer 5",
+    "\\labset{ftir-probe-folie-atr}{hqi5-eq}{\\mathrm{HQI} = 100\\,\\max(r,0)^2\\,\\min(1,\\,c/90),\\quad r = \\operatorname{corr}(q,l)}% eq: HQI Treffer 5"
    ],
    "type": "tex"
   }
@@ -377,6 +564,7 @@
    "parts": [
     {
      "cites": [],
+     "group": "Banden",
      "id": "banden",
      "label": "Banden",
      "steps": [
@@ -386,10 +574,158 @@
     },
     {
      "cites": [],
+     "group": "Banden",
+     "id": "banden.punkte",
+     "label": "Punkte an den Banden",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Banden",
+     "id": "banden.nr",
+     "label": "Nummern wie in der Tabelle",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Banden",
+     "id": "banden.fwhm",
+     "label": "Halbwertsbreiten",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [
+      "socrates2001",
+      "silverstein2014"
+     ],
+     "group": "Banden",
+     "id": "banden.zuordnung",
+     "label": "Mögliche Zuordnungen",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Bandenflächen",
      "id": "flaechen",
      "label": "Bandenflächen",
      "steps": [
       "flaechen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Bandenflächen",
+     "id": "flaechen.lage",
+     "label": "Lage des Maximums",
+     "off": true,
+     "parent": "flaechen",
+     "shown": false,
+     "steps": [
+      "flaechen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Qualität und Gruppen",
+     "id": "gruppen.fehlend",
+     "label": "Bereiche ohne Schlüsselbande",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.n",
+     "label": "Anzahl Banden",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.top",
+     "label": "Stärkste Bande",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.snr",
+     "label": "Signal-Rausch-Verhältnis",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.flaechen",
+     "label": "Bandenflächen",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "flaechen"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.verhaeltnisse",
+     "label": "Bandenverhältnisse",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "flaechen"
+     ]
+    },
+    {
+     "cites": [
+      "socrates2001",
+      "silverstein2014"
+     ],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.gruppen",
+     "label": "Funktionelle Gruppen",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
      ]
     }
    ],
@@ -416,6 +752,7 @@
      "cites": [
       "folio-ftir-modell"
      ],
+     "group": "Treffer",
      "id": "treffer1",
      "label": "Polyethylenterephthalat (PET)",
      "steps": []
@@ -424,6 +761,7 @@
      "cites": [
       "folio-ftir-modell"
      ],
+     "group": "Treffer",
      "id": "treffer2",
      "label": "Polyester-Melamin (Einbrennlack)",
      "steps": []
@@ -432,8 +770,32 @@
      "cites": [
       "folio-ftir-modell"
      ],
+     "group": "Treffer",
      "id": "treffer3",
      "label": "Ethylacetat",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Probe",
+     "id": "probe.banden",
+     "label": "Banden der Probe",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "banden",
+      "rauschen"
+     ]
+    },
+    {
+     "cites": [
+      "folio-ftir-modell"
+     ],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.weitere",
+     "label": "Weitere Treffer (ohne Kurve)",
+     "off": true,
+     "shown": false,
      "steps": []
     }
    ],
@@ -681,6 +1043,398 @@
     [
      "ratio1",
      "1.429"
+    ],
+    [
+     "pk-fwhm-mean",
+     "13.1 cm⁻¹"
+    ],
+    [
+     "pk1-pos",
+     "2969.5 cm⁻¹"
+    ],
+    [
+     "pk1-y",
+     "0.036"
+    ],
+    [
+     "pk1-fwhm",
+     "27.3 cm⁻¹"
+    ],
+    [
+     "pk1-prom",
+     "0.0174"
+    ],
+    [
+     "pk1-rel",
+     "3.3 %"
+    ],
+    [
+     "pk2-pos",
+     "2360.4 cm⁻¹"
+    ],
+    [
+     "pk2-y",
+     "0.033"
+    ],
+    [
+     "pk2-fwhm",
+     "14.0 cm⁻¹"
+    ],
+    [
+     "pk2-prom",
+     "0.0148"
+    ],
+    [
+     "pk2-rel",
+     "2.9 %"
+    ],
+    [
+     "pk3-pos",
+     "1714.7 cm⁻¹"
+    ],
+    [
+     "pk3-y",
+     "0.397"
+    ],
+    [
+     "pk3-fwhm",
+     "19.9 cm⁻¹"
+    ],
+    [
+     "pk3-prom",
+     "0.380"
+    ],
+    [
+     "pk3-rel",
+     "73.1 %"
+    ],
+    [
+     "pk4-pos",
+     "1578.5 cm⁻¹"
+    ],
+    [
+     "pk4-y",
+     "0.033"
+    ],
+    [
+     "pk4-fwhm",
+     "6.6 cm⁻¹"
+    ],
+    [
+     "pk4-prom",
+     "0.0143"
+    ],
+    [
+     "pk4-rel",
+     "2.8 %"
+    ],
+    [
+     "pk5-pos",
+     "1506.4 cm⁻¹"
+    ],
+    [
+     "pk5-y",
+     "0.038"
+    ],
+    [
+     "pk5-fwhm",
+     "7.1 cm⁻¹"
+    ],
+    [
+     "pk5-prom",
+     "0.0202"
+    ],
+    [
+     "pk5-rel",
+     "3.9 %"
+    ],
+    [
+     "pk6-pos",
+     "1455.0 cm⁻¹"
+    ],
+    [
+     "pk6-y",
+     "0.047"
+    ],
+    [
+     "pk6-fwhm",
+     "9.9 cm⁻¹"
+    ],
+    [
+     "pk6-prom",
+     "0.0264"
+    ],
+    [
+     "pk6-rel",
+     "5.1 %"
+    ],
+    [
+     "pk7-pos",
+     "1409.5 cm⁻¹"
+    ],
+    [
+     "pk7-y",
+     "0.088"
+    ],
+    [
+     "pk7-fwhm",
+     "9.0 cm⁻¹"
+    ],
+    [
+     "pk7-prom",
+     "0.0685"
+    ],
+    [
+     "pk7-rel",
+     "13.2 %"
+    ],
+    [
+     "pk8-pos",
+     "1341.4 cm⁻¹"
+    ],
+    [
+     "pk8-y",
+     "0.091"
+    ],
+    [
+     "pk8-fwhm",
+     "8.3 cm⁻¹"
+    ],
+    [
+     "pk8-prom",
+     "0.0668"
+    ],
+    [
+     "pk8-rel",
+     "12.9 %"
+    ],
+    [
+     "pk9-pos",
+     "1241.7 cm⁻¹"
+    ],
+    [
+     "pk9-y",
+     "0.469"
+    ],
+    [
+     "pk9-fwhm",
+     "24.4 cm⁻¹"
+    ],
+    [
+     "pk9-prom",
+     "0.452"
+    ],
+    [
+     "pk9-rel",
+     "87.2 %"
+    ],
+    [
+     "pk10-pos",
+     "1095.5 cm⁻¹"
+    ],
+    [
+     "pk10-y",
+     "0.381"
+    ],
+    [
+     "pk10-fwhm",
+     "19.6 cm⁻¹"
+    ],
+    [
+     "pk10-prom",
+     "0.356"
+    ],
+    [
+     "pk10-rel",
+     "68.7 %"
+    ],
+    [
+     "pk11-pos",
+     "1018.4 cm⁻¹"
+    ],
+    [
+     "pk11-y",
+     "0.212"
+    ],
+    [
+     "pk11-fwhm",
+     "8.7 cm⁻¹"
+    ],
+    [
+     "pk11-prom",
+     "0.186"
+    ],
+    [
+     "pk11-rel",
+     "35.8 %"
+    ],
+    [
+     "pk12-pos",
+     "971.6 cm⁻¹"
+    ],
+    [
+     "pk12-y",
+     "0.088"
+    ],
+    [
+     "pk12-fwhm",
+     "8.8 cm⁻¹"
+    ],
+    [
+     "pk12-prom",
+     "0.0645"
+    ],
+    [
+     "pk12-rel",
+     "12.4 %"
+    ],
+    [
+     "pk13-pos",
+     "873.2 cm⁻¹"
+    ],
+    [
+     "pk13-y",
+     "0.091"
+    ],
+    [
+     "pk13-fwhm",
+     "9.1 cm⁻¹"
+    ],
+    [
+     "pk13-prom",
+     "0.0742"
+    ],
+    [
+     "pk13-rel",
+     "14.3 %"
+    ],
+    [
+     "pk14-pos",
+     "724.4 cm⁻¹"
+    ],
+    [
+     "pk14-y",
+     "0.534"
+    ],
+    [
+     "pk14-fwhm",
+     "11.1 cm⁻¹"
+    ],
+    [
+     "pk14-prom",
+     "0.519"
+    ],
+    [
+     "pk14-rel",
+     "100.0 %"
+    ],
+    [
+     "band1-height",
+     "0.373"
+    ],
+    [
+     "band1-pos",
+     "1714.4 cm⁻¹"
+    ],
+    [
+     "band1-lo",
+     "1650 cm⁻¹"
+    ],
+    [
+     "band1-hi",
+     "1780 cm⁻¹"
+    ],
+    [
+     "band2-height",
+     "0.501"
+    ],
+    [
+     "band2-pos",
+     "724.4 cm⁻¹"
+    ],
+    [
+     "band2-lo",
+     "700 cm⁻¹"
+    ],
+    [
+     "band2-hi",
+     "745 cm⁻¹"
+    ],
+    [
+     "snr",
+     "352.6"
+    ],
+    [
+     "signal",
+     "0.4214"
+    ],
+    [
+     "noise",
+     "0.00120"
+    ],
+    [
+     "grp1-found",
+     "2"
+    ],
+    [
+     "grp1-needed",
+     "2"
+    ],
+    [
+     "grp2-found",
+     "2"
+    ],
+    [
+     "grp2-needed",
+     "2"
+    ],
+    [
+     "grp3-found",
+     "1"
+    ],
+    [
+     "grp3-needed",
+     "1"
+    ],
+    [
+     "grp4-found",
+     "1"
+    ],
+    [
+     "grp4-needed",
+     "1"
+    ],
+    [
+     "hit2",
+     "Polyester-Melamin (Einbrennlack)"
+    ],
+    [
+     "hqi2",
+     "29.4"
+    ],
+    [
+     "hit3",
+     "Ethylacetat"
+    ],
+    [
+     "hqi3",
+     "23.1"
+    ],
+    [
+     "hit4",
+     "Aceton"
+    ],
+    [
+     "hqi4",
+     "20.3"
+    ],
+    [
+     "hit5",
+     "Polyurethan (Polyether-PU)"
+    ],
+    [
+     "hqi5",
+     "19.7"
     ]
    ]
   }

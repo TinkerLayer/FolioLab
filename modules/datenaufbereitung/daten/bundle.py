@@ -16,12 +16,18 @@ from labcalc import units as U
 from . import __version__
 from . import clean as C
 from . import uncert as UC
+from . import valuecat as VC
 from .export import FLAG_NAMES, FLAG_NAMES_EN as FLAG_EN
 
 MAX_EMBED = 4 * 1024 * 1024                  # dataset JSON kept in the bundle source for Refresh up to this size
 MAX_EMBED_ROWS = 5000                        # more rows: the report keeps a thinned copy unless the user asks for all
 MAX_PLOT_POINTS = 2000                       # points drawn in the figure (min/max per section)
 MAX_LIST_STEPS = 30
+MAX_X_CHOICES = 12                           # columns offered for an axis of a composed figure
+MAX_PANELS = 6                               # further columns offered as a second graph
+MAX_LEGEND_INSIDE = 6                        # legend rows that still fit inside the axes when layers are on
+STAT_LAYERS = {"mittel", "streuung", "minmax", "k.n", "k.mittel", "k.s", "k.spanne", "k.u", "k.ausreisser",
+               "k.ausgeschlossen"}           # parts drawn only while on (see _stat_layers)
 
 
 def thin_index(y, keep=(), cap: int = MAX_PLOT_POINTS):
@@ -105,11 +111,8 @@ def _axis(c) -> str:
     return c["name"] + (f" [{c['unit']}]" if c.get("unit") else "")
 
 
-def figure(ds: DS.Dataset, lang: str = "de"):
-    """x against up to four y columns; outlier flags as red rings, excluded rows as grey crosses. A series of more
-    than MAX_PLOT_POINTS rows is drawn thinned (min/max per section)."""
-    labstyle.use_agg()
-    import matplotlib.pyplot as plt
+def plot_columns(ds: DS.Dataset):
+    """The x column and the y columns of the figure (one y axis, one unit, at most four), or None."""
     nums = [c for c in ds.columns if c["dtype"] == "number"]
     if not nums:
         return None
@@ -118,11 +121,120 @@ def figure(ds: DS.Dataset, lang: str = "de"):
          [c for c in nums if c is not xc and c.get("role") in ("", "condition")][:1]
     if not ys:
         return None
-    ys = [c for c in ys if (c.get("unit") or "") == (ys[0].get("unit") or "")][:4]     # one y axis, one unit
-    x = ds.data[xc["key"]]
+    return xc, [c for c in ys if (c.get("unit") or "") == (ys[0].get("unit") or "")][:4]
+
+
+def x_columns(ds: DS.Dataset, xc: dict, ys: list) -> list:
+    """What can stand on the x axis: the default column, then number columns with values in the rows used. Not the
+    columns on the y axis and no uncertainty columns."""
+    used = ds.used_mask()
+    skip = {c["key"] for c in ys} | {c["u"] for c in ds.columns if c.get("u")} | {xc["key"]}
+    return [xc] + [c for c in ds.columns if c["dtype"] == "number" and c["key"] not in skip
+                   and c.get("role") != "uncertainty" and np.isfinite(ds.data[c["key"]][used]).any()][:MAX_X_CHOICES]
+
+
+def col_stats(ds: DS.Dataset, c: dict, used=None) -> dict | None:
+    """n, mean, minimum and maximum as in the column table (finite values of the rows used) and the standard deviation
+    with n − 1 as in the module's statistics (`clean.grubbs`, group means). None without a value; s is None below n = 2."""
+    used = ds.used_mask() if used is None else used
+    v = ds.data[c["key"]][used]
+    v = v[np.isfinite(v)]
+    if not v.size:
+        return None
+    s = float(v.std(ddof=1)) if v.size > 1 else None
+    return {"n": int(v.size), "mean": float(v.mean()), "min": float(v.min()), "max": float(v.max()),
+            "s": s if s is not None and math.isfinite(s) else None}
+
+
+def _mpl(s) -> str:
+    """Text for a legend row: a dollar sign in a column name is no math."""
+    return str(s).replace("$", r"\$")
+
+
+def _short(v, c: dict, lang: str) -> str:
+    s = f"{float(v):.4g}"
+    return f"{s.replace('.', ',') if lang == 'de' else s} {c.get('unit') or ''}".strip()
+
+
+def _stat_layers(ax, ds: DS.Dataset, ys: list, show, lang: str) -> bool:
+    """The layers that are on, drawn after everything else so earlier artists keep their order (and saved style keys).
+    True when something with a legend entry was added."""
+    on = set(show or ()) & STAT_LAYERS
+    if not on:
+        return False
+    de = lang == "de"
+    used = ds.used_mask()
+    many = len(ys) > 1
+    added = False
+
+    def row(pid: str, text: str) -> None:
+        nonlocal added
+        labstyle.layer(ax.plot([], [], " ", label=_mpl(text)), pid)
+        added = True
+    urec = {r["col"]["key"]: r for r in u_rows(ds, lang) if r["med"] is not None} if "k.u" in on else {}
+    for i, c in enumerate(ys):
+        st = col_stats(ds, c, used)
+        if not st:
+            continue
+        who = f" {c['name']}" if many else ""
+        col = f"C{i}"
+        if "mittel" in on:
+            labstyle.layer(ax.axhline(st["mean"], color=col, ls="--", lw=1.0, zorder=1.6,
+                                      label=_mpl(("Mittelwert" if de else "Mean") + who)), "mittel")
+            added = True
+            if "streuung" in on and st["s"] is not None:
+                labstyle.layer(ax.axhspan(st["mean"] - st["s"], st["mean"] + st["s"], color=col, alpha=0.12, lw=0, zorder=1.2,
+                                          label=_mpl(("Mittelwert ± s" if de else "Mean ± s") + who)), "streuung")
+        if "minmax" in on:
+            labstyle.layer(ax.axhline(st["min"], color=col, ls=":", lw=0.9, zorder=1.6,
+                                      label=_mpl(("Minimum und Maximum" if de else "Minimum and maximum") + who)), "minmax")
+            labstyle.layer(ax.axhline(st["max"], color=col, ls=":", lw=0.9, zorder=1.6), "minmax")
+            added = True
+        if "k.n" in on:
+            row("k.n", f"n{who} = {st['n']}")
+        if "k.mittel" in on:
+            row("k.mittel", ("Mittelwert" if de else "Mean") + f"{who} = {_short(st['mean'], c, lang)}")
+        if "k.s" in on and st["s"] is not None:
+            row("k.s", f"s{who} = {_short(st['s'], c, lang)}")
+        if "k.spanne" in on:
+            row("k.spanne", f"Min … Max{who}: {_short(st['min'], c, lang)} … {_short(st['max'], c, lang)}")
+        rec = urec.get(c["key"])
+        if rec:
+            pct = f" ({rec['rel']:.3g} %)".replace(".", "," if de else ".") if rec["rel"] is not None else ""
+            row("k.u", f"Median u{who} = {_short(rec['med'], c, lang)}{pct}")
+    shown = {c["key"] for c in ys}
+    if "k.ausreisser" in on:
+        n = sum(1 for f in ds.header.get("flags") or [] if f["code"] == "outlier" and f.get("col") in shown
+                and not f.get("excluded"))
+        if n:
+            row("k.ausreisser", f"{n} " + ("Ausreisser markiert" if de else "outlier flagged" if n == 1 else "outliers flagged"))
+    if "k.ausgeschlossen" in on and (~used).any():
+        n = int((~used).sum())
+        row("k.ausgeschlossen", f"{n} " + (("Zeile" if n == 1 else "Zeilen") + " ausgeschlossen" if de else
+                                           ("row" if n == 1 else "rows") + " excluded"))
+    return added
+
+
+def figure(ds: DS.Dataset, lang: str = "de", show=None, options=None, ys=None):
+    """x against up to four y columns; outlier flags as red rings, excluded rows as grey crosses. A series of more
+    than MAX_PLOT_POINTS rows is drawn thinned (min/max per section). ``show``: parts that are on (labcompose); the
+    parts that always existed are drawn anyway and hidden by the style spec, so their style keys never move.
+    ``options["x"]``: the column on the x axis; ``ys``: other y columns than the default (a second panel)."""
+    labstyle.use_agg()
+    import matplotlib.pyplot as plt
+    picked = plot_columns(ds)
+    if not picked:
+        return None
+    xc, auto = picked
+    ys = ys or auto
+    want = (options or {}).get("x")
+    xn = next((c for c in x_columns(ds, xc, ys) if c["key"] == want), xc)
+    x = ds.data[xn["key"]]
     used = ds.used_mask()
     fig, ax = plt.subplots(figsize=(6.0, 3.6))
     pos = np.nonzero(used)[0]
+    xs = x[pos][np.isfinite(x[pos])]
+    joined = xn is xc or bool(np.all(np.diff(xs) >= 0) or np.all(np.diff(xs) <= 0))   # a line only along a sorted axis
     for i, yc in enumerate(ys):
         y = ds.data[yc["key"]]
         u = UC.std_u(ds.columns, ds.data, yc["key"])[0] if yc.get("u") else None
@@ -135,21 +247,143 @@ def figure(ds: DS.Dataset, lang: str = "de"):
             eb = ax.errorbar(x[sel], y[sel], yerr=u[sel], fmt="o", ms=3.5, capsize=2, lw=0.8, label=lab, color=f"C{i}")
             _part(list(eb[1]) + list(eb[2]), "fehlerbalken")
         else:
-            ax.plot(x[sel], y[sel], "o-" if ds.rows <= 60 else "-", ms=3.5, lw=1.0, label=lab, color=f"C{i}")
+            ax.plot(x[sel], y[sel], ("o-" if ds.rows <= 60 else "-") if joined else "o", ms=3.5, lw=1.0, label=lab,
+                    color=f"C{i}")
         out = [f["row"] for f in ds.header.get("flags") or [] if f["code"] == "outlier" and f.get("col") == yc["key"]
                and not f.get("excluded")]
         if out:
             _part(ax.plot(x[out], y[out], "o", ms=8, mfc="none", mec="#c0392b", mew=1.2), "ausreisser")
         if (~used).any():
             _part(ax.plot(x[~used], y[~used], "x", ms=6, color="0.55"), "ausgeschlossen")
-    ax.set_xlabel(_axis(xc))
+    extra = _stat_layers(ax, ds, ys, show, lang)
+    ax.set_xlabel(_axis(xn))
     ax.set_ylabel(_axis(ys[0]) if len(ys) == 1 else "")
-    if len(ys) > 1:
+    below = extra and len(ax.get_legend_handles_labels()[0]) > MAX_LEGEND_INSIDE     # many rows: under the plot, off the data
+    if below:
+        ax.legend(fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncols=2, borderaxespad=0)
+    elif len(ys) > 1 or extra:
         ax.legend(fontsize=8, frameon=False)
     ax.grid(alpha=0.25, lw=0.5)
     labstyle.comma_ticks(ax, lang)
     fig.tight_layout()
-    return fig, xc, ys
+    if below:                                       # just under the x label, now that the layout has settled
+        low = ax.xaxis.get_tightbbox(fig.canvas.get_renderer()).y0
+        ax.get_legend().set_bbox_to_anchor((0.5, float(ax.transAxes.inverted().transform((0, low))[1]) - 0.02), ax.transAxes)
+    return fig
+
+
+def u_figure(ds: DS.Dataset, xc: dict, cols: list, lang: str = "de", show=None, options=None):
+    """Standard uncertainty u of one column over x (rows used, finite u): the second panel for a dataset with u."""
+    labstyle.use_agg()
+    import matplotlib.pyplot as plt
+    want = (options or {}).get("y")
+    c = next((k for k in cols if k["key"] == want), cols[0])
+    u = UC.std_u(ds.columns, ds.data, c["key"], lang)[0]
+    x = ds.data[xc["key"]]
+    pos = np.nonzero(ds.used_mask() & np.isfinite(u))[0]
+    keep = thin_index(u[pos], cap=MAX_PLOT_POINTS)
+    sel = pos if keep is None else pos[keep]
+    fig, ax = plt.subplots(figsize=(6.0, 3.6))
+    ax.plot(x[sel], u[sel], "o-" if pos.size <= 60 else "-", ms=3.5, lw=1.0, color="C0",
+            label=_mpl(f"u({c['name']})"))
+    rec = next((r for r in u_rows(ds, lang) if r["col"]["key"] == c["key"] and r["med"] is not None), None)
+    extra = False
+    if rec and "k.u" in set(show or ()):
+        pct = f" ({rec['rel']:.3g} %)".replace(".", "," if lang == "de" else ".") if rec["rel"] is not None else ""
+        labstyle.layer(ax.plot([], [], " ", label=_mpl(f"Median u = {_short(rec['med'], c, lang)}{pct}")), "k.u")
+        extra = True
+    ax.set_xlabel(_axis(xc))
+    ax.set_ylabel(_mpl(f"u({c['name']})" + (f" [{c['unit']}]" if c.get("unit") else "")))
+    if extra:
+        ax.legend(fontsize=8, frameon=False)
+    ax.grid(alpha=0.25, lw=0.5)
+    labstyle.comma_ticks(ax, lang)
+    fig.tight_layout()
+    return fig
+
+
+def _fig_parts(ds: DS.Dataset, ys: list, srcs: list, inc: dict, urows: list, u_cite: list, de: bool) -> tuple[list, list]:
+    """(citations of the figure, its parts) for these y columns. The first three parts are the ones saved reports know;
+    they keep id and default and have no caption fragment, so a figure without a choice has its old caption."""
+    flags = ds.header.get("flags") or []
+    used = ds.used_mask()
+    shown = {c["key"] for c in ys}
+    fc = [C.SOURCES[k]["key"] for k in srcs if inc["citations"] and k == "savgol"
+          and any("Savitzky" in (c.get("note") or "") for c in ys)]
+    oc = [C.SOURCES[k]["key"] for k in srcs if inc["citations"] and k != "savgol"
+          and any(f["code"] == "outlier" and f.get("col") in shown for f in flags)]
+    gm, gl, gk = (("Messwerte", "Bezugslinien", "Kennzahlen in der Legende") if de else
+                  ("Measured values", "Reference lines", "Key figures in the legend"))
+    parts = []                                    # what can be switched off, with its sentence and sources
+    outliers = any(f["code"] == "outlier" and f.get("col") in shown and not f.get("excluded") for f in flags)
+    if outliers:
+        parts.append({"id": "ausreisser", "label": "Ausreisser" if de else "Outliers", "cites": oc, "steps": ["markierungen"],
+                      "note": "Rote Ringe: Ausreisser-Markierungen." if de else "Red rings: outlier flags.", "group": gm,
+                      "hint": "Markierte Werte, die noch verwendet werden" if de else "Flagged values that are still used"})
+    if (~used).any():
+        parts.append({"id": "ausgeschlossen", "label": "Ausgeschlossene Zeilen" if de else "Excluded rows",
+                      "note": "Graue Kreuze: ausgeschlossene Zeilen." if de else "Grey crosses: excluded rows.", "group": gm,
+                      "hint": "Fliessen in keine Kennzahl ein" if de else "Not part of any key figure"})
+    if any(c.get("u") for c in ys):
+        parts.append({"id": "fehlerbalken", "label": "Fehlerbalken" if de else "Error bars", "steps": ["unsicherheit"],
+                      "group": gm, "hint": "Unsicherheit der Werte" if de else "Uncertainty of the values"})
+    stats = [s for s in (col_stats(ds, c, used) for c in ys) if s]
+    if stats:
+        many = len(ys) > 1
+
+        def extra(pid, label, group, caption="", parent="", hint="", steps=(), cites=()):
+            parts.append({"id": pid, "label": label, "group": group, "off": True, "caption": caption, "parent": parent,
+                          "hint": hint, "steps": list(steps), "cites": list(cites)})
+        extra("mittel", "Mittelwert" if de else "Mean", gl,
+              tx(("den Mittelwerten der verwendeten Zeilen" if many else "dem Mittelwert der verwendeten Zeilen") if de else
+                 ("the means of the rows used" if many else "the mean of the rows used")),
+              hint="Waagrechte Linie" if de else "Horizontal line")
+        has_s = any(s["s"] is not None for s in stats)
+        if has_s:
+            extra("streuung", "Band ± Standardabweichung" if de else "Band ± standard deviation", gl,
+                  tx(("den Bändern Mittelwert ± Standardabweichung (n − 1)" if many else
+                      "dem Band Mittelwert ± Standardabweichung (n − 1)") if de else
+                     ("the bands mean ± standard deviation (n − 1)" if many else
+                      "the band mean ± standard deviation (n − 1)")), parent="mittel")
+        extra("minmax", "Minimum und Maximum" if de else "Minimum and maximum", gl,
+              tx("Minimum und Maximum als Linien" if de else "minimum and maximum as lines"))
+        extra("k.n", "Anzahl Werte n" if de else "Number of values n", gk)
+        extra("k.mittel", "Mittelwert" if de else "Mean", gk)
+        if has_s:
+            extra("k.s", "Standardabweichung s (n − 1)" if de else "Standard deviation s (n − 1)", gk)
+        extra("k.spanne", "Minimum bis Maximum" if de else "Minimum to maximum", gk)
+        if any(r["col"]["key"] in shown for r in urows):
+            extra("k.u", "Median der Standardunsicherheit" if de else "Median standard uncertainty", gk,
+                  steps=["unsicherheit"], cites=u_cite)
+        if outliers:
+            extra("k.ausreisser", "Anzahl Ausreisser" if de else "Number of outliers", gk, steps=["markierungen"], cites=oc)
+        if (~used).any():
+            extra("k.ausgeschlossen", "Anzahl ausgeschlossener Zeilen" if de else "Number of excluded rows", gk)
+    return fc, parts
+
+
+def _presets(parts: list, de: bool) -> list:
+    have = {p["id"] for p in parts}
+    base = [p["id"] for p in parts if not p.get("off")]
+    if "mittel" not in have:
+        return []
+    out = [{"id": "standard", "label": "Standard", "on": base},
+           {"id": "statistik", "label": "Mit Statistik" if de else "With statistics",
+            "on": [*base, *[p for p in ("mittel", "streuung", "k.n", "k.mittel", "k.s") if p in have]]}]
+    if base:
+        out.append({"id": "schlicht", "label": "Nur die Messwerte" if de else "Measured values only", "on": []})
+    return out
+
+
+def _x_option(caption: str, xc: dict, choices: list, de: bool) -> tuple[str, list | None]:
+    """(caption, options) for the x axis: the name of x at the end of the caption becomes the chosen column. Without a
+    choice, or when the name cannot be told apart in the caption, the caption stays and there is no option."""
+    tail = tx(xc["name"]) + "."
+    if len(choices) < 2 or not caption.endswith(tail):
+        return caption, None
+    return caption[:-len(tail)] + "{opt:x}.", [{
+        "id": "x", "label": "x-Achse" if de else "x axis", "default": xc["key"],
+        "choices": [[c["key"], _axis(c)] for c in choices], "words": {c["key"]: tx(c["name"]) for c in choices}}]
 
 
 def u_texts(ds: DS.Dataset, lang: str) -> list[str]:
@@ -343,25 +577,42 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
                        labels={c["key"]: tx(_axis(c)) for c in nums},
                        plot={"x": xc["key"], "y": yc["key"], **({"style": "marks"} if ds.rows <= 200 else {})})
     if inc["figures"]:
-        fr = figure(ds, lang)
-        if fr:
-            fig, xc, ys = fr
-            cap = f"{h['title']}: " + ", ".join(c["name"] for c in ys) + (f" über {xc['name']}" if de else f" against {xc['name']}")
-            shown = {c["key"] for c in ys}
-            fc = [C.SOURCES[k]["key"] for k in srcs if inc["citations"] and k == "savgol"
-                  and any("Savitzky" in (c.get("note") or "") for c in ys)]
-            oc = [C.SOURCES[k]["key"] for k in srcs if inc["citations"] and k != "savgol"
-                  and any(f["code"] == "outlier" and f.get("col") in shown for f in h.get("flags") or [])]
-            fparts = []                                   # what can be switched off, with its sentence and sources
-            if any(f["code"] == "outlier" and f.get("col") in shown and not f.get("excluded") for f in h.get("flags") or []):
-                fparts.append({"id": "ausreisser", "label": "Ausreisser" if de else "Outliers", "cites": oc, "steps": ["markierungen"],
-                               "note": "Rote Ringe: Ausreisser-Markierungen." if de else "Red rings: outlier flags."})
-            if (~used).any():
-                fparts.append({"id": "ausgeschlossen", "label": "Ausgeschlossene Zeilen" if de else "Excluded rows",
-                               "note": "Graue Kreuze: ausgeschlossene Zeilen." if de else "Grey crosses: excluded rows."})
-            if any(c.get("u") for c in ys):
-                fparts.append({"id": "fehlerbalken", "label": "Fehlerbalken" if de else "Error bars", "steps": ["unsicherheit"]})
-            b.add_figure(fig, "vorschau", tx(cap + "."), cites=fc, steps=[], parts=fparts)
+        picked = plot_columns(ds)
+        if picked:
+            xc, ys = picked
+            over = " über " if de else " against "
+            cap = f"{h['title']}: " + ", ".join(c["name"] for c in ys) + over + xc["name"]
+            fc, fparts = _fig_parts(ds, ys, srcs, inc, urows, u_cite, de)
+            text, xopt = _x_option(tx(cap + "."), xc, x_columns(ds, xc, ys), de)
+
+            def main(show=None, options=None):
+                return figure(ds, lang, show, options)
+            b.add_figure(main, "vorschau", text, cites=fc, steps=[], parts=fparts, options=xopt,
+                         presets=_presets(fparts, de), name="Datenverlauf" if de else "Data plot")
+            # second graphs to join: columns the figure does not show (often another unit), and the uncertainties
+            for c in [k for k in x_columns(ds, xc, ys) if k is not xc][:MAX_PANELS]:
+                pc, pparts = _fig_parts(ds, [c], srcs, inc, urows, u_cite, de)
+                ptext, popt = _x_option(tx(c["name"] + over + xc["name"] + "."), xc, x_columns(ds, xc, [c]), de)
+
+                def panel(show=None, options=None, col=c):
+                    return figure(ds, lang, show, options, ys=[col])
+                b.add_panel(panel, f"spalte-{c['key']}", c["name"], ptext, cites=pc, steps=[], parts=pparts, options=popt,
+                            presets=_presets(pparts, de))
+            ucols = [r["col"] for r in urows][:MAX_X_CHOICES]
+            if ucols:
+                lead = tx("Standardunsicherheit u von " if de else "Standard uncertainty u of ")
+                what = "{opt:y}" if len(ucols) > 1 else tx(ucols[0]["name"])
+                uopt = [{"id": "y", "label": "Spalte" if de else "Column", "default": ucols[0]["key"],
+                         "choices": [[c["key"], _axis(c)] for c in ucols],
+                         "words": {c["key"]: tx(c["name"]) for c in ucols}}] if len(ucols) > 1 else None
+
+                def upanel(show=None, options=None):
+                    return u_figure(ds, xc, ucols, lang, show, options)
+                b.add_panel(upanel, "unsicherheit", "Standardunsicherheit u" if de else "Standard uncertainty u",
+                            lead + what + tx(over + xc["name"] + "."), cites=u_cite, steps=["unsicherheit"],
+                            parts=[{"id": "k.u", "label": "Median der Standardunsicherheit" if de else "Median standard uncertainty",
+                                    "group": "Kennzahlen in der Legende" if de else "Key figures in the legend", "off": True}],
+                            options=uopt)
     if inc["tables"]:
         rows = []
         for c in ds.columns:
@@ -426,6 +677,7 @@ def build(ds: DS.Dataset, meta: dict, request: dict, describe=None, note: str = 
                       ("ausgeschlossen", "Ausgeschlossene Zeilen" if de else "Rows excluded", str(int((~used).sum())),
                        str(int((~used).sum()))),
                       ("version", "Version", str(meta.get("version") or ""), str(meta.get("version") or ""))])
+        VC.add_all(b, ds, used, urows, lang, col_stats, plot_columns)      # groups, equations, statistics per column
     if inc["text"]:
         mt = methods(ds, meta, lang, describe, cites, note, u_cite if urows else None, thin)
         b.add_methods([mt], "Methodik" if de else "Methods", brief=b.brief_from(mt.strip().split("\n\n")[-1]))

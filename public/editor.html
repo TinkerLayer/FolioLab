@@ -72,6 +72,7 @@
         <button class="btn ghost sm" data-fmt="plot" title="Insert plot (pgfplots)" data-de-title="Diagramm einfügen (pgfplots)" data-icon="chart"></button>
         <button class="btn ghost sm" data-fmt="cite" title="Insert citation" data-de-title="Zitat einfügen" data-icon="cite"></button>
         <button class="btn ghost sm lab-btn" data-fmt="lab" title="Insert analysis results: figures, tables, values, data, references (Folio Lab)" data-de-title="Analyseergebnisse einfügen: Grafiken, Tabellen, Werte, Daten, Quellen (Folio Lab)" data-icon="flask"></button>
+        <button class="btn ghost sm" data-fmt="values" title="Values: every value of this report, click to insert again and again; with its equation (Ctrl+Shift+U)" data-de-title="Werte: alle Werte dieses Berichts, per Klick beliebig oft einfügen; mit ihrer Gleichung (Strg+Umschalt+U)" aria-label="Values" data-de-label="Werte" data-icon="calc"></button>
         <button class="btn ghost sm" data-fmt="import" title="Import from Folio: graphs, tables and values of a module environment, with their references and methods text; also other reports, analysis results, shared data or a ZIP/LaTeX project" data-de-title="Aus Folio importieren: Grafiken, Tabellen und Werte einer Modul-Umgebung mit Quellen und Methodentext; auch andere Berichte, Analyseergebnisse, geteilte Daten oder ein ZIP/LaTeX-Projekt" data-icon="merge"></button>
         <button class="btn ghost sm" data-fmt="manager" title="Import manager: see everything imported into this report and delete any of it, with all its references and files" data-de-title="Import-Manager: alles sehen, was in diesen Bericht importiert wurde, und es mit allen Verweisen und Dateien löschen" aria-label="Import manager" data-de-label="Import-Manager" data-icon="layers"></button>
         <button class="btn ghost icon sm" data-fmt="ref" title="Insert cross-reference" data-de-title="Querverweis einfügen" aria-label="Insert cross-reference" data-de-label="Querverweis einfügen" data-icon="ref"></button>
@@ -79,8 +80,10 @@
         <span style="flex:1"></span>
         <button class="btn ghost sm" id="btn-sync-fwd" title="Show this line in the PDF" data-de-title="Diese Zeile im PDF zeigen" data-icon="arrow-right"></button>
       </div>
-      <div class="monaco-host" id="monaco"></div>
-      <div class="preview-host hidden" id="preview"></div>
+      <div class="editor-body">
+        <div class="monaco-host" id="monaco"></div>
+        <div class="preview-host hidden" id="preview"></div>
+      </div>
     </section>
     <div class="gutter" id="gutter-pdf"></div>
 
@@ -109,6 +112,7 @@
       <div class="logs hidden" id="logs"></div>
       <div class="compile-overlay hidden" id="compile-overlay" role="status"></div>
     </section>
+    <aside class="values-panel" id="values-panel" aria-label="Values" data-de-label="Werte" hidden></aside>
   </div>
   <input type="file" id="upload-input" multiple hidden>
 

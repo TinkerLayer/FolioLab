@@ -234,6 +234,14 @@ def nelson_riley(tth) -> np.ndarray:
     return 0.5 * (np.cos(th) ** 2 / np.sin(th) + np.cos(th) ** 2 / th)
 
 
+def nelson_riley_fit(tth, a_i) -> dict:
+    """Gerade a = a₀ + b·f(θ) durch die Gitterparameter je Reflex."""
+    x = nelson_riley(tth)
+    f = linreg(x, a_i)
+    return {"a0": f["a"], "s_a0": f.get("sa"), "slope": f["b"], "r2": f["r2"], "x": x.tolist(),
+            "y": np.asarray(a_i, float).tolist(), "tth": [float(v) for v in tth]}
+
+
 def refine_cell(system: str, hkl: list, d: list[float], tth: list[float] | None = None) -> dict:
     """Gitterparameter aus zugeordneten Reflexen: lineare kleinste Quadrate in 1/d²; kubisch zusätzlich Nelson–Riley."""
     H = np.array(hkl, float)
@@ -270,9 +278,7 @@ def refine_cell(system: str, hkl: list, d: list[float], tth: list[float] | None 
         out["s_" + {"A": "a", "B": "b", "C": "c"}[nm]] = sL
     if s == "cubic" and tth is not None and len(tth) >= 3:
         a_i = np.asarray(d, float) * np.sqrt((H ** 2).sum(1))
-        f = linreg(nelson_riley(tth), a_i)
-        out["nr"] = {"a0": f["a"], "s_a0": f.get("sa"), "slope": f["b"], "r2": f["r2"],
-                     "x": nelson_riley(tth).tolist(), "y": a_i.tolist()}
+        out["nr"] = {**nelson_riley_fit(tth, a_i), "hkl": ["".join(str(int(v)) for v in h) for h in H]}
     return out
 
 
@@ -310,7 +316,9 @@ def williamson_hall(tth, breadth_deg, lam, K: float = 0.9) -> dict:
     D = K * lam / f["a"] / 10 if f["a"] > 0 else None
     sD = (K * lam / f["a"] ** 2 / 10 * f["sa"]) if (f["a"] > 0 and f.get("sa")) else None
     return {"D_nm": D, "s_D": sD, "strain": f["b"], "s_strain": f.get("sb"), "r2": f["r2"], "n": f["n"],
-            "x": x.tolist(), "y": y.tolist(), "intercept": f["a"]}
+            "x": x.tolist(), "y": y.tolist(), "intercept": f["a"],
+            "tth": np.asarray(tth, float).tolist(), "breadth": np.asarray(breadth_deg, float).tolist(),
+            "lam": float(lam), "K": float(K)}
 
 
 # ----------------------------------------------------------------------------- Phasenvergleich

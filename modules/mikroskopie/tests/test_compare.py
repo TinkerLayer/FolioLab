@@ -171,6 +171,22 @@ class Server(unittest.TestCase):
         e = self.S.STATE.envs
         return Sharebox(e.suite, e.project).publish_dataset(PRODUCER, title, dataset(title), ["rechner"], share_id=share)["id"]
 
+    def test_bundle_preview_draws_only_the_styled_figure(self):
+        """What Lab.figureView asks for: the one figure as PNG with its style, no PDF and no other figure."""
+        c, img = self.post("/api/sample", {})
+        self.assertEqual(c, 200, img)
+        body = {"items": [{"id": img["id"], "state": STATE}], "lang": "de", "preview": {"item": "histogramm", "svg": False}}
+        c, plain = self.post("/api/bundle", body)
+        self.assertEqual(c, 200, plain)
+        c, styled = self.post("/api/bundle", {**body, "styles": {"histogramm": {"options": {"y": "lin"}}}})
+        self.assertEqual(c, 200, styled)
+        for b in (plain, styled):
+            self.assertEqual([k for k in b["files"] if k.startswith("fig/")], ["fig/histogramm.png"])
+            self.assertTrue(base64.b64decode(b["files"]["fig/histogramm.png"]).startswith(b"\x89PNG"))
+        self.assertNotEqual(styled["files"]["fig/histogramm.png"], plain["files"]["fig/histogramm.png"])
+        it = next(i for i in styled["items"] if i["kind"] == "figure" and i["id"] == "histogramm")
+        self.assertEqual(it["style"]["options"], {"y": "lin"})
+
     def test_equation_syntax_checked_on_save(self):
         # Ein Schreibfehler wird beim Speichern abgelehnt (nicht erst als Fehlerzeile in der Liste); Funktionsnamen, die das
         # Modul nicht kennt, bleiben Sache der Auswertung.

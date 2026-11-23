@@ -7,7 +7,7 @@ code cites and which tests check it. Code paths are relative to `modules/mikrosk
 ## How to cite results from this module
 
 State the Folio Lab version (`version` in `package.json`) and the module version (`version` in
-`modules/mikroskopie/module.json`, currently 1.6.1). When a result is sent to a report, Folio Lab writes
+`modules/mikroskopie/module.json`, currently 1.7.0). When a result is sent to a report, Folio Lab writes
 `lab/<result>/bundle.json` in the project. Its `provenance` block records the Folio Lab version, the module id, the module version
 and the SHA-256 of every source file stored with the result. "Source files" are the input images kept for *Refresh*, not the
 program code. Also state the processing protocol

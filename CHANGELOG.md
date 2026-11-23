@@ -10,6 +10,106 @@ but have not yet been validated independently.
 
 ## [Unreleased]
 
+### New module: Diagramme (graphs)
+
+An open graphing module for data that fits no other module, with no fixed workflow.
+
+- **39 plot types** on Cartesian, polar, ternary and 3D panels, a free layout, axis scales, annotations and matplotlib's
+  style settings.
+- **Connected:** live datasets from the Datenaufbereitung, and the values and measured curves of the other modules. A
+  figure goes to a report with its data, fit tables and values, and Refresh redraws it.
+- **Fits:** eleven built-in models and own equations, with uncertainties, statistics, bands, residuals and points left out
+  by a click.
+- **Python with approval:** a script from a file runs only after you approve exactly that text. Refresh never runs an
+  unapproved script.
+- **Measured curves of comparisons:** Zugversuch and Mikroskopie comparisons now also carry the data of each measurement
+  or image, so other modules can use them.
+
+### Values and equations in the report
+
+- **Values panel in the editor:** a button in the toolbar (Ctrl+Shift+U) lists every value of the report's results,
+  grouped and searchable. A click puts a value at the cursor as `\labval`, as often as you like, so one import is enough
+  and every use stays live. The panel shows how often each value is used, and "Used in the text" collects them.
+- **Autocomplete and hover:** typing `\labval{` suggests the values, those already used first. Hovering over one shows
+  its number, its result, its use count and its equation.
+- **Far more values:** the modules now offer their key figures, statistics and fit results as values with a group, in the
+  import dialogs as well.
+- **Equations:** a value can show the equation behind it (ƒ). Insert it as a numbered equation, with the numbers filled
+  in, or within the line. It is a live value of its own, so it follows the analysis too.
+- **Calculate a value:** percent decline or change between two values, difference, ratio, sum and mean, across results
+  and modules, with a live preview and its own equation. Calculated values are recalculated with every refresh. If a
+  source disappears, the last number stays and is marked † in the PDF.
+- **Importing a value again** from an unchanged environment reuses the result that is already there, so the library does
+  not grow.
+- **Values window in every module:** a "Werte" button next to the report button lists everything the module has
+  calculated, grouped and searchable, with the equation of each value. Tick the ones you need and send them to a report.
+- **Comparisons offer everything:** an environment with several measurements, spectra, runs, images or materials now
+  offers each one's full list of values under its own name, in the module and in the report's import dialog.
+
+### Development rules
+
+[docs/RULES.md](docs/RULES.md) sets the rules for integration and feature completeness, with a checklist and the list of
+known gaps. A test checks that every module keeps the shared connections.
+
+### Fixes
+
+- **Customise button in the modules:** the button on a module's plot did nothing, because the plot captured the click.
+- **Rechner:** two regressions with a parameter of the same name were both drawn with the second one's value.
+- **Elementrechner:** the caption of the Eyring plot called it an Arrhenius plot.
+- **Import dialog:** values showed a stray comma (`4,MPa`), and values printed only in LaTeX could not be used in
+  calculations.
+- **Import after an update:** the dialog could keep showing an environment's old pieces until the environment changed.
+
+### Build your own graphs
+
+The **Customise** window of a report figure now starts with what the figure shows. Tick what you want in it: curves,
+coloured phases or regions, fit lines, peaks, maxima, limits, and key figures such as the mean drop from peak to valley
+as rows in the legend. Quick presets, a choice of x axis and other module options sit above the checkboxes.
+
+- **Second plot:** put another graph of the same result beside or below the first, with its own checkboxes. It is one
+  figure with (a) and (b), a joint caption, and vector graphics wherever the module can redraw the graph.
+- **Legend:** drag it anywhere on the preview, put it below or beside the plot, and choose the number of columns.
+  Overlapping point numbers can be spread apart.
+- **Legend below the x axis:** the plot keeps its full size, the legend wraps into as many columns as fit the image width,
+  and the image grows downward by the legend's height. Dropping a legend under the x axis snaps it there. In a stacked
+  figure the lower plot moves down to make room.
+- **Caption, sources and methods follow the choice.** What is off is not named, cited or described.
+- All modules with graphs take part. Saved variants keep working, and a figure you do not change looks as before, with
+  one exception: the legend of the Zugversuch peak-load fit now sits below the plot, and its numbers no longer collide.
+- **Zugversuch, N or MPa:** a graph can be shown in N, in MPa or in both. The y axis, the curves, the fit equations, the
+  caption and the values at the points (yield onset, maximum, break, load peaks, key figures) follow. With both, MPa is on
+  the left and N on the right. MPa needs the specimen's cross-section.
+- **Zugversuch, preferred unit in the legend:** the legend can use MPa or N on its own, which keeps its entries short while
+  the axes and points show both. The window remembers the choice for new variants on this computer.
+- **The graph window in the modules:** every module with graphs has "Grafiken anpassen …" beside "Zum Bericht" and in the
+  send dialog. It lists the module's figures and opens the same window as the report, with PDF, PNG and SVG downloads.
+  Choices are kept per measurement in this browser and go with the figure into the report, where Refresh keeps them.
+- **Customised graphs in the module's own view:** a plot that matches a report figure has "Anpassen" on it. What you choose
+  (parts, legend, units, left-out points and so on) then shows in the module's plot without a report and follows every
+  change to the data. "Interaktiv" returns to the module's own plot and tools, "Zurücksetzen" removes the choice. Plots
+  without a matching figure stay as they are.
+- **Customise with a shared number:** in the Elementrechner a kinetics figure and its table have the same id, and Customise
+  opened the table. The window and its variants now keep figure and table apart.
+- **Leave points out of a fit:** click a point on the preview and the line, its equation and R² are recalculated from
+  the rest. The point stays visible as a hollow mark and the caption names it. This applies to that figure. In Zugversuch,
+  the checkboxes in the peak table change the fit for the tables and key values as well.
+- **TGA:** a step with a mass gain is labelled "+1,5 %" instead of "−-1,5 %".
+- **Werkstoffe, phase fractions:** both phases of a two-phase field shared one value key when their names differed only
+  in Greek letters, primes or a long ending (31 fields in 13 diagrams), so `\labval` printed the second phase's fraction
+  for both. Each phase now has its own key, such as `phasen-frac-alpha`. An older key still compiles and prints what it
+  did, and LaTeX warns where a report uses one that stood for two phases.
+
+| Component | Version |
+|---|---|
+| Zugversuch | 1.8.0 |
+| Mikroskopie | 1.7.0 |
+| Rechner | 1.12.0 |
+| FTIR | 1.9.0 |
+| TGA | 0.18.0 |
+| Elementrechner | 0.15.0 |
+| Datenaufbereitung | 0.6.0 |
+| Werkstoffe | 0.8.0 |
+
 ## [0.6.0] – 2026-11-22
 
 Changes since 0.5.0:

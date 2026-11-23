@@ -419,12 +419,160 @@ class Outputs(_Stair, unittest.TestCase):
         self.assertNotIn("Hüllkurve", cut["caption"])
         self.assertIn("Lastspitzen", cut["caption"])
         self.assertIn("Hüllkurve", cut["caption_full"])
-        self.assertEqual({p["id"]: p.get("shown", True) for p in cut["parts"]},
+        now = {p["id"]: p.get("shown", True) for p in cut["parts"]}
+        self.assertEqual({k: now[k] for k in ("spitzen", "taeler", "huellkurve")},
                          {"spitzen": True, "taeler": True, "huellkurve": False})
         # alles aus: die reine Kurve
         req["styles"]["lastspitzen"]["parts"] = {k: {"hidden": True} for k in ("spitzen", "taeler", "huellkurve")}
         plain = fig(bundle.build([r], {}, req, lang="de"))
         self.assertRegex(plain["caption"], r"\(fortschreitendes Versagen\)\.$")
+
+    def test_point_values_in_n_mpa_or_both(self):
+        import matplotlib.pyplot as plt
+
+        from flps import bundle
+        from flps.export import charts as C
+        r = self.result(peak_drop_frac=0.02, specimen_mode="manuell", a0_mm2=4.0)
+        self.assertEqual(r.unit, "MPa")
+        peak = float(r.y[r.imax])
+
+        def texts(opt):
+            fig, ax = plt.subplots()
+            C.curve_figure(r, ax, "de", {"kurve", "maximum", "maximum.wert", "spitzen", "spitzen.wert"}, opt, "lastspitzen")
+            out = [t.get_text() for t in ax.texts]
+            plt.close(fig)
+            return out
+
+        mpa, n = C.fmt(peak, 0, "MPa"), C.fmt(peak * 4.0, 1, "N")
+        self.assertTrue(any(mpa in t and " N" not in t for t in texts(None)))        # gemessene Einheit bleibt der Standard
+        self.assertTrue(any(n in t and "MPa" not in t for t in texts({"einheit": "N"})))
+        self.assertEqual(sum(f"{mpa} / {n}" in t for t in texts({"einheit": "beide"})), 1)     # die höchste Spitze nur einmal
+        self.assertEqual(C.val_text(r, 2.5, 1, {"einheit": "unsinn"}), "2,5 MPa")
+        opt = next(o for o in bundle._curve_options(r, "de") if o["id"] == "einheit")
+        self.assertEqual((opt["default"], [c[0] for c in opt["choices"]]), ("MPa", ["N", "MPa", "beide"]))
+
+    def test_points_left_out_for_one_figure(self):
+        import labcompose
+
+        from flps import bundle
+        from flps import peaks as P
+        from flps.export import charts as C
+        r = self.result(peak_drop_frac=0.02)
+        pk = r.kv["peaks"]
+        whole = pk["fit"]
+        self.assertEqual(C.fit_points(r, None), (whole, set()))
+        self.assertIs(C.fit_points(r, {"ohne": ""})[0], whole)         # nichts ausgelassen: der Ausgleich des Moduls
+        fit, out = C.fit_points(r, {"ohne": "1"})
+        same = P.fit_peaks([e["x"] for e in pk["list"]], [e["y"] for e in pk["list"]], pk["unit"], pk["x_unit"], [1])
+        self.assertEqual(out, {1})
+        self.assertEqual(fit["n"], 3)
+        self.assertAlmostEqual(fit["line"]["b"], same["line"]["b"], places=12)
+        self.assertEqual(len(fit["curve"]["t"]), len(fit["curve"]["x"]))
+        self.assertEqual(pk["fit"]["n"], 4)                            # Tabellen und Kennwerte bleiben beim Modul
+        opts = labcompose.clean_options(bundle._leave_out(r, "de"))
+        self.assertEqual(opts[0]["min"], P.MIN_FIT)
+        self.assertEqual(labcompose.chosen_options(opts, {"options": {"ohne": "1,2"}})["ohne"], "")   # nur 2 von 4 blieben
+        self.assertEqual(labcompose.option_words("X.{opt:ohne}", opts, {"options": {"ohne": "2"}}),
+                         "X. Nicht im Ausgleich: Nr. 2.")
+        self.assertEqual(labcompose.option_words("X.{opt:ohne}", opts), "X.")
+
+    def test_points_left_out_reach_the_drawing_and_caption(self):
+        from flps import bundle
+        r = self.result(peak_drop_frac=0.02)
+        raw_name = "treppe.flps"
+        req = {"items": [{"name": raw_name, "config": r.config.to_dict()}], "styles": {"lastspitzen-ausgleich": {"options": {"ohne": "1"}}},
+               "describe_figures": True, "preview": {"item": "lastspitzen-ausgleich", "svg": True}}
+        b = bundle.build([r], {raw_name: b"x"}, req, lang="de")
+        it = next(i for i in b["items"] if i.get("id") == "lastspitzen-ausgleich")
+        self.assertTrue(it["caption"].endswith("Nicht im Ausgleich: Nr. 1."))
+        pts = it["describe"]["now"]["points"]
+        self.assertEqual([p["id"] for p in pts], ["1", "2", "3", "4"])
+        self.assertTrue(all(0 <= p["x"] <= 1 and 0 <= p["y"] <= 1 for p in pts))
+        names = [e.get("text") for e in it["describe"]["elements"]]
+        self.assertIn("nicht im Ausgleich", names)
+
+    def test_too_few_peaks_offer_nothing_to_leave_out(self):
+        from flps import bundle
+        r = self.result(peak_drop_frac=0.05)                           # 2 Spitzen: kein Ausgleich
+        self.assertEqual(bundle._leave_out(r, "de"), [])
+        self.assertEqual(bundle._out_words(r), "")
+
+    def test_legend_has_its_own_preferred_unit(self):
+        import matplotlib.pyplot as plt
+
+        from flps import bundle
+        from flps.export import charts as C
+        r = self.result(peak_drop_frac=0.02, specimen_mode="manuell", a0_mm2=4.0)
+        fig, ax = plt.subplots()
+        C.curve_figure(r, ax, "de", {"kurve", "maximum", "maximum.wert", "k.max"}, {"einheit": "beide", "legende": "MPa"},
+                       "lastspitzen")
+        names = [t.get_text() for t in ax.get_legend().get_texts()]
+        mark = next(n for n in names if n.startswith("Maximum"))
+        self.assertIn("MPa", mark)
+        self.assertNotIn(" N", mark)
+        self.assertTrue(any("MPa /" in t.get_text() for t in ax.texts))        # am Punkt bleiben beide Einheiten
+        plt.close(fig)
+
+        self.assertIn(" N", C.curve_stats(r, "de", {"einheit": "MPa", "legende": "N"})["k.max"])
+        self.assertEqual(C.curve_stats(r, "de", {"einheit": "beide", "legende": "auto"})["k.max"],
+                         C.curve_stats(r, "de", {"einheit": "beide"})["k.max"])
+        line = (r.kv["peaks"].get("fit") or {}).get("line") or {}
+        if line.get("ok"):                                                    # die Gleichung bleibt in der Einheit der Achse
+            self.assertIn(C.fmt(line["a"], 3), C.curve_stats(r, "de", {"einheit": "MPa", "legende": "N"})["k.gl.line"])
+
+        opts = bundle._unit_option(r, "de", legend=True)
+        self.assertEqual([o["id"] for o in opts], ["einheit", "legende"])
+        self.assertTrue(opts[1]["remember"])
+        self.assertEqual(opts[1]["default"], "auto")
+        self.assertEqual([o["id"] for o in bundle._unit_option(r, "de")], ["einheit"])
+        self.assertEqual([o["id"] for o in bundle._unit_option(self.result(peak_drop_frac=0.02), "de", legend=True)], ["einheit"])
+
+    def test_y_axis_follows_the_unit(self):
+        import matplotlib.pyplot as plt
+
+        from flps import bundle
+        from flps.export import charts as C
+        r = self.result(peak_drop_frac=0.02, specimen_mode="manuell", a0_mm2=4.0)
+        show = {"kurve", "maximum", "maximum.wert"}
+        top = float(r.y.max())
+
+        fig, ax = plt.subplots()
+        C.curve_figure(r, ax, "de", show, {"einheit": "N"}, "lastspitzen")
+        self.assertEqual(ax.get_ylabel(), "Kraft |F| [N]")
+        self.assertAlmostEqual(max(float(np.nanmax(ln.get_ydata())) for ln in ax.lines if len(ln.get_ydata())), top * 4.0)
+        self.assertAlmostEqual(ax.get_ylim()[1], top * 4.0 * 1.15)
+        self.assertEqual(ax.child_axes, [])
+        plt.close(fig)
+
+        fig, ax = plt.subplots()
+        C.curve_figure(r, ax, "de", show, {"einheit": "beide"}, "lastspitzen")
+        self.assertEqual(ax.get_ylabel(), "Spannung σ [MPa]")                 # links gemessen, rechts N
+        self.assertAlmostEqual(max(float(np.nanmax(ln.get_ydata())) for ln in ax.lines if len(ln.get_ydata())), top)
+        sec = ax.child_axes[0]
+        self.assertEqual(sec.get_ylabel(), "Kraft |F| [N]")
+        fig.canvas.draw()
+        self.assertAlmostEqual(sec.get_ylim()[1], ax.get_ylim()[1] * 4.0)
+        plt.close(fig)
+
+        line = (r.kv["peaks"].get("fit") or {}).get("line") or {}
+        if line.get("ok"):                                                    # die Gleichung gilt in der Einheit der Achse
+            self.assertIn(C.fmt(line["a"] * 4.0, 3), C.curve_stats(r, "de", {"einheit": "N"})["k.gl.line"])
+
+        cap = lambda st: next(i for i in bundle.build([r], {}, {"items": [], "styles": st}, lang="de")["items"]   # noqa: E731
+                              if i.get("id") == "verlauf")["caption"]
+        self.assertIn("Spannungs-Zeit-Verlauf", cap({}))
+        self.assertIn("Kraft-Zeit-Verlauf", cap({"verlauf": {"options": {"einheit": "N"}}}))
+        self.assertIn("Spannungs-/Kraft-Zeit-Verlauf", cap({"verlauf": {"options": {"einheit": "beide"}}}))
+
+    def test_without_cross_section_only_newton(self):
+        from flps import bundle
+        from flps.export import charts as C
+        r = self.result(peak_drop_frac=0.02)
+        self.assertEqual(r.unit, "N")
+        self.assertEqual(C.val_text(r, 2.5, 1, {"einheit": "MPa"}), "2,5 N")     # ohne A0 gibt es keine Spannung
+        opt = next(o for o in bundle._curve_options(r, "de") if o["id"] == "einheit")
+        self.assertEqual([c[0] for c in opt["choices"]], ["N"])
+        self.assertIn("A₀", opt["note"])
 
 
 if __name__ == "__main__":

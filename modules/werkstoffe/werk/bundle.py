@@ -13,9 +13,11 @@ import labcite
 from labbundle import _UNI, Bundle, booktabs, num, slugify, step_tag, tex_escape
 
 from . import charts as CH
+from . import figparts as FP
 from . import laminate as LMN
 from . import refs as RF
 from . import tools as T
+from . import valuecat as VC
 
 _EXTRA = {"ε̇": r"$\dot\varepsilon$", "η": r"$\eta$", "κ": r"$\kappa$", "½": r"$\frac{1}{2}$", "⅓": r"$\frac{1}{3}$",
           "⅔": r"$\frac{2}{3}$", "ϑ": r"$\vartheta$", "Θ": r"$\Theta$", "′": "'", "″": r"\ensuremath{^{\prime\prime}}", "⁄": "/", "Å": r"\AA{}", "≠": r"$\neq$",
@@ -125,6 +127,26 @@ def decimal_ticks(fig, lang: str) -> None:
             labstyle.comma_ticks(ax, lang, x=x, y=y)
 
 
+def _only(words: str, part: str) -> str:
+    """Wörter der Bildunterschrift, die nur stimmen, solange der Teil gezeigt wird. Der Mechanismus kennt keine
+    Klammern in den Wörtern: solche Wörter (etwa eine Formel) bleiben stehen."""
+    return words if "{" in words or "}" in words else "{?" + part + "|" + words + "}"
+
+
+def _draw(fn, *args, **kw):
+    """Zeichenfunktion mit ``show`` und ``options`` für eine Abbildung mit Teilen (labcompose)."""
+    def make(show=None, options=None):
+        return fn(*args, show=show, options=options, **kw)
+    return make
+
+
+def _plain(fn, *args, **kw):
+    """Zeichenfunktion für eine Abbildung ohne Teile: neu zeichenbar, als zweites Bild bleibt sie Vektorgrafik."""
+    def make(show=None, options=None):
+        return fn(*args, **kw)
+    return make
+
+
 class Sec:
     """Sammelt, was ein Abschnitt schreibt."""
 
@@ -184,24 +206,52 @@ class Sec:
         k = self.cite(keys)
         return f"~\\cite{{{','.join(k)}}}" if k else ""
 
-    def fig(self, f, id, caption, cites=None, width="0.8"):
-        if self.inc.get("figures", True):
+    def _ticked(self, make, has_parts: bool):
+        """Zeichenfunktion für add_figure/add_panel: Dezimalzeichen der Sprache; ohne Teile zählt ``show`` nicht."""
+        lang = self.lang
+
+        def draw(show=None, options=None):
+            f = make(show=show if has_parts else None, options=options)
+            decimal_ticks(f, lang)
+            return f
+        return draw
+
+    def fig(self, f, id, caption, cites=None, width="0.8", parts=None, options=None, presets=None, name=None, lead=None):
+        """``f``: Funktion ``(show=None, options=None)`` (neu zeichenbar, siehe labcompose) oder eine fertige Figur
+        (3D-Ansichten; sie kann nur als Bild neben eine andere). Quellen eines Teils stehen nach denen der Abbildung."""
+        drawn = hasattr(f, "savefig")
+        if not self.inc.get("figures", True):
+            if drawn:
+                CH.close(f)
+            return
+        keys = self.cite(cites or [])
+        cleaned = [{**p, "cites": self.cite(p.get("cites") or [])} for p in parts or []]
+        if drawn:
             decimal_ticks(f, self.lang)
-            self.b.add_figure(f, self.id(id), caption, width=width, dpi=150, cites=self.cite(cites or []), steps=[self.pid])
-        else:
-            CH.close(f)
+        self.b.add_figure(f if drawn else self._ticked(f, bool(cleaned)), self.id(id), caption, width=width, dpi=150, cites=keys,
+                          steps=[self.pid], parts=cleaned or None, options=options, presets=presets, name=name, parts_lead=lead)
+
+    def panel(self, make, id, name, caption, parts=None, options=None):
+        """Eine Zeichnung, die nur als zweites Bild einer Abbildung gewählt werden kann."""
+        if self.inc.get("figures", True):
+            self.b.add_panel(self._ticked(make, bool(parts)), self.id(id), name, caption, parts=parts or None, options=options,
+                             steps=[self.pid])
 
     def warn(self, msg: str, where: str = ""):
         """Was im Bericht fehlt oder zweifelhaft ist, steht in ``bundle["warnings"]`` und auf stderr (nie stumm)."""
         self.b.warn(msg, where=where or self.pid)
 
-    def try_fig(self, draw, id, caption, cites=None, width="0.8") -> bool:
-        """Abbildung, die scheitern darf: ``draw()`` liefert die Figur; ein Fehler wird als Warnung gemeldet."""
+    def try_fig(self, draw, id, caption, cites=None, width="0.8", redraw=False) -> bool:
+        """Abbildung, die scheitern darf: ``draw()`` liefert die Figur; ein Fehler wird als Warnung gemeldet.
+        ``redraw``: eine 2D-Zeichnung, die danach neu gezeichnet werden kann (als zweites Bild bleibt sie Vektorgrafik)."""
         try:
             f = draw()
         except Exception as e:  # noqa: BLE001 - jeder Fehler wird gemeldet, nicht verschluckt
             self.warn(f"Abbildung „{id}“ nicht gezeichnet / figure not drawn: {type(e).__name__}: {e}")
             return False
+        if redraw:
+            CH.close(f)
+            f = _plain(draw)
         self.fig(f, id, caption, cites=cites, width=width)
         return True
 
@@ -216,6 +266,11 @@ class Sec:
         k = re.sub(r"[^A-Za-z0-9-]+", "-", f"{self.pid}-{key}").strip("-")
         self.vals.append((k, tx(label), num(v, nd, self.lang, unit), text if text is not None else f"{v:.{nd}f} {unit}".strip()))
         return f"\\labval{{{self.b.slug}}}{{{k}}}"
+
+    def alias(self, old, key, warning=""):
+        """Ein älterer Wertschlüssel bleibt in vorhandenen Berichten gültig (labbundle add_value_alias)."""
+        full = lambda x: re.sub(r"[^A-Za-z0-9-]+", "-", f"{self.pid}-{x}").strip("-")  # noqa: E731
+        self.b.add_value_alias(full(old), full(key), warning.format(pid=self.pid) if warning else "")
 
     def unc(self, res: dict):
         """Messunsicherheit (Runde U): Werte ± U, Budgettabellen und ein Methodensatz mit Quellen."""
@@ -293,23 +348,34 @@ def w_auswahl(s: Sec, res: dict, req: dict):
                 "outlines: overall range of each material family from the values and ranges of the materials database")
             + (s.L(f"; Punkte: {fname}", f"; points: {fname}") if fam else "")) if groups else \
         s.L("Werte aus der Werkstoffdatenbank", "values from the materials database")
+    cap = tx(s.L(f"Werkstoffe im Diagramm {res['y']['label']} über {res['x']['label']} ({what}",
+                 f"Materials in the chart {res['y']['label']} versus {res['x']['label']} ({what}"))
     if sel:
-        what += s.L(f"; grün: {sel['name']} mit seiner Spanne", f"; green: {sel['name']} with its range")
-    cap = tx(s.L(f"Werkstoffe im Diagramm {res['y']['label']} über {res['x']['label']} ({what}"
-                 f"{', Dreiecke: berechnet (DFT), Materials Project' if mp else ''})",
-                 f"Materials in the chart {res['y']['label']} versus {res['x']['label']} ({what}"
-                 f"{', triangles: computed (DFT), Materials Project' if mp else ''})"))
+        cap += _only(tx(s.L(f"; grün: {sel['name']} mit seiner Spanne", f"; green: {sel['name']} with its range")), "auswahl")
+    if mp:
+        cap += _only(tx(s.L(", Dreiecke: berechnet (DFT), Materials Project", ", triangles: computed (DFT), Materials Project")), "dft")
+    cap += tx(")")
     own = res.get("own") or []
     okeys = {p["id"]: s.own_cite(p["name"], p.get("src", "")) for p in own}
     if own:
         names = ", ".join(p["name"] for p in own)
-        cap += tx(s.L(f"; Rauten: eigene Werte ({names})", f"; diamonds: own values ({names})"))
-    if rk:
+        cap += _only(tx(s.L(f"; Rauten: eigene Werte ({names})", f"; diamonds: own values ({names})")), "eigen")
+    spec = FP.ashby(res, view, s.lang, s.pid)
+    offered = {p["id"] for p in spec["parts"]}
+    if "rang" in offered:                      # die Kennzahl enthält Klammern: als Bildunterschriftsteil des Teils "rang"
+        cap += "{parts}."
+        next(p for p in spec["parts"] if p["id"] == "rang")["caption"] = s.L(f"Zahlen: Rang nach der Kennzahl {lab}",
+                                                                             f"numbers: rank by the index {lab}")
+        spec["lead"] = ";"
+    elif rk:                                   # keine Rangnummer im gezeigten Ausschnitt: der Satz bleibt wie bisher stehen
         cap += s.L(f"; Zahlen: Rang nach der Kennzahl {lab}.", f"; numbers: rank by the index {lab}.")
     else:
         cap += "."
-    s.fig(CH.fig_ashby(res, s.lang, view=view), "diagramm", cap,
-          cites=["ashby"] + keys + (["jain2013"] if mp else []) + [k for k in okeys.values() if k])
+    for p in spec["parts"]:                    # eigene Quellen hängen an den eigenen Werten (dieselbe Reihenfolge wie bisher)
+        if p["id"] == "eigen":
+            p["cites"] = [k for k in okeys.values() if k]
+    s.fig(_draw(CH.fig_ashby, res, s.lang, view=view), "diagramm", cap,
+          cites=["ashby"] + keys + (["jain2013"] if mp and "dft" not in offered else []), **spec)
     if own:
         no_src = s.L("ohne Quellenangabe", "no source given")
         orows = [[tx(p["name"]), _as_entered(p["x"], s.lang), _as_entered(p["y"], s.lang),
@@ -413,10 +479,11 @@ def w_kristall(s: Sec, res: dict, req: dict):
     s.cite(pc)
     name = res["name"]
     lam_de = f"{lam:.5f}".replace(".", ",")                                  # decimal comma in the German caption
-    s.fig(CH.fig_lines(res, s.lang), "linien",
-          tx(s.L(f"Berechnetes Pulverdiagramm von {name} (λ = {lam_de} Å, Linien und Profil, Pseudo-Voigt).",
-                 f"Computed powder pattern of {name} (λ = {lam:.5f} Å, lines and profile, pseudo-Voigt).")),
-          cites=["cullity", "itc_c"] + pc)
+    s.fig(_draw(CH.fig_lines, res, s.lang), "linien",
+          tx(s.L(f"Berechnetes Pulverdiagramm von {name} (λ = {lam_de} Å, Linien",
+                 f"Computed powder pattern of {name} (λ = {lam:.5f} Å, lines"))
+          + _only(tx(s.L(" und Profil, Pseudo-Voigt", " and profile, pseudo-Voigt")), "profil") + ").",
+          cites=["cullity", "itc_c"] + pc, **FP.lines(res, s.lang, s.pid))
     s.try_fig(lambda: CH.fig_cell(res, s.lang), "zelle", tx(s.L(f"Elementarzelle von {name}.", f"Unit cell of {name}.")), cites=pc, width="0.5")
     L = res["lines"][:30]
     s.table("linien", ["hkl", "d [Å]", "2θ [°]", "m", "I_rel [%]"],
@@ -482,7 +549,7 @@ def w_struktur(s: Sec, res: dict, req: dict):
         fr = res["frames"]
         pick = sorted({round(k * (len(fr) - 1) / 7) for k in range(8)})
         sel = [{**fr[k], "label": f"{round(100 * fr[k].get('f', 0)):d} %"} for k in pick]
-        s.fig(CH.fig_temper_frames({"frames": sel}, lang, "mech"), "mech",
+        s.fig(_plain(CH.fig_temper_frames, {"frames": sel}, lang, "mech"), "mech",
               tx(s.L(f"{name}: Bildfolge (schematisch, nach den angegebenen Quellen).",
                      f"{name}: sequence of frames (schematic, after the sources given).")), cites=keys[:6], width="0.95")
         s.table("mech", ["#", s.L("Fortschritt", "Progress"), s.L("Was geschieht", "What happens")],
@@ -499,7 +566,7 @@ def w_struktur(s: Sec, res: dict, req: dict):
         inf = res.get("info") or {}
         p = (res.get("panels") or [None])[0]
         if p:
-            s.fig(CH.fig_panel(p, lang), "atlas", tx(s.L(f"Gefüge {name} (Skizze, schematisch; typischer Bildausschnitt {inf.get('scale', '')}).",
+            s.fig(_plain(CH.fig_panel, p, lang), "atlas", tx(s.L(f"Gefüge {name} (Skizze, schematisch; typischer Bildausschnitt {inf.get('scale', '')}).",
                                                         f"Microstructure {name} (sketch, schematic; typical field of view {inf.get('scale', '')}).")),
                   cites=keys[:4], width="0.85")
         hv = inf.get("hv") or []
@@ -516,12 +583,13 @@ def w_struktur(s: Sec, res: dict, req: dict):
     if res.get("frames"):                                  # Wärmebehandlung
         fr = [f for f in res["frames"] if not f.get("inter")]      # Schlüsselbilder; Zwischenbilder nur im Browser
         steps = res.get("steps") or []
-        s.fig(CH.fig_temper_path(res, lang), "weg",
-              tx(s.L(f"Wärmebehandlung von {name}: Temperaturverlauf mit den Zeitpunkten der Bilder (Heiz- und Abkühlzeiten angenommen).",
-                     f"Heat treatment of {name}: temperature path with the times of the frames (heating and cooling times assumed).")),
-              cites=_vk("struktur", "weg"), width="0.8")
+        s.fig(_draw(CH.fig_temper_path, res, lang), "weg",
+              tx(s.L(f"Wärmebehandlung von {name}: Temperaturverlauf", f"Heat treatment of {name}: temperature path"))
+              + _only(tx(s.L(" mit den Zeitpunkten der Bilder", " with the times of the frames")), "bilder")
+              + tx(s.L(" (Heiz- und Abkühlzeiten angenommen).", " (heating and cooling times assumed).")),
+              cites=_vk("struktur", "weg"), width="0.8", **FP.temper(res, lang, s.pid))
         view = str(req.get("show") or "")
-        s.fig(CH.fig_temper_frames(res, lang, view), "bilder",
+        s.fig(_plain(CH.fig_temper_frames, res, lang, view), "bilder",
               tx(s.L(f"{name} entlang der Wärmebehandlung, je Bild dieselbe Ansicht (Modell bzw. Skizze, schematisch).",
                      f"{name} along the heat treatment, the same view in each frame (model or sketch, schematic).")),
               cites=keys[:6], width="0.95")
@@ -550,7 +618,8 @@ def w_struktur(s: Sec, res: dict, req: dict):
     panels = sorted(res.get("panels") or [], key=lambda p: p["id"] != shown)
     for p in panels:
         s.try_fig(lambda p=p: CH.fig_panel(p, lang), "a-" + re.sub(r"[^a-z0-9]+", "-", p["id"].lower()).strip("-"),
-                  _panel_caption(s, p, name, at), cites=_panel_cites(p) or keys[:3], width="0.85" if p.get("kind") == "sketch" else "0.75")
+                  _panel_caption(s, p, name, at), cites=_panel_cites(p) or keys[:3], width="0.85" if p.get("kind") == "sketch" else "0.75",
+                  redraw=True)
     cells = [p for p in panels if p.get("phase")]
     if cells:
         rows = []
@@ -626,9 +695,8 @@ def w_gitter(s: Sec, res: dict, req: dict):
                      f"die in ihr liegen. Modell.", f"Unit cell of {ph['name']} ({ph['gitter']}) taken from the section, with the "
                      f"solutes and vacancies inside it. Model.")), cites=["callister"], width="0.5")
     if req.get("slice") and not res["liquid"]:
-        f = CH.fig_slice(res, req["slice"], lang)
-        if f is not None:
-            s.fig(f, "schnitt", tx(s.L(f"Atomlage ({req['slice']}) durch die Mitte des Ausschnitts, Atome in wahrer Grösse "
+        if CH.slice_points(res, req["slice"]) is not None:
+            s.fig(_plain(CH.fig_slice, res, req["slice"], lang), "schnitt", tx(s.L(f"Atomlage ({req['slice']}) durch die Mitte des Ausschnitts, Atome in wahrer Grösse "
                                        f"(Metall- bzw. Kovalenzradius). Modell.",
                                        f"Atomic layer ({req['slice']}) through the centre of the section, atoms at true size "
                                        f"(metallic or covalent radius). Model.")), cites=["callister"], width="0.55")
@@ -761,13 +829,19 @@ def w_xrd(s: Sec, res: dict, req: dict):
             pcs += _phase_cite(s, {"q": ph.get("q"), "source": ph.get("source"), "name": ph.get("name"), "id": ph["id"]})
         except Exception as e:  # noqa: BLE001 - ohne Phase fehlt die Quelle der Linien: das steht in den Warnungen
             s.warn(f"Quelle der Vergleichsphase „{st.get('id')}“ nicht aufgelöst, Linien ohne Quellenangabe / source of reference phase not resolved: {type(e).__name__}: {e}")
-    s.fig(CH.fig_xrd(res, s.lang), "diagramm",
-          tx(s.L(f"Diffraktogramm {name} mit Untergrund und gefundenen Reflexen"
-                 + (" sowie berechneten Linien der Vergleichsphasen." if sticks else "."),
-                 f"Diffraction pattern {name} with background and detected peaks"
-                 + (" and computed lines of the reference phases." if sticks else "."))) + fc,
-          cites=(["cullity"] + pcs) if sticks else _vk("xrd", "pattern"))
-    hk = {q["peak"]: q["hkl"] for q in (res.get("ref_match") or {}).get("pairs", [])}
+    spec = FP.xrd(res, s.lang, s.pid, line_cites=["cullity"] + pcs if sticks else None)
+    named = any(p.get("caption") for p in spec["parts"])     # Untergrund und Reflexe stehen als Teile in der Unterschrift
+    cap = tx(s.L(f"Diffraktogramm {name}", f"Diffraction pattern {name}")) + ("{parts}" if named else tx(
+        s.L(" mit Untergrund und gefundenen Reflexen", " with background and detected peaks")))
+    if sticks:
+        cap += _only(tx(s.L(" sowie berechneten Linien der Vergleichsphasen", " and computed lines of the reference phases")), "linien")
+    s.fig(_draw(CH.fig_xrd, res, s.lang), "diagramm", cap + "." + fc,
+          cites=[] if sticks else _vk("xrd", "pattern"), **spec)
+    if CH.peak_values(res):
+        s.panel(_draw(CH.fig_peak_values, res, s.lang), "reflexwerte", s.L("Kennwert je Reflex", "Value per peak"),
+                tx(s.L(f"Reflexe in {name}: ", f"Peaks in {name}: ")) + "{opt:wert}" + s.L(" je Reflex.", " per peak."),
+                **FP.peak_panel(res, s.lang, s.pid))
+    hk ={q["peak"]: q["hkl"] for q in (res.get("ref_match") or {}).get("pairs", [])}
     rows = []
     for i, p in enumerate(pk):
         rows.append([num(p["tth"], 3, s.lang), num(p["d"], 4, s.lang), num(p.get("fwhm"), 3, s.lang),
@@ -806,7 +880,9 @@ def w_xrd(s: Sec, res: dict, req: dict):
                         else ", without subtracting the instrumental breadth (values are lower bounds)") + "."))
     wh = res.get("wh")
     if wh:
-        s.fig(CH.fig_wh(wh, s.lang), "wh", tx(s.L("Williamson-Hall-Auftragung.", "Williamson-Hall plot.")), cites=["williamson1953"], width="0.55")
+        spec = FP.wh(wh, s.lang, s.pid)
+        s.fig(_draw(CH.fig_wh, wh, s.lang), "wh", tx(s.L("Williamson-Hall-Auftragung", "Williamson-Hall plot")) + FP.out_words(spec) + ".",
+              cites=["williamson1953"], width="0.55", **spec)
         vd = s.val("whD", s.L("Kristallitgrösse (Williamson-Hall)", "Crystallite size (Williamson-Hall)"), wh.get("D_nm"), 1, "nm")
         ve = s.val("whStrain", s.L("Mikrodehnung (Williamson-Hall)", "Microstrain (Williamson-Hall)"), wh["strain"] * 100, 4, "%")
         m.append(s.L(f"Williamson-Hall-Gerade{s.c('williamson1953')}: $\\beta\\cos\\theta = K\\lambda/D + 4\\varepsilon\\sin\\theta$.",
@@ -822,8 +898,10 @@ def w_xrd(s: Sec, res: dict, req: dict):
         s.r.append(s.L(f"Die Reflexe lassen sich {tx(best['label'])} indizieren mit a = {va}.",
                        f"The peaks index as {tx(best.get('label_en') or best['label'])} with a = {va}."))
         if cr.get("nr"):
-            s.fig(CH.fig_nr(cr["nr"], s.lang), "nr", tx(s.L("Extrapolation nach Nelson und Riley.", "Nelson-Riley extrapolation.")),
-                  cites=["nelson1945"], width="0.55")
+            spec = FP.nr(cr["nr"], s.lang, s.pid)
+            s.fig(_draw(CH.fig_nr, cr["nr"], s.lang), "nr",
+                  tx(s.L("Extrapolation nach Nelson und Riley", "Nelson-Riley extrapolation")) + FP.out_words(spec) + ".",
+                  cites=["nelson1945"], width="0.55", **spec)
             va0 = s.val("aNR", s.L("Gitterparameter (Nelson-Riley)", "Lattice parameter (Nelson-Riley)"), cr["nr"]["a0"], 5, "Å")
             s.r.append(s.L(f"Extrapoliert nach Nelson und Riley{s.c('nelson1945')}: a₀ = {va0}.",
                            f"Extrapolated after Nelson and Riley{s.c('nelson1945')}: a₀ = {va0}.").replace("a₀", "$a_0$"))
@@ -882,13 +960,58 @@ def w_xrd(s: Sec, res: dict, req: dict):
 
 
 # ----------------------------------------------------------------------------- Phasendiagramme
+_GREEK = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta",
+          "ι": "iota", "κ": "kappa", "λ": "lambda", "μ": "mu", "ν": "nu", "ξ": "xi", "π": "pi", "ρ": "rho", "σ": "sigma",
+          "τ": "tau", "υ": "upsilon", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega"}
+_PRIMES = {"′": "prime", "″": "prime prime", "'": "prime"}
+
+
+def _spelled(name: str) -> str:
+    """Schlüsselteil einer Phase mit ausgeschriebenen griechischen Buchstaben und Strichen (α′ → alpha-prime)."""
+    return slugify("".join(f" {_GREEK.get(c.lower()) or _PRIMES.get(c) or c} " if c.lower() in _GREEK or c in _PRIMES else c
+                           for c in name), 24)
+
+
+def phase_keys(names: list) -> tuple:
+    """(Schlüssel je Phase, bisheriger Schlüssel je Phase). Der bisherige kürzte auf 8 Zeichen und liess griechische
+    Buchstaben weg, sodass α und β denselben Schlüssel hatten. Eindeutige lateinische Namen behalten ihren Schlüssel."""
+    old = [slugify(n, 8) for n in names]
+    keys: list = []
+    for n, o in zip(names, old):
+        shared = old.count(o) > 1
+        k = _spelled(n) if shared or any(c.lower() in _GREEK or c in _PRIMES for c in n) else o
+        if shared and k == o:                 # der alte Schlüssel bleibt bei dem Wert, den er bisher gedruckt hat
+            k = f"{k}-phase"
+        base, nr = k, 2
+        while k in keys:
+            k, nr = f"{base}-{nr}", nr + 1
+        keys.append(k)
+    return keys, old
+
+
+def _phase_values(s: Sec, phases: list):
+    """Anteil jeder Phase als Wert. Ein bisheriger Schlüssel druckt weiter, was er gedruckt hat (bei mehreren Phasen die
+    letzte); stand er für mehrere Phasen, meldet LaTeX das an der Stelle, die ihn benutzt."""
+    keys, old = phase_keys([ph["name"] for ph in phases])
+    for ph, k in zip(phases, keys):
+        s.val(f"frac-{k}", s.L(f"Anteil {ph['name']}", f"Fraction {ph['name']}"), 100 * ph["frac"], 1, "%")
+    for o in dict.fromkeys(old):
+        if o in keys:
+            continue
+        mine = [k for k, x in zip(keys, old) if x == o]
+        note = "" if len(mine) == 1 else (f"Value key {{pid}}-frac-{o} stands for several phases and prints the last one. Use "
+                                          + " or ".join(f"{{pid}}-frac-{k}" for k in mine) + ".")
+        s.alias(f"frac-{o}", f"frac-{mine[-1]}", note)
+
+
 def w_phasen(s: Sec, res: dict, req: dict):
     if res.get("computed"):
         p = res["model"]
         q = list(p.get("q") or [])
-        s.fig(CH.fig_computed(res, s.lang), "diagramm",
+        s.fig(_draw(CH.fig_computed, res, s.lang), "diagramm",
               tx(s.L(f"Berechnetes Zustandsdiagramm {p['A']}–{p['B']} (Modell, kein gemessenes Diagramm).",
-                     f"Computed phase diagram {p['A']}–{p['B']} (model, not a measured diagram).")), cites=["porter"] + q)
+                     f"Computed phase diagram {p['A']}–{p['B']} (model, not a measured diagram).")), cites=["porter"] + q,
+              **FP.computed(res, s.lang, s.pid))
         ideal = not (p.get("omega_L") or p.get("omega_S"))
         s.m.append(s.L(f"Das Diagramm ist aus einem Lösungsmodell berechnet{s.c('porter')}: "
                        + ("ideale Lösung" if ideal else f"reguläre Lösung mit Ω_L = {num(p['omega_L'], 1, s.lang)} und Ω_S = {num(p['omega_S'], 1, s.lang)} kJ/mol")
@@ -900,8 +1023,7 @@ def w_phasen(s: Sec, res: dict, req: dict):
                        f"{s.c(q)}; equilibria follow from the convex hull of the Gibbs energy (common tangent).").replace("Ω_L", "$\\Omega_L$").replace("Ω_S", "$\\Omega_S$"))
         lv = res.get("lever")
         if lv and lv.get("phases"):
-            for ph in lv["phases"]:
-                s.val(f"frac-{slugify(ph['name'], 8)}", s.L(f"Anteil {ph['name']}", f"Fraction {ph['name']}"), 100 * ph["frac"], 1, "%")
+            _phase_values(s, lv["phases"])
             s.r.append(s.L(f"Bei {num(lv['T'], 0, s.lang)}\\,°C und {num(lv['x'], 1, s.lang)} % {tx(p['B'])} liegen nach dem Modell "
                            + " und ".join(f"{num(100 * ph['frac'], 1, s.lang)} % {tx(ph['name'])} ({num(ph['x'], 1, s.lang)} %)" for ph in lv["phases"]) + " vor.",
                            f"At {num(lv['T'], 0, s.lang)}\\,°C and {num(lv['x'], 1, s.lang)} % {tx(p['B'])}, the model gives "
@@ -909,9 +1031,16 @@ def w_phasen(s: Sec, res: dict, req: dict):
         return
     d = res["diagram"]
     q = list(d.get("q") or [])
-    s.fig(CH.fig_diagram(res, s.lang), "diagramm",
+    alloy_x = float(req["x"]) if req.get("x") not in (None, "") else None
+    s.fig(_draw(CH.fig_diagram, res, s.lang, alloy_x=alloy_x), "diagramm",
           tx(s.L(f"Zustandsdiagramm {d['name']}, schematisch: geglättete Linien durch Eckpunkte aus der Literatur.",
-                 f"Phase diagram {d['name']}, schematic: smoothed lines through key points from the literature.")), cites=q)
+                 f"Phase diagram {d['name']}, schematic: smoothed lines through key points from the literature.")), cites=q,
+          **FP.diagram(res, s.lang, s.pid, alloy_x))
+    if (res.get("cooling") or {}).get("series"):
+        s.panel(_draw(CH.fig_cooling, res["cooling"], s.lang), "abkuehlung", s.L("Phasenanteile beim Abkühlen", "Phase fractions on cooling"),
+                tx(s.L("Phasenanteile beim langsamen Abkühlen (Gleichgewicht, schematisches Diagramm).",
+                       "Phase fractions on slow cooling (equilibrium, schematic diagram).")),
+                **FP.cooling_panel(res["cooling"], s.lang, s.pid))
     s.m.append(s.L(f"Das Zustandsdiagramm {tx(d['name'])} ist schematisch: Die invarianten Punkte (Temperatur und Zusammensetzung) "
                    f"stammen aus der Literatur{s.c(q)}, die Linien dazwischen sind nachgezeichnet und geglättet (Catmull-Rom-Spline). Phasenanteile nach dem Hebelgesetz "
                    f"auf der Konode{s.c('callister')}; Gefügebestandteile aus dem Hebelgesetz knapp oberhalb der invarianten Reaktion.",
@@ -925,8 +1054,7 @@ def w_phasen(s: Sec, res: dict, req: dict):
             s.table("hebel", [s.L("Phase", "Phase"), s.L("Zusammensetzung", "Composition"), s.L("Anteil [%]", "Fraction [%]")], rows, "lrr",
                     tx(s.L(f"Hebelgesetz bei {lv['T']:g} °C, x = {lv['x']:g} ({lv['region']}).",
                            f"Lever rule at {lv['T']:g} °C, x = {lv['x']:g} ({lv['region']}).")), cites=["callister"] + q)
-            for ph in lv["phases"]:
-                s.val(f"frac-{slugify(ph['name'], 8) or 'p'}", s.L(f"Anteil {ph['name']}", f"Fraction {ph['name']}"), 100 * ph["frac"], 1, "%")
+            _phase_values(s, lv["phases"])
             s.r.append(s.L(f"Bei {num(lv['T'], 0, s.lang)}\\,\\textdegree{{}}C liegt die Legierung im Feld {tx(lv['region'])}: "
                            + ", ".join(f"{num(100 * ph['frac'], 1, s.lang)}\\,\\% {tx(ph['name'])}" for ph in lv["phases"]) + ".",
                            f"At {num(lv['T'], 0, s.lang)}\\,\\textdegree{{}}C the alloy lies in the field {tx(lv['region'])}: "
@@ -936,10 +1064,10 @@ def w_phasen(s: Sec, res: dict, req: dict):
     mic = res.get("micro")
     if mic and lv:
         p = {"kind": "sketch", "id": "gefuege", "title": mic.get("name") or "", "sketch": mic.get("sketch")}
-        s.try_fig(lambda: CH.fig_panel(p, s.lang), "gefuege-punkt",
+        s.try_fig(lambda p=p: CH.fig_panel(p, s.lang), "gefuege-punkt",
                   tx(s.L(f"Gefüge bei {lv['T']:g} °C und x = {lv['x']:g} nach langsamer Abkühlung (Skizze, schematisch). {mic.get('caption', '')}",
                          f"Microstructure at {lv['T']:g} °C and x = {lv['x']:g} after slow cooling (sketch, schematic). {mic.get('caption', '')}")),
-                  cites=list(mic.get("refs") or [])[:4], width="0.75")
+                  cites=list(mic.get("refs") or [])[:4], width="0.75", redraw=True)
     for k, cst in enumerate(res.get("constituents") or []):
         rows = [[tx(pt["name"]), num(100 * pt["frac"], 1, s.lang)] for pt in cst["parts"]]
         s.table(f"gefuege{k + 1}" if k else "gefuege", [s.L("Gefügebestandteil", "Microconstituent"), s.L("Anteil [%]", "Fraction [%]")],
@@ -1002,10 +1130,10 @@ def w_stahl(s: Sec, res: dict, req: dict):
     if cb:
         src = cb.get("src") or {}
         q = [src.get("q")] if src.get("q") else []
-        s.fig(CH.fig_carb(cb, s.lang), "aufkohlung",
+        s.fig(_draw(CH.fig_carb, cb, s.lang), "aufkohlung",
               tx(s.L(f"Kohlenstoffprofil nach {cb['t_h']:g} h bei {cb['T_C']:g} °C (Lösung der Diffusionsgleichung, halbunendlicher Körper).",
                      f"Carbon profile after {cb['t_h']:g} h at {cb['T_C']:g} °C (solution of the diffusion equation, semi-infinite body).")),
-              cites=["callister"] + q, width="0.6")
+              cites=["callister"] + q, width="0.6", **FP.carb(cb, s.lang, s.pid))
         vd = s.val("caseDepth", s.L("Einsatzhärtungstiefe (Grenzgehalt)", "Case depth (limit content)"), cb.get("depth_mm"), 2, "mm")
         s.m.append(s.L(f"Aufkohlung als Diffusion in einen halbunendlichen Körper mit konstanter Randkonzentration{s.c('callister')}: "
                        "$c(x,t) = c_s - (c_s - c_0)\\,\\mathrm{erf}(x / (2\\sqrt{Dt}))$, $D = D_0 \\exp(-Q/(RT))$ mit "
@@ -1055,9 +1183,9 @@ def w_laminat(s: Sec, res: dict, req: dict):
             rows, "lrrrl", tx(s.L("Erstes Lagenversagen: Reservefaktor R (Last mal R bis zum Versagen der ersten Lage).",
                                   "First-ply failure: reserve factor R (load times R until the first ply fails).")),
             cites=["tsai1971", "azzi1965", "hashin1980"])
-    s.fig(CH.fig_laminate(res, s.lang), "spannungen",
+    s.fig(_draw(CH.fig_laminate, res, s.lang), "spannungen",
           tx(s.L(f"Spannungen in Lagenkoordinaten über die Dicke, Laminat {layup}.", f"Stresses in ply coordinates through the thickness, laminate {layup}.")),
-          cites=["daniel2006"], width="0.85")
+          cites=["daniel2006"], width="0.85", **FP.laminate(s.lang, s.pid))
     s.m.append(s.L(f"Klassische Laminattheorie{s.c(['daniel2006', 'jones1999'])}: reduzierte Steifigkeiten je Lage, Transformation in "
                    "Laminatkoordinaten, ABD-Matrix, Verzerrungen und Krümmungen aus den Schnittgrössen. Versagenskriterien: "
                    f"Maximalspannung, Tsai-Hill{s.c('azzi1965')}, Tsai-Wu{s.c('tsai1971')} (F₁₂* = {num(float(req.get('F12') if req.get('F12') not in (None, '') else -0.5), 2, s.lang)}) "
@@ -1083,8 +1211,11 @@ def w_ermuedung(s: Sec, res: dict, req: dict):
     if res.get("fit"):
         f = res["fit"]
         best = f.get("mle") or f["lsq"]
-        s.fig(CH.fig_sn(res, s.lang), "woehler", tx(s.L("Wöhlerlinie nach Basquin.", "S-N curve after Basquin.")),
-              cites=["basquin1910"] + (["nelson1990"] if f.get("mle") else []), width="0.7")
+        n_target = float(req["N_target"]) if req.get("N_target") else None
+        spec = FP.sn(res, s.lang, s.pid, n_target)
+        s.fig(_draw(CH.fig_sn, res, s.lang, N_target=n_target), "woehler",
+              tx(s.L("Wöhlerlinie nach Basquin", "S-N curve after Basquin")) + "{parts}" + FP.out_words(spec) + ".",
+              cites=["basquin1910"] + (["nelson1990"] if f.get("mle") else []), width="0.7", **spec)
         rows = [[s.L("kleinste Quadrate", "least squares"), num(f["lsq"]["sigma_f"], 0, s.lang), num(f["lsq"]["b"], 4, s.lang),
                  num(f["lsq_fit"]["r2"], 3, s.lang)]]
         if f.get("mle"):
@@ -1129,12 +1260,18 @@ def w_ermuedung(s: Sec, res: dict, req: dict):
                        + ("; $S_e'$ from the steel approximation $0.5\\,R_m$ (at most 700\\,MPa)." if "Näherung" in " ".join(mr.get("notes") or []) else ".")))
         s.r.append(s.L(f"Bauteildauerfestigkeit: {vse}.", f"Component endurance limit: {vse}."))
     if res.get("haigh"):
-        s.fig(CH.fig_haigh(res, s.lang), "haigh", tx(s.L(f"Haigh-Diagramm mit S_e = {res['haigh_Se']:.0f} MPa.",
-                                                          f"Haigh diagram with S_e = {res['haigh_Se']:.0f} MPa.")), cites=["dowling"], width="0.65")
+        s.fig(_draw(CH.fig_haigh, res, s.lang), "haigh", tx(s.L(f"Haigh-Diagramm mit S_e = {res['haigh_Se']:.0f} MPa.",
+                                                               f"Haigh diagram with S_e = {res['haigh_Se']:.0f} MPa.")), cites=["dowling"], width="0.65",
+              **FP.haigh(res, s.lang, s.pid))
     rf = res.get("rainflow")
     if rf:
-        s.fig(CH.fig_rainflow(rf, s.lang), "rainflow", tx(s.L(f"Rainflow-Zählung ({rf['n_cycles']:g} Zyklen).", f"Rainflow count ({rf['n_cycles']:g} cycles).")),
-              cites=["astme1049"], width="0.6")
+        s.fig(_draw(CH.fig_rainflow, rf, s.lang, miner=res.get("miner")), "rainflow",
+              tx(s.L(f"Rainflow-Zählung ({rf['n_cycles']:g} Zyklen).", f"Rainflow count ({rf['n_cycles']:g} cycles).")),
+              cites=["astme1049"], width="0.6", **FP.rainflow(rf, res.get("miner"), s.lang, s.pid))
+        if any(c.get("d") and math.isfinite(c["d"]) for c in (res.get("miner") or {}).get("rows") or []):
+            s.panel(_draw(CH.fig_miner, res["miner"], s.lang), "schaedigung", s.L("Schädigung je Zyklus", "Damage per cycle"),
+                    tx(s.L("Schädigung je Zyklus über der Schwingbreite (lineare Schadensakkumulation).",
+                           "Damage per cycle versus range (linear damage accumulation).")), **FP.miner_panel(s.lang, s.pid))
         s.m.append(s.L(f"Lastfolge mit dem Rainflow-Verfahren nach ASTM E1049{s.c('astme1049')} gezählt.",
                        f"Load history counted by the rainflow method after ASTM E1049{s.c('astme1049')}."))
         mi = res.get("miner")
@@ -1152,8 +1289,10 @@ def w_ermuedung(s: Sec, res: dict, req: dict):
 def w_weibull(s: Sec, res: dict, req: dict):
     meth = res["method"]
     best = res[meth]
-    s.fig(CH.fig_weibull(res, s.lang), "diagramm", tx(s.L(f"Weibull-Diagramm ({best['n']} Proben).", f"Weibull plot ({best['n']} specimens).")),
-          cites=["weibull1951", "bernard1953"], width="0.65")
+    spec = FP.weibull(res, s.lang, s.pid)
+    s.fig(_draw(CH.fig_weibull, res, s.lang), "diagramm",
+          tx(s.L(f"Weibull-Diagramm ({best['n']} Proben)", f"Weibull plot ({best['n']} specimens)")) + "{parts}" + FP.out_words(spec) + ".",
+          cites=["weibull1951", "bernard1953"], width="0.65", **spec)
     bo = res.get("boot") or {}
     rows = [[s.L("Weibull-Modul m", "Weibull modulus m"), num(best["m"], 2, s.lang),
              (num(bo["m_ci"][0], 2, s.lang) + " -- " + num(bo["m_ci"][1], 2, s.lang)) if bo else "--"],
@@ -1208,8 +1347,8 @@ def w_bruch(s: Sec, res: dict, req: dict):
                                              else "not all checks are possible (Rp or P_max missing)."))).replace("P_max", "$P_{max}$"))
     cr = res.get("crack")
     if cr:
-        s.fig(CH.fig_crack(cr, s.lang), "risslaenge", tx(s.L("Kritische Risslänge über der Spannung.", "Critical crack length versus stress.")),
-              cites=["anderson"], width="0.6")
+        s.fig(_draw(CH.fig_crack, cr, s.lang), "risslaenge", tx(s.L("Kritische Risslänge über der Spannung.", "Critical crack length versus stress.")),
+              cites=["anderson"], width="0.6", **FP.crack(s.lang, s.pid))
         va = s.val("ac", s.L("kritische Risslänge", "critical crack length"), cr["a_c_mm"], 2, "mm")
         s.m.append(s.L(f"Kritische Risslänge $a_c = (1/\\pi)(K_{{Ic}}/(Y\\sigma))^2${s.c('anderson')}.",
                        f"Critical crack length $a_c = (1/\\pi)(K_{{Ic}}/(Y\\sigma))^2${s.c('anderson')}."))
@@ -1273,7 +1412,9 @@ def w_haerte(s: Sec, res: dict, req: dict):
             s.r.append(s.L(f"Korngrössenkennzahl G = {vg}.", f"Grain size number G = {vg}."))
     hp = res.get("hp")
     if hp:
-        s.fig(CH.fig_hp(hp, s.lang), "hallpetch", tx(s.L("Hall-Petch-Auftragung.", "Hall-Petch plot.")), cites=["hall1951", "petch1953"], width="0.55")
+        spec = FP.hp(hp, s.lang, s.pid)
+        s.fig(_draw(CH.fig_hp, hp, s.lang), "hallpetch", tx(s.L("Hall-Petch-Auftragung", "Hall-Petch plot")) + FP.out_words(spec) + ".",
+              cites=["hall1951", "petch1953"], width="0.55", **spec)
         v0 = s.val("hpSigma0", "σ₀", hp["sigma0"], 0, "MPa")
         vk = s.val("hpK", "k_y", hp["k"], 3, "MPa√m")
         s.m.append(s.L(f"Hall-Petch-Gerade{s.c(['hall1951', 'petch1953'])} $\\sigma_y = \\sigma_0 + k_y d^{{-1/2}}$.",
@@ -1287,8 +1428,9 @@ def w_korrosion(s: Sec, res: dict, req: dict):
     fc = ""
     if req.get("item"):
         fc = _file_cite(s, s.ctx.get(req["item"]))
-    s.fig(CH.fig_tafel(res, s.lang), "tafel", tx(s.L("Polarisationskurve mit Tafel-Geraden.", "Polarisation curve with Tafel lines.")) + fc,
-          cites=["stern1957"], width="0.65")
+    s.fig(_draw(CH.fig_tafel, res, s.lang), "tafel",
+          tx(s.L("Polarisationskurve", "Polarisation curve")) + _only(tx(s.L(" mit Tafel-Geraden", " with Tafel lines")), "tafel") + "." + fc,
+          cites=["stern1957"], width="0.65", **FP.tafel(res, s.lang, s.pid))
     ve = s.val("Ecorr", "E_corr", res["Ecorr"], 3, "V")
     vi = s.val("icorr", "i_corr", res["icorr"], 3, "µA/cm²")
     va = s.val("ba", "β_a", res["ba"], 0, "mV/dec")
@@ -1326,7 +1468,12 @@ def w_korrosion(s: Sec, res: dict, req: dict):
 def w_kriechen(s: Sec, res: dict, req: dict):
     lmp = res.get("lmp")
     if lmp:
-        s.fig(CH.fig_lmp(lmp, s.lang), "lmp", tx(s.L("Larson-Miller-Auftragung.", "Larson-Miller plot.")), cites=["larsonmiller1952"], width="0.6")
+        pr0, p0 = res.get("predict") or {}, req.get("predict") or {}
+        marker = {**pr0, "s": float(p0["s"]), "T": float(p0["T"])} if pr0.get("t_h") and p0.get("s") not in (None, "") else None
+        spec = FP.lmp(lmp, marker, s.lang, s.pid)
+        s.fig(_draw(CH.fig_lmp, lmp, s.lang, predict=marker), "lmp",
+              tx(s.L("Larson-Miller-Auftragung", "Larson-Miller plot")) + "{parts}" + FP.out_words(spec) + ".",
+              cites=["larsonmiller1952"], width="0.6", **spec)
         vc = s.val("C", "C", lmp["C"], 1)
         s.m.append(s.L(f"Larson-Miller-Parameter{s.c('larsonmiller1952')} $P = T\\,(C + \\lg t_r)$ (T in K, $t_r$ in h), "
                        + ("C angepasst (kleinste Streuung)" if lmp["C_fitted"] else f"C = {num(lmp['C'], 0, s.lang)}")
@@ -1345,7 +1492,10 @@ def w_kriechen(s: Sec, res: dict, req: dict):
             s.r.append(tx(pr.get("note") or ""))
     nt = res.get("norton")
     if nt:
-        s.fig(CH.fig_norton(nt, s.lang), "norton", tx(s.L("Kriechraten nach Norton.", "Creep rates after Norton.")), cites=["norton1929"], width="0.6")
+        spec = FP.norton(nt, s.lang, s.pid)
+        s.fig(_draw(CH.fig_norton, nt, s.lang), "norton",
+              tx(s.L("Kriechraten", "Creep rates")) + _only(tx(s.L(" nach Norton", " after Norton")), "gerade") + FP.out_words(spec) + ".",
+              cites=["norton1929"], width="0.6", **spec)
         vn = s.val("n", s.L("Spannungsexponent", "Stress exponent"), nt["n"], 2)
         vq = s.val("Q", s.L("Aktivierungsenergie", "Activation energy"), nt.get("Q_kJ"), 0, "kJ/mol")
         s.m.append(s.L(f"Stationäres Kriechen nach Norton{s.c(['norton1929', 'dowling'])}: $\\dot\\varepsilon = A\\sigma^n\\exp(-Q/(RT))$, "
@@ -1378,6 +1528,7 @@ def build(request: dict, ctx: T.Ctx, files: dict[str, bytes]) -> dict:
                slug=request.get("slug") or None, summary=" · ".join(dict.fromkeys(labels)))
     b.use_device(request.get("device"), cite=inc.get("citations", True))
     count: dict[str, int] = {}
+    named: set = set()
     methods, results, pids = [], [], []
     for x in secs:
         tool = x["tool"]
@@ -1389,6 +1540,10 @@ def build(request: dict, ctx: T.Ctx, files: dict[str, bytes]) -> dict:
         mark = b.added_mark()
         WRITERS[tool](s, res, req)
         s.finish()
+        if inc.get("values", True):
+            VC.extend(s, tool, res, req)               # alles, was Abbildung und Tabelle zeigen, auch als Wert
+            if sum(1 for y in secs if y["tool"] == tool) > 1:
+                VC.name_section(s, tool, res, req, count[tool], named)
         b.needs_since(mark, [pid])                     # Tabellen und Werte gehören zum Methodentext ihres Werkzeugs
         pids.append(pid)
         head = NAMES[tool][0 if lang == "de" else 1]

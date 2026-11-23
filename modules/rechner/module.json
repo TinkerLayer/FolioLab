@@ -9,7 +9,7 @@
   "color": "#00796b",
   "status": "ready",
   "order": 12,
-  "version": "1.11.1",
+  "version": "1.12.0",
   "accepts": [".json"],
   "produces": ["figure", "table", "values", "data", "text"],
   "runtime": {

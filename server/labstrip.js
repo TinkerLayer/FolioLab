@@ -306,7 +306,7 @@ function stripPlan(man, del, read, compose) {
     } else if (files.includes('values.tex')) {
       writes['values.tex'] = read('values.tex').split('\n').filter((line) => {
         const m = /^\\labset\{[^}]*\}\{([^}]*)\}/.exec(line);
-        return !m || !out.has(m[1]);
+        return !m || !(out.has(m[1]) || out.has(m[1].replace(/-eqn?$/, '')));     // a value's equation goes with it
       }).join('\n');
     }
   }

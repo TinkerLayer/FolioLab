@@ -124,8 +124,10 @@ class PartsTest(unittest.TestCase):
         self.assertTrue(d["items"])
 
     def test_spec_parts_are_cleaned(self):
+        # hidden: false stays: it is how a part that is off by default gets switched on
         self.assertEqual(labstyle.clean({"parts": {"envelope": {"hidden": True}, "x y": {"hidden": True},
-                                                   "ref": {"hidden": False}}}), {"parts": {"envelope": {"hidden": True}}})
+                                                   "ref": {"hidden": False}, "bad": {"hidden": "yes"}}}),
+                         {"parts": {"envelope": {"hidden": True}, "ref": {"hidden": False}}})
 
     def test_brief_step_is_its_own_step_and_not_in_the_full_text(self):
         d = bundle()

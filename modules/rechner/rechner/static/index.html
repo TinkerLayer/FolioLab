@@ -436,6 +436,9 @@ table.xt th.tadd, table.xt td:last-child { border: 0; background: transparent; }
 .gpop .vg input { width: 100%; text-align: center; }
 .gpop input.full, .gpop select.full { width: 100%; margin-top: 4px; }
 #gHint { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); color: var(--muted); font-size: 14px; text-align: center; pointer-events: none; }
+/* Lab.figureView legt sich mit z-index 20 über die Fläche, seine Leiste oben rechts: die Bedienung bleibt darunter erreichbar */
+.stage.has-figview .gctl { top: 44px; z-index: 21; }
+.stage.has-figview .gpop { top: 44px; max-height: calc(100% - 56px); z-index: 22; }
 
 /* Matrizen */
 #p-mat { grid-template-columns: var(--lab-mside, 230px) minmax(0, 1fr); }   /* UR: Matrixliste ziehbar */
@@ -1016,7 +1019,9 @@ function blankState() {
   S.values = []; S.envs = []; S.active = null; S.vars = {}; S.matForms = {}; S.snaps = []; S.varOpen = null; S.dsvars = []; S.thumb = null;
   S.plot = { ...S.plot, rows: [] };
 }
-const saveSoon = debounce(save, 400);
+const saveLater = debounce(save, 400);
+// Jede Änderung am Arbeitsstand läuft hierüber: auch eine angepasste Abbildung in der Grafik prüft dann, ob sie noch stimmt
+function saveSoon() { saveLater(); if (window.Lab) Lab.viewsChanged(); }
 function restore(o) {
   if (!o || typeof o !== "object") return;
   if (o.v !== 2) o = migrate(o);
@@ -1137,6 +1142,7 @@ function tabShow(t) {
   $$(".pane").forEach(p => p.classList.toggle("sel", p.id === "p-" + t));
   if (t === "plot") { renderXList(); sizeGraph(); refreshCurves(); regraph(); renderSettings(); }
   if (t === "mat") renderMatrices();
+  if (window.Lab) Lab.viewsChanged();
 }
 function renderAngle() {
   $$("#angleSeg button").forEach(b => b.classList.toggle("sel", b.dataset.a === S.angle));
@@ -3499,7 +3505,7 @@ async function regraph() {
   if (S.tab !== "plot") return;
   if (gBusy) { gAgain = true; return; }
   gBusy = true;
-  try { do { gAgain = false; await graphOnce(); } while (gAgain); } finally { gBusy = false; }
+  try { do { gAgain = false; await graphOnce(); } while (gAgain); } finally { gBusy = false; if (window.Lab) Lab.viewsChanged(); }
 }
 const regraphSoon = debounce(regraph, 90);
 async function graphOnce() {
@@ -3550,6 +3556,7 @@ async function refreshCurves() {
     S.gcurve[r.id] = res.error ? { error: res.error } : { x: res.x, y: res.y, meta: res };
   }));
   updateXRows(); drawGraph(); updThumb();
+  if (window.Lab) Lab.viewsChanged();
 }
 async function fitCurveRow(r) {
   await refreshCurves();
@@ -3857,6 +3864,7 @@ function renderSnaps() {
 function snapPlot() {
   if (!S.plot.rows.length) return toast(L("Das Diagramm ist leer.", "The plot is empty."), true);
   S.snaps.push(JSON.parse(JSON.stringify({ ...S.plot, title: S.plot.title || "Diagramm " + (S.snaps.length + 1) })));
+  S.snapShown = S.snaps[S.snaps.length - 1];
   renderSnaps(); saveSoon(); toast(L(`Diagramm für den Bericht gemerkt (${S.snaps.length}).`, `Plot kept for the report (${S.snaps.length}).`), "ok");
 }
 const HELP = [
@@ -4159,8 +4167,37 @@ function sendToReport() {
       { id: "plots", label: L(`Diagramme (${plots.length}) mit Kurvendaten`, `Plots (${plots.length}) with curve data`) },
       { id: "matrices", label: L(`Matrizen (${Object.keys(mats).length})`, `Matrices (${Object.keys(mats).length})`) },
     ],
-    build: ({ lang, include, title }) => api("api/bundle", { ...reportBody(), lang, include, title }),
+    // view: nur die Abbildung der Grafik zeichnen (Lab.figureView); das läuft still, ohne Meldung bei einem Fehler
+    build: ({ lang, include, title, view }) => api("api/bundle", { ...reportBody(), lang, include, title, ...view }, !!view),
   });
+}
+// Was eine Abbildung zeigt, ohne Überschrift und Ausschnitt (die Überschrift steht nur in der Bildunterschrift)
+function plotContent(p) {
+  const { rows, curves, xlabel, ylabel, env } = plotForReport(p);
+  return JSON.stringify([rows, curves, xlabel || "", ylabel || "", env]);
+}
+function sameView(a, b) {
+  if (!a || !b) return false;
+  const dx = Math.abs(a.xmax - a.xmin) * 1e-6, dy = Math.abs(a.ymax - a.ymin) * 1e-6;
+  return Math.abs(a.xmin - b.xmin) <= dx && Math.abs(a.xmax - b.xmax) <= dx && Math.abs(a.ymin - b.ymin) <= dy && Math.abs(a.ymax - b.ymax) <= dy;
+}
+// Die Abbildung des Berichts, die die Grafik gerade zeigt; die Nummern wie in reportBody. Ohne gemerkte Diagramme ist die
+// Grafik selbst diagramm1. Mit gemerkten geht nur diese Liste in den Bericht: die Grafik gehört dann nur zu dem Diagramm mit
+// genau diesem Inhalt und Ausschnitt, sonst zu keinem. Bei gleichen Diagrammen entscheidet, welches zuletzt geöffnet wurde.
+function plotFigure() {
+  if (!S.plot.rows.some(r => !r.hidden && rowSamples(r).some(s => s.x && s.x.length))) return "";
+  if (!S.snaps.length) return "diagramm1";
+  const now = plotContent(S.plot);
+  const same = S.snaps.filter(p => sameView(p.view, S.plot.view) && plotContent(p) === now);
+  const snap = same.length === 1 ? same[0] : same.includes(S.snapShown) ? S.snapShown : null;
+  return snap ? `diagramm${S.snaps.indexOf(snap) + 1}` : "";
+}
+// Wovon die Abbildung abhängt: was build sendet, ohne Ausschnitt und Überschrift. ctx trägt die berechneten Grössen: sie kommen
+// nach der Eingabe vom Server (recompute ruft danach regraph), und das Bild muss dann neu gezeichnet werden.
+function figureState() {
+  const { rows, curves, xlabel, ylabel, env, ctx, datasets } = plotForReport(S.plot);
+  return { rows, curves, xlabel, ylabel, env, ctx, datasets: datasets.map(d => [d.id, d.mode, d.version]), values: S.values,
+    envs: S.envs.map(e => [e.id, e.items, e.derive !== false, e.unc || null]), dsvars: S.dsvars, digits: S.digits };
 }
 // Körper von /api/bundle; auch im gespeicherten Seitenzustand, damit „Import“ im Bericht diese Umgebung liest
 function reportBody() {
@@ -4595,7 +4632,7 @@ function bind() {
     const d = e.target.closest("[data-delsnap]");
     if (d) { S.snaps.splice(+d.dataset.delsnap, 1); renderSnaps(); saveSoon(); return; }
     const s = e.target.closest("[data-snap]");
-    if (s) { S.plot = JSON.parse(JSON.stringify(S.snaps[+s.dataset.snap])); S.gres = {}; S.gcurve = {}; renderXList(); renderSettings(); sizeGraph(); refreshCurves(); regraph(); saveSoon(); }
+    if (s) { S.snapShown = S.snaps[+s.dataset.snap]; S.plot = JSON.parse(JSON.stringify(S.snapShown)); S.gres = {}; S.gcurve = {}; renderXList(); renderSettings(); sizeGraph(); refreshCurves(); regraph(); saveSoon(); }
   });
   document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); downloadState(); } });
 }
@@ -4872,7 +4909,10 @@ async function init() {
   await ENVS.open();
   if (ENVS.ready) { try { localStorage.setItem(MIG, "1"); } catch (e) { /* ohne Speicher */ } }
   if (migrated && ENVS.ready) { await ENVS.flush(); toast(L("Bisheriger Arbeitsstand in die Umgebung „Standard“ übernommen.", "Previous working state moved into the environment “Standard”."), "ok"); }
-  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) {
+    $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    if (Lab.figureView({ host: "#stage", report: sendToReport, state: figureState, figure: plotFigure })) $("#stage").classList.add("has-figview");
+  }
   // UI-04 (Q27): Startansicht Übersicht – Umgebungen, Projektindex, an den Rechner geteilte Werte
   if (window.LabOverview) {
     OV = LabOverview.create({

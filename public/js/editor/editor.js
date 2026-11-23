@@ -4,6 +4,7 @@ import { registerLatex, languageFor, outline } from './latex-lang.js';
 import { PdfViewer } from './pdfviewer.js';
 import { FileTree, IMAGE_RE, BINARY_RE } from './filetree.js';
 import { initLab, openLab, customiseAtCursor, removeResult } from './lab.js';
+import { initValues, showValues, toggleValues, valueSuggestions, valueHover } from './values.js';
 import { floatPlan, preambleInputs } from './labuses.mjs';
 import { initImport, openImport } from './import.js';
 import { initManager, openManager } from './manager.js';
@@ -44,7 +45,7 @@ const settings = {
 document.querySelectorAll('[data-icon]').forEach((el) => {
   el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 });
-const labelled = { figure: L('Abbildung', 'Figure'), table: L('Tabelle', 'Table'), plot: L('Diagramm', 'Plot'), cite: L('Zitat', 'Cite'), lab: 'Lab', import: 'Import' };
+const labelled = { figure: L('Abbildung', 'Figure'), table: L('Tabelle', 'Table'), plot: L('Diagramm', 'Plot'), cite: L('Zitat', 'Cite'), lab: 'Lab', values: L('Werte', 'Values'), import: 'Import' };
 document.querySelectorAll('[data-fmt]').forEach((b) => {
   if (labelled[b.dataset.fmt]) b.insertAdjacentHTML('beforeend', `<span>${labelled[b.dataset.fmt]}</span>`);
 });
@@ -241,7 +242,7 @@ function loadMonaco() {
 }
 
 function createEditor() {
-  registerLatex(monaco, () => symbols, figureStaysNow);
+  registerLatex(monaco, () => symbols, figureStaysNow, { suggest: valueSuggestions, hover: valueHover });
   monaco.editor.registerCommand('folio.loadFloat', () => ensurePackage('float'));
   editor = monaco.editor.create($('#monaco'), {
     model: null,
@@ -276,6 +277,7 @@ function createEditor() {
   editor.addCommand(K.CtrlCmd | C.Enter, () => compile());
   editor.addCommand(K.CtrlCmd | C.KeyB, () => wrap('\\textbf{', '}'));
   editor.addCommand(K.CtrlCmd | C.KeyI, () => wrap('\\textit{', '}'));
+  editor.addCommand(K.CtrlCmd | K.Shift | C.KeyU, () => toggleValues());
   editor.addAction({
     id: 'folio.syncForward',
     label: L('Diese Zeile im PDF zeigen', 'Show this line in the PDF'),
@@ -372,6 +374,7 @@ async function refreshFiles() {
   files = await api('GET', `/api/projects/${projectId}/files`);
   tree.setFiles(files, project.mainFile);
   scheduleSymbols(0);
+  window.dispatchEvent(new Event('folio:files'));         // the Values panel follows what was imported or deleted
 }
 
 let symTimer;
@@ -1666,6 +1669,7 @@ const FMT = {
   },
   link: () => insertSnippet(`\\\\href{\${1:https://}}{\${2:${L('Linktext', 'link text')}}}$0`),
   lab: () => openLab(),
+  values: () => toggleValues(),
   import: () => openImport(),
   manager: () => openManager().catch((e) => toast(e.message, 'error', 8000)),
 };
@@ -1721,10 +1725,12 @@ const labContext = {
   refreshFiles,
   reloadFromDisk,
   texFiles: () => files.filter((f) => f.type === 'file' && /\.tex$/i.test(f.path)).map((f) => f.path),
+  openTexts: () => [...models].filter(([p, e]) => /\.tex$/i.test(p) && !e.model.isDisposed()).map(([p, e]) => [p, e.model.getValue()]),
   save,
   forget,
 };
 initLab(labContext);
+initValues(labContext);
 initManager({
   ...labContext,
   openFile,
@@ -1938,9 +1944,10 @@ document.addEventListener('keydown', (e) => {
     if (document.visibilityState === 'visible') refreshFiles().then(reloadChanged).catch(() => {});
   });
   // Opened from an analysis ("Open report"): show the results that were just sent.
-  const labSlug = new URLSearchParams(location.search).get('lab');
-  if (labSlug) {
-    history.replaceState(null, '', location.pathname);
-    openLab(labSlug);
-  }
+  const opened = new URLSearchParams(location.search);
+  const labSlug = opened.get('lab');
+  const valueSlug = opened.get('values');
+  if (labSlug || valueSlug) history.replaceState(null, '', location.pathname);
+  if (labSlug) openLab(labSlug);
+  else if (valueSlug) showValues(valueSlug);
 })();

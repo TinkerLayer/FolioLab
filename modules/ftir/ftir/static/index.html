@@ -84,7 +84,7 @@ main { display: grid; grid-template-columns: 46px minmax(0, 1fr) var(--lab-side,
 #empty .box b { font-size: 16px; color: var(--ink); display: block; margin-bottom: 6px; }
 #empty button { margin: 12px 4px 0; }
 #stage.drop, body.drop #stage { outline: 2px dashed var(--accent); outline-offset: -8px; }
-#regionMenu { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; min-width: 230px; }
+#regionMenu { position: absolute; z-index: 21; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; min-width: 230px; }
 #regionMenu .t { font-size: 12px; color: var(--muted); padding: 4px 10px; font-variant-numeric: tabular-nums; }
 #regionMenu button { border: 0; background: transparent; text-align: left; padding: 5px 10px; border-radius: 5px; }
 #regionMenu button:hover { background: var(--accent-soft); }
@@ -1565,6 +1565,7 @@ function startEdit(op) {
   schedulePreview(0);
 }
 function renderEdit() {
+  viewsDirty();                                       // Bearbeiten mit Vorschau braucht das interaktive Diagramm
   buildOpSelect();
   const e = S.edit;
   $("#eHelp").textContent = e ? opHelp(e.op) : L("Schritte lassen sich auch über das Menü Bearbeiten wählen.", "Steps can also be chosen from the Edit menu.");
@@ -1749,6 +1750,7 @@ function updatePeaks() {
 }
 const pmv = (v, u, nd) => fx(v, nd) + (u > 0 ? " ± " + fx(u, nd) : "");
 function updateFits() {
+  viewsDirty();                                       // läuft nach jeder Auswertung (auch über updatePeaks)
   const o = cur(), el = $("#fitWrap");
   $("#fitAdd").disabled = !o;
   $("#fitCnt").textContent = o && o.fits.length ? `(${o.fits.length})` : "";
@@ -1958,6 +1960,7 @@ function updateMode() {
     b.classList.toggle("sel", b.dataset.mode === S.mode);
     b.disabled = !o || (b.dataset.mode === "search" && !(o.search && o.search.hits.length)) || (b.dataset.mode === "mix" && !(o.mix && o.mix.combos.length));
   });
+  viewsDirty();
 }
 
 // ---------------------------------------------------------------- Spektren vergleichen, ableiten
@@ -1965,13 +1968,13 @@ function updateCompare() {
   const o = cur();
   $("#cList").innerHTML = S.sps.length ? S.sps.map((s, i) => `<div class="it ${s === o ? "sel" : ""}" data-i="${i}"><input type="checkbox" data-ov="${i}" ${s.overlay && s !== o ? "checked" : ""} ${s === o ? `disabled title="${esc(L("aktuelles Spektrum", "current spectrum"))}"` : `title="${esc(L("überlagern", "overlay"))}"`}><span class="sw" style="background:${s.color}"></span><input type="text" data-nm="${i}" value="${esc(s.name)}"><span class="cv">${s.data ? yuName(s.data.yunit).replace(/ \[.*\]/, "") : ""}</span></div>`).join("")
     : `<div class="empty">${esc(L("Keine Spektren geladen.", "No spectra loaded."))}</div>`;
-  $$("#cList [data-ov]").forEach(c => c.addEventListener("change", () => { S.sps[+c.dataset.ov].overlay = c.checked; S.view = keepX(); draw(); }));
+  $$("#cList [data-ov]").forEach(c => c.addEventListener("change", () => { S.sps[+c.dataset.ov].overlay = c.checked; S.view = keepX(); draw(); viewsDirty(); }));
   $$("#cList [data-nm]").forEach(inp => inp.addEventListener("change", async () => {
     const s = S.sps[+inp.dataset.nm], name = inp.value.trim();
     if (!name) { inp.value = s.name; return; }
     const j = await api("api/rename", { id: s.id, name });
     if (j.error) return toast(j.error, true);
-    s.name = j.name; renderChips(); draw();
+    s.name = j.name; renderChips(); draw(); viewsDirty();
   }));
   $$("#cList .it").forEach(d => d.addEventListener("dblclick", (e) => { if (e.target.tagName !== "INPUT") selectSp(+d.dataset.i); }));
   const opts = S.sps.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("");
@@ -2254,13 +2257,47 @@ function sendToReport() {
       { id: "citations", label: L("Quellen (Datei, Korrelationstabelle, Verfahren)", "Sources (file, correlation table, methods)") },
       { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
-    build: ({ scope, lang, include, title }) => {
+    build: ({ scope, lang, include, title, view }) => {
       const list = scope === "all" ? S.sps : [o];
       return api("api/bundle", { items: list.map(s => ({ id: s.id, state: stateOf(s) })), lang, include, title, ...LabUI.deviceBody(),
-        ...(S.uncRep && list.length > 1 ? { unc_replicates: true } : {}) });      // Mittelwert ± U der Wiederholungen
+        ...(S.uncRep && list.length > 1 ? { unc_replicates: true } : {}), ...view });      // Mittelwert ± U der Wiederholungen
     },
   });
 }
+// Angepasste Berichtsabbildung im Diagramm (Lab.figureView): nur wo das Diagramm dasselbe zeigt wie die Abbildung des
+// ersten Umfangs (aktuelles Spektrum). Überlagerungen, Vorschau, eingeblendete Anpassung und Treffer ab Rang 4 bleiben interaktiv.
+function viewFigure() {
+  const o = cur();
+  if (!o || !o.data) return "";
+  if (S.mode === "search") {
+    const s = o.search, h = s && s.hits[o.hitSel];
+    return h && o.searchRep && !o.searchStale && s.query && o.hitSel < 3 && h.y ? "suche" : "";    // der Bericht zeichnet die ersten drei
+  }
+  if (S.mode === "mix") {
+    const c = o.mix && o.mix.combos[o.mixSel];
+    return c && o.mixRep && !o.mixStale && o.mix.query && c.components.length ? "mischung" : "";
+  }
+  if (S.mode !== "spec" || S.edit || S.preview) return "";
+  if (S.sps.some(s => s !== o && s.overlay && s.data)) return "";
+  const fit = (o.fitRes || [])[S.fitSel];
+  return fit && !fit.error ? "" : "spektrum";
+}
+function viewState() {
+  const o = cur();
+  if (!o || !o.data) return null;
+  const d = o.data, n = d.y.length;
+  const st = { id: o.id, name: o.name, mode: S.mode, data: [d.yunit, n, d.y[0], d.y[n - 1]], state: stateOf(o, true) };   // ohne Kurven der Treffer
+  if (S.mode === "search" && o.search) {
+    const s = o.search;
+    st.search = [s.algo, s.libs, s.include, s.exclude, s.hits.slice(0, 10).map(h => [h.lib, h.name, h.hqi])];
+  }
+  if (S.mode === "mix" && o.mix) {
+    const c = o.mix.combos[o.mixSel];
+    st.mix = c ? [c.hqi, c.components.map(k => [k.lib, k.name, k.frac])] : null;
+  }
+  return st;
+}
+function viewsDirty() { if (window.Lab) Lab.viewsChanged(); }
 
 // ---------------------------------------------------------------- Menüs
 // A6: Peaktabelle und Gruppenhypothesen (nur Zahlen, nie das Spektrum) für den Elementrechner veröffentlichen.
@@ -2504,12 +2541,12 @@ function bind() {
   $("#sRun").addEventListener("click", runSearch);
   $("#sCO2").addEventListener("change", () => draw());
   $("#sNoise").addEventListener("change", () => { updateSearch(); draw(); });
-  $("#sGroup").addEventListener("change", () => { const o = cur(); if (o && o.search) o.searchStale = true; updateSearch(); });
+  $("#sGroup").addEventListener("change", () => { const o = cur(); if (o && o.search) o.searchStale = true; updateSearch(); viewsDirty(); });
   $("#sFrom").addEventListener("change", () => draw());
   $("#sTo").addEventListener("change", () => draw());
-  $("#sRep").addEventListener("change", (e) => { const o = cur(); if (o) o.searchRep = e.target.checked; });
+  $("#sRep").addEventListener("change", (e) => { const o = cur(); if (o) o.searchRep = e.target.checked; viewsDirty(); });
   $("#mRun").addEventListener("click", runMixture);
-  $("#mRep").addEventListener("change", (e) => { const o = cur(); if (o) o.mixRep = e.target.checked; });
+  $("#mRep").addEventListener("change", (e) => { const o = cur(); if (o) o.mixRep = e.target.checked; viewsDirty(); });
 
   // Spektren
   $$("#ovSeg button").forEach(b => b.addEventListener("click", () => { S.ov = b.dataset.ov; updateOv(); S.view = keepX(); draw(); }));
@@ -2583,7 +2620,10 @@ async function init() {
     const g = await api("api/grouptable", { lang: pageLang() }); if (!g.error) GTABLE = g.table || [];
     await refreshEqs();
   });
-  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) {
+    $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    Lab.figureView({ host: "#stage", report: sendToReport, state: viewState, figure: viewFigure });
+  }
   uncInit();
   renderChips();
   sizeCanvas();

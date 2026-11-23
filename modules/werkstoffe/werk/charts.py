@@ -7,10 +7,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import labstyle  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.patches import Polygon  # noqa: E402
 
-COLORS = ["#007b83", "#c2410c", "#4338ca", "#15803d", "#a21caf", "#b45309", "#0369a1", "#be123c"]
+from . import corrcreep as CC  # noqa: E402
+from . import fatigue as FT  # noqa: E402
+from . import hardness as HD  # noqa: E402
+from . import reliability as RL  # noqa: E402
+from . import xrd as XR  # noqa: E402
+
+COLORS =["#007b83", "#c2410c", "#4338ca", "#15803d", "#a21caf", "#b45309", "#0369a1", "#be123c"]
 INK, MUTED, GRIDC = "#1f1d24", "#625d6b", "#e4e1ea"
 SEL_COLOR = "#2f9e5b"          # gewählter Werkstoff (wie auf der Seite)
 CLASS_COLORS = {"metall": "#0369a1", "keramik": "#b45309", "polymer": "#15803d", "elastomer": "#65a30d",
@@ -54,6 +61,113 @@ def _tag(fig, text):
     fig.text(0.995, 0.005, text, ha="right", va="bottom", fontsize=6.5, color=MUTED, style="italic")
 
 
+# ----------------------------------------------------------------------------- Teile einer Abbildung (labcompose)
+# show ist die Menge der eingeschalteten Teile, None = nichts gewählt (Grundbild). Was schon immer gezeichnet wurde, bleibt
+# in seiner Reihenfolge und wird nur markiert (_put): das Ausblenden übernimmt labstyle, die Elementschlüssel bleiben.
+# Neue Ebenen sind aus, solange sie nicht gewählt sind, und kommen dann mit labstyle.layer auf die Achsen.
+def _on(show, pid: str) -> bool:
+    return show is None or pid in show
+
+
+def _extra(show, pid: str) -> bool:
+    return show is not None and pid in show
+
+
+def _put(arts, pid: str, show=None, parent: str = ""):
+    """Bestehende Artists als Teil ``pid`` markieren; ohne ihren Elternteil sind sie unsichtbar."""
+    labstyle.mark(arts, pid)
+    if parent and show is not None and parent not in show:
+        for a in arts if isinstance(arts, (list, tuple)) else [arts]:
+            a.set_visible(False)
+    return arts
+
+
+def _rows(ax, show, rows) -> int:
+    """Kennzahlen als Zeilen der Legende, nur solange sie gewählt sind: rows = [(Teil, Text)]."""
+    n = 0
+    for pid, text in rows:
+        if text and _extra(show, pid):
+            labstyle.layer(ax.plot([], [], " ", label=text), pid)
+            n += 1
+    return n
+
+
+def _g(v, lang: str, nd: int = 3) -> str:
+    """Zahl mit nd gültigen Stellen für Legenden: Dezimalzeichen der Sprache, echtes Minus, a·10ⁿ."""
+    if v is None or not math.isfinite(float(v)):
+        return "–"
+    s = f"{float(v):.{nd}g}"
+    if "e" in s:
+        m, e = s.split("e")
+        s = m + "·10" + str(int(e)).translate(str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻"))
+    return s.replace("-", "−").replace(".", "," if _de(lang) else ".")
+
+
+def _signed(v, lang: str, nd: int = 4) -> str:
+    """Summand einer Gleichung: "+ 1,2" bzw. "− 1,2"."""
+    return ("+ " if v >= 0 else "− ") + _g(abs(v), lang, nd)
+
+
+# ----------------------------------------------------------------------------- Punkte ausserhalb des Ausgleichs
+# Die Wahl gilt für eine Abbildung (labcompose.points_option): sie rechnet mit dem Verfahren des Moduls neu, Tabellen und
+# Kennwerte des Berichts bleiben beim Ausgleich über alle Punkte. Ohne Wahl läuft jede Abbildung wie zuvor.
+OUT = "ohne"
+
+
+def numbered(n: int) -> list[str]:
+    return [str(k + 1) for k in range(n)]
+
+
+def nr_names(nr: dict) -> list[str]:
+    """Reflexe nach Nelson-Riley: ihre Indizes, solange diese eindeutig sind, sonst Nummern."""
+    hkl = nr.get("hkl") or []
+    return list(hkl) if len(hkl) == len(nr["x"]) and len(set(hkl)) == len(hkl) else numbered(len(nr["x"]))
+
+
+def sn_names(pts: list) -> dict:
+    """{Zeile: Nummer} in der Reihenfolge der Zeichnung: erst die Brüche, dann die Durchläufer."""
+    order = [i for i, p in enumerate(pts) if not p["runout"]] + [i for i, p in enumerate(pts) if p["runout"]]
+    return {i: str(k + 1) for k, i in enumerate(order)}
+
+
+def norton_names(pts: list) -> dict:
+    """{Zeile: Nummer} in der Reihenfolge der Zeichnung: nach Temperatur, darin nach Zeilen."""
+    return {i: str(k + 1) for k, i in enumerate(sorted(range(len(pts)), key=lambda j: pts[j]["T"]))}
+
+
+def _left_out(names, options, show=None, needs: str = "") -> set:
+    """Die Punkte, die diese Abbildung nicht im Ausgleich hat. Ohne die Ausgleichslinie (``needs``) wirkt die Wahl nicht."""
+    if needs and not _on(show, needs):
+        return set()
+    want = {v.strip() for v in str((options or {}).get(OUT) or "").split(",")}
+    return {v for v in names if v in want}
+
+
+def _hollow(ax, rows, part: str, lang: str, color: str, marker: str = "o", ms: float = 4.0, named: bool = True) -> None:
+    """Punkte ausserhalb des Ausgleichs, rows = [(Name, x, y)]: hohl und mit ihrem Namen, auf den die Bildunterschrift
+    verweist. Eigene Ebene des Teils, die Schlüssel der übrigen Elemente bleiben."""
+    if not rows:
+        return
+    label = ("nicht im Ausgleich" if _de(lang) else "not in the fit") if named else "_nolegend_"
+    labstyle.layer(ax.plot([r[1] for r in rows], [r[2] for r in rows], marker, color=color, mfc="none", ms=ms, zorder=5,
+                           label=label), part)
+    for name, x, y in rows:
+        labstyle.layer(ax.annotate(str(name), (x, y), xytext=(4, 3), textcoords="offset points", fontsize=6.5, color=color), part)
+
+
+def _clickable(ax, options, rows) -> None:
+    """Im Bearbeitungsfenster anklickbar, rows = [(Name, x, y)] in den Datenkoordinaten der Achsen."""
+    if OUT in (options or {}):
+        ax._lab_points = {"option": OUT, "points": [(n, float(x), float(y)) for n, x, y in rows]}
+
+
+def _gone(ax, show, part: str) -> None:
+    """Ein Teil, den der neue Ausgleich nicht mehr liefern kann: unsichtbar markiert, damit auch die Bildunterschrift ihn
+    nicht mehr nennt."""
+    if _extra(show, part):
+        labstyle.layer(ax.plot([], [], visible=False), part)
+
+
 # ----------------------------------------------------------------------------- Auswahl
 def _ok(p):
     return p["x"] is not None and p["y"] is not None and p["x"] > 0 and p["y"] > 0
@@ -65,7 +179,7 @@ def _corners(p):
     return [(p["x"], p["y"])] + [(x, y) for x in xs for y in ys if x > 0 and y > 0]
 
 
-def _family_outline(ax, members, col, label, strong):
+def _family_outline(ax, members, col, label, strong, show=None):
     """Umriss einer Familie: konvexe Hülle der Spannen-Ecken aller Mitglieder in log-Koordinaten, leicht gepolstert."""
     P = np.log10(np.array([c for p in members for c in _corners(p)], float))
     k = np.linspace(0, 2 * np.pi, 13)[:-1]
@@ -86,11 +200,27 @@ def _family_outline(ax, members, col, label, strong):
     ax.plot(np.r_[H[:, 0], H[0, 0]], np.r_[H[:, 1], H[0, 1]], color=col, lw=1.2 if strong else 0.7,
             ls="-" if strong else "--", alpha=0.85, zorder=1)
     top = H[np.argmax(H[:, 1])]
-    ax.annotate(label, (top[0], top[1]), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom",
-                fontsize=6, color=col, style="italic", zorder=2)
+    _put(ax.annotate(label, (top[0], top[1]), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom",
+                     fontsize=6, color=col, style="italic", zorder=2), "familien.name", show)
 
 
-def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = True, view: dict | None = None):
+def ashby_ranks_drawn(res: dict, view: dict | None = None, label_top: int = 12) -> bool:
+    """Steht im Diagramm mindestens eine Rangnummer? Die Familienansicht zeigt nur einen Teil der Punkte."""
+    view = view or {}
+    ranked = {r["id"]: r["rank"] for r in (res.get("rank") or {}).get("ranked", [])}
+    sel = next((p for p in res["points"] if p["id"] == view.get("sel")), None) if view.get("sel") else None
+    groups = bool(view.get("groups"))
+    fam = (sel or {}).get("familie") or view.get("fam") if groups else None
+    for p in res["points"]:
+        if not _ok(p) or (groups and (p["mp"] or not (p.get("familie") == fam or p is sel))):
+            continue
+        if (ranked.get(p["id"]) or label_top + 1) <= label_top:
+            return True
+    return False
+
+
+def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = True, view: dict | None = None,
+              show=None, options=None):
     """Ashby-Diagramm wie auf der Seite: Übersicht nur Punkte; gewählter Werkstoff mit Ring und seiner Spanne;
     mit Familien (view.groups) die Familienumrisse und nur die Punkte der gewählten Familie bzw. des Werkstoffs."""
     view = view or {}
@@ -108,7 +238,7 @@ def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = 
         names = res.get("families") or {}
         for f, members in fams.items():
             col = CLASS_COLORS.get(members[0]["klasse"], MUTED)
-            _family_outline(ax, members, col, names.get(f, f), f == fam)
+            _family_outline(ax, members, col, names.get(f, f), f == fam, show)
         # Achsen wie in der Übersicht: alle Punkte unsichtbar mitnehmen
         ax.scatter([p["x"] for p in pts if _ok(p) and not p["mp"]], [p["y"] for p in pts if _ok(p) and not p["mp"]], s=0)
     seen = set()
@@ -129,26 +259,32 @@ def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = 
         if p is sel:
             x0, x1 = (p["xmin"], p["xmax"]) if p.get("xmin") and p.get("xmax") else (p["x"], p["x"])
             y0, y1 = (p["ymin"], p["ymax"]) if p.get("ymin") and p.get("ymax") else (p["y"], p["y"])
-            ax.add_patch(plt.Rectangle((x0, y0), (x1 - x0) or p["x"] * 0.02, (y1 - y0) or p["y"] * 0.02,
-                                       facecolor=SEL_COLOR, alpha=0.2, edgecolor=SEL_COLOR, lw=1.2, zorder=2))
-            ax.scatter([p["x"]], [p["y"]], s=90, facecolors="none", edgecolors=SEL_COLOR, lw=1.8, zorder=4)
-            ax.annotate(p["name"], (p["x"], p["y"]), xytext=(7, -10), textcoords="offset points", fontsize=7,
-                        color=INK, zorder=5)
+            _put(ax.add_patch(plt.Rectangle((x0, y0), (x1 - x0) or p["x"] * 0.02, (y1 - y0) or p["y"] * 0.02,
+                                            facecolor=SEL_COLOR, alpha=0.2, edgecolor=SEL_COLOR, lw=1.2, zorder=2)),
+                 "auswahl", show)
+            _put(ax.scatter([p["x"]], [p["y"]], s=90, facecolors="none", edgecolors=SEL_COLOR, lw=1.8, zorder=4),
+                 "auswahl", show)
+            _put(ax.annotate(p["name"], (p["x"], p["y"]), xytext=(7, -10), textcoords="offset points", fontsize=7,
+                             color=INK, zorder=5), "auswahl.name", show, "auswahl")
         if p["mp"]:
-            ax.scatter([p["x"]], [p["y"]], marker="^", facecolors="none", edgecolors=col if col != MUTED else "#334155",
-                       s=22, lw=0.9, label=lab, zorder=3)
+            _put(ax.scatter([p["x"]], [p["y"]], marker="^", facecolors="none", edgecolors=col if col != MUTED else "#334155",
+                            s=22, lw=0.9, label=lab, zorder=3), "dft", show)
         else:
             ax.scatter([p["x"]], [p["y"]], s=18, color=col, edgecolors="white", lw=0.4, label=lab, zorder=3)
         r = ranked.get(p["id"])
         if r and r <= label_top:
-            ax.annotate(f"{r}", (p["x"], p["y"]), xytext=(3, 3), textcoords="offset points", fontsize=6.5, color=INK)
+            _put(ax.annotate(f"{r}", (p["x"], p["y"]), xytext=(3, 3), textcoords="offset points", fontsize=6.5, color=INK),
+                 "rang", show)
+            if _extra(show, "rang.name"):
+                labstyle.layer(ax.annotate(p["name"], (p["x"], p["y"]), xytext=(3, -7), textcoords="offset points",
+                                           fontsize=6, color=MUTED), "rang.name")
     own = res.get("own") or []
     for k, p in enumerate(own):
-        ax.scatter([p["x"]], [p["y"]], marker="D", s=30, facecolors="white", edgecolors=INK, lw=1.1, zorder=4,
-                   label=(("eigene Werte" if _de(lang) else "own values") if k == 0 else None))
+        _put(ax.scatter([p["x"]], [p["y"]], marker="D", s=30, facecolors="white", edgecolors=INK, lw=1.1, zorder=4,
+                        label=(("eigene Werte" if _de(lang) else "own values") if k == 0 else None)), "eigen", show)
         r = ranked.get(p["id"])
-        ax.annotate(p["name"] + (f" ({r})" if r else ""), (p["x"], p["y"]), xytext=(4, -9),
-                    textcoords="offset points", fontsize=6.5, color=INK)
+        _put(ax.annotate(p["name"] + (f" ({r})" if r else ""), (p["x"], p["y"]), xytext=(4, -9),
+                         textcoords="offset points", fontsize=6.5, color=INK), "eigen.name", show, "eigen")
     ax.set_xscale("log")
     ax.set_yscale("log")
     sl = res.get("slope")
@@ -160,12 +296,20 @@ def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = 
             xs = np.logspace(math.log10(x0), math.log10(x1), 20)
             for k, f in enumerate((1.0, 0.5, 0.25)):
                 ys = best["y"] * f * (xs / best["x"]) ** sl
-                ax.plot(xs, ys, ls="--", lw=0.8, color=INK if k == 0 else MUTED, alpha=0.8 if k == 0 else 0.5)
+                _put(ax.plot(xs, ys, ls="--", lw=0.8, color=INK if k == 0 else MUTED, alpha=0.8 if k == 0 else 0.5),
+                     "leitlinien", show)
             ax.set_xlim(x0, x1)
-            ax.text(0.01, 0.01, ("Linien gleicher Kennzahl, Steigung " if _de(lang) else "Lines of equal index, slope ")
-                    + _fmt(sl, lang, 2), transform=ax.transAxes, fontsize=7, color=MUTED)
+            _put(ax.text(0.01, 0.01, ("Linien gleicher Kennzahl, Steigung " if _de(lang) else "Lines of equal index, slope ")
+                         + _fmt(sl, lang, 2), transform=ax.transAxes, fontsize=7, color=MUTED),
+                 "leitlinien.text", show, "leitlinien")
     _ax(ax, _lab(res["x"]), _lab(res["y"]))
     ax.grid(True, which="minor", color=GRIDC, lw=0.3)
+    info = res.get("rank") or {}
+    if rk:
+        best_name = ("Bester Werkstoff" if _de(lang) else "Best material") + f": {rk[0]['name']} (M = {_g(rk[0]['M'], lang)})"
+        count = (f"{info['n_ok']} Werkstoffe mit allen Werten, {info['n_out']} ausgeschlossen" if _de(lang) else
+                 f"{info['n_ok']} materials with all values, {info['n_out']} excluded")
+        _rows(ax, show, [("k.best", best_name), ("k.n", count)])
     if ax.get_legend_handles_labels()[1]:
         ax.legend(fontsize=7, frameon=False, loc="upper left", ncol=2)
     fig.tight_layout()
@@ -173,19 +317,26 @@ def fig_ashby(res: dict, lang: str = "de", label_top: int = 12, show_mp: bool = 
 
 
 # ----------------------------------------------------------------------------- Kristall
-def fig_lines(info: dict, lang: str = "de", label_min: float = 4.0):
+def fig_lines(info: dict, lang: str = "de", label_min: float = 4.0, show=None, options=None):
     fig, ax = plt.subplots(figsize=(6.6, 3.2))
     pr = info.get("profile")
     if pr:
         y = np.asarray(pr["y"], float)
-        ax.plot(pr["x"], 100 * y / (y.max() or 1), color=COLORS[0], lw=0.9)
+        _put(ax.plot(pr["x"], 100 * y / (y.max() or 1), color=COLORS[0], lw=0.9), "profil", show)
     for L in info["lines"]:
         ax.vlines(L["tth"], 0, L["Irel"], color=COLORS[1], lw=1.0)
         if L["Irel"] >= label_min:
-            ax.text(L["tth"], L["Irel"] + 2, L["hkl"], rotation=90, ha="center", va="bottom", fontsize=6.5, color=INK)
+            _put(ax.text(L["tth"], L["Irel"] + 2, L["hkl"], rotation=90, ha="center", va="bottom", fontsize=6.5, color=INK),
+                 "hkl", show)
     ax.set_ylim(0, 125)
     lam = info.get("lam") or [None]
     _ax(ax, "2θ [°]", ("Intensität, relativ [%]" if _de(lang) else "Relative intensity [%]"))
+    if info["lines"]:
+        top = max(info["lines"], key=lambda q: q["Irel"])
+        if _rows(ax, show, [("k.n", f"n = {len(info['lines'])} " + ("Reflexe" if _de(lang) else "reflections")),
+                            ("k.stark", ("Stärkster Reflex " if _de(lang) else "Strongest reflection ")
+                             + f"{top['hkl']}: 2θ = {_fmt(top['tth'], lang, 3)}°, d = {_fmt(top['d'], lang, 4)} Å")]):
+            ax.legend(fontsize=7, frameon=False, loc="upper right")
     _tag(fig, ("berechnet, λ = " if _de(lang) else "computed, λ = ") + f"{lam[0]:.5f} Å".replace(".", "," if _de(lang) else "."))
     fig.tight_layout()
     return fig
@@ -378,8 +529,30 @@ def fig_slice(res: dict, plane: str, lang: str = "de"):
 
 
 # ----------------------------------------------------------------------------- XRD
-def fig_xrd(res: dict, lang: str = "de", show_bg: bool = True):
+def xrd_stats(res: dict, lang: str = "de") -> dict:
+    """Kennzahlen der Auswertung, die als Zeile in die Legende können: {Teil: Text}. Fehlt ein Wert, fehlt die Zeile."""
+    de = _de(lang)
+    out = {"k.n": f"n = {len(res.get('peaks') or [])} " + ("Reflexe" if de else "peaks"),
+           "k.lam": f"λ = {_fmt(res['lam1'], lang, 5)} Å"}
+    wh = res.get("wh") or {}
+    if wh.get("D_nm") is not None:
+        out["k.wh"] = (f"Williamson-Hall: D = {_g(wh['D_nm'], lang)} nm, ε = {_g(wh['strain'] * 100, lang)} %, "
+                       f"R² = {_fmt(wh['r2'], lang, 3)}")
+    cr = res.get("cubic_refined") or {}
+    if cr.get("a") is not None and res.get("cubic"):
+        out["k.a"] = f"a = {_fmt(cr['a'], lang, 4)} Å"
+        if (cr.get("nr") or {}).get("a0") is not None:
+            out["k.a0"] = f"a₀ (Nelson-Riley) = {_fmt(cr['nr']['a0'], lang, 5)} Å"
+    rm = res.get("ref_match") or {}
+    if rm.get("score") is not None:
+        out["k.match"] = ("Übereinstimmung" if de else "Match") + f": {_fmt(rm['score'], lang, 1)} / 100"
+    return out
+
+
+def fig_xrd(res: dict, lang: str = "de", show_bg: bool = True, show=None, options=None):
     sticks = res.get("sticks") or []
+    if show is not None and "linien" not in show:      # ohne die Linien entfällt auch ihre zweite Achse
+        sticks = []
     if sticks:
         fig, (ax, ax2) = plt.subplots(2, 1, figsize=(6.8, 4.6), sharex=True, gridspec_kw={"height_ratios": [3, 1]})
     else:
@@ -388,25 +561,38 @@ def fig_xrd(res: dict, lang: str = "de", show_bg: bool = True):
     c = res["curve"]
     ax.plot(c["x"], res.get("raw") or c["y"], color=COLORS[0], lw=0.7, label="Messung" if _de(lang) else "Measured")
     if show_bg and any(c["bg"]):
-        ax.plot(c["x"], c["bg"], color=MUTED, lw=0.7, ls="--", label="Untergrund (SNIP)" if _de(lang) else "Background (SNIP)")
+        _put(ax.plot(c["x"], c["bg"], color=MUTED, lw=0.7, ls="--", label="Untergrund (SNIP)" if _de(lang) else "Background (SNIP)"),
+             "untergrund", show)
     pk = res.get("peaks") or []
     if pk:
         bgx = np.interp([p["tth"] for p in pk], c["x"], c["bg"])
-        ax.plot([p["tth"] for p in pk], [p["height"] + b for p, b in zip(pk, bgx)], "v", color=COLORS[1], ms=3.5,
-                label=("Reflexe" if _de(lang) else "Peaks"))
+        _put(ax.plot([p["tth"] for p in pk], [p["height"] + b for p, b in zip(pk, bgx)], "v", color=COLORS[1], ms=3.5,
+                     label=("Reflexe" if _de(lang) else "Peaks")), "reflexe", show)
         hk = {q["peak"]: q["hkl"] for q in (res.get("ref_match") or {}).get("pairs", [])}
         for i, (p, b) in enumerate(zip(pk, bgx)):
             if i in hk:
-                ax.annotate(hk[i], (p["tth"], p["height"] + b), xytext=(0, 5), textcoords="offset points", rotation=90,
-                            ha="center", va="bottom", fontsize=6.5, color=INK)
+                _put(ax.annotate(hk[i], (p["tth"], p["height"] + b), xytext=(0, 5), textcoords="offset points", rotation=90,
+                                 ha="center", va="bottom", fontsize=6.5, color=INK), "reflexe.hkl", show, "reflexe")
+            if _extra(show, "reflexe.fwhm") and p.get("fwhm"):
+                half = b + p["height"] / 2
+                labstyle.layer(ax.plot([p["tth"] - p["fwhm"] / 2, p["tth"] + p["fwhm"] / 2], [half, half], color=COLORS[3],
+                                       lw=1.2, solid_capstyle="butt", zorder=4), "reflexe.fwhm")
+            if _extra(show, "reflexe.pos"):
+                labstyle.layer(ax.annotate(_fmt(p["tth"], lang, 2), (p["tth"], p["height"] + b),
+                                           xytext=(7 if i in hk and _on(show, "reflexe.hkl") else 0, 5),
+                                           textcoords="offset points", rotation=90, ha="center", va="bottom", fontsize=6,
+                                           color=COLORS[1]), "reflexe.pos")
     _ax(ax, None if ax2 else "2θ [°]", ("Intensität [Zählungen]" if _de(lang) else "Intensity [counts]"))
+    if (options or {}).get("y") == "log":
+        ax.set_yscale("log", nonpositive="mask")
+    _rows(ax, show, list(xrd_stats(res, lang).items()))
     ax.legend(fontsize=7, frameon=False, loc="upper right")
     if ax2 is not None:
         for k, s in enumerate(sticks):
             col = COLORS[(k + 2) % len(COLORS)]
             for L in s["lines"]:
-                ax2.vlines(L["tth"], k, k + 0.9 * L["I"] / 100, color=col, lw=1.0)
-            ax2.text(c["x"][0], k + 0.5, " " + (s.get("name") or s["id"]), fontsize=7, color=col, va="center")
+                _put(ax2.vlines(L["tth"], k, k + 0.9 * L["I"] / 100, color=col, lw=1.0), "linien", show)
+            _put(ax2.text(c["x"][0], k + 0.5, " " + (s.get("name") or s["id"]), fontsize=7, color=col, va="center"), "linien", show)
         ax2.set_yticks([])
         ax2.set_ylim(0, len(sticks))
         _ax(ax2, "2θ [°]")
@@ -416,31 +602,109 @@ def fig_xrd(res: dict, lang: str = "de", show_bg: bool = True):
     return fig
 
 
-def fig_wh(wh: dict, lang: str = "de"):
-    fig, ax = plt.subplots(figsize=(4.6, 3.3))
-    x, y = np.asarray(wh["x"]), np.asarray(wh["y"]) * 1e3
-    ax.plot(x, y, "o", color=COLORS[0], ms=4)
-    xs = np.linspace(0, max(x) * 1.05, 10)
-    ax.plot(xs, (wh["intercept"] + wh["strain"] * xs) * 1e3, color=COLORS[1], lw=1)
-    _ax(ax, "4 sin θ", "β cos θ [mrad]")
+PEAK_VALUES = {"Irel": ("relative Intensität", "relative intensity", "%"), "fwhm": ("Halbwertsbreite", "full width at half maximum", "°"),
+               "D_nm": ("Kristallitgrösse nach Scherrer", "crystallite size after Scherrer", "nm"),
+               "d": ("Netzebenenabstand", "lattice spacing", "Å")}
+
+
+def peak_values(res: dict) -> list[str]:
+    """Kennwerte je Reflex, die diese Messung hat."""
+    pk = res.get("peaks") or []
+    return [k for k in PEAK_VALUES if any(p.get(k) is not None for p in pk)]
+
+
+def fig_peak_values(res: dict, lang: str = "de", show=None, options=None):
+    """Ein Kennwert je Reflex über 2θ (zweites Bild neben dem Diffraktogramm)."""
+    have = peak_values(res)
+    key = (options or {}).get("wert")
+    key = key if key in have else have[0]
+    pts = [p for p in res["peaks"] if p.get(key) is not None]
+    fig, ax = plt.subplots(figsize=(5.0, 3.4))
+    x, y = [p["tth"] for p in pts], [p[key] for p in pts]
+    _put(ax.plot(x, y, "o", color=COLORS[1], ms=4.5), "punkte", show)
+    if _extra(show, "werte"):
+        for a, b in zip(x, y):
+            labstyle.layer(ax.annotate(_g(b, lang), (a, b), xytext=(0, 4), textcoords="offset points", ha="center",
+                                       fontsize=6.5, color=INK), "werte")
+    name = PEAK_VALUES[key][0 if _de(lang) else 1]
+    _ax(ax, "2θ [°]", f"{name[0].upper()}{name[1:]} [{PEAK_VALUES[key][2]}]")
     fig.tight_layout()
     return fig
 
 
-def fig_nr(nr: dict, lang: str = "de"):
+def fig_wh(wh: dict, lang: str = "de", show=None, options=None):
+    fig, ax = plt.subplots(figsize=(4.6, 3.3))
+    x, y = np.asarray(wh["x"]), np.asarray(wh["y"]) * 1e3
+    names = numbered(len(x))
+    out = _left_out(names, options, show, "gerade") if wh.get("tth") else set()
+    inc = np.array([v not in out for v in names], bool)
+    if out:
+        keep = np.flatnonzero(inc)
+        wh = {**wh, **XR.williamson_hall([wh["tth"][k] for k in keep], [wh["breadth"][k] for k in keep], wh["lam"], wh["K"])}
+    _put(ax.plot(x[inc], y[inc], "o", color=COLORS[0], ms=4), "punkte", show)
+    xs = np.linspace(0, max(x) * 1.05, 10)
+    _put(ax.plot(xs, (wh["intercept"] + wh["strain"] * xs) * 1e3, color=COLORS[1], lw=1), "gerade", show)
+    _ax(ax, "4 sin θ", "β cos θ [mrad]")
+    _hollow(ax, [(v, x[k], y[k]) for k, v in enumerate(names) if v in out], "punkte", lang, COLORS[0])
+    if _on(show, "punkte") and _on(show, "gerade"):
+        _clickable(ax, options, zip(names, x, y))
+    rows = [("k.gl", f"β cos θ = {_g(wh['intercept'] * 1e3, lang, 4)} {_signed(wh['strain'] * 1e3, lang)} · 4 sin θ"),
+            ("k.D", f"D = {_g(wh['D_nm'], lang)} nm" if wh.get("D_nm") is not None else ""),
+            ("k.eps", ("Mikrodehnung" if _de(lang) else "Microstrain") + f" ε = {_g(wh['strain'] * 100, lang)} %"),
+            ("k.r2", f"R² = {_fmt(wh['r2'], lang, 4)}")]
+    if _rows(ax, show, rows):
+        ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    return fig
+
+
+def fig_nr(nr: dict, lang: str = "de", show=None, options=None):
     fig, ax = plt.subplots(figsize=(4.6, 3.3))
     x, y = np.asarray(nr["x"]), np.asarray(nr["y"])
-    ax.plot(x, y, "o", color=COLORS[0], ms=4)
+    names = nr_names(nr)
+    out = _left_out(names, options) if nr.get("tth") else set()
+    inc = np.array([v not in out for v in names], bool)
+    if out:
+        keep = np.flatnonzero(inc)
+        nr = {**nr, **XR.nelson_riley_fit([nr["tth"][k] for k in keep], [nr["y"][k] for k in keep])}
+    _put(ax.plot(x[inc], y[inc], "o", color=COLORS[0], ms=4), "punkte", show)
     xs = np.linspace(0, max(x) * 1.05, 10)
     ax.plot(xs, nr["a0"] + nr["slope"] * xs, color=COLORS[1], lw=1)
     _ax(ax, "cos²θ (1/sin θ + 1/θ) / 2", "a [Å]")
     ax.ticklabel_format(axis="y", useOffset=False)
+    _hollow(ax, [(v, x[k], y[k]) for k, v in enumerate(names) if v in out], "punkte", lang, COLORS[0])
+    if _on(show, "punkte"):
+        _clickable(ax, options, zip(names, x, y))
+    a0 = f"a₀ = {_fmt(nr['a0'], lang, 5)}" + (f" ± {_g(nr['s_a0'], lang, 2)}" if nr.get("s_a0") else "") + " Å"
+    rows = [("k.a0", a0), ("k.gl", f"a = {_fmt(nr['a0'], lang, 5)} {_signed(nr['slope'], lang)} · f(θ)"),
+            ("k.r2", f"R² = {_fmt(nr['r2'], lang, 4)}" if nr.get("r2") is not None else "")]
+    if _rows(ax, show, rows):
+        ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
 # ----------------------------------------------------------------------------- Phasendiagramme
-def fig_diagram(res: dict, lang: str = "de"):
+def _lever_rows(lv: dict, lang: str) -> list:
+    """Feld und Phasenanteile am gewählten Punkt als Zeilen der Legende."""
+    if not lv:
+        return []
+    shares = ", ".join(f"{ph['name']} {_fmt(100 * ph['frac'], lang, 1)} %" for ph in lv.get("phases") or [])
+    return [("k.feld", (("Feld: " if _de(lang) else "Field: ") + str(lv["region"])) if lv.get("region") else ""),
+            ("k.anteile", (("Anteile: " if _de(lang) else "Fractions: ") + shares) if shares else "")]
+
+
+def _lever_ends(ax, lv: dict, lang: str, show) -> None:
+    """Zusammensetzung und Anteil jeder Phase an den Enden der Konode."""
+    if not (_extra(show, "hebel.werte") and lv and lv.get("tie")):
+        return
+    for k, ph in enumerate(lv.get("phases") or []):
+        labstyle.layer(ax.annotate(f"{ph['name']}: {_g(ph['x'], lang)}; {_fmt(100 * ph['frac'], lang, 1)} %", (ph["x"], lv["T"]),
+                                   xytext=(0, 6 if k % 2 else -11), textcoords="offset points", ha="center", fontsize=6.5,
+                                   color=INK), "hebel.werte")
+
+
+def fig_diagram(res: dict, lang: str = "de", show=None, options=None, alloy_x=None):
     d = res["diagram"]
     fig, ax = plt.subplots(figsize=(6.4, 4.6))
     lines = d.get("lines") or []
@@ -448,40 +712,66 @@ def fig_diagram(res: dict, lang: str = "de"):
         P = np.asarray(rg["poly"], float)
         two = "+" in rg["label"]
         # mit eigenen Grenzlinien: Gebiete nur blass gefüllt, die Linien darüber tragen die Grenzen
-        ax.add_patch(Polygon(P, closed=True, facecolor=("#f1f5f9" if two else "#e0f2f1"), edgecolor=(MUTED if lines else INK),
-                             lw=(0.3 if lines else 0.8)))
+        _put(ax.add_patch(Polygon(P, closed=True, facecolor=("#f1f5f9" if two else "#e0f2f1"), edgecolor=(MUTED if lines else INK),
+                                  lw=(0.3 if lines else 0.8))), "felder", show)
         cx, cy = P[:, 0].mean(), P[:, 1].mean()
-        ax.text(cx, cy, rg["label"], ha="center", va="center", fontsize=7.5, color=INK)
+        _put(ax.text(cx, cy, rg["label"], ha="center", va="center", fontsize=7.5, color=INK), "felder.name", show)
     for ln in lines:
         L_ = np.asarray(ln["pts"], float)
         if len(L_) < 2:
             continue
         kind = ln.get("kind", "")
-        ax.plot(L_[:, 0], L_[:, 1], color=INK, lw=(1.0 if kind in ("solvus", "hilfslinie", "magnetisch") else 1.4),
-                ls=("--" if kind in ("hilfslinie", "magnetisch") else "-"), zorder=3)
+        _put(ax.plot(L_[:, 0], L_[:, 1], color=INK, lw=(1.0 if kind in ("solvus", "hilfslinie", "magnetisch") else 1.4),
+                     ls=("--" if kind in ("hilfslinie", "magnetisch") else "-"), zorder=3), "grenzen", show)
     for inv in d["invariants"]:
-        ax.hlines(inv["T"], inv["x"][0], inv["x"][-1], color=INK, lw=1.0)
-        ax.text(inv["x"][-1], inv["T"], f" {inv['T']:g} °C", fontsize=6.5, va="center", color=MUTED)
+        _put(ax.hlines(inv["T"], inv["x"][0], inv["x"][-1], color=INK, lw=1.0), "invarianten", show)
+        _put(ax.text(inv["x"][-1], inv["T"], f" {inv['T']:g} °C", fontsize=6.5, va="center", color=MUTED),
+             "invarianten.T", show, "invarianten")
     lv = res.get("lever")
     if lv and lv.get("tie"):
-        ax.plot(lv["tie"], [lv["T"]] * 2, color=COLORS[1], lw=1.6)
-        ax.plot([lv["x"]], [lv["T"]], "o", color=COLORS[1], ms=4)
+        _put(ax.plot(lv["tie"], [lv["T"]] * 2, color=COLORS[1], lw=1.6), "hebel", show)
+        _put(ax.plot([lv["x"]], [lv["T"]], "o", color=COLORS[1], ms=4), "hebel", show)
     if lv or res.get("cooling"):
         x = (lv or {}).get("x")
         if x is None and res.get("cooling"):
             x = res["cooling"].get("x")
         if x is not None:
-            ax.axvline(x, color=COLORS[0], lw=0.8, ls=":")
+            _put(ax.axvline(x, color=COLORS[0], lw=0.8, ls=":"), "legierung", show)
+    _lever_ends(ax, lv, lang, show)
+    if _extra(show, "abkuehlung") and alloy_x is not None:
+        for e in (res.get("cooling") or {}).get("events") or []:
+            labstyle.layer(ax.plot([alloy_x], [e["T"]], "s", color=COLORS[2], ms=3.5, zorder=5), "abkuehlung")
+            labstyle.layer(ax.annotate(f"{e['T']:.0f} °C: {e['to']}", (alloy_x, e["T"]), xytext=(5, 2), textcoords="offset points",
+                                       fontsize=6, color=COLORS[2]), "abkuehlung")
     ax.set_xlim(*d["xlim"])
     ax.set_ylim(*d["Tlim"])
     _ax(ax, d["x_label"], "T [°C]")
     ax.grid(False)
+    if _rows(ax, show, _lever_rows(lv, lang)):
+        ax.legend(fontsize=7, frameon=True, framealpha=0.9, edgecolor="none", loc="upper right")
     _tag(fig, "schematisch, aus Eckpunkten der Literatur" if _de(lang) else "schematic, from literature key points")
     fig.tight_layout()
     return fig
 
 
-def fig_computed(res: dict, lang: str = "de"):
+def fig_cooling(co: dict, lang: str = "de", show=None, options=None):
+    """Phasenanteile beim langsamen Abkühlen (zweites Bild neben dem Zustandsdiagramm)."""
+    fig, ax = plt.subplots(figsize=(5.0, 3.6))
+    for k, sr in enumerate(co["series"]):
+        _put(ax.plot(sr["T"], [100 * v for v in sr["frac"]], color=COLORS[k % len(COLORS)], lw=1.3, label=sr["name"]),
+             f"ph{k}", show)
+    if _extra(show, "ereignisse"):
+        for e in co.get("events") or []:
+            labstyle.layer(ax.axvline(e["T"], color=MUTED, lw=0.7, ls=":"), "ereignisse")
+    ax.set_ylim(0, 105)
+    ax.invert_xaxis()                                       # die Abkühlung läuft von links nach rechts
+    _ax(ax, "T [°C]", "Anteil [%]" if _de(lang) else "Fraction [%]")
+    ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    return fig
+
+
+def fig_computed(res: dict, lang: str = "de", show=None, options=None):
     c, p = res["computed"], res["model"]
     fig, ax = plt.subplots(figsize=(6.0, 4.2))
     for k, (name, col) in enumerate((("liquidus", COLORS[1]), ("solidus", COLORS[0]), ("solvus", COLORS[2]))):
@@ -489,16 +779,18 @@ def fig_computed(res: dict, lang: str = "de"):
         if pts:
             P = np.asarray(pts, float)
             o = np.argsort(P[:, 0])
-            ax.plot(P[o, 0], P[o, 1], ".", ms=1.6, color=col, label=name.capitalize())
+            _put(ax.plot(P[o, 0], P[o, 1], ".", ms=1.6, color=col, label=name.capitalize()), name, show)
     lv = res.get("lever")
     if lv and lv.get("tie"):
-        ax.plot(lv["tie"], [lv["T"]] * 2, color=INK, lw=1.4)
-        ax.plot([lv["x"]], [lv["T"]], "o", color=INK, ms=4)
+        _put(ax.plot(lv["tie"], [lv["T"]] * 2, color=INK, lw=1.4), "hebel", show)
+        _put(ax.plot([lv["x"]], [lv["T"]], "o", color=INK, ms=4), "hebel", show)
+    _lever_ends(ax, lv, lang, show)
     unit = c.get("unit", "wt")
     ax.set_xlim(0, 100)
     ax.set_ylim(*p["Tlim"])
     _ax(ax, f"{p['B']} [{'Ma.-%' if unit == 'wt' else 'At.-%'}]" if _de(lang) else f"{p['B']} [{'wt%' if unit == 'wt' else 'at%'}]",
         "T [°C]")
+    _rows(ax, show, _lever_rows(lv, lang))
     ax.legend(fontsize=7, frameon=False, loc="upper left")
     _tag(fig, ("berechnet: " if _de(lang) else "computed: ")
          + (("ideale Lösung" if _de(lang) else "ideal solution") if not (p.get("omega_L") or p.get("omega_S"))
@@ -508,21 +800,27 @@ def fig_computed(res: dict, lang: str = "de"):
 
 
 # ----------------------------------------------------------------------------- Stahl
-def fig_carb(carb: dict, lang: str = "de"):
+def fig_carb(carb: dict, lang: str = "de", show=None, options=None):
     fig, ax = plt.subplots(figsize=(5.2, 3.4))
     ax.plot(carb["x_mm"], carb["c"], color=COLORS[0], lw=1.2)
-    ax.axhline(carb["c_limit"], color=MUTED, lw=0.8, ls="--")
+    _put(ax.axhline(carb["c_limit"], color=MUTED, lw=0.8, ls="--"), "grenze", show)
     if carb.get("depth_mm"):
-        ax.axvline(carb["depth_mm"], color=COLORS[1], lw=0.8, ls=":")
-        ax.text(carb["depth_mm"], carb["cs"], " " + _fmt(carb["depth_mm"], lang, 2) + " mm", fontsize=7, color=COLORS[1], va="top")
+        _put(ax.axvline(carb["depth_mm"], color=COLORS[1], lw=0.8, ls=":"), "tiefe", show)
+        _put(ax.text(carb["depth_mm"], carb["cs"], " " + _fmt(carb["depth_mm"], lang, 2) + " mm", fontsize=7, color=COLORS[1], va="top"),
+             "tiefe.wert", show, "tiefe")
     _ax(ax, ("Abstand von der Oberfläche [mm]" if _de(lang) else "Distance from surface [mm]"),
         ("C-Gehalt [Ma.-%]" if _de(lang) else "Carbon content [wt%]"))
+    rows = [("k.rand", f"c_s = {_fmt(carb['cs'], lang, 2)} %, c₀ = {_fmt(carb['c0'], lang, 2)} %"),
+            ("k.grenze", ("Grenzgehalt" if _de(lang) else "Limit content") + f" = {_fmt(carb['c_limit'], lang, 2)} %"),
+            ("k.D", f"D = {_g(carb['D'], lang)} m²/s" if carb.get("D") else "")]
+    if _rows(ax, show, rows):
+        ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
 # ----------------------------------------------------------------------------- Laminat
-def fig_laminate(res: dict, lang: str = "de"):
+def fig_laminate(res: dict, lang: str = "de", show=None, options=None):
     fig, axs = plt.subplots(1, 3, figsize=(7.0, 3.6), sharey=True)
     names = ["σ₁", "σ₂", "τ₁₂"]
     for k, ax in enumerate(axs):
@@ -530,10 +828,11 @@ def fig_laminate(res: dict, lang: str = "de"):
             z = [pt["z"] for pt in p["points"]]
             s = [pt["sig_12"][k] for pt in p["points"]]
             ax.plot(s, z, color=COLORS[0], lw=1.2)
-            ax.axhspan(p["z0"], p["z1"], color=("#f1f5f9" if p["k"] % 2 else "white"), lw=0)
+            _put(ax.axhspan(p["z0"], p["z1"], color=("#f1f5f9" if p["k"] % 2 else "white"), lw=0), "lagen", show)
             if k == 0:
-                ax.text(ax.get_xlim()[0], (p["z0"] + p["z1"]) / 2, f" {p['angle']:g}°", fontsize=6, va="center", color=MUTED)
-        ax.axvline(0, color=MUTED, lw=0.6)
+                _put(ax.text(ax.get_xlim()[0], (p["z0"] + p["z1"]) / 2, f" {p['angle']:g}°", fontsize=6, va="center", color=MUTED),
+                     "winkel", show)
+        _put(ax.axvline(0, color=MUTED, lw=0.6), "null", show)
         _ax(ax, names[k] + " [MPa]", "z [mm]" if k == 0 else None)
     axs[0].invert_yaxis()
     fig.tight_layout()
@@ -541,147 +840,361 @@ def fig_laminate(res: dict, lang: str = "de"):
 
 
 # ----------------------------------------------------------------------------- Ermüdung
-def fig_sn(res: dict, lang: str = "de"):
+def _sn_refit(res: dict, kept: list, N_target=None) -> dict:
+    """Die Wöhlerlinie durch die verbliebenen Versuche, mit demselben Verfahren (Durchläufer bleiben zensiert) und über
+    denselben Spannungsbereich."""
+    fit = FT.basquin_fit([p["sar"] for p in kept], [p["N"] for p in kept], [p["runout"] for p in kept])
+    best = fit.get("mle") or fit["lsq"]
+    grid = res["line"]["sa"]
+    out = {**res, "fit": fit, "line": {"sa": grid, "N": [FT.life(s, best) for s in grid]}}
+    out["band"] = FT.band(fit["lsq_fit"], grid) if res.get("band") and fit["lsq_fit"].get("s") else None
+    if res.get("S_at_N"):
+        out["S_at_N"] = 10 ** ((math.log10(N_target) - best["A"]) / best["B"]) if N_target and best["B"] else None
+    return out
+
+
+def fig_sn(res: dict, lang: str = "de", show=None, options=None, N_target=None):
+    de = _de(lang)
     fig, ax = plt.subplots(figsize=(5.8, 3.9))
     pts = res["points"]
-    f = [p for p in pts if not p["runout"]]
-    r = [p for p in pts if p["runout"]]
-    ax.plot([p["N"] for p in f], [p["sar"] for p in f], "o", color=COLORS[0], ms=4.5, label="Bruch" if _de(lang) else "Failure")
-    if r:
-        ax.plot([p["N"] for p in r], [p["sar"] for p in r], ">", mfc="none", color=COLORS[0], ms=6,
-                label="Durchläufer" if _de(lang) else "Run-out")
+    ids = sn_names(pts)
+    out = _left_out(ids.values(), options)
+    had_target = bool(res.get("S_at_N"))
+    if out:
+        res = _sn_refit(res, [p for i, p in enumerate(pts) if ids[i] not in out], N_target)
+    f = [p for i, p in enumerate(pts) if not p["runout"] and ids[i] not in out]
+    r = [p for i, p in enumerate(pts) if p["runout"] and ids[i] not in out]
+    _put(ax.plot([p["N"] for p in f], [p["sar"] for p in f], "o", color=COLORS[0], ms=4.5, label="Bruch" if de else "Failure"),
+         "bruch", show)
+    if any(p["runout"] for p in pts):
+        _put(ax.plot([p["N"] for p in r], [p["sar"] for p in r], ">", mfc="none", color=COLORS[0], ms=6,
+                     label="Durchläufer" if de else "Run-out"), "durchlaeufer", show)
     ln = res["line"]
     ax.plot(ln["N"], ln["sa"], color=COLORS[1], lw=1.2, label="Basquin" + (" (ML)" if res["fit"].get("mle") else ""))
     if res.get("band"):
         b = res["band"]
-        ax.plot(b["N_lo"], b["sa"], color=COLORS[1], lw=0.7, ls="--")
-        ax.plot(b["N_hi"], b["sa"], color=COLORS[1], lw=0.7, ls="--",
-                label=("95-%-Vorhersagebereich (KQ)" if _de(lang) else "95 % prediction band (LSQ)"))
+        _put(ax.plot(b["N_lo"], b["sa"], color=COLORS[1], lw=0.7, ls="--"), "band", show)
+        _put(ax.plot(b["N_hi"], b["sa"], color=COLORS[1], lw=0.7, ls="--",
+                     label=("95-%-Vorhersagebereich (KQ)" if de else "95 % prediction band (LSQ)")), "band", show)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    _ax(ax, ("Lastwechsel N" if _de(lang) else "Cycles N"),
-        ("Spannungsamplitude σ_a [MPa]" if _de(lang) else "Stress amplitude σa [MPa]"))
+    _ax(ax, ("Lastwechsel N" if de else "Cycles N"),
+        ("Spannungsamplitude σ_a [MPa]" if de else "Stress amplitude σa [MPa]"))
     ax.grid(True, which="minor", color=GRIDC, lw=0.3)
+    if _extra(show, "ziel") and res.get("S_at_N") and N_target:
+        labstyle.layer(ax.plot([N_target], [res["S_at_N"]], "D", color=COLORS[2], ms=5, zorder=5,
+                               label=f"σ_a (N = {_g(N_target, lang)}) = {_g(res['S_at_N'], lang)} MPa"), "ziel")
+    elif had_target and N_target:
+        _gone(ax, show, "ziel")
+    se = res.get("haigh_Se") or (res.get("marin") or {}).get("Se")
+    if _extra(show, "dauer") and se:
+        labstyle.layer(ax.axhline(se, color=COLORS[3], lw=0.9, ls="-.", label=f"S_e = {_g(se, lang)} MPa"), "dauer")
+    gone_f = [(ids[i], p["N"], p["sar"]) for i, p in enumerate(pts) if ids[i] in out and not p["runout"]]
+    gone_r = [(ids[i], p["N"], p["sar"]) for i, p in enumerate(pts) if ids[i] in out and p["runout"]]
+    _hollow(ax, gone_f, "bruch", lang, COLORS[0], ms=4.5)
+    _hollow(ax, gone_r, "durchlaeufer", lang, MUTED, ">", 6, named=not gone_f)     # Durchläufer sind schon hohl: grau
+    _clickable(ax, options, [(ids[i], p["N"], p["sar"]) for i, p in enumerate(pts)
+                             if _on(show, "durchlaeufer" if p["runout"] else "bruch")])
+    fit = res["fit"]
+    best = fit.get("mle") or fit["lsq"]
+    rows = [("k.basquin", f"σ_f' = {_g(best['sigma_f'], lang)} MPa, b = {_g(best['b'], lang, 4)}"
+             + (" (ML)" if fit.get("mle") else "")),
+            ("k.lsq", (("Kleinste Quadrate: " if de else "Least squares: ")
+                       + f"σ_f' = {_g(fit['lsq']['sigma_f'], lang)} MPa, b = {_g(fit['lsq']['b'], lang, 4)}") if fit.get("mle") else ""),
+            ("k.r2", f"R² = {_fmt(fit['lsq_fit']['r2'], lang, 3)}" + (" (KQ)" if de else " (LSQ)") if fit["lsq_fit"].get("r2") is not None else ""),
+            ("k.n", f"{fit['n_fail']} " + ("Brüche" if de else "failures") + f", {fit['n_runout']} " + ("Durchläufer" if de else "run-outs"))]
+    _rows(ax, show, rows)
     ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
-def fig_haigh(res: dict, lang: str = "de"):
+def fig_haigh(res: dict, lang: str = "de", show=None, options=None):
     fig, ax = plt.subplots(figsize=(5.4, 3.7))
     for k, (m, d) in enumerate(res["haigh"].items()):
-        ax.plot(d["sm"], d["sa"], color=COLORS[k % len(COLORS)], lw=1.1, label=m.capitalize())
+        _put(ax.plot(d["sm"], d["sa"], color=COLORS[k % len(COLORS)], lw=1.1, label=m.capitalize()), "m." + m, show)
     for p in res.get("points") or []:
         if p.get("sm"):
-            ax.plot([p["sm"]], [p["sa"]], "o", color=INK, ms=3.5)
+            _put(ax.plot([p["sm"]], [p["sa"]], "o", color=INK, ms=3.5), "punkte", show)
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
     _ax(ax, ("Mittelspannung σ_m [MPa]" if _de(lang) else "Mean stress σm [MPa]"),
         ("Amplitude σ_a [MPa]" if _de(lang) else "Amplitude σa [MPa]"))
+    if _extra(show, "se") and res.get("haigh_Se"):
+        labstyle.layer(ax.plot([0], [res["haigh_Se"]], "D", color=COLORS[3], ms=5, clip_on=False, zorder=5,
+                               label=f"S_e = {_g(res['haigh_Se'], lang)} MPa"), "se")
     ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
-def fig_rainflow(rf: dict, lang: str = "de"):
+def fig_rainflow(rf: dict, lang: str = "de", show=None, options=None, miner=None):
+    de = _de(lang)
     cyc = rf["cycles"]
     fig, ax = plt.subplots(figsize=(5.2, 3.2))
-    rng = np.array([c["range"] for c in cyc])
+    mean = (options or {}).get("x") == "mean"
+    rng = np.array([c["mean" if mean else "range"] for c in cyc])
     cnt = np.array([c["count"] for c in cyc])
     nb = min(30, max(5, int(np.sqrt(len(rng))) + 2))
     ax.hist(rng, bins=nb, weights=cnt, color=COLORS[0], alpha=0.85)
-    _ax(ax, ("Schwingbreite" if _de(lang) else "Range"), ("Zyklen" if _de(lang) else "Cycles"))
+    _ax(ax, (("Mittelwert" if de else "Mean") if mean else ("Schwingbreite" if de else "Range")), ("Zyklen" if de else "Cycles"))
+    rows = [("k.n", f"{rf['n_cycles']:g} " + ("Zyklen" if de else "cycles")),
+            ("k.rev", f"{rf['n_rev']} " + ("Umkehrpunkte" if de else "reversals") if rf.get("n_rev") is not None else "")]
+    if miner:
+        rows.append(("k.D", ("Schadenssumme" if de else "Damage sum") + f" D = {_g(miner['D'], lang, 4)}"))
+        bl = miner.get("blocks_to_failure")
+        rows.append(("k.bl", f"{_g(bl, lang)} " + ("Durchläufe bis zum Bruch" if de else "passes to failure") if bl and bl < 1e12 else ""))
+    if _rows(ax, show, rows):
+        ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    return fig
+
+
+def fig_miner(miner: dict, lang: str = "de", show=None, options=None):
+    """Schädigung je Zyklus über der Schwingbreite (zweites Bild neben der Rainflow-Zählung)."""
+    de = _de(lang)
+    pts = [c for c in miner["rows"] if c.get("d") and math.isfinite(c["d"])]
+    fig, ax = plt.subplots(figsize=(5.2, 3.2))
+    _put(ax.plot([c["range"] for c in pts], [c["d"] for c in pts], "o", color=COLORS[1], ms=3.5), "punkte", show)
+    ax.set_yscale("log")
+    _ax(ax, "Schwingbreite" if de else "Range", "Schädigung je Zyklus" if de else "Damage per cycle")
+    if _rows(ax, show, [("k.D", ("Schadenssumme" if de else "Damage sum") + f" D = {_g(miner['D'], lang, 4)}")]):
+        ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
 # ----------------------------------------------------------------------------- Weibull, Bruch
-def fig_weibull(res: dict, lang: str = "de"):
+def _weibull_refit(res: dict, vals: list, show=None) -> dict:
+    """Beide Geraden und was aus ihnen folgt für die verbliebenen Werte (neue Ränge). Der Bootstrap läuft nur, wenn sein
+    Bereich in der Legende steht."""
+    lsq, mle = RL.weibull_lsq(vals), RL.weibull_mle(vals)
+    best = mle if res["method"] == "mle" else lsq
+    out = {**res, "lsq": lsq, "mle": mle, "q": {P: RL.quantile(best["m"], best["sigma0"], float(P)) for P in res.get("q") or {}}}
+    bo = res.get("boot")
+    if bo:
+        wanted = _extra(show, "k.m") or _extra(show, "k.s0")
+        out["boot"] = RL.bootstrap(vals, res["method"], bo["B"], bo["seed"], bo["level"]) if wanted else None
+    if res.get("size"):
+        spec = res["size"].get("spec")
+        out["size"] = RL.size_effect(best["sigma0"], best["m"], spec) if spec else None
+    return out
+
+
+def fig_weibull(res: dict, lang: str = "de", show=None, options=None):
+    de = _de(lang)
+    full = res["lsq"]
+    names = numbered(len(full["x"]))
+    line = "ml" if res["method"] == "mle" else "lsq"
+    out = _left_out(names, options, show, line)
+    kept = [k for k, v in enumerate(names) if v not in out]
+    if out:
+        res = _weibull_refit(res, [full["x"][k] for k in kept], show)
     L = res["lsq"]
     best = res[res["method"]]
     fig, ax = plt.subplots(figsize=(5.2, 3.8))
-    ax.plot(L["X"], L["Y"], "o", color=COLORS[0], ms=4, label=("Messwerte (Benard-Rang)" if _de(lang) else "Data (Benard rank)"))
-    xs = np.linspace(min(L["X"]) - 0.05, max(L["X"]) + 0.05, 20)
-    for k, (m, s0, lab) in enumerate(((L["m"], L["sigma0"], "KQ" if _de(lang) else "LSQ"),
+    _put(ax.plot(L["X"], L["Y"], "o", color=COLORS[0], ms=4, label=("Messwerte (Benard-Rang)" if de else "Data (Benard rank)")),
+         "punkte", show)
+    xs = np.linspace(min(full["X"]) - 0.05, max(full["X"]) + 0.05, 20)
+    for k, (m, s0, lab) in enumerate(((L["m"], L["sigma0"], "KQ" if de else "LSQ"),
                                       (res["mle"]["m"], res["mle"]["sigma0"], "ML"))):
-        ax.plot(xs, m * (xs - math.log(s0)), color=COLORS[1 + k], lw=1.0, ls="-" if k else "--",
-                label=f"{lab}: m = {_fmt(m, lang, 1)}, σ₀ = {_fmt(s0, lang, 0)}")
+        _put(ax.plot(xs, m * (xs - math.log(s0)), color=COLORS[1 + k], lw=1.0, ls="-" if k else "--",
+                     label=f"{lab}: m = {_fmt(m, lang, 1)}, σ₀ = {_fmt(s0, lang, 0)}"), "ml" if k else "lsq", show)
     _ax(ax, "ln σ", "ln ln(1/(1 − F))")
     sec = ax.secondary_yaxis("right", functions=(lambda y: 100 * (1 - np.exp(-np.exp(y))),
                                                  lambda p: np.log(-np.log(1 - np.clip(p, 1e-6, 99.9999) / 100))))
     sec.set_ylabel("F [%]", color=INK)
     sec.tick_params(labelsize=7)
+    if _extra(show, "quantile"):
+        q = [(float(P), float(v)) for P, v in (res.get("q") or {}).items() if v and v > 0]
+        qx, qy = [math.log(v) for _, v in q], [math.log(-math.log(1 - P)) for P, _ in q]
+        labstyle.layer(ax.plot(qx, qy, "s", color=COLORS[3], ms=4.5, zorder=5,
+                               label="Festigkeit bei P_f" if de else "Strength at P_f"), "quantile")
+        if _extra(show, "quantile.wert"):
+            for (P, v), a, b in zip(q, qx, qy):
+                labstyle.layer(ax.annotate(f"{P * 100:g} %: {_g(v, lang)}", (a, b), xytext=(5, -3), textcoords="offset points",
+                                           fontsize=6.5, color=COLORS[3]), "quantile.wert")
+    # die Punkte des Ausgleichs stehen auf ihren neuen Rängen, die ausgelassenen dort, wo sie mit allen Werten standen
+    gone = [(names[k], full["X"][k], full["Y"][k]) for k in range(len(names)) if names[k] in out]
+    _hollow(ax, gone, "punkte", lang, COLORS[0])
+    if _on(show, "punkte") and _on(show, line):
+        _clickable(ax, options, [*((names[k], L["X"][j], L["Y"][j]) for j, k in enumerate(kept)), *gone])
+    bo = res.get("boot") or {}
+    lev = f"{round(100 * bo.get('level', 0.9))} %"
+    rows = [("k.m", f"m = {_fmt(best['m'], lang, 2)}"
+             + (f" ({lev}: {_fmt(bo['m_ci'][0], lang, 2)} … {_fmt(bo['m_ci'][1], lang, 2)})" if bo else "")),
+            ("k.s0", f"σ₀ = {_fmt(best['sigma0'], lang, 1)}"
+             + (f" ({lev}: {_fmt(bo['sigma0_ci'][0], lang, 1)} … {_fmt(bo['sigma0_ci'][1], lang, 1)})" if bo else "")),
+            ("k.r2", f"R² = {_fmt(L['r2'], lang, 4)}" + (" (KQ)" if de else " (LSQ)") if L.get("r2") is not None else ""),
+            ("k.n", f"n = {best['n']} " + ("Proben" if de else "specimens")),
+            ("k.size", (("σ₀ beim zweiten Volumen" if de else "σ₀ at the second volume")
+                        + f" = {_fmt(res['size']['sigma2'], lang, 1)}") if res.get("size") else "")]
+    _rows(ax, show, rows)
     ax.legend(fontsize=7, frameon=False, loc="upper left")
     fig.tight_layout()
     return fig
 
 
-def fig_crack(cr: dict, lang: str = "de"):
+def fig_crack(cr: dict, lang: str = "de", show=None, options=None):
+    de = _de(lang)
     fig, ax = plt.subplots(figsize=(5.0, 3.4))
     c = cr["curve"]
     ax.plot(c["sigma"], c["a_mm"], color=COLORS[0], lw=1.2)
-    ax.plot([cr["sigma"]], [cr["a_c_mm"]], "o", color=COLORS[1], ms=4)
+    _put(ax.plot([cr["sigma"]], [cr["a_c_mm"]], "o", color=COLORS[1], ms=4), "punkt", show)
     ax.set_yscale("log")
-    _ax(ax, "σ [MPa]", ("kritische Risslänge a_c [mm]" if _de(lang) else "critical crack length a_c [mm]"))
+    _ax(ax, "σ [MPa]", ("kritische Risslänge a_c [mm]" if de else "critical crack length a_c [mm]"))
+    if _extra(show, "punkt.wert"):
+        labstyle.layer(ax.annotate(f"a_c = {_fmt(cr['a_c_mm'], lang, 2)} mm", (cr["sigma"], cr["a_c_mm"]), xytext=(6, 5),
+                                   textcoords="offset points", fontsize=7, color=COLORS[1]), "punkt.wert")
+    rows = [("k.KIc", f"K_Ic = {_g(cr['KIc'], lang)} MPa√m"), ("k.sigma", f"σ = {_g(cr['sigma'], lang)} MPa"),
+            ("k.Y", f"Y = {_g(cr['Y'], lang)}")]
+    if _rows(ax, show, rows):
+        ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
 # ----------------------------------------------------------------------------- Härte
-def fig_hp(hp: dict, lang: str = "de"):
+def fig_hp(hp: dict, lang: str = "de", show=None, options=None):
     fig, ax = plt.subplots(figsize=(4.8, 3.3))
-    x = np.asarray(hp["x"])
-    ax.plot(x, hp["y"], "o", color=COLORS[0], ms=4)
+    x, y = np.asarray(hp["x"]), np.asarray(hp["y"])
+    names = numbered(len(x))
+    out = _left_out(names, options, show, "gerade") if hp.get("d_um") else set()
+    inc = np.array([v not in out for v in names], bool)
+    if out:
+        keep = np.flatnonzero(inc)
+        hp = {**hp, **HD.hall_petch([hp["d_um"][k] for k in keep], [hp["y"][k] for k in keep])}
+    _put(ax.plot(x[inc], y[inc], "o", color=COLORS[0], ms=4), "punkte", show)
     xs = np.linspace(0, x.max() * 1.1, 10)
-    ax.plot(xs, hp["sigma0"] + hp["k"] * xs, color=COLORS[1], lw=1)
+    _put(ax.plot(xs, hp["sigma0"] + hp["k"] * xs, color=COLORS[1], lw=1), "gerade", show)
     _ax(ax, "d^(−½) [m^(−½)]", ("Streckgrenze [MPa]" if _de(lang) else "Yield strength [MPa]"))
+    _hollow(ax, [(v, x[k], y[k]) for k, v in enumerate(names) if v in out], "punkte", lang, COLORS[0])
+    if _on(show, "punkte") and _on(show, "gerade"):
+        _clickable(ax, options, zip(names, x, y))
+    rows = [("k.gl", f"σ_y = {_g(hp['sigma0'], lang)} MPa {_signed(hp['k'], lang, 3)} MPa√m · d^(−½)"),
+            ("k.r2", f"R² = {_fmt(hp['r2'], lang, 4)}" if hp.get("r2") is not None else ""),
+            ("k.n", f"n = {hp['n']}" if hp.get("n") else "")]
+    if _rows(ax, show, rows):
+        ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
 # ----------------------------------------------------------------------------- Korrosion, Kriechen
-def fig_tafel(res: dict, lang: str = "de"):
+def fig_tafel(res: dict, lang: str = "de", show=None, options=None):
+    de = _de(lang)
     fig, ax = plt.subplots(figsize=(5.4, 3.8))
     E, j = np.asarray(res["curve"]["E"], float), np.asarray(res["curve"]["j"], float)
     ok = np.abs(j) > 0
-    ax.plot(np.abs(j[ok]), E[ok], color=COLORS[0], lw=1.0, label=("Messung" if _de(lang) else "Measured"))
+    ax.plot(np.abs(j[ok]), E[ok], color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
     lg = np.linspace(math.log10(res["icorr"]) - 0.3, math.log10(np.abs(j[ok]).max()), 20)
-    ax.plot(10 ** lg, res["fit_a"]["a"] + res["fit_a"]["b"] * lg, ls="--", color=COLORS[1], lw=0.9,
-            label=f"β_a = {_fmt(res['ba'], lang, 0)} mV/dec")
-    ax.plot(10 ** lg, res["fit_c"]["a"] + res["fit_c"]["b"] * lg, ls="--", color=COLORS[2], lw=0.9,
-            label=f"β_c = {_fmt(res['bc'], lang, 0)} mV/dec")
-    ax.plot([res["icorr"]], [res["Ecorr"]], "o", color=INK, ms=4)
+    _put(ax.plot(10 ** lg, res["fit_a"]["a"] + res["fit_a"]["b"] * lg, ls="--", color=COLORS[1], lw=0.9,
+                 label=f"β_a = {_fmt(res['ba'], lang, 0)} mV/dec"), "tafel", show)
+    _put(ax.plot(10 ** lg, res["fit_c"]["a"] + res["fit_c"]["b"] * lg, ls="--", color=COLORS[2], lw=0.9,
+                 label=f"β_c = {_fmt(res['bc'], lang, 0)} mV/dec"), "tafel", show)
+    _put(ax.plot([res["icorr"]], [res["Ecorr"]], "o", color=INK, ms=4), "ecorr", show)
     ax.set_xscale("log")
     _ax(ax, "|i| [µA/cm²]", "E [V]")
+    if _extra(show, "ecorr.wert"):
+        labstyle.layer(ax.annotate(f"E_corr = {_fmt(res['Ecorr'], lang, 3)} V\ni_corr = {_g(res['icorr'], lang)} µA/cm²",
+                                   (res["icorr"], res["Ecorr"]), xytext=(7, 5), textcoords="offset points", fontsize=6.5,
+                                   color=INK), "ecorr.wert")
+    bv = res.get("bv") or {}
+    rows = [("k.Ecorr", f"E_corr = {_fmt(res['Ecorr'], lang, 3)} V"), ("k.icorr", f"i_corr = {_g(res['icorr'], lang)} µA/cm²"),
+            ("k.r2", f"R² = {_fmt(res['r2_a'], lang, 3)} (a), {_fmt(res['r2_c'], lang, 3)} (c)" if res.get("r2_a") is not None else ""),
+            ("k.Rp", f"R_p = {_g(res['Rp'], lang)} Ω·cm²" if res.get("Rp") else ""),
+            ("k.rate", (("Abtragsrate" if de else "Corrosion rate") + f" = {_g(res['rate']['mm_a'], lang)} mm/a") if res.get("rate") else ""),
+            ("k.bv", (f"Butler-Volmer: i_corr = {_g(bv['icorr'], lang)} µA/cm², β_a = {_fmt(bv['ba'], lang, 0)}, "
+                      f"β_c = {_fmt(bv['bc'], lang, 0)} mV/dec") if bv and not bv.get("error") else "")]
+    _rows(ax, show, rows)
     ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
-def fig_lmp(lmp: dict, lang: str = "de"):
+def fig_lmp(lmp: dict, lang: str = "de", show=None, options=None, predict=None):
+    de = _de(lang)
     fig, ax = plt.subplots(figsize=(5.2, 3.5))
-    ax.plot(lmp["P"], 10 ** np.asarray(lmp["lg_sigma"]), "o", color=COLORS[0], ms=4)
-    ax.plot(lmp["curve"]["P"], lmp["curve"]["sigma"], color=COLORS[1], lw=1.1)
+    P, sig = np.asarray(lmp["P"]), 10 ** np.asarray(lmp["lg_sigma"])
+    names = numbered(len(P))
+    data = lmp.get("rows")
+    out = _left_out(names, options, show, "kurve") if data else set()
+    inc = np.array([v not in out for v in names], bool)
+    lost = False
+    if out:
+        keep = np.flatnonzero(inc)
+        new = CC.lmp_fit([data["s"][k] for k in keep], [data["T"][k] for k in keep], [data["t"][k] for k in keep],
+                         None if lmp["C_fitted"] else lmp["C"], lmp["deg"])
+        lmp = {**new, "curve": CC.lmp_curve(new)}
+        P = (np.asarray(data["T"]) + 273.15) * (new["C"] + np.log10(data["t"]))      # mit angepasstem C wandern alle Punkte
+        if predict and predict.get("t_h"):
+            again = CC.lmp_predict(new, predict["s"], predict["T"]) if predict.get("T") is not None else {}
+            lost = not again.get("t_h")
+            predict = None if lost else {**predict, **again}
+    _put(ax.plot(P[inc], sig[inc], "o", color=COLORS[0], ms=4), "punkte", show)
+    _put(ax.plot(lmp["curve"]["P"], lmp["curve"]["sigma"], color=COLORS[1], lw=1.1), "kurve", show)
     ax.set_yscale("log")
     _ax(ax, f"P = T (C + lg t_r), C = {_fmt(lmp['C'], lang, 1)}", "σ [MPa]")
+    if _extra(show, "vorhersage") and predict and predict.get("t_h"):
+        labstyle.layer(ax.plot([predict["P"]], [predict["s"]], "D", color=COLORS[2], ms=5, zorder=5,
+                               label=("Vorhersage" if de else "Prediction") + f": t_r = {_g(predict['t_h'], lang)} h"), "vorhersage")
+    elif lost:
+        _gone(ax, show, "vorhersage")
+    _hollow(ax, [(v, P[k], sig[k]) for k, v in enumerate(names) if v in out], "punkte", lang, COLORS[0])
+    if _on(show, "punkte") and _on(show, "kurve"):
+        _clickable(ax, options, zip(names, P, sig))
+    terms = []
+    deg = len(lmp["coef"]) - 1
+    for k, c in enumerate(lmp["coef"]):
+        pw = deg - k
+        var = "" if pw == 0 else (" · p" if pw == 1 else f" · p^{pw}")
+        terms.append((_g(c, lang, 4) if k == 0 else _signed(c, lang)) + var)
+    rows = [("k.gl", "lg σ = " + " ".join(terms) + " (p = P/1000)"), ("k.C", ("C angepasst" if de else "C fitted") + f" = {_fmt(lmp['C'], lang, 2)}"
+                                                                      if lmp.get("C_fitted") else f"C = {_fmt(lmp['C'], lang, 2)}"),
+            ("k.r2", f"R² = {_fmt(lmp['r2'], lang, 4)}" if lmp.get("r2") is not None else ""),
+            ("k.n", f"n = {lmp['n']}" if lmp.get("n") else "")]
+    if _rows(ax, show, rows) or _extra(show, "vorhersage") and predict and predict.get("t_h"):
+        ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
-def fig_norton(nt: dict, lang: str = "de"):
+def fig_norton(nt: dict, lang: str = "de", show=None, options=None):
     fig, ax = plt.subplots(figsize=(5.0, 3.4))
-    Ts = sorted({p["T"] for p in nt["points"]})
+    pts = nt["points"]
+    ids = norton_names(pts)
+    out = _left_out(ids.values(), options, show, "gerade")
+    if out:
+        kept = [p for i, p in enumerate(pts) if ids[i] not in out]
+        nt = {**CC.norton_fit([p["rate"] for p in kept], [p["s"] for p in kept], [p["T"] for p in kept]), "points": pts}
+    Ts = sorted({p["T"] for p in pts})
+    gone = []
     for k, T in enumerate(Ts):
-        P = [p for p in nt["points"] if p["T"] == T]
+        P = [p for p in pts if p["T"] == T]
         s = np.array([p["s"] for p in P])
-        ax.plot(s, [p["rate"] for p in P], "o", color=COLORS[k % len(COLORS)], ms=4, label=f"{T:g} °C")
+        here = [p for i, p in enumerate(pts) if p["T"] == T and ids[i] not in out]
+        _put(ax.plot([p["s"] for p in here], [p["rate"] for p in here], "o", color=COLORS[k % len(COLORS)], ms=4,
+                     label=f"{T:g} °C"), "punkte", show)
         ss = np.linspace(s.min() * 0.9, s.max() * 1.1, 10)
         Q = (nt.get("Q_kJ") or 0) * 1e3
         lg = nt["lgA"] + nt["n"] * np.log10(ss) - (Q / (8.314462618 * (T + 273.15) * math.log(10)) if Q else 0)
-        ax.plot(ss, 10 ** lg, color=COLORS[k % len(COLORS)], lw=0.9)
+        _put(ax.plot(ss, 10 ** lg, color=COLORS[k % len(COLORS)], lw=0.9), "gerade", show)
+        gone.append(([(ids[i], p["s"], p["rate"]) for i, p in enumerate(pts) if p["T"] == T and ids[i] in out],
+                     COLORS[k % len(COLORS)]))
     ax.set_xscale("log")
     ax.set_yscale("log")
     _ax(ax, "σ [MPa]", ("Kriechrate ε̇ [1/h]" if _de(lang) else "Creep rate ε̇ [1/h]"))
+    named = True
+    for group, color in gone:
+        _hollow(ax, group, "punkte", lang, color, named=named)
+        named = named and not group
+    if _on(show, "punkte") and _on(show, "gerade"):
+        _clickable(ax, options, [(ids[i], p["s"], p["rate"]) for i, p in enumerate(pts)])
+    rows = [("k.n", f"n = {_fmt(nt['n'], lang, 2)}"),
+            ("k.Q", f"Q = {_g(nt['Q_kJ'], lang)} kJ/mol" if nt.get("Q_kJ") is not None else ""),
+            ("k.lgA", f"lg A = {_g(nt['lgA'], lang, 4)}"),
+            ("k.r2", f"R² = {_fmt(nt['r2'], lang, 4)}" if nt.get("r2") is not None else "")]
+    _rows(ax, show, rows)
     ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
@@ -893,7 +1406,7 @@ def fig_panel(p: dict, lang: str = "de", note: str = ""):
     return fig
 
 
-def fig_temper_path(res: dict, lang: str = "de"):
+def fig_temper_path(res: dict, lang: str = "de", show=None, options=None):
     de = _de(lang)
     fig, ax = plt.subplots(figsize=(6.2, 3.0))
     prof = np.asarray(res["profile"], float)
@@ -901,10 +1414,17 @@ def fig_temper_path(res: dict, lang: str = "de"):
     keys = [f for f in res["frames"] if not f.get("inter")]            # Zwischenbilder nur als kleine Punkte
     for f in res["frames"]:
         if f.get("inter"):
-            ax.plot(f["t"], f["T"], ".", color=COLORS[1], ms=2.5, alpha=0.6, zorder=4)
+            _put(ax.plot(f["t"], f["T"], ".", color=COLORS[1], ms=2.5, alpha=0.6, zorder=4), "zwischen", show)
     for n, f in enumerate(keys):
-        ax.plot(f["t"], f["T"], "o", color=COLORS[1], ms=5, zorder=5)
-        ax.annotate(str(n + 1), (f["t"], f["T"]), textcoords="offset points", xytext=(4, 5), fontsize=7, color=INK)
+        _put(ax.plot(f["t"], f["T"], "o", color=COLORS[1], ms=5, zorder=5), "bilder", show)
+        _put(ax.annotate(str(n + 1), (f["t"], f["T"]), textcoords="offset points", xytext=(4, 5), fontsize=7, color=INK),
+             "bilder.nr", show, "bilder")
+        if _extra(show, "bilder.name") and f.get("label"):
+            labstyle.layer(ax.annotate(str(f["label"]), (f["t"], f["T"]), textcoords="offset points", xytext=(4, -9),
+                                       fontsize=6, color=MUTED), "bilder.name")
+        if _extra(show, "bilder.T") and f.get("T") is not None:
+            labstyle.layer(ax.annotate(f"{f['T']:.0f} °C", (f["t"], f["T"]), textcoords="offset points", xytext=(-4, 5),
+                                       ha="right", fontsize=6, color=COLORS[1]), "bilder.T")
     _ax(ax, "t [h]", "T [°C]")
     fig.tight_layout()
     _tag(fig, "Heiz- und Abkühlzeiten angenommen" if de else "heating and cooling times assumed")

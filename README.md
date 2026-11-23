@@ -25,6 +25,7 @@ Every number in a report can be traced back to its raw file, the software versio
 | **Elementrechner** (chemistry) | Equations and balancing, stoichiometry, thermochemistry, pH and speciation, redox, solution preparation, gases, nuclear chemistry, kinetics, molecule designer | [guide](modules/elementrechner/README.md) | [methods](docs/methods/elementrechner.md) |
 | **Werkstoffe** (materials) | Ashby selection from a sourced materials database, crystallography and XRD files (xy, `.xrdml`, `.brml`, `.raw`, `.ras`), phase diagrams, steel, laminates, fatigue, Weibull and fracture, hardness, corrosion and creep data | [guide](modules/werkstoffe/README.md) | [methods](docs/methods/werkstoffe.md) |
 | **Bibliothek** (library) | One window for your own substances (draw, paste or link a structure), materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Values that follow from your input are calculated with formula and source, and every module uses the same entries | [guide](modules/bibliothek/README.md) | – |
+| **Diagramme** (graphs) | Any table into any scientific figure: 39 plot types on Cartesian, polar, ternary and 3D panels, free layout, curve fits with uncertainties, data from Datenaufbereitung and other modules, optional Python scripts that run only after your approval | [guide](modules/diagramme/README.md) | – |
 
 All features are listed on one page in [FEATURES.md](FEATURES.md). The module user interfaces start in German and
 switch to English with **DE | EN** in the header.
@@ -146,6 +147,7 @@ Cite the software as given in [CITATION.cff](CITATION.cff) (GitHub: *Cite this r
 | [docs/methods/provenance.md](docs/methods/provenance.md) | Data provenance, versions, reproducibility |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How hub, modules, projects, environments and sharing fit together |
 | [docs/MODULES.md](docs/MODULES.md) | How to write a module; bundle format and APIs |
+| [docs/RULES.md](docs/RULES.md) | Development rules for integration and feature completeness, and the known gaps |
 | [FEATURES.md](FEATURES.md) | All features of all modules |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes with module versions |
 

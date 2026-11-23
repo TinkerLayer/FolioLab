@@ -3,10 +3,11 @@
 // text block, plus the caption and, for figures, where the float sits in the document.
 // Saving makes a variant ("fork") of the original, stored as its own result in lab/<slug>/: live (follows the
 // original on Refresh) or a snapshot (frozen). The original stays untouched.
-import { api, fileUrl, esc, h, icon, modal, toast } from '../ui.js';
+import { api, fileUrl, esc, h, icon, modal, toast, store as savedPref } from '../ui.js';
 import { PLACE_POS, PLACE_ALIGN, cleanPlace, zoomFromBox } from './labuses.mjs';
 import { L, locale } from '../i18n.js';
-import { GROUPS, buildSpec, stateFrom, effective, rangeKeys, labelTargets, countMatches, replaceAll, dashFor, plainText, partRows, setPart } from './cusedit.mjs';
+import { plain } from './mathview.mjs';
+import { GROUPS, buildSpec, stateFrom, effective, rangeKeys, labelTargets, countMatches, replaceAll, dashFor, plainText, setPart, choosePart, contentGroups, applyPreset, presetActive, legendAt, legendGoesBelow, applyRemembered, rescaleRange, partOn, pointsOut, setPoints, flipPoint } from './cusedit.mjs';
 
 const PRESETS = [
   ['standard', L('Modulstandard', 'Module default')],
@@ -30,14 +31,15 @@ const PALETTES = [
 ];
 const FONTS = [['', L('wie Voreinstellung', 'as preset')], ['sans', L('Serifenlos (DejaVu Sans)', 'Sans serif (DejaVu Sans)')], ['serif', L('Serifen (DejaVu Serif)', 'Serif (DejaVu Serif)')], ['cm', L('Computer Modern (wie LaTeX)', 'Computer Modern (as LaTeX)')]];
 const LINESTYLES = [['', '—'], ['-', L('durchgezogen', 'solid')], ['--', L('gestrichelt', 'dashed')], [':', L('gepunktet', 'dotted')], ['-.', L('strichpunktiert', 'dash-dot')]];
-const LOCS = ['best', 'upper right', 'upper left', 'lower left', 'lower right', 'center right', 'outside'];
-const LOC_DE = { best: 'automatisch', 'upper right': 'oben rechts', 'upper left': 'oben links', 'lower left': 'unten links', 'lower right': 'unten rechts', 'center right': 'rechts Mitte', outside: 'ausserhalb' };
+const LOCS = ['best', 'below', 'outside', 'upper right', 'upper left', 'lower left', 'lower right', 'center right'];
+const LOC_DE = { best: 'automatisch', below: 'unter dem Diagramm', 'upper right': 'oben rechts', 'upper left': 'oben links', 'lower left': 'unten links', 'lower right': 'unten rechts', 'center right': 'rechts Mitte', outside: 'rechts daneben' };
+const LOC_EN = { best: 'automatic', below: 'below the plot', outside: 'beside the plot' };
 const GROUP_DE = { axis_labels: 'Achsenbeschriftungen', tick_labels: 'Skalenbeschriftungen', series_names: 'Legendeneinträge', annotations: 'Texte im Diagramm', lines: 'Linien', markers: 'Marker', areas: 'Flächen und Balken' };
 const FRAME_COLORS = [['background', L('Hintergrund', 'Background')], ['plot', L('Diagrammfläche', 'Plot area')], ['axes', L('Achsenlinien', 'Axis lines')], ['ticks', L('Skalenstriche', 'Ticks')], ['grid', L('Gitter', 'Grid')], ['text', L('Beschriftungen und Titel', 'Labels and titles')]];
 const KIND = { line: L('Linie', 'Line'), lines: L('Linien', 'Lines'), markers: L('Marker', 'Markers'), area: L('Fläche', 'Area'), bars: L('Balken', 'Bars'), label: L('Wertbeschriftung', 'Value label'), text: L('Text', 'Text'), collection: L('Formen', 'Shapes') };
 const LINEISH = new Set(['line', 'lines', 'area', 'bars', 'markers', 'collection']);
+const PICK_HINT = L('Punkt anklicken: aus dem Ausgleich nehmen oder wieder aufnehmen', 'click a point to take it out of the fit or put it back');
 
-const plain = (s) => String(s || '').replace(/~?\\cite\{[^}]*\}/g, '').replace(/\\textdegree(\{\})?/g, '°').replace(/\\[,;:! ]/g, ' ').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').replace(/[{}$\\~]/g, '').replace(/\s+/g, ' ').trim();
 const num = (v) => (v === '' || v === null || v === undefined || Number.isNaN(+v) ? undefined : +v);
 const sig = (v) => +(+v).toPrecision(4);
 
@@ -106,27 +108,32 @@ function cleanSvg(text) {
 /**
  * Open the editing window for piece `item` of result `slug` (an original or one of its variants).
  * Resolves to {slug, item, bundle} of the saved variant, or null when cancelled.
+ * `local`: the same window for a figure on a module page, before it is in a report: {man (the bundle), style, image(item),
+ * preview(item, style, {signal}), save(item, style)}. There is no variant, caption or place in a document to choose.
  */
-export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
+export async function openCustomise({ projectId, slug, item, itemKind = '', reloadFromDisk, local = null }) {
   const base = `/api/projects/${projectId}/lab`;
-  const all = await api('GET', base);
+  const all = local ? [local.man] : await api('GET', base);
   const man = all.find((b) => b.slug === slug);
   if (!man) throw new Error(L(`Kein Ergebnis «${slug}» in diesem Bericht`, `No result “${slug}” in this report`));
   const isFork = !!man.fork;
   const origSlug = isFork ? man.fork.of : slug;
   const orig = all.find((b) => b.slug === origSlug) || man;
   const itemId = item || (man.fork && man.fork.item);
-  const it = (orig.items || []).find((i) => i.id === itemId && ['figure', 'table', 'text'].includes(i.kind));
+  // a figure and a table of one result may share an id (Elementrechner: kinetik-1)
+  const it = (orig.items || []).find((i) => i.id === itemId && (itemKind ? i.kind === itemKind : ['figure', 'table', 'text'].includes(i.kind)));
   if (!it) throw new Error(L('Wähle eine Abbildung, Tabelle oder einen Textbaustein dieses Ergebnisses', 'Choose a figure, table or text block of this result'));
   const kind = it.kind;
   const prev = isFork ? man.fork : null;
   const canStyle = kind === 'figure' && orig.source && orig.module !== 'import';
 
-  const st = stateFrom(prev ? prev.style : {});
+  // a figure styled in its module arrives with that style (it lives in the result's request, so Refresh keeps it)
+  const fromModule = orig.source && orig.source.request && orig.source.request.styles && orig.source.request.styles[itemId];
+  const st = stateFrom(prev ? prev.style : (local ? local.style : fromModule) || {});
   const place = { width: '', pos: '', align: '', ...((prev && prev.place) || {}) };
   // the caption follows what the figure shows (the module writes it from the shown parts) until the user edits it;
   // only an edited caption is stored with the variant
-  const forkIt = isFork ? (man.items || []).find((i) => i.id === itemId) : null;
+  const forkIt = isFork ? (man.items || []).find((i) => i.id === itemId && i.kind === kind) : null;
   let capAuto = (forkIt || it).caption || '';
   const ownCap = prev && prev.caption !== undefined && prev.caption !== it.caption && prev.caption !== it.caption_full && prev.caption !== capAuto;
   let caption = ownCap ? prev.caption : capAuto;
@@ -135,6 +142,10 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   let mode = prev ? prev.mode : 'live';
   let describe = null; // the figure as the module draws it (element keys, axes) before any style
   let nowAxes = []; // per axes where it sits in the shown image, with its limits (drag to zoom)
+  let nowLegends = {}; // per axes where its legend sits in the shown image (drag to move)
+  let nowPoints = []; // points of a fit where they sit in the shown image: [{option, id, panel, x, y}]
+  let pickPoints = false; // a click on the preview takes the nearest point out of the fit or puts it back
+  const closedSecs = new Set(); // sections the user folded that would otherwise open by themselves
   let cropMode = false;
   let gidKey = {}; // SVG id of the shown preview -> element key ("@xlabel0" for axis labels)
   let gids = {}; // element key -> SVG ids
@@ -142,6 +153,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   let anchor = null;
   const find = { q: '', r: '', cs: false };
   let undoReplace = null;
+  let prefsRead = false;
 
   const body = h(`<div class="cus">
     <div class="cus-view"><div class="cus-pv"></div><div class="hint cus-state"></div></div>
@@ -156,6 +168,8 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   function showResult(r) {
     const now = (r.describe && r.describe.now) || {};
     nowAxes = now.axes || [];
+    nowLegends = now.legends || {};
+    nowPoints = now.points || [];
     gids = now.gids || {};
     gidKey = {};
     for (const [k, ids] of Object.entries(gids)) for (const id of ids) gidKey[id] = k;
@@ -178,6 +192,64 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     stage.prepend(pic);
     pv.replaceChildren(stage);
     if (canStyle) wireStage(stage, pic);
+    drawPicks();
+  }
+
+  // ------------------------------------------------------------ points left out of a fitted function
+  const secondFigure = () => (compose().others || []).find((x) => st.combine && x.id === st.combine.figure);
+  const pointOption = (panel, id) => ((panel ? (secondFigure() || {}).options : compose().options) || []).find((o) => o.id === id && o.kind === 'points');
+  const pointStore = (panel) => (panel ? (st.combine.options ||= {}) : st.options);
+  /** Take a point out of the fit or put it back; two panels of the same measurement keep the same points. */
+  function togglePoint(panel, id, point) {
+    const o = pointOption(panel, id);
+    if (!o) return;
+    if (!flipPoint(o, pointStore(panel), point)) {
+      toast(L(`Mindestens ${o.min} Punkte müssen im Ausgleich bleiben`, `At least ${o.min} points must stay in the fit`), 'info', 3000);
+      return;
+    }
+    const twin = pointOption(panel ? 0 : 1, id);
+    if (twin && twin.of && twin.of === o.of) setPoints(twin, pointStore(panel ? 0 : 1), pointsOut(o, pointStore(panel)));
+    render();
+    drawPicks();
+    schedule();
+  }
+  /** Rings on the clickable points while picking: dashed for those left out. */
+  function drawPicks() {
+    const stage = pv.querySelector('.cus-stage');
+    if (!stage) return;
+    stage.classList.toggle('picking', pickPoints);
+    const svg = stage.querySelector('svg.cus-svg');
+    if (!svg) return;
+    svg.querySelector('.cus-picks')?.remove();
+    if (!pickPoints) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'cus-picks');
+    for (const p of nowPoints) {
+      const o = pointOption(p.panel, p.option);
+      if (!o) continue;
+      const ring = document.createElementNS(NS, 'circle');
+      ring.setAttribute('cx', p.x * svg.dataset.w);
+      ring.setAttribute('cy', p.y * svg.dataset.h);
+      ring.setAttribute('r', 6);
+      ring.setAttribute('class', pointsOut(o, pointStore(p.panel)).includes(p.id) ? 'cus-pick out' : 'cus-pick');
+      g.append(ring);
+    }
+    svg.append(g);
+  }
+  /** The point within 14 screen pixels of a click, the nearest first. */
+  function pointAt(e, pic) {
+    const r = pic.getBoundingClientRect();
+    let best = null;
+    let dist = 14;
+    for (const p of nowPoints) {
+      const d = Math.hypot(r.left + p.x * r.width - e.clientX, r.top + p.y * r.height - e.clientY);
+      if (d <= dist) {
+        dist = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   /** Change the shown SVG to the form state at once (colour, visibility, width, line style, opacity, size, weight,
@@ -278,6 +350,13 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     stage.onpointerdown = (e) => {
       if (e.button !== 0 || !ready()) return;
       e.preventDefault();
+      if (pickPoints && !cropMode) {       // while picking, a click only ever takes or returns a point
+        const p = pointAt(e, img);
+        if (p) togglePoint(p.panel, p.option, p.id);
+        return;
+      }
+      const legend = !cropMode && e.target.closest && e.target.closest('[id^="cleg"]');
+      if (legend && dragLegend(e, stage, img, legend, frac)) return;
       const handle = e.target.dataset && e.target.dataset.h;
       const hit = e.target.closest && e.target.closest('[id^="cel"], [id^="cax"]');
       const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
@@ -322,6 +401,54 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
         runPreview();
       };
     };
+  }
+
+  /** Drag a legend on the preview; a double click puts it back. False when this legend cannot be placed. */
+  let legendClick = 0;
+  function dragLegend(e, stage, svg, g, frac) {
+    const i = g.id.slice(4);
+    const from = nowLegends[i];
+    const ax = nowAxes[+i];
+    if (!from || !ax || !ax.box) return false;
+    const [sx, sy] = frac(e);
+    let dx = 0;
+    let dy = 0;
+    // the strip under the plot: dropped there, the legend goes below the x axis and the image grows with it
+    const zone = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    zone.setAttribute('x', ax.box[0] * svg.dataset.w);
+    zone.setAttribute('y', ax.box[3] * svg.dataset.h);
+    zone.setAttribute('width', (ax.box[2] - ax.box[0]) * svg.dataset.w);
+    zone.setAttribute('height', Math.max(0, 1 - ax.box[3]) * svg.dataset.h);
+    zone.setAttribute('style', 'display:none;fill:var(--accent,#1a73e8);fill-opacity:.12;stroke:var(--accent,#1a73e8);stroke-dasharray:4 3;pointer-events:none');
+    svg.append(zone);
+    stage.setPointerCapture(e.pointerId);
+    stage.onpointermove = (m) => {
+      const [x, y] = frac(m);
+      dx = x - sx;
+      dy = y - sy;
+      g.setAttribute('transform', `translate(${dx * svg.dataset.w} ${dy * svg.dataset.h})`);
+      zone.style.display = legendGoesBelow(ax.box, from, dy) ? '' : 'none';
+    };
+    stage.onpointerup = () => {
+      stage.onpointermove = stage.onpointerup = null;
+      zone.remove();
+      if (Math.abs(dx) < 0.006 && Math.abs(dy) < 0.006) {
+        g.removeAttribute('transform');
+        const now = Date.now();
+        if (now - legendClick < 400 && st.legend.at && st.legend.at[i]) {
+          delete st.legend.at[i];
+          if (!Object.keys(st.legend.at).length) delete st.legend.at;
+          render();
+          schedule();
+        }
+        legendClick = now;
+        return;
+      }
+      st.legend.at = { ...(st.legend.at || {}), [i]: legendGoesBelow(ax.box, from, dy) ? 'below' : legendAt(ax.box, from[0] + dx, from[1] + dy) };
+      render();
+      schedule();
+    };
+    return true;
   }
 
   /** Select an element: alone, Ctrl adds or removes it, Shift adds the range from the last one clicked. */
@@ -383,7 +510,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       ctrl = new AbortController();
       stateEl.innerHTML = `${icon('loader')} ${L('Das Modul zeichnet die Abbildung neu…', 'The module redraws the figure…')}`;
       try {
-        r = await api('POST', `${base}/${slug}/preview`, { item: itemId, style }, { signal: ctrl.signal });
+        r = local ? await local.preview(itemId, style, { signal: ctrl.signal }) : await api('POST', `${base}/${slug}/preview`, { item: itemId, style }, { signal: ctrl.signal });
       } catch (e) {
         if (my === seq) stateEl.textContent = e.message;
         return;
@@ -394,7 +521,21 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       cache.set(key, r);
       if (cache.size > 24) cache.delete(cache.keys().next().value);
     }
-    if (!describe) describe = r.describe;
+    // what is drawn follows the choices: the element rows and the second figure's options change with them
+    const listed = (d) => (d ? `${(d.elements || []).map((e) => e.key).join('|')}#${JSON.stringify(d.compose || null)}` : '');
+    const changed = !!r.describe && listed(describe) !== listed(r.describe);
+    if (r.describe) describe = r.describe;
+    if (changed) {
+      for (const k of [...sel]) if (!(describe.elements || []).some((e) => e.key === k)) sel.delete(k);
+      render();
+    }
+    if (r.describe && !prefsRead) {         // a new variant starts with what the user prefers (the unit in the legend)
+      prefsRead = true;
+      if (!prev && applyRemembered(compose().options, st.options, (id) => savedPref(`option.${id}`))) {
+        render();
+        schedule();
+      }
+    }
     if (typeof r.caption === 'string' && caption === capAuto && r.caption !== capAuto) {
       capAuto = caption = r.caption;        // a hidden part leaves the caption (and its sources) with it
       const cap = form.querySelector('[data-cap]');
@@ -404,7 +545,8 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
     const now = (r.describe && r.describe.now) || {};
     const d = now.width_mm ? now : (r.describe || {});
     const notes = (now.notes || []).join(' ');
-    stateEl.textContent = [d.width_mm ? L(`${d.width_mm} mm breit · Höhe ${Math.round(d.width_mm * d.aspect)} mm`, `${d.width_mm} mm wide · height ${Math.round(d.width_mm * d.aspect)} mm`) : '', cropMode ? L('Ränder oder einen neuen Rahmen zum Zuschneiden ziehen', 'drag the edges or a new box to crop') : canStyle ? L('Rahmen im Diagramm zum Zoomen ziehen, Element zum Auswählen anklicken', 'drag a box on the plot to zoom, click an element to select it') : '', notes].filter(Boolean).join(' · ');
+    const tall = Math.round(d.width_mm * (now.image_aspect || d.aspect)); // the image, with a legend below the plot
+    stateEl.textContent = [d.width_mm ? L(`${d.width_mm} mm breit · Höhe ${tall} mm`, `${d.width_mm} mm wide · height ${tall} mm`) : '', cropMode ? L('Ränder oder einen neuen Rahmen zum Zuschneiden ziehen', 'drag the edges or a new box to crop') : pickPoints ? PICK_HINT : canStyle ? L('Rahmen im Diagramm zum Zoomen ziehen, Element zum Auswählen anklicken', 'drag a box on the plot to zoom, click an element to select it') : '', notes].filter(Boolean).join(' · ');
   }
   const schedule = () => {
     liveApply();
@@ -513,13 +655,74 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   }
   /** The parts the module says the figure shows (envelope, reference curve, field …): switching one off hides its
    *  elements and drops its words and sources from the caption and its sentences from the methods text. */
-  function partsBlock() {
-    const rows = partRows(it, st, describe);
-    if (!rows.length) return '';
-    const on = rows.filter((r) => r.shown).length;
-    return `<details data-sec="parts"><summary>${L('Was die Abbildung zeigt', 'What the figure shows')} <span class="hint">${on} ${L('von', 'of')} ${rows.length}</span></summary>
-      <div class="cus-parts">${rows.map((r) => `<label class="imp-step ${r.shown ? 'on' : ''}" title="${esc(r.cites.length ? `${L('Zitiert', 'Cites')} ${r.cites.join(', ')}` : L('Keine eigenen Quellen', 'No own sources'))}"><input type="checkbox" data-part="${esc(r.id)}" ${r.shown ? 'checked' : ''}><span>${esc(r.label)}</span>${r.cites.length ? `<i class="hint">${r.cites.length} ${L(r.cites.length === 1 ? 'Quelle' : 'Quellen', r.cites.length === 1 ? 'source' : 'sources')}</i>` : ''}</label>`).join('')}</div>
-      <div class="hint">${L('Aus: der Teil wird nicht gezeichnet, die Legende nennt ihn nicht mehr, und seine Quellen und Methodensätze verlassen den Bericht.', 'Off: the part is not drawn, the caption no longer names it, and its sources and methods sentences leave the report.')}</div></details>`;
+  const compose = () => (describe && describe.compose) || { parts: it.parts || [], options: [], presets: [], others: [] };
+  /** Grouped checkboxes of a figure. `attr`: data-part (this figure) or data-bpart (the second figure). */
+  function partList(parts, chosen, attr) {
+    const groups = contentGroups(parts, chosen);
+    const row = (r) => `<label class="imp-step cus-part${r.on ? ' on' : ''}${r.child ? ' child' : ''}"${r.hint ? ` title="${esc(r.hint)}"` : ''}><input type="checkbox" ${attr}="${esc(r.id)}" ${r.on ? 'checked' : ''}><span>${esc(r.label)}</span></label>`;
+    if (groups.length === 1 && !groups[0].name) return `<div class="cus-parts">${groups[0].rows.map(row).join('')}</div>`;
+    return groups.map((g) => {
+      const sec = `cg-${attr}-${g.name}`;
+      return `<details class="cus-cgrp" data-sec="${esc(sec)}" ${g.on && !closedSecs.has(sec) ? 'open' : ''}><summary>${esc(g.name)} <span class="hint">${g.on}/${g.total}</span></summary><div class="cus-parts">${g.rows.map(row).join('')}</div></details>`;
+    }).join('');
+  }
+  /** Which points are in a fit: one chip per point, or a click on the point in the preview. Unfolds when one is out. */
+  function pointsBlock(o, now, panel) {
+    const out = pointsOut(o, now);
+    const sec = `pts-${panel}-${o.id}`;
+    const chips = o.choices.map(([v, l]) => `<button type="button" class="cus-chip${out.includes(v) ? '' : ' on'}" data-point="${esc(v)}" data-popt="${esc(o.id)}" data-panel="${panel}" aria-pressed="${out.includes(v) ? 'false' : 'true'}">${esc(l)}</button>`).join('');
+    return `<details class="cus-cgrp" data-sec="${esc(sec)}" ${out.length && !closedSecs.has(sec) ? 'open' : ''}><summary>${esc(o.label)} <span class="hint">${o.choices.length - out.length} ${L('von', 'of')} ${o.choices.length}</span></summary>
+      <div class="cus-presets"><button type="button" class="cus-chip${pickPoints ? ' on' : ''}" data-pick aria-pressed="${pickPoints}">${L('In der Vorschau anklicken', 'Click on the preview')}</button>${out.length ? `<button type="button" class="cus-chip" data-pall="${esc(o.id)}" data-panel="${panel}">${L('Alle aufnehmen', 'Include all')}</button>` : ''}</div>
+      <div class="cus-presets">${chips}</div>${o.hint ? `<div class="hint">${esc(o.hint)}</div>` : ''}</details>`;
+  }
+  const optionRows = (options, now, attr, parts, shown) => (options || []).map((o) => {
+    if (o.kind === 'points') {
+      const need = o.needs && (parts || []).find((p) => p.id === o.needs);   // without the fit line there is nothing to change
+      return need && !partOn(need, shown) ? '' : pointsBlock(o, now, attr === 'data-bopt' ? 1 : 0);
+    }
+    return `<label class="cus-optrow" ${o.note ? `title="${esc(o.note)}"` : ''}>${esc(o.label)} <select class="input sm" ${attr}="${esc(o.id)}" ${o.note ? 'disabled' : ''}>${opt(o.choices, now[o.id] ?? o.default)}</select></label>${o.note ? `<div class="hint">${esc(o.note)}</div>` : ''}`;
+  }).join('');
+  /** What the figure shows: quick sets, the module's options and one checkbox per thing it can draw. */
+  function contentBlock() {
+    const c = compose();
+    if (!(c.parts || []).length && !(c.options || []).length) return '';
+    const groups = contentGroups(c.parts, st.parts);
+    const on = groups.reduce((n, g) => n + g.on, 0);
+    const total = (c.parts || []).length;
+    const presets = (c.presets || []).length ? `<div class="cus-presets">${c.presets.map((p) => `<button type="button" class="cus-chip${presetActive(st.parts, c.parts, p) ? ' on' : ''}" data-preset="${esc(p.id)}">${esc(p.label)}</button>`).join('')}</div>` : '';
+    return `<details class="cus-content" data-sec="content" ${closedSecs.has('content') ? '' : 'open'}><summary>${L('Was die Abbildung zeigt', 'What the figure shows')} ${total ? `<span class="hint">${on} ${L('von', 'of')} ${total}</span>` : ''}</summary>
+      ${presets}${optionRows(c.options, st.options, 'data-opt', c.parts, st.parts)}${partList(c.parts, st.parts, 'data-part')}
+      <div class="hint">${L('Was aus ist, wird nicht gezeichnet; Legende, Quellen und Methodensätze folgen der Auswahl.', 'What is off is not drawn; caption, sources and methods sentences follow the choice.')}</div></details>`;
+  }
+  /** A second figure of this result beside or below the first, with its own choices. */
+  function secondBlock() {
+    const others = compose().others || [];
+    if (!others.length) return '';
+    const cb = st.combine || {};
+    const o = others.find((x) => x.id === cb.figure);
+    const list = [['', L('keines', 'none')], ...others.map((x) => [x.id, plain(x.name)])];
+    const more = o ? `<div class="cus-grid">
+        <label>${L('Anordnung', 'Layout')} <select class="input sm" data-cb="layout">${opt([['side', L('nebeneinander', 'side by side')], ['stack', L('übereinander', 'stacked')]], cb.layout || 'side')}</select></label>
+        <label>${L('Grösse des zweiten', 'Size of the second')} <input type="range" min="0.5" max="2" step="0.1" data-cb="ratio" value="${esc(cb.ratio ?? 1)}"></label>
+        <label class="cus-check"><input type="checkbox" data-cb="letters" ${cb.letters === false ? '' : 'checked'}> ${L('(a) und (b)', '(a) and (b)')}</label></div>
+        ${optionRows(o.options, cb.options || {}, 'data-bopt', o.parts, cb.parts || {})}${partList(o.parts, cb.parts || {}, 'data-bpart')}` : '';
+    return `<details data-sec="second" ${o ? 'open' : ''}><summary>${L('Zweites Diagramm', 'Second plot')} ${o ? `<span class="hint">${esc(plain(o.name).slice(0, 34))}</span>` : ''}</summary>
+      <label>${L('Daneben zeigen', 'Show alongside')} <select class="input sm" data-cb="figure">${opt(list, cb.figure || '')}</select></label>${more}</details>`;
+  }
+  function legendBlock() {
+    const dragged = Object.values(st.legend.at || {});
+    const allBelow = dragged.length > 0 && dragged.every((v) => v === 'below') && dragged.length >= Object.keys(nowLegends).length;
+    const moved = dragged.length > 0 && !allBelow;
+    const where = moved ? '' : allBelow ? 'below' : st.legend.loc || '';
+    return `<details data-sec="legend"><summary>${L('Legende und Beschriftungen', 'Legend and labels')}</summary>
+      <div class="cus-grid">
+        <label>${L('Legende', 'Legend')} <select class="input sm" data-lg="show">${opt([['', L('wie gezeichnet', 'as drawn')], ['1', L('anzeigen', 'show')], ['0', L('ausblenden', 'hide')]], st.legend.show === undefined ? '' : st.legend.show ? '1' : '0')}</select></label>
+        <label>${L('Position', 'Position')} <select class="input sm" data-lg="loc">${opt([['', moved ? L('verschoben', 'moved') : L('wie gezeichnet', 'as drawn')], ...LOCS.map((l) => [l, L(LOC_DE[l] || l, LOC_EN[l] || l)])], where)}</select></label>
+        <label>${L('Spalten', 'Columns')} <select class="input sm" data-lg="ncol">${opt([['', where === 'below' ? L('so viele, wie passen', 'as many as fit') : L('wie gezeichnet', 'as drawn')], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], st.legend.ncol || '')}</select></label>
+        <label class="cus-check"><input type="checkbox" data-lg="frame" ${st.legend.frame ? 'checked' : ''}> ${L('Rahmen', 'frame')}</label></div>
+      <div class="hint">${L('Zieh die Legende in der Vorschau an jede Stelle. Unter die x-Achse gezogen rastet sie dort ein, und das Bild wächst mit. Ein Doppelklick setzt sie zurück.', 'Drag the legend anywhere on the preview. Dropped under the x axis it snaps there and the image grows with it. A double click puts it back.')}</div>
+      <button class="btn sm ghost" data-act="legreset" ${dragged.length ? '' : 'hidden'}>${L('Legende zurücksetzen', 'Reset legend')}</button>
+      <label class="cus-check"><input type="checkbox" data-spread ${(st.spread ?? !!compose().spread) ? 'checked' : ''}> ${L('Überlappende Nummern entzerren', 'Spread overlapping numbers')}</label></details>`;
   }
   function elementRows() {
     const els = (describe && describe.elements) || [];
@@ -581,13 +784,14 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
 
   function render() {
     const open = new Set([...form.querySelectorAll('details[open]')].map((d) => d.dataset.sec));
-    const capRow = kind === 'text' ? '' : `<label class="cus-cap">${L('Legende', 'Caption')} <span class="hint">${L('LaTeX; <code>\\cite{…}</code> für die Quellen beibehalten', 'LaTeX; keep <code>\\cite{…}</code> for the sources')}</span>
+    const capRow = kind === 'text' || local ? '' : `<label class="cus-cap">${L('Legende', 'Caption')} <span class="hint">${L('LaTeX; <code>\\cite{…}</code> für die Quellen beibehalten', 'LaTeX; keep <code>\\cite{…}</code> for the sources')}</span>
       <textarea class="input" rows="3" data-cap>${esc(caption)}</textarea></label>`;
     let parts = '';
+    let first = '';     // what the figure shows comes before its wording and layout
     if (kind === 'figure') {
+      if (canStyle) first = `${contentBlock()}${secondBlock()}${legendBlock()}`;
       parts = canStyle ? `
         <label>${L('Zeitschrift oder Layout', 'Journal or layout')} <select class="input sm" data-st="preset">${opt(PRESETS, st.preset)}</select></label>
-        ${partsBlock()}
         <details data-sec="size"><summary>${L('Grösse und Schrift', 'Size and font')}</summary><div class="cus-grid">
           <label>${L('Breite (mm)', 'Width (mm)')} <input class="input sm num" data-st="width_mm" value="${esc(st.width_mm)}" placeholder="${describe ? describe.width_mm : ''}"></label>
           <label>${L('Höhe/Breite', 'Height/width')} <input class="input sm num" data-st="aspect" value="${esc(st.aspect)}" placeholder="${describe ? describe.aspect : ''}"></label>
@@ -603,19 +807,16 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
         <details data-sec="find"><summary>${L('Suchen und Ersetzen in Beschriftungen', 'Find and replace in labels')}</summary>${findRows()}</details>
         <details data-sec="colour"><summary>${L('Rahmenfarben', 'Frame colours')}</summary><div class="cus-fcols">${colorRows()}</div>
           <button class="btn sm ghost" data-act="nocolors" ${Object.keys(st.colors).length ? '' : 'disabled'}>${L('Modulfarben', 'Module colours')}</button></details>
-        <details data-sec="axes"><summary>${L('Achsen, Zoom, Legende und Titel', 'Axes, zoom, legend and title')}</summary>
+        <details data-sec="axes"><summary>${L('Achsen, Zoom und Titel', 'Axes, zoom and title')}</summary>
           <div class="hint">${L('Ziehe einen Rahmen auf der Vorschau, um nur diesen Bereich zu zeigen; die Grenzen unten ändern sich mit.', 'Drag a box on the preview to show only that area; the limits below change with it.')}</div>
           <button class="btn sm ghost" data-act="unzoom">${L('Zoom zurücksetzen', 'Reset zoom')}</button>
           <div class="cus-axes">${axesRows()}</div>
           <div class="cus-grid">
-            <label>${L('Legende', 'Legend')} <select class="input sm" data-lg="show">${opt([['', L('wie gezeichnet', 'as drawn')], ['1', L('anzeigen', 'show')], ['0', L('ausblenden', 'hide')]], st.legend.show === undefined ? '' : st.legend.show ? '1' : '0')}</select></label>
-            <label>${L('Position', 'Position')} <select class="input sm" data-lg="loc">${opt([['', L('wie gezeichnet', 'as drawn')], ...LOCS.map((l) => [l, L(LOC_DE[l] || l, l)])], st.legend.loc || '')}</select></label>
-            <label><input type="checkbox" data-lg="frame" ${st.legend.frame ? 'checked' : ''}> ${L('Rahmen', 'frame')}</label>
             <label>${L('Titel', 'Title')} <input class="input sm" data-st="title" value="${esc(st.title)}" placeholder="${esc(describe ? plain(describe.title) : '')}" ${st.noTitle ? 'disabled' : ''}></label>
             <label><input type="checkbox" data-st="noTitle" ${st.noTitle ? 'checked' : ''}> ${L('kein Titel', 'no title')}</label></div></details>
         <details data-sec="crop"><summary>${L('Zuschneiden', 'Crop')}</summary>${cropRows()}</details>`
         : `<div class="hint">${L('Dieses Ergebnis hat keine gespeicherte Messung, daher kann das Modul die Abbildung nicht neu zeichnen. Legende und Platzierung kannst du weiterhin ändern.', 'This result has no stored measurement, so the module cannot redraw the figure. You can still change the caption and the placement.')}</div>`;
-      parts += `<details data-sec="place"><summary>${L('Platzierung im Dokument', 'Place in the document')}</summary>${placeRows()}</details>`;
+      if (!local) parts += `<details data-sec="place"><summary>${L('Platzierung im Dokument', 'Place in the document')}</summary>${placeRows()}</details>`;
     } else if (kind === 'table') {
       parts = `<div class="cus-cols"><div class="hint">${L('Beizubehaltende Spalten', 'Columns to keep')}</div><div class="cus-collist">${icon('loader')}</div></div>
         <label>${L('Dezimalstellen einfacher Zahlen', 'Decimals of plain numbers')} <input class="input sm num" data-digits value="${esc(table.digits)}" placeholder="${esc(L('wie berechnet', 'as computed'))}"></label>`;
@@ -623,10 +824,10 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       parts = `<label class="cus-text">${L('Text', 'Text')} <span class="hint">${L('LaTeX; diese Variante behält deine Formulierung, wenn das Original aktualisiert wird', 'LaTeX; this variant keeps your wording when the original is refreshed')}</span>
         <textarea class="input mono" rows="16" data-text>${esc(text ?? '')}</textarea></label>`;
     }
-    form.innerHTML = `${capRow}${parts}
+    form.innerHTML = `${first}${capRow}${parts}${local ? '' : `
       <fieldset class="cus-mode"><legend>${L('Variante behalten', 'Keep the variant')}</legend>
         <label title="${esc(L('Aktualisieren des Originals zeichnet diese Variante mit den neuen Daten neu', 'Refresh of the original redraws this variant with the new data'))}"><input type="radio" name="cus-mode" value="live" ${mode === 'live' ? 'checked' : ''}> ${L('live: folgt dem Original', 'live: follows the original')}</label>
-        <label title="${esc(L('Eingefroren wie jetzt; aktualisiere sie einzeln, wenn du möchtest', 'Frozen as it is now; refresh it on its own when you want'))}"><input type="radio" name="cus-mode" value="snapshot" ${mode === 'snapshot' ? 'checked' : ''}> ${L('Momentaufnahme: bleibt wie sie ist', 'snapshot: stays as it is')}</label></fieldset>`;
+        <label title="${esc(L('Eingefroren wie jetzt; aktualisiere sie einzeln, wenn du möchtest', 'Frozen as it is now; refresh it on its own when you want'))}"><input type="radio" name="cus-mode" value="snapshot" ${mode === 'snapshot' ? 'checked' : ''}> ${L('Momentaufnahme: bleibt wie sie ist', 'snapshot: stays as it is')}</label></fieldset>`}`;
     form.querySelectorAll('details').forEach((d) => { if (open.has(d.dataset.sec)) d.open = true; });
     wire();
   }
@@ -634,11 +835,86 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   function wire() {
     const cap = form.querySelector('[data-cap]');
     if (cap) cap.oninput = () => (caption = cap.value);
-    form.querySelectorAll('[data-part]').forEach((el) => (el.onchange = () => {
-      setPart(st, describe, el.dataset.part, el.checked);
+    const redo = () => {
       render();
       schedule();
+    };
+    const c = compose();
+    form.querySelectorAll('details.cus-cgrp, details.cus-content').forEach((d) => {
+      d.ontoggle = () => (d.open ? closedSecs.delete(d.dataset.sec) : closedSecs.add(d.dataset.sec));
+    });
+    form.querySelectorAll('[data-part]').forEach((el) => (el.onchange = () => {
+      setPart(st, describe, el.dataset.part, el.checked, (c.parts || []).find((p) => p.id === el.dataset.part));
+      redo();
     }));
+    form.querySelectorAll('[data-preset]').forEach((el) => (el.onclick = () => {
+      const p = c.presets.find((x) => x.id === el.dataset.preset);
+      for (const part of c.parts) if (p.on.includes(part.id)) setPart(st, describe, part.id, true, part);
+      applyPreset(st.parts, c.parts, p);
+      for (const [k, v] of Object.entries(p.options || {})) st.options[k] = v;
+      redo();
+    }));
+    const setOption = (store, list, id, value, axis) => {
+      const o = (list || []).find((x) => x.id === id);
+      rescaleRange(axis, o, store[id] ?? (o && o.default), value);
+      if (o && value === o.default) delete store[id];
+      else store[id] = value;
+      if (o && o.remember) savedPref(`option.${id}`, value);
+    };
+    form.querySelectorAll('[data-opt]').forEach((el) => (el.onchange = () => {
+      setOption(st.options, c.options, el.dataset.opt, el.value, st.axes[0]);
+      redo();
+    }));
+    form.querySelectorAll('[data-point]').forEach((el) => (el.onclick = () => togglePoint(+el.dataset.panel, el.dataset.popt, el.dataset.point)));
+    form.querySelectorAll('[data-pall]').forEach((el) => (el.onclick = () => {
+      const panel = +el.dataset.panel;
+      setPoints(pointOption(panel, el.dataset.pall), pointStore(panel), []);
+      if (!pointsOut(pointOption(panel, el.dataset.pall), pointStore(panel)).length) {
+        const twin = pointOption(panel ? 0 : 1, el.dataset.pall);
+        if (twin && twin.of && twin.of === pointOption(panel, el.dataset.pall).of) setPoints(twin, pointStore(panel ? 0 : 1), []);
+      }
+      redo();
+      drawPicks();
+    }));
+    form.querySelectorAll('[data-pick]').forEach((el) => (el.onclick = () => {
+      pickPoints = !pickPoints;
+      if (pickPoints && !nowPoints.length) toast(L('In dieser Ansicht sind keine Punkte zu sehen.', 'This view shows no points.'), 'info', 3000);
+      if (pickPoints && cropMode) cropMode = false;
+      stateEl.textContent = pickPoints ? PICK_HINT : '';
+      render();
+      drawPicks();
+    }));
+    const second = secondFigure;
+    form.querySelectorAll('[data-cb]').forEach((el) => (el.onchange = () => {
+      const k = el.dataset.cb;
+      if (k === 'figure') {
+        st.combine = el.value ? { figure: el.value, layout: (st.combine && st.combine.layout) || 'side', parts: {}, options: {} } : null;
+        if (st.combine) {
+          applyRemembered((second() || {}).options, st.combine.options, (id) => savedPref(`option.${id}`));
+          for (const o of (second() || {}).options || []) {   // the same measurement starts with the same points left out
+            const first = o.kind === 'points' && pointOption(0, o.id);
+            if (first && first.of && first.of === o.of) setPoints(o, st.combine.options, pointsOut(first, st.options));
+          }
+        }
+      } else if (k === 'letters') st.combine.letters = el.checked;
+      else if (k === 'ratio') st.combine.ratio = +el.value;
+      else st.combine[k] = el.value;
+      redo();
+    }));
+    form.querySelectorAll('[data-bopt]').forEach((el) => (el.onchange = () => {
+      setOption((st.combine.options ||= {}), (second() || {}).options, el.dataset.bopt, el.value, st.axes[1]);
+      redo();
+    }));
+    form.querySelectorAll('[data-bpart]').forEach((el) => (el.onchange = () => {
+      const def = ((second() || {}).parts || []).find((p) => p.id === el.dataset.bpart) || { id: el.dataset.bpart };
+      choosePart((st.combine.parts ||= {}), def, el.checked);
+      redo();
+    }));
+    const spreadEl = form.querySelector('[data-spread]');
+    if (spreadEl) spreadEl.onchange = () => {
+      st.spread = spreadEl.checked;
+      schedule();
+    };
     form.querySelectorAll('[name=cus-mode]').forEach((r) => (r.onchange = () => (mode = r.value)));
     form.querySelectorAll('[data-st]').forEach((el) => {
       el.onchange = el.oninput = () => {
@@ -653,7 +929,11 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
         const k = el.dataset.lg;
         if (k === 'frame') st.legend.frame = el.checked;
         else if (el.value === '') delete st.legend[k];
-        else st.legend[k] = k === 'show' ? el.value === '1' : el.value;
+        else st.legend[k] = k === 'show' ? el.value === '1' : k === 'ncol' ? +el.value : el.value;
+        if (k === 'loc') {                  // a chosen position replaces a dragged one
+          delete st.legend.at;
+          render();
+        }
         schedule();
       };
     });
@@ -829,6 +1109,11 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
       render();
       schedule();
     });
+    act('legreset', () => {
+      delete st.legend.at;
+      delete st.legend.loc;
+      redo();
+    });
     act('nocolors', () => {
       st.colors = {};
       render();
@@ -889,9 +1174,9 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   if (kind === 'text') pv.innerHTML = `<div class="hint">${L('Bearbeite den Text rechts. Der Originaltext bleibt in seinem Ergebnis.', 'Edit the text on the right. The original text stays in its result.')}</div>`;
   if (kind === 'figure') {
     // first the figure as the module draws it (element keys, axes), then with the stored style if any
-    pv.innerHTML = `<img alt="" src="${esc(fileUrl(projectId, `lab/${slug}/${(isFork ? (man.items.find((i) => i.id === itemId) || it) : it).preview || it.file}`))}&v=${encodeURIComponent(man.updated)}">`;
+    pv.innerHTML = `<img alt="" src="${esc(local ? local.image(itemId) : `${fileUrl(projectId, `lab/${slug}/${(isFork ? (man.items.find((i) => i.id === itemId && i.kind === kind) || it) : it).preview || it.file}`)}&v=${encodeURIComponent(man.updated)}`)}">`;
     if (canStyle) stateEl.innerHTML = `${icon('loader')} ${L('Abbildung wird gelesen…', 'Reading the figure…')}`;
-    if (canStyle) api('POST', `${base}/${origSlug}/preview`, { item: itemId, style: {} })
+    if (canStyle) (local ? local.preview(itemId, {}) : api('POST', `${base}/${origSlug}/preview`, { item: itemId, style: {} }))
       .then((r) => {
         describe = r.describe;
         render();
@@ -906,7 +1191,11 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   }
 
   async function save(asNew) {
-    const payload = { item: itemId, mode };
+    if (local) {
+      await local.save(itemId, buildSpec(st));
+      return { item: itemId };
+    }
+    const payload = { item: itemId, kind, mode };
     if (kind !== 'text' && (caption !== capAuto || !canStyle)) payload.caption = caption;
     if (kind === 'figure' && canStyle) payload.style = buildSpec(st);
     if (kind === 'figure') payload.place = cleanPlace(place);
@@ -922,7 +1211,7 @@ export async function openCustomise({ projectId, slug, item, reloadFromDisk }) {
   let result = null;
   const buttons = [{ label: L('Abbrechen', 'Cancel'), value: null }];
   if (isFork) buttons.push({ label: L('Als neue Variante speichern', 'Save as new variant'), value: 'new' });
-  buttons.push({ label: isFork ? L('Änderungen speichern', 'Save changes') : L('Als Variante speichern', 'Save as variant'), value: 'save', cls: 'primary' });
+  buttons.push({ label: local ? L('Übernehmen', 'Apply') : isFork ? L('Änderungen speichern', 'Save changes') : L('Als Variante speichern', 'Save as variant'), value: 'save', cls: 'primary' });
   await modal({
     title: `${kind === 'figure' ? L('Abbildung anpassen', 'Customise figure') : kind === 'table' ? L('Tabelle anpassen', 'Customise table') : L('Text anpassen', 'Customise text')}: ${plain(it.caption || it.title || it.id).slice(0, 60)}`,
     body,

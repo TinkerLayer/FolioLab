@@ -7,17 +7,20 @@ Die Quelle ist der Arbeitsstand selbst; "Aktualisieren" rechnet alles neu.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from fractions import Fraction
 
 import labcite
+import labcompose
 import labmsg
 import labstyle
 from labbundle import Bundle, booktabs, slugify, tex_escape
 from labcalc import chem as C
 
 from . import analysis as AN
+from . import catalogue as CT
 from .refs import REFS
 
 
@@ -263,6 +266,14 @@ def _with_u(M: float, u: float, lang: str) -> tuple[str, str]:
     return f"{mv.replace(',', '{,}')} \\pm {uv.replace(',', '{,}')}", f"{mv} ± {uv}"
 
 
+class _Used(set):
+    """Vergebene Wert-Schlüssel; merkt sich je Basis die Schlüssel und Ergebnisse für den Wertekatalog (catalogue.py)."""
+
+    def __init__(self):
+        super().__init__()
+        self.by_base, self.kept = {}, {}
+
+
 def _key(s: str, used: set) -> str:
     k = slugify(s, 30)
     base, i = k, 2
@@ -270,6 +281,8 @@ def _key(s: str, used: set) -> str:
         k = f"{base}-{i}"
         i += 1
     used.add(k)
+    if isinstance(used, _Used):
+        used.by_base.setdefault(s, []).append(k)
     return k
 
 
@@ -329,6 +342,219 @@ def _case_tex(dH: float, dS: float, lang: str) -> str:
 
 
 _part = labstyle.mark      # marks artists as one part of the figure (the shared helper also handles nested lists)
+
+
+# ----------------------------------------------------------------------------- Abbildungen zum Zusammenstellen
+# Was jede Abbildung zeigen kann (docs/MODULES.md, "Composed figures"). Vorhandene Elemente werden immer gezeichnet und
+# bleiben in ihrer Reihenfolge; neue Ebenen kommen nur dazu, solange sie gewählt sind, und stehen zuletzt.
+CF = {
+    "de": {
+        "g_curves": "Kurven", "g_keys": "Kennzahlen in der Legende", "g_marks": "Marken und Linien",
+        "g_eq": "Äquivalenzpunkte", "g_ind": "Indikator", "g_nuc": "Nuklide", "g_sp": "Spezies", "g_fit": "Anpassung",
+        "g_ord": "Andere Reaktionsordnungen",
+        "l_dH": "Reaktionsenthalpie", "k_dH": "$\\Delta_\\mathrm{r}H^\\circ$ = {v} kJ/mol",
+        "l_dS": "Reaktionsentropie", "k_dS": "$\\Delta_\\mathrm{r}S^\\circ$ = {v} J/(mol·K)",
+        "l_dG": "Freie Reaktionsenthalpie bei 298 K", "k_dG": "$\\Delta_\\mathrm{r}G^\\circ$ = {v} kJ/mol",
+        "l_lgK": "lg K bei 298 K", "k_lgK": "lg $K$ = {v}",
+        "l_Ts": "Temperatur T*", "k_Ts": "$T^*$ = {v} K",
+        "l_dGT": "ΔrG bei der gewählten Temperatur", "k_dGT": "$\\Delta_\\mathrm{r}G$({T} K) = {v} kJ/mol",
+        "l_teq": "Nullstelle im Cp-Modell", "k_teq": "$\\Delta_\\mathrm{r}G = 0$ bei {v} K",
+        "h_teq": "Temperatur, bei der ΔrG mit Cp(T) null wird",
+        "n_teq": "Gepunktet: $\\Delta_\\mathrm{r}G(T) = 0$ im $C_p$-Modell.",
+        "l_eqv": "Werte an den Punkten", "h_eqv": "V und pH neben jedem Äquivalenzpunkt",
+        "l_Veq": "Äquivalenzvolumen und pH", "k_Veq": "$V_\\mathrm{eq}${k} = {V} mL (pH {pH})",
+        "l_ind": "Umschlagbereich", "h_ind": "Der am besten geeignete Indikator je Äquivalenzpunkt",
+        "k_ind": "{name}: pH {lo}–{hi}", "l_err": "Titrierfehler", "k_err": "Titrierfehler {name}: {v} %",
+        "n_ind": "Farbig hinterlegt: Umschlagbereich des am besten geeigneten Indikators.", "p_ind": "Indikatorwahl",
+        "l_t12": "Halbwertszeiten als Linien", "n_t12": "Senkrecht gestrichelt: Halbwertszeiten in der Farbe des Nuklids.",
+        "l_kt": "Halbwertszeiten", "k_t12": "$T_{1/2}$({n}) = {v}",
+        "l_gg": "Art des Gleichgewichts", "k_gg": "{txt}, $T_{1/2}$-Verhältnis {r}",
+        "l_pka": "pKa des Liganden als Linien", "k_pka": "p$K_\\mathrm{a}$ = {v}",
+        "n_pka": "Gepunktet: p$K_\\mathrm{a}$-Werte des Liganden.",
+        "l_beta": "Stabilitätskonstanten lg β", "k_beta": "lg $\\beta_{n}$ = {v}",
+        "l_mhl": "lg K von MHL", "k_mhl": "lg $K$(MHL) = {v}",
+        "l_conc": "Konzentrationen", "k_cM": "$c_\\mathrm{M}$ = {v} mol/L", "k_cL": "$c_\\mathrm{L}$ = {v} mol/L",
+        "l_res": "Rest der Massenbilanz", "k_res": "Grösster Massenbilanz-Rest: {v}",
+        "l_Ea": "Aktivierungsenergie", "k_Ea": "$E_\\mathrm{a}$ = ({v} ± {u}) kJ/mol",
+        "l_A": "Präexponentieller Faktor", "k_A": "$A$ = {v}{unit}",
+        "l_H": "Aktivierungsenthalpie", "k_H": "ΔH‡ = ({v} ± {u}) kJ/mol",
+        "l_S": "Aktivierungsentropie", "k_S": "ΔS‡ = ({v} ± {u}) J/(mol·K)",
+        "l_r2": "Bestimmtheitsmass R²", "k_r2": "R² = {v} (n = {n})", "k_r2l": "R² (linearisiert) = {v} (n = {n})",
+        "l_k": "Geschwindigkeitskonstante", "k_k": "$k$ = ({v} ± {u}){unit}",
+        "l_c0": "Anfangskonzentration", "k_c0": "$c_0$ = {v}",
+        "l_th": "Halbwertszeit", "k_th": "$t_{1/2}$ = {v}",
+        "l_rms": "Restabweichung", "k_rms": "Restabweichung in $c$: {v}",
+        "l_thm": "Halbwertszeit markieren", "c_thm": "markierter Halbwertszeit",
+        "n_thm": "Senkrecht gestrichelt: Halbwertszeit $t_{1/2}$.",
+        "l_ord": "Ordnung {o}", "h_ord": "Mit k und c₀ aus der Anpassung dieser Ordnung",
+        "c_ord": "gestricheltem Gesetz der Ordnung {o}", "k_ord": "Ordnung {o} (Restabw. {v})", "k_best": "Ordnung {o} (beste)",
+        "p_cmp": "Modellvergleich", "pn_rms": "Restabweichung je Ordnung",
+        "pc_rms": "Restabweichung in $c$ je Reaktionsordnung; die kleinste bestimmt die gewählte Ordnung.",
+        "ax_ord": "Reaktionsordnung", "ax_rms": "Restabweichung in $c$",
+        "l_tbm": "Maximum von B als Linie", "n_tbm": "Senkrecht gepunktet: Zeitpunkt des Maximums von B.",
+        "l_tb": "Zeit des Maximums von B", "k_tb": "$t(\\mathrm{B}_\\mathrm{max})$ = {v}",
+        "l_par": "Parameter", "l_K": "Gleichgewichtskonstante K", "k_K": "$K$ = {v}",
+        "l_dev": "RK4-Kontrolle", "k_dev": "RK4-Kontrolle: grösste Abweichung {v}",
+    },
+    "en": {
+        "g_curves": "Curves", "g_keys": "Key figures in the legend", "g_marks": "Marks and lines",
+        "g_eq": "Equivalence points", "g_ind": "Indicator", "g_nuc": "Nuclides", "g_sp": "Species", "g_fit": "Fit",
+        "g_ord": "Other reaction orders",
+        "l_dH": "Enthalpy of reaction", "k_dH": "$\\Delta_\\mathrm{r}H^\\circ$ = {v} kJ/mol",
+        "l_dS": "Entropy of reaction", "k_dS": "$\\Delta_\\mathrm{r}S^\\circ$ = {v} J/(mol·K)",
+        "l_dG": "Gibbs energy of reaction at 298 K", "k_dG": "$\\Delta_\\mathrm{r}G^\\circ$ = {v} kJ/mol",
+        "l_lgK": "lg K at 298 K", "k_lgK": "lg $K$ = {v}",
+        "l_Ts": "Temperature T*", "k_Ts": "$T^*$ = {v} K",
+        "l_dGT": "ΔrG at the chosen temperature", "k_dGT": "$\\Delta_\\mathrm{r}G$({T} K) = {v} kJ/mol",
+        "l_teq": "Zero in the Cp model", "k_teq": "$\\Delta_\\mathrm{r}G = 0$ at {v} K",
+        "h_teq": "Temperature at which ΔrG with Cp(T) becomes zero",
+        "n_teq": "Dotted: $\\Delta_\\mathrm{r}G(T) = 0$ in the $C_p$ model.",
+        "l_eqv": "Values at the points", "h_eqv": "V and pH next to each equivalence point",
+        "l_Veq": "Equivalence volume and pH", "k_Veq": "$V_\\mathrm{eq}${k} = {V} mL (pH {pH})",
+        "l_ind": "Transition range", "h_ind": "The best suited indicator for each equivalence point",
+        "k_ind": "{name}: pH {lo}–{hi}", "l_err": "Titration error", "k_err": "Titration error {name}: {v} %",
+        "n_ind": "Shaded: transition range of the best suited indicator.", "p_ind": "Choosing an indicator",
+        "l_t12": "Half-lives as lines", "n_t12": "Vertical dashed lines: half-lives in the colour of the nuclide.",
+        "l_kt": "Half-lives", "k_t12": "$T_{1/2}$({n}) = {v}",
+        "l_gg": "Type of equilibrium", "k_gg": "{txt}, $T_{1/2}$ ratio {r}",
+        "l_pka": "pKa of the ligand as lines", "k_pka": "p$K_\\mathrm{a}$ = {v}",
+        "n_pka": "Dotted: p$K_\\mathrm{a}$ values of the ligand.",
+        "l_beta": "Stability constants lg β", "k_beta": "lg $\\beta_{n}$ = {v}",
+        "l_mhl": "lg K of MHL", "k_mhl": "lg $K$(MHL) = {v}",
+        "l_conc": "Concentrations", "k_cM": "$c_\\mathrm{M}$ = {v} mol/L", "k_cL": "$c_\\mathrm{L}$ = {v} mol/L",
+        "l_res": "Mass-balance residual", "k_res": "Largest mass-balance residual: {v}",
+        "l_Ea": "Activation energy", "k_Ea": "$E_\\mathrm{a}$ = ({v} ± {u}) kJ/mol",
+        "l_A": "Pre-exponential factor", "k_A": "$A$ = {v}{unit}",
+        "l_H": "Enthalpy of activation", "k_H": "ΔH‡ = ({v} ± {u}) kJ/mol",
+        "l_S": "Entropy of activation", "k_S": "ΔS‡ = ({v} ± {u}) J/(mol·K)",
+        "l_r2": "Coefficient of determination R²", "k_r2": "R² = {v} (n = {n})", "k_r2l": "R² (linearised) = {v} (n = {n})",
+        "l_k": "Rate constant", "k_k": "$k$ = ({v} ± {u}){unit}",
+        "l_c0": "Initial concentration", "k_c0": "$c_0$ = {v}",
+        "l_th": "Half-life", "k_th": "$t_{1/2}$ = {v}",
+        "l_rms": "Residual", "k_rms": "Residual in $c$: {v}",
+        "l_thm": "Mark the half-life", "c_thm": "the marked half-life",
+        "n_thm": "Vertical dashed line: half-life $t_{1/2}$.",
+        "l_ord": "Order {o}", "h_ord": "With k and c₀ from the fit of this order",
+        "c_ord": "the dashed order-{o} law", "k_ord": "Order {o} (residual {v})", "k_best": "Order {o} (best)",
+        "p_cmp": "Model comparison", "pn_rms": "Residual per order",
+        "pc_rms": "Residual in $c$ per reaction order; the smallest decides the chosen order.",
+        "ax_ord": "Reaction order", "ax_rms": "Residual in $c$",
+        "l_tbm": "Maximum of B as a line", "n_tbm": "Vertical dotted line: time of the maximum of B.",
+        "l_tb": "Time of the maximum of B", "k_tb": "$t(\\mathrm{B}_\\mathrm{max})$ = {v}",
+        "l_par": "Parameters", "l_K": "Equilibrium constant K", "k_K": "$K$ = {v}",
+        "l_dev": "RK4 check", "k_dev": "RK4 check: largest deviation {v}",
+    },
+}
+_BANDS = ["#b45309", "#15803d", "#be123c", "#1d4ed8"]
+_SUP_OUT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+_SUB_OUT = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def _on(show, pid: str) -> bool:
+    """Eine Ebene, die erst auf Wunsch gezeichnet wird. Ohne Wahl (show=None) bleibt die Abbildung, wie sie war."""
+    return show is not None and pid in show
+
+
+def _num(s) -> str:
+    """Zahl für eine Legendenzeile, mit echtem Minuszeichen."""
+    return str(s).replace("-", "−")
+
+
+def _nv(v, digits: int, lang: str) -> str:
+    return _num(nplain(v, digits, lang))
+
+
+def _rows_legend(ax, **kw) -> None:
+    """Legende, sobald gewählte Zeilen dazukommen: mit halbdeckendem Grund, damit sie über den Kurven lesbar bleibt.
+    Viele Zeilen stehen unter den Achsen (nicht bei zwei Achsen übereinander: dort liegen die Residuen)."""
+    if len(ax.get_legend_handles_labels()[0]) > 6 and len(ax.figure.axes) == 1:
+        from matplotlib.transforms import ScaledTranslation
+        below = ax.transAxes + ScaledTranslation(0, -32 / 72, ax.figure.dpi_scale_trans)     # unter der Achsenbeschriftung
+        kw = {**kw, "loc": "upper center", "bbox_to_anchor": (0.5, 0), "bbox_transform": below, "ncol": 2}
+    ax.legend(fontsize=8, frameon=True, framealpha=0.88, edgecolor="none", **kw)
+
+
+def _key_parts(rows, group: str) -> list:
+    """Kennzahlen (id, Name, Legendentext) als Teile, die aus sind, bis man sie wählt; eine id kann mehrere Zeilen haben."""
+    out, seen = [], set()
+    for pid, label, _ in rows:
+        if pid not in seen:
+            seen.add(pid)
+            out.append({"id": pid, "label": label, "group": group, "off": True})
+    return out
+
+
+def _key_rows(ax, rows, show) -> bool:
+    """Die gewählten Kennzahlen als Zeilen der Legende, nach allem anderen gezeichnet. True, wenn eine dazukam."""
+    drawn = False
+    for pid, _, text in rows:
+        if _on(show, pid):
+            labstyle.layer(ax.plot([], [], " ", label=text), pid)
+            drawn = True
+    return drawn
+
+
+def _dgt_rows(F, lang, th, ct) -> list:
+    """Kennzahlen der Abbildung ΔrG(T): nur, was die Thermochemie berechnet hat."""
+    rows = [("k.dH", F["l_dH"], _fill(F["k_dH"], v=_num(_fxp(th["dH"], 2, lang)))),
+            ("k.dS", F["l_dS"], _fill(F["k_dS"], v=_num(_fxp(th["dS"], 2, lang))))]
+    if th.get("dG") is not None:
+        rows.append(("k.dG", F["l_dG"], _fill(F["k_dG"], v=_num(_fxp(th["dG"], 2, lang)))))
+    if th.get("lgK") is not None:
+        rows.append(("k.lgK", F["l_lgK"], _fill(F["k_lgK"], v=_num(_fxp(th["lgK"], 2, lang)))))
+    if th.get("T_star") is not None:
+        rows.append(("k.Ts", F["l_Ts"], _fill(F["k_Ts"], v=_num(_fxp(th["T_star"], 1, lang)))))
+    if th.get("approx_T"):
+        g = ct["dG_T"] if ct else th.get("dG_T")
+        if g is not None:
+            rows.append(("k.dGT", F["l_dGT"], _fill(F["k_dGT"], T=_fxp(th["T"], 1, lang), v=_num(_fxp(g, 2, lang)))))
+    return rows
+
+
+def _dgt_figure(L, F, lang, th, ct, rows, teq):
+    """Abbildung ΔrG(T) als Funktion (labcompose)."""
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        dH, dS = th["dH"], th["dS"]
+        xs = [p[0] for p in th["curve"]]
+        ys = [p[1] for p in th["curve"]]
+        fig, ax = plt.subplots(figsize=(6.0, 3.2))
+        cpc = th.get("curve_cp")
+        if cpc:
+            _part(ax.plot(xs, ys, color="#6d28d9", lw=1.4, ls="--", label=L["lg_c"]), "konstant")
+            _part(ax.plot([p[0] for p in cpc], [p[1] for p in cpc], color="#0e7490", lw=1.8, label=L["lg_cp"]), "cp")
+            ax.legend(fontsize=8, frameon=False)
+        else:
+            ax.plot(xs, ys, color="#6d28d9", lw=1.8)
+        ax.axhline(0, color="0.2", lw=0.8)
+        ax.plot([298.15], [dH - 298.15 * dS / 1000], "o", color="#6d28d9", ms=4)
+        ax.annotate("298 K", (298.15, dH - 298.15 * dS / 1000), textcoords="offset points", xytext=(5, 5), fontsize=8)
+        ts = th.get("T_star")
+        if ts and xs[0] <= ts <= xs[-1]:
+            ax.axvline(ts, color="#0e7490", ls="--", lw=1)
+            ax.annotate(f"T* = {_fxp(ts, 1, lang)} K", (ts, ax.get_ylim()[1]), textcoords="offset points",
+                        xytext=(4, -12), fontsize=8, color="#0e7490")
+        if th.get("approx_T") and xs[0] <= th["T"] <= xs[-1]:
+            ax.plot([th["T"]], [ct["dG_T"] if ct else th["dG_T"]], "s", color="#0e7490", ms=4)
+        ax.set_xlabel(L["ax_T"])
+        ax.set_ylabel(L["ax_G"])
+        ax.grid(alpha=0.3)
+        if lang == "de":
+            ax.ticklabel_format(useLocale=False)
+            from matplotlib.ticker import FuncFormatter
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",").replace("-", "−")))
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        extra = False
+        if teq is not None and _on(show, "teq"):
+            labstyle.layer(ax.axvline(teq, color="#b45309", ls=":", lw=1.2,
+                                      label=_fill(F["k_teq"], v=_fxp(teq, 1, lang))), "teq")
+            extra = True
+        if _key_rows(ax, rows, show) or extra:
+            _rows_legend(ax)
+        fig.tight_layout()
+        return fig
+    return draw
 
 
 def _thermo(b, L, lang, eqr, th, steps, tables, cite, vals):
@@ -453,46 +679,28 @@ def _thermo(b, L, lang, eqr, th, steps, tables, cite, vals):
         vals.append(("T-star", L["v_Ts"], _m(_fx(th["T_star"], 1, lang) + r"\,\mathrm{K}"), _fxp(th["T_star"], 1, lang) + " K"))
     # Abbildung ΔrG(T)
     if th.get("curve") and dH is not None and dS is not None:
-        labstyle.use_agg()
-        import matplotlib.pyplot as plt
-        xs = [p[0] for p in th["curve"]]
-        ys = [p[1] for p in th["curve"]]
-        fig, ax = plt.subplots(figsize=(6.0, 3.2))
+        F = CF["en" if lang == "en" else "de"]
         cpc = th.get("curve_cp")
         cmod = th.get("curve_cp_model")
-        if cpc:
-            _part(ax.plot(xs, ys, color="#6d28d9", lw=1.4, ls="--", label=L["lg_c"]), "konstant")
-            _part(ax.plot([p[0] for p in cpc], [p[1] for p in cpc], color="#0e7490", lw=1.8, label=L["lg_cp"]), "cp")
-            ax.legend(fontsize=8, frameon=False)
-        else:
-            ax.plot(xs, ys, color="#6d28d9", lw=1.8)
-        ax.axhline(0, color="0.2", lw=0.8)
-        ax.plot([298.15], [dH - 298.15 * dS / 1000], "o", color="#6d28d9", ms=4)
-        ax.annotate("298 K", (298.15, dH - 298.15 * dS / 1000), textcoords="offset points", xytext=(5, 5), fontsize=8)
-        ts = th.get("T_star")
-        if ts and xs[0] <= ts <= xs[-1]:
-            ax.axvline(ts, color="#0e7490", ls="--", lw=1)
-            ax.annotate(f"T* = {_fxp(ts, 1, lang)} K", (ts, ax.get_ylim()[1]), textcoords="offset points",
-                        xytext=(4, -12), fontsize=8, color="#0e7490")
-        if th.get("approx_T") and xs[0] <= th["T"] <= xs[-1]:
-            ax.plot([th["T"]], [ct["dG_T"] if ct else th["dG_T"]], "s", color="#0e7490", ms=4)
-        ax.set_xlabel(L["ax_T"])
-        ax.set_ylabel(L["ax_G"])
-        ax.grid(alpha=0.3)
-        if lang == "de":
-            ax.ticklabel_format(useLocale=False)
-            from matplotlib.ticker import FuncFormatter
-            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",").replace("-", "−")))
-            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
-        fig.tight_layout()
+        xs = [p[0] for p in th["curve"]]
+        teq = ct.get("T_eq") if ct and ct.get("model") in ("cp", "cp298") else None
+        if teq is not None and not xs[0] <= teq <= xs[-1]:
+            teq = None                                  # liegt nicht im gezeichneten Bereich
+        key_rows = _dgt_rows(F, lang, th, ct)
+        extra = [{"id": "teq", "label": F["l_teq"], "group": F["g_marks"], "off": True, "hint": F["h_teq"],
+                  "note": F["n_teq"]}] if teq is not None else []
+        extra += _key_parts(key_rows, F["g_keys"])
+        draw = _dgt_figure(L, F, lang, th, ct, key_rows, teq)
         if cpc and cmod in ("cp", "cp298"):             # die Cp-Kurve bringt ihre Quellen mit
             pk = ["burcat2018", "mcbride2002"] if cmod == "cp" else []
-            b.add_figure(fig, "dg-t", L["fig_cp"], cites=[cites_of(all_keys)] if all_keys else None, parts_lead=":",
-                         parts=[{"id": "cp", "label": L["lg_cp"], "caption": _fill(L["fig_cp_solid"], model=L["m_" + cmod]),
+            b.add_figure(draw, "dg-t", L["fig_cp"], cites=[cites_of(all_keys)] if all_keys else None, parts_lead=":",
+                         parts=[{"id": "cp", "label": L["lg_cp"], "group": F["g_curves"],
+                                 "caption": _fill(L["fig_cp_solid"], model=L["m_" + cmod]),
                                  "cites": [cites_of([k for k in pk if k not in all_keys])] if pk else []},
-                                {"id": "konstant", "label": L["lg_c"], "caption": L["fig_cp_dash"]}], steps=[])
+                                {"id": "konstant", "label": L["lg_c"], "group": F["g_curves"],
+                                 "caption": L["fig_cp_dash"]}, *extra], steps=[])
         else:
-            b.add_figure(fig, "dg-t", L["fig"], cites=[cites_of(all_keys)] if all_keys else None, steps=[])
+            b.add_figure(draw, "dg-t", L["fig"], cites=[cites_of(all_keys)] if all_keys else None, parts=extra, steps=[])
 
 
 # ----------------------------------------------------------------------------- Redox, pH, Titration (Phase 5)
@@ -782,6 +990,72 @@ def _indicator_text(L, lang, eqs) -> str:
     return " ".join(out) + (" " + L["ind_note"] + "." if out else "")
 
 
+def _titration_figure(L, F, lang, ti, eqs, bands, rows):
+    """Titrationskurve als Funktion (labcompose). bands: [(pH von, pH bis, Legendentext)] der Indikatoren."""
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(5.6, 3.4))
+        ax.plot([p[0] for p in ti["points"]], [p[1] for p in ti["points"]], color="#6d28d9", lw=1.8)
+        for e in eqs:
+            _part(ax.axvline(e["V"], color="#0e7490", ls="--", lw=1), "aequivalenz")
+            _part(ax.plot([e["V"]], [e["pH"]], "o", color="#0e7490", ms=4), "aequivalenz")
+        ax.set_ylim(0, 14)
+        ax.set_xlabel(_fill(L["ax_V"], t=tex_escape(ti.get("titrant") or "")))
+        ax.set_ylabel("pH")
+        ax.grid(alpha=0.3)
+        if lang == "de":
+            from matplotlib.ticker import FuncFormatter
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        extra = False
+        if _on(show, "indikator"):
+            for i, (lo, hi, text) in enumerate(bands):
+                labstyle.layer(ax.axhspan(lo, hi, color=_BANDS[i % len(_BANDS)], alpha=0.16, lw=0, label=text), "indikator")
+                extra = True
+        if _on(show, "aequivalenz.werte"):
+            for e in eqs:
+                labstyle.layer(ax.annotate(f"{_fxp(e['V'], 2, lang)} mL\npH {_fxp(e['pH'], 2, lang)}", (e["V"], e["pH"]),
+                                           textcoords="offset points", xytext=(6, -16), fontsize=7.5, color="#0e7490"),
+                               "aequivalenz.werte")
+        if _key_rows(ax, rows, show) or extra:
+            _rows_legend(ax)
+        fig.tight_layout()
+        return fig
+    return draw
+
+
+def _titration_parts(L, F, lang, ti, eqs, cite):
+    """Teile der Titrationskurve, Bänder der Indikatoren, Legendenzeilen und Voreinstellungen."""
+    if not eqs:
+        return [], [], [], []
+    many = len(eqs) > 1
+    rows = [("k.Veq", F["l_Veq"], _fill(F["k_Veq"], k=f" {k}" if many else "", V=_fxp(e["V"], 2, lang), pH=_fxp(e["pH"], 2, lang)))
+            for k, e in enumerate(eqs, 1)]
+    bands, err, seen = [], [], set()
+    for k, e in enumerate(eqs, 1):
+        good = [x for x in e.get("indicators") or [] if x["rating"] == "geeignet"]     # wie im Text zum Indikator
+        if not good:
+            continue
+        x = good[0]
+        name = x["name"] if lang == "de" else x["name_en"]
+        if (x["key"], x["low"], x["high"]) not in seen:
+            seen.add((x["key"], x["low"], x["high"]))
+            bands.append((x["low"], x["high"], _fill(F["k_ind"], name=name, lo=_fxp(x["low"], 1, lang), hi=_fxp(x["high"], 1, lang))))
+        err.append(("indikator.fehler", F["l_err"],
+                    _fill(F["k_err"], name=name + (f" ({k})" if many else ""), v=_num(_fxp(x["error_pct"], 2, lang)))))
+    parts = [{"id": "aequivalenz", "label": L["ti_eq_part"], "group": F["g_eq"], "caption": L["ti_eq_part"]},
+             {"id": "aequivalenz.werte", "label": F["l_eqv"], "group": F["g_eq"], "parent": "aequivalenz", "off": True,
+              "hint": F["h_eqv"]}]
+    presets = []
+    if bands:
+        parts += [{"id": "indikator", "label": F["l_ind"], "group": F["g_ind"], "off": True, "hint": F["h_ind"],
+                   "note": F["n_ind"], "cites": [] if "harris" in (ti.get("refs") or []) else [cite("harris")]},
+                  {"id": "indikator.fehler", "label": F["l_err"], "group": F["g_ind"], "parent": "indikator", "off": True}]
+        presets.append({"id": "indikator", "label": F["p_ind"],
+                        "on": ["aequivalenz", "aequivalenz.werte", "indikator", "indikator.fehler"]})
+    return parts + _key_parts(rows, F["g_keys"]), bands, rows + err, presets
+
+
 def _titration_section(b, L, lang, state, ti, cite, vals):
     st = state.get("titration") or {}
     eqs = ti.get("equivalence") or []
@@ -794,24 +1068,11 @@ def _titration_section(b, L, lang, state, ti, cite, vals):
     if ind_txt:
         parts.append(_cite_end(ind_txt, cite("harris")))
     b.add_text("titration", "\n\n".join(parts) + "\n", L["ti"], steps=[])
-    labstyle.use_agg()
-    import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(5.6, 3.4))
-    ax.plot([p[0] for p in ti["points"]], [p[1] for p in ti["points"]], color="#6d28d9", lw=1.8)
-    for e in eqs:
-        _part(ax.axvline(e["V"], color="#0e7490", ls="--", lw=1), "aequivalenz")
-        _part(ax.plot([e["V"]], [e["pH"]], "o", color="#0e7490", ms=4), "aequivalenz")
-    ax.set_ylim(0, 14)
-    ax.set_xlabel(_fill(L["ax_V"], t=tex_escape(ti.get("titrant") or "")))
-    ax.set_ylabel("pH")
-    ax.grid(alpha=0.3)
-    if lang == "de":
-        from matplotlib.ticker import FuncFormatter
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
-    fig.tight_layout()
-    b.add_figure(fig, "titration", L["ti_fig"], cites=[",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)],
-                 parts_lead=L["ti_lead"],
-                 parts=[{"id": "aequivalenz", "label": L["ti_eq_part"], "caption": L["ti_eq_part"]}] if eqs else [], steps=[])
+    F = CF["en" if lang == "en" else "de"]
+    fig_parts, bands, rows, presets = _titration_parts(L, F, lang, ti, eqs, cite)
+    b.add_figure(_titration_figure(L, F, lang, ti, eqs, bands, rows), "titration", L["ti_fig"],
+                 cites=[",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)],
+                 parts_lead=L["ti_lead"], parts=fig_parts, presets=presets, spread=True, steps=[])
     for k, e in enumerate(eqs, 1):
         vals.append((f"V-eq{k}", _fill(L["v_Veq"], k=k), _m(_fx(e["V"], 2, lang) + r"\,\mathrm{mL}"), _fxp(e["V"], 2, lang) + " mL"))
 
@@ -1263,6 +1524,8 @@ def _design_section(b, lang, d, tables, cite, cite_aw, vals, used):
     from . import design as DZ
     D = DT["en" if lang == "en" else "de"]
     r = DZ.analyze(str(d.get("smiles") or ""))
+    if isinstance(used, _Used):
+        used.kept["design"] = (r, d.get("ocl") or {})
     names = d.get("names") or {}
     nm = (names.get("en") if lang == "en" else names.get("de")) or names.get("de") or names.get("en") or ""
     src_raw = names.get("src") or ""
@@ -1301,11 +1564,14 @@ def _design_section(b, lang, d, tables, cite, cite_aw, vals, used):
     b.add_text("molekuel", "\n\n".join(parts) + "\n", D["sec"] + (": " + nm if nm else ""), steps=[])
     if d.get("molfile"):
         from . import structure as ST
+        molfile = d["molfile"]
         try:
-            fig = ST.draw(d["molfile"])
-            b.add_figure(fig, "struktur", _fill(D["fig"], n=name_t), width="0.45", cites=[cite("openchemlib")], steps=[])
+            ST.parse_molfile(molfile)                   # ein unlesbares Molfile gibt keine Abbildung
         except ST.MolfileError:
             pass
+        else:
+            b.add_figure(lambda show=None, options=None: ST.draw(molfile), "struktur", _fill(D["fig"], n=name_t),
+                         width="0.45", cites=[cite("openchemlib")], steps=[])
     if tables:
         rows = []
 
@@ -1461,6 +1727,67 @@ def _nuc_eq_tex(eq: str) -> str:
     return r" $\rightarrow$ ".join(" + ".join(term(x) for x in re.split(r"\s+\+\s+", s) if x.strip()) for s in sides)
 
 
+def _nuc_part(key: str) -> str:
+    return "n." + re.sub(r"[^A-Za-z0-9]", "", key)
+
+
+def _nuc_plain(key: str) -> str:
+    """'90Sr' -> '⁹⁰Sr' (Name in der Liste und in Legendenzeilen, ohne LaTeX)."""
+    m = re.match(r"(\d+)(.*)", key)
+    return m.group(1).translate(_SUP_OUT) + m.group(2) if m else key
+
+
+def _hl_plain(s, lang: str) -> str:
+    """NUBASE-Text '28.91 y (0.03)' -> '28,91 a'."""
+    v, _, u = str(s).partition(" ")
+    u = u.split(" ")[0]
+    return ((v.replace(".", ",") if lang == "de" else v) + " " + {"y": "a"}.get(u, u)).strip()
+
+
+def _chain_parts(F, lang, r, mem, fac):
+    """Teile der Abbildung einer Zerfallskette, Legendenzeilen und die Halbwertszeiten im gezeichneten Zeitbereich."""
+    tmax = max(r["times_s"]) / fac
+    unstable = [m for m in mem if m.get("half_life") and not m.get("stable")]
+    half = [(m["key"], m["T_half_s"] / fac) for m in unstable if m.get("T_half_s") and m["T_half_s"] / fac <= tmax]
+    rows = [("k.t12", F["l_kt"], _fill(F["k_t12"], n=_nuc_plain(m["key"]), v=_hl_plain(m["half_life"], lang))) for m in unstable]
+    e = r.get("equilibrium")
+    if e:
+        txt = (_EQ_DE if lang == "de" else _EQ_EN)[e["kind"]]
+        ratio = e.get("ratio")
+        rows.append(("k.gg", F["l_gg"], _fill(F["k_gg"], txt=txt, r=nplain(ratio, 3, lang)) if ratio and math.isfinite(ratio) else txt))
+    parts = [{"id": _nuc_part(m["key"]), "label": _nuc_plain(m["key"]), "group": F["g_nuc"]} for m in mem]
+    if half:
+        parts.append({"id": "t12", "label": F["l_t12"], "group": F["g_marks"], "off": True, "note": F["n_t12"]})
+    return parts + _key_parts(rows, F["g_keys"]), rows, half
+
+
+def _chain_figure(P, lang, r, mem, u, fac, rows, half):
+    """Kerne der Kette über der Zeit als Funktion (labcompose)."""
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(5.6, 3.2))
+        colour = {}
+        for j, m in enumerate(mem):
+            line = ax.plot([t / fac for t in r["times_s"]], [row[j] for row in r["N"]], lw=1.6,
+                           label="$^{%s}$%s" % (re.match(r"\d+", m["key"]).group(), re.sub(r"^\d+", "", m["key"])))
+            _part(line, _nuc_part(m["key"]))
+            colour[m["key"]] = line[0].get_color()
+        ax.set_xlabel(_fill(P["ax_t"], u=u))
+        ax.set_ylabel(P["ax_N"])
+        ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+        if _on(show, "t12"):
+            for key, t in half:
+                if _nuc_part(key) in show:
+                    labstyle.layer(ax.axvline(t, color=colour[key], ls="--", lw=0.9), "t12")
+        if _key_rows(ax, rows, show):
+            _rows_legend(ax)
+        fig.tight_layout()
+        return fig
+    return draw
+
+
 def _nuclear_section(b, lang, res, tables, cite, vals, used):
     P = NT["en" if lang == "en" else "de"]
     paras, keys, extra, dsx = [], [], "", ""
@@ -1523,21 +1850,13 @@ def _nuclear_section(b, lang, res, tables, cite, vals, used):
                 txt += _fill(P["eq"], txt=eqt, r=ntex(e["ratio"], 3, lang)) if e.get("ratio") else " " + eqt + "."
             paras.append(txt)
             keys += ["nubase2020", "bateman1910", "krane"]
-            labstyle.use_agg()
-            import matplotlib.pyplot as plt
             u = r.get("t_unit") or "d"
             fac = {"s": 1, "min": 60, "h": 3600, "d": 86400, "a": YR}[u]
-            fig, ax = plt.subplots(figsize=(5.6, 3.2))
-            for j, m in enumerate(mem):
-                ax.plot([t / fac for t in r["times_s"]], [row[j] for row in r["N"]], lw=1.6,
-                        label="$^{%s}$%s" % (re.match(r"\d+", m["key"]).group(), re.sub(r"^\d+", "", m["key"])))
-            ax.set_xlabel(_fill(P["ax_t"], u=u))
-            ax.set_ylabel(P["ax_N"])
-            ax.legend(fontsize=8)
-            ax.grid(alpha=0.3)
-            fig.tight_layout()
-            b.add_figure(fig, f"kette-{k}", _fill(P["c_fig"], P=_nuc_tex(mem[0]["key"])),
-                         cites=[",".join(cite(x) for x in ("nubase2020", "bateman1910"))], steps=[])
+            F = CF["en" if lang == "en" else "de"]
+            fig_parts, rows, half = _chain_parts(F, lang, r, mem, fac)
+            b.add_figure(_chain_figure(P, lang, r, mem, u, fac, rows, half), f"kette-{k}",
+                         _fill(P["c_fig"], P=_nuc_tex(mem[0]["key"])),
+                         cites=[",".join(cite(x) for x in ("nubase2020", "bateman1910"))], parts=fig_parts, steps=[])
         elif kind == "dating":
             m = r["method"]
             if m == "c14":
@@ -1603,7 +1922,7 @@ KT = {
                   "(grösste Abweichung {dev}).",
            "th": " Halbwertszeit $t_{1/2} = {t}$.", "tb": " Maximum von B bei $t = {t}$.",
            "src": " Quelle von $E_\\mathrm{a}$: {s}.",
-           "f_arr": "Arrhenius-Auftragung{parts}.", "f_line": "Regressionsgerade", "f_res_ln": "Residuen von $\\ln k$ (unten)",
+           "f_arr": "Arrhenius-Auftragung{parts}.", "f_ey": "Eyring-Auftragung{parts}.", "f_line": "Regressionsgerade", "f_res_ln": "Residuen von $\\ln k$ (unten)",
            "f_ord": "Konzentration gegen Zeit{parts}.", "f_law": "angepasstem Gesetz der Ordnung {o}", "f_res": "Residuen (unten)",
            "f_sim": "Simulierter Konzentrationsverlauf: {lab}.",
            "t_cap": "Kinetische Kenngrössen mit Standardfehler (1\\,$\\sigma$).",
@@ -1611,7 +1930,10 @@ KT = {
            "v_Ea": "Aktivierungsenergie $E_\\mathrm{a}$", "v_A": "Präexponentieller Faktor $A$",
            "v_H": "Aktivierungsenthalpie $\\Delta H^\\ddagger$", "v_S": "Aktivierungsentropie $\\Delta S^\\ddagger$",
            "v_k": "Geschwindigkeitskonstante $k$", "v_n": "Reaktionsordnung", "v_t": "Halbwertszeit",
-           "ax_c": "$c$", "ax_t": "$t$", "ax_res": "Residuum"},
+           "ax_c": "$c$", "ax_t": "$t$", "ax_res": "Residuum",
+           "p_lab": "Punkte im Ausgleich", "p_txt": " Nicht im Ausgleich: Nr. {list}.",
+           "p_hint": "Gilt für diese Abbildung. Tabellen und Kennwerte im Bericht bleiben beim Ausgleich über alle Punkte.",
+           "p_none": "Mit diesen Punkten ist kein Ausgleich möglich"},
     "en": {"sec": "Kinetics", "conv": "The rate constant is defined by $-\\mathrm{d}[\\mathrm{A}]/\\mathrm{d}t = k\\,[\\mathrm{A}]^n$.",
            "arr": "Arrhenius analysis of {n} data points ({T1}--{T2}\\,K): linear regression of $\\ln k$ on $1/T$ gives "
                   "$E_\\mathrm{a} = ({Ea} \\pm {uEa})$\\,kJ/mol and $\\ln A = {lnA} \\pm {ulnA}$ ($A = {A}${unit}), "
@@ -1623,7 +1945,7 @@ KT = {
            "sim": "Simulation {lab} with {par}; analytic solution, checked with fourth-order Runge-Kutta "
                   "(largest deviation {dev}).",
            "th": " Half-life $t_{1/2} = {t}$.", "tb": " B peaks at $t = {t}$.", "src": " Source of $E_\\mathrm{a}$: {s}.",
-           "f_arr": "Arrhenius plot{parts}.", "f_line": "regression line", "f_res_ln": "residuals of $\\ln k$ (below)",
+           "f_arr": "Arrhenius plot{parts}.", "f_ey": "Eyring plot{parts}.", "f_line": "regression line", "f_res_ln": "residuals of $\\ln k$ (below)",
            "f_ord": "Concentration versus time{parts}.", "f_law": "the fitted order-{o} law", "f_res": "residuals (below)",
            "f_sim": "Simulated concentration course: {lab}.",
            "t_cap": "Kinetic parameters with standard errors (1\\,$\\sigma$).",
@@ -1631,7 +1953,10 @@ KT = {
            "v_Ea": "Activation energy $E_\\mathrm{a}$", "v_A": "Pre-exponential factor $A$",
            "v_H": "Enthalpy of activation $\\Delta H^\\ddagger$", "v_S": "Entropy of activation $\\Delta S^\\ddagger$",
            "v_k": "Rate constant $k$", "v_n": "Reaction order", "v_t": "Half-life",
-           "ax_c": "$c$", "ax_t": "$t$", "ax_res": "Residual"},
+           "ax_c": "$c$", "ax_t": "$t$", "ax_res": "Residual",
+           "p_lab": "Points in the fit", "p_txt": " Not in the fit: no. {list}.",
+           "p_hint": "Applies to this figure. Tables and values in the report keep the fit through all points.",
+           "p_none": "No fit is possible with these points"},
 }
 _SIM_EN = {"0": "A → P, zeroth order", "1": "A → P, first order", "2": "A → P, second order",
            "2AB": "A + B → P, second order", "consec": "A → B → C, consecutive first order",
@@ -1749,28 +2074,407 @@ def _speciation_section(b, lang, r, cite, vals, used):
                "die Ladungsbilanz gleichen Puffer und Gegenionen aus. Nur einkernige Komplexe; Konstanten bei ihrer "
                "Ionenstärke.")
     b.add_text("speziation", _cite_end(txt, cs) + "\n", "Speciation" if en else "Speziation", steps=[])
-    labstyle.use_agg()
-    import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(6.0, 3.2))
-    xs = [p["pH"] for p in r["points"]]
-    cols = ["#6d28d9", "#0e7490", "#b45309", "#15803d", "#be123c", "#1d4ed8", "#a16207", "#7c3aed"]
-    for i, r0 in enumerate(r["points"][0]["rows"]):
-        n = r0["n"]
-        lab = "M" if n == 0 else ("MHL" if n == "MHL" else ("ML" if n == 1 else f"ML$_{n}$"))
-        ax.plot(xs, [p["rows"][i]["frac"] for p in r["points"]], color=cols[i % len(cols)], lw=1.6, label=lab)
-    ax.set_xlabel("pH")
-    ax.set_ylabel("Anteil am Metall" if not en else "Fraction of metal")
-    ax.set_ylim(-0.02, 1.02)
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=8, frameon=False, ncol=3)
-    fig.tight_layout()
+    F = CF["en" if en else "de"]
+    fig_parts, rows, pkas = _speciation_parts(F, lang, r)
     cap = (f"Species distribution of {mt} with {lt} versus pH." if en else f"Speziesverteilung von {mt} mit {lt} über dem pH.")
-    b.add_figure(fig, "speziation", cap, cites=[cs] if cs else None, steps=[])
-    plt.close(fig)
+    b.add_figure(_speciation_figure(F, lang, r, rows, pkas), "speziation", cap, cites=[cs] if cs else None,
+                 parts=fig_parts, steps=[])
+
+
+def _sp_part(n) -> str:
+    return "sp.MHL" if n == "MHL" else ("sp.M" if n == 0 else f"sp.ML{n}")
+
+
+def _speciation_parts(F, lang, r):
+    """Teile der Speziesverteilung, Legendenzeilen und die pKa-Werte des Liganden im gezeichneten pH-Bereich."""
+    xs = [p["pH"] for p in r["points"]]
+    pkas = sorted(v for v in (r.get("lig_steps") or {}).values() if xs[0] <= v <= xs[-1])
+    rows = [("k.beta", F["l_beta"], _fill(F["k_beta"], n=n, v=_num(_fxp(v, 2, lang)))) for n, v in r["betas"].items()]
+    if r.get("K_MHL") is not None:
+        rows.append(("k.mhl", F["l_mhl"], _fill(F["k_mhl"], v=_num(_fxp(r["K_MHL"], 2, lang)))))
+    conc = _fill(F["k_cM"], v=_nv(r["c_M"], 3, lang))
+    if r.get("c_L"):
+        conc += ", " + _fill(F["k_cL"], v=_nv(r["c_L"], 3, lang))
+    rows.append(("k.conc", F["l_conc"], conc))
+    rows.append(("k.res", F["l_res"], _fill(F["k_res"], v=_nv(r["max_residual"], 2, lang))))
+    parts = []
+    for r0 in r["points"][0]["rows"]:
+        n = r0["n"]
+        parts.append({"id": _sp_part(n), "group": F["g_sp"],
+                      "label": "M" if n == 0 else ("MHL" if n == "MHL" else ("ML" if n == 1 else "ML" + str(n).translate(_SUB_OUT)))})
+    if pkas:
+        parts.append({"id": "pka", "label": F["l_pka"], "group": F["g_marks"], "off": True, "note": F["n_pka"]})
+    return parts + _key_parts(rows, F["g_keys"]), rows, pkas
+
+
+def _speciation_figure(F, lang, r, rows, pkas):
+    """Speziesverteilung über dem pH als Funktion (labcompose)."""
+    en = lang == "en"
+
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(6.0, 3.2))
+        xs = [p["pH"] for p in r["points"]]
+        cols = ["#6d28d9", "#0e7490", "#b45309", "#15803d", "#be123c", "#1d4ed8", "#a16207", "#7c3aed"]
+        for i, r0 in enumerate(r["points"][0]["rows"]):
+            n = r0["n"]
+            lab = "M" if n == 0 else ("MHL" if n == "MHL" else ("ML" if n == 1 else f"ML$_{n}$"))
+            _part(ax.plot(xs, [p["rows"][i]["frac"] for p in r["points"]], color=cols[i % len(cols)], lw=1.6, label=lab),
+                  _sp_part(n))
+        ax.set_xlabel("pH")
+        ax.set_ylabel("Anteil am Metall" if not en else "Fraction of metal")
+        ax.set_ylim(-0.02, 1.02)
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8, frameon=False, ncol=3)
+        extra = False
+        if _on(show, "pka"):
+            for v in pkas:
+                labstyle.layer(ax.axvline(v, color="0.45", ls=":", lw=1.0, label=_fill(F["k_pka"], v=_fxp(v, 2, lang))), "pka")
+                extra = True
+        if _key_rows(ax, rows, show) or extra:
+            _rows_legend(ax, ncol=2)
+        fig.tight_layout()
+        return fig
+    return draw
+
+
+def _arrhenius_rows(F, lang, r, kind) -> list:
+    """Kennzahlen einer Arrhenius- oder Eyring-Auswertung."""
+    if kind == "arrhenius":
+        unit = " " + r["unit_k"] if r.get("unit_k") else ""
+        rows = [("k.Ea", F["l_Ea"], _fill(F["k_Ea"], v=_nv(r["Ea_kJ"], 4, lang), u=_nv(r["u_Ea_kJ"], 2, lang))),
+                ("k.A", F["l_A"], _fill(F["k_A"], v=_nv(r["A"], 3, lang), unit=unit))]
+    else:
+        rows = [("k.H", F["l_H"], _fill(F["k_H"], v=_nv(r["dH_kJ"], 4, lang), u=_nv(r["u_dH_kJ"], 2, lang))),
+                ("k.S", F["l_S"], _fill(F["k_S"], v=_nv(r["dS_J"], 3, lang), u=_nv(r["u_dS_J"], 2, lang)))]
+    rows.append(("k.r2", F["l_r2"], _fill(F["k_r2"], v=_fxp(r["r2"], 4, lang), n=r["n"])))
+    return rows
+
+
+_FIT_MIN = 3      # labcalc.kinetics.linfit: zwei Parameter, mindestens drei Punkte
+
+
+def _leave_out(P, n: int, of: str, needs: str = "") -> list:
+    """Einzelne Messpunkte für diese Abbildung aus dem Ausgleich nehmen (Nummern in der Reihenfolge der Eingabe)."""
+    if n <= _FIT_MIN:
+        return []
+    return [labcompose.points_option(range(1, n + 1), P["p_lab"], P["p_txt"], min_left=_FIT_MIN, needs=needs,
+                                     hint=P["p_hint"], of=of)]
+
+
+def _points_of(name: str, xs, ys) -> str:
+    """Kennung einer Messreihe: zwei Felder mit denselben Punkten lassen dieselben aus."""
+    text = ";".join(f"{float(x)!r},{float(y)!r}" for x, y in zip(xs, ys))
+    return name + "-" + hashlib.sha256(text.encode("ascii")).hexdigest()[:12]
+
+
+def _left_out(options, show, n: int) -> set:
+    """Die ausgelassenen Nummern; ohne gezeigte Anpassung hat die Wahl keine Wirkung (show=None: Feld ohne diesen Teil)."""
+    if show is not None and "anpassung" not in show:
+        return set()
+    want = str((options or {}).get("ohne") or "").split(",")
+    return {int(v) for v in want if v.strip().isdecimal() and 1 <= int(v) <= n}
+
+
+def _part_words(b, fid: str, captions: dict, labels=None) -> None:
+    """Satzteile und Namen der Teile für das, was gerade gezeichnet ist. Die Bildunterschrift entsteht nach dem Zeichnen
+    aus den Teilen; labbundle hat dafür keinen öffentlichen Weg."""
+    for p in (b._capdef.get(fid) or {}).get("parts") or []:
+        if p["id"] in captions:
+            p["caption"] = captions[p["id"]]
+        if labels and p["id"] in labels:
+            p["label"] = labels[p["id"]]
+
+
+def _hollow(ax, xs, ys, ms, part: str = "") -> None:
+    """Punkte, die nicht im Ausgleich sind: hohl und zuletzt gezeichnet, die Schlüssel der Linien davor bleiben."""
+    if xs:
+        _part(ax.plot(xs, ys, "o", ms=ms, mfc="none", mec="#6d28d9", zorder=5), part)
+
+
+def _no_fit(ax, P) -> None:
+    ax.text(0.5, 0.94, P["p_none"], transform=ax.transAxes, ha="center", va="top", fontsize=8, color="#be123c")
+
+
+def _arrhenius_refit(r, kind, out):
+    """Derselbe Ausgleich über die verbliebenen Punkte; None, wenn sie keinen zulassen (z. B. alle bei einer Temperatur)."""
+    from labcalc import kinetics as KN
+    keep = [p for i, p in enumerate(r["points"], 1) if i not in out]
+    try:
+        fit = (KN.arrhenius if kind == "arrhenius" else KN.eyring)([p["T"] for p in keep], [p["k"] for p in keep])
+    except (KN.KineticsError, ArithmeticError):
+        return None
+    return {**fit, "unit_k": r.get("unit_k") or ""}
+
+
+def _arrhenius_line(fit, kind):
+    """Die Ausgleichsgerade y(1/T) aus den Kennwerten des Ausgleichs."""
+    from labcalc import kinetics as KN
+    if kind == "arrhenius":
+        a, s = fit["lnA"], -fit["Ea_kJ"] * 1000 / KN.R
+    else:
+        a, s = fit["dS_J"] / KN.R + math.log(KN.KB / KN.H), -fit["dH_kJ"] * 1000 / KN.R
+    return lambda x: a + s * x
+
+
+def _arrhenius_figure(b, fid, P, F, lang, r, kind, rows, words, pick):
+    """Arrhenius- oder Eyring-Auftragung mit Residuen als Funktion (labcompose). Ohne einzelne Punkte folgen Gerade,
+    Residuen und Kennzahlen dem neuen Ausgleich; Tabellen und Werte im Bericht bleiben beim Ausgleich über alle."""
+    def draw(show=None, options=None):
+        plt, fig, ax, ar = _kin_fig(lang)
+        xs = [p["x"] * 1000 for p in r["points"]]
+        ys = [p["y"] for p in r["points"]]
+        out = _left_out(options, show, len(xs))
+        now = _arrhenius_refit(r, kind, out) if out else r
+        in_fit = [i for i in range(len(xs)) if i + 1 not in out]
+        res = []
+        if now is r:
+            res = [p["res"] for p in r["points"]]
+        elif now is not None:
+            at = _arrhenius_line(now, kind)
+            res = [p["y"] - at(p["x"]) for p in r["points"]]
+        ax.plot([xs[i] for i in in_fit], [ys[i] for i in in_fit], "o", color="#6d28d9", ms=4)
+        if res:
+            fy = [y - e for y, e in zip(ys, res)]
+            _part(ax.plot(xs, fy, "-", color="#0e7490", lw=1.4), "anpassung")
+        _part(ar.axhline(0, color="0.3", lw=0.8), "residuen")
+        if res:
+            _part(ar.plot([xs[i] for i in in_fit], [res[i] for i in in_fit], "o", color="#6d28d9", ms=3), "residuen")
+        ax.set_ylabel(r"$\ln k$" if kind == "arrhenius" else r"$\ln(k/T)$")
+        ar.set_xlabel(r"$1000/T$ in K$^{-1}$")
+        ar.set_ylabel(P["ax_res"])
+        for a in (ax, ar):
+            a.grid(alpha=0.3)
+        rows_now = rows if now is r else [] if now is None else _arrhenius_rows(F, lang, now, kind)
+        if _key_rows(ax, rows_now, show):
+            _rows_legend(ax)
+        gone = sorted(i - 1 for i in out)
+        _hollow(ax, [xs[i] for i in gone], [ys[i] for i in gone], 4)
+        if res:
+            _hollow(ar, [xs[i] for i in gone], [res[i] for i in gone], 3, "residuen")
+        if now is None:
+            _no_fit(ax, P)
+        _part_words(b, fid, words if now is not None else dict.fromkeys(words, ""))
+        fig.tight_layout()
+        if pick and (show is None or "anpassung" in show):      # in der Vorschau anklickbar
+            ax._lab_points = {"option": "ohne", "points": [(i + 1, xs[i], ys[i]) for i in range(len(xs))]}
+        return fig
+    return draw
+
+
+def _order_rows(F, lang, r, best) -> list:
+    """Kennzahlen der besten Ordnung einer Auswertung."""
+    unit = " " + r["unit_k"] if r.get("unit_k") else ""
+    rows = [("k.k", F["l_k"], _fill(F["k_k"], v=_nv(best["k"], 4, lang), u=_nv(best["u_k"], 2, lang), unit=unit)),
+            ("k.c0", F["l_c0"], _fill(F["k_c0"], v=_nv(best["c0"], 4, lang)))]
+    if best.get("t_half"):
+        rows.append(("k.th", F["l_th"], _fill(F["k_th"], v=_nv(best["t_half"], 4, lang))))
+    rows.append(("k.r2", F["l_r2"], _fill(F["k_r2l"], v=_fxp(best["r2"], 4, lang), n=len(r["t"]))))
+    rows.append(("k.rms", F["l_rms"], _fill(F["k_rms"], v=_nv(best["rms_c"], 2, lang))))
+    return rows
+
+
+def _order_refit(r, out):
+    """Die Ordnung neu über die verbliebenen Punkte (aus den Konzentrationen, auch bei Umsatzdaten); None, wenn keine
+    passt. Wechselt die beste Ordnung, hat k eine andere Dimension: eine aus dem Datensatz abgeleitete Einheit folgt, eine
+    eingetippte gilt nicht mehr."""
+    from labcalc import kinetics as KN
+    from .datasets import order_unit
+    keep = [i for i in range(len(r["t"])) if i + 1 not in out]
+    try:
+        fit = KN.order_fit([r["t"][i] for i in keep], [r["c"][i] for i in keep])
+    except (KN.KineticsError, ArithmeticError):
+        return None
+    unit = r.get("unit_k") or ""
+    if fit["best"] != r["best"]:
+        derived = bool(r.get("dataset")) and unit == order_unit(r["best"], r.get("kind"))
+        unit = order_unit(fit["best"], r.get("kind")) if derived else ""
+    return {**fit, "unit_k": unit}
+
+
+def _order_slots(others, r, now) -> list:
+    """[(Ordnung des Teils, Anpassung, die er zeigt)]. Der Teil der neuen besten Ordnung zeigt die bisher beste, damit der
+    Vergleich vollständig bleibt; None: diese Ordnung passt zu den verbliebenen Punkten nicht."""
+    if now is r:
+        return [(f["order"], f) for f in others]
+    if now is None:
+        return [(f["order"], None) for f in others]
+    fits = {f["order"]: f for f in now["fits"] if f.get("valid")}
+    return [(f["order"], fits.get(r["best"] if f["order"] == now["best"] else f["order"])) for f in others]
+
+
+def _order_parts(P, F, lang, r, best):
+    """Teile der Auswertung der Reaktionsordnung: die anderen gültigen Ordnungen, Halbwertszeit und Kennzahlen."""
+    rows = _order_rows(F, lang, r, best)
+    others = [f for f in r["fits"] if f.get("valid") and f["order"] != r["best"]]
+    t_mark = best.get("t_half") if best.get("t_half") and best["t_half"] <= max(r["t"]) else None
+    law = _fill(P["f_law"], o=r["best"])
+    parts = [{"id": "anpassung", "label": law, "group": F["g_fit"], "caption": law},
+             {"id": "residuen", "label": P["ax_res"], "group": F["g_fit"], "caption": P["f_res"]}]
+    if t_mark is not None:
+        parts.append({"id": "thalb", "label": F["l_thm"], "group": F["g_marks"], "off": True, "caption": F["c_thm"]})
+    for f in others:
+        parts.append({"id": f"ord.{f['order']}", "label": _fill(F["l_ord"], o=f["order"]), "group": F["g_ord"], "off": True,
+                      "hint": F["h_ord"], "caption": _fill(F["c_ord"], o=f["order"])})
+    presets = []
+    if others:
+        presets.append({"id": "vergleich", "label": F["p_cmp"],
+                        "on": ["anpassung", "residuen", *[f"ord.{f['order']}" for f in others]]})
+    return parts + _key_parts(rows, F["g_keys"]), rows, others, t_mark, presets
+
+
+def _order_figure(b, fid, P, F, lang, r, best, rows, others, t_mark, pick):
+    """Konzentration gegen Zeit mit der besten Ordnung und Residuen als Funktion (labcompose). Ohne einzelne Punkte folgen
+    Ordnung, Kurven, Residuen, Marke, Kennzahlen und die Worte der Bildunterschrift dem neuen Ausgleich."""
+    def draw(show=None, options=None):
+        from labcalc import kinetics as KN
+        plt, fig, ax, ar = _kin_fig(lang)
+        ts, cs = r["t"], r["c"]
+        out = _left_out(options, show, len(ts))
+        now = _order_refit(r, out) if out else r
+        in_fit = [i for i in range(len(ts)) if i + 1 not in out]
+        ax.plot([ts[i] for i in in_fit], [cs[i] for i in in_fit], "o", color="#6d28d9", ms=4)
+        t1 = max(ts)
+        tt = [t1 * i / 100 for i in range(101)]
+        fit, res, order = None, [], None
+        if now is r:
+            fit, res, order = best, best["residuals_c"], r["best"]
+        elif now is not None:
+            order = now["best"]
+            fit = next(f for f in now["fits"] if f.get("valid") and f["order"] == order)
+            res = [c - KN._c_pred(order, fit["k"], fit["c0"], t) for t, c in zip(ts, cs)]
+        if fit is not None:
+            _part(ax.plot(tt, [KN._c_pred(order, fit["k"], fit["c0"], t) for t in tt], "-", color="#0e7490", lw=1.4), "anpassung")
+        _part(ar.axhline(0, color="0.3", lw=0.8), "residuen")
+        if fit is not None:
+            _part(ar.plot([ts[i] for i in in_fit], [res[i] for i in in_fit], "o", color="#6d28d9", ms=3), "residuen")
+        ax.set_ylabel(P["ax_c"])
+        ar.set_xlabel(P["ax_t"])
+        ar.set_ylabel(P["ax_res"])
+        for a in (ax, ar):
+            a.grid(alpha=0.3)
+        if now is r:
+            rows_now, mark = rows, t_mark
+        elif now is None:
+            rows_now, mark = [], None
+        else:
+            rows_now = _order_rows(F, lang, now, fit)
+            mark = fit["t_half"] if fit.get("t_half") and fit["t_half"] <= t1 else None
+        slots = _order_slots(others, r, now)
+        extra = False
+        chosen = [(o, f) for o, f in slots if f is not None and _on(show, f"ord.{o}")]
+        if chosen and "anpassung" in show:              # die Legende nennt dann auch die beste Ordnung
+            labstyle.layer(ax.plot([], [], "-", color="#0e7490", lw=1.4, label=_fill(F["k_best"], o=order)), "anpassung")
+        for o, f in chosen:
+            colour = {0: "#b45309", 1: "#15803d", 2: "#be123c"}[f["order"]]
+            labstyle.layer(ax.plot(tt, [KN._c_pred(f["order"], f["k"], f["c0"], t) for t in tt], "--", color=colour, lw=1.1,
+                                   label=_fill(F["k_ord"], o=f["order"], v=_nv(f["rms_c"], 2, lang))), f"ord.{o}")
+            extra = True
+        if mark is not None and _on(show, "thalb"):
+            labstyle.layer(ax.axvline(mark, color="#b45309", ls="--", lw=1), "thalb")
+            labstyle.layer(ax.plot([mark], [KN._c_pred(order, fit["k"], fit["c0"], mark)], "s", color="#b45309", ms=4),
+                           "thalb")
+        if _key_rows(ax, rows_now, show) or extra:
+            _rows_legend(ax)
+        gone = sorted(i - 1 for i in out)
+        _hollow(ax, [ts[i] for i in gone], [cs[i] for i in gone], 4)
+        if fit is not None:
+            _hollow(ar, [ts[i] for i in gone], [res[i] for i in gone], 3, "residuen")
+        if now is None:
+            _no_fit(ax, P)
+        law = _fill(P["f_law"], o=order) if fit is not None else ""
+        words = {"anpassung": law, "residuen": P["f_res"] if fit is not None else "",
+                 "thalb": F["c_thm"] if mark is not None else ""}
+        words.update({f"ord.{o}": _fill(F["c_ord"], o=f["order"]) if f is not None else "" for o, f in slots})
+        names = {f"ord.{o}": _fill(F["l_ord"], o=f["order"]) for o, f in slots if f is not None}
+        if fit is not None:
+            names["anpassung"] = law
+        _part_words(b, fid, words, names)
+        fig.tight_layout()
+        if pick and (show is None or "anpassung" in show):      # in der Vorschau anklickbar
+            ax._lab_points = {"option": "ohne", "points": [(i + 1, ts[i], cs[i]) for i in range(len(ts))]}
+        return fig
+    return draw
+
+
+def _order_rms_panel(P, F, lang, r):
+    """Zweites Feld zur Auswertung der Ordnung: die Restabweichung, nach der die Ordnung gewählt wurde."""
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(4.6, 3.2))
+        out = _left_out(options, None, len(r["t"]))        # das Feld hat keinen Teil „anpassung“
+        now = _order_refit(r, out) if out else r
+        valid = [f for f in now["fits"] if f.get("valid")] if now is not None else []
+        xs = [f["order"] for f in valid]
+        ys = [f["rms_c"] for f in valid]
+        if valid:
+            ax.bar(xs, ys, width=0.6, color=["#0e7490" if f["order"] == now["best"] else "#9aa0a6" for f in valid])
+        else:
+            _no_fit(ax, P)
+        for x, y in zip(xs, ys):
+            ax.annotate(_nv(y, 2, lang), (x, y), textcoords="offset points", xytext=(0, 2), ha="center", fontsize=7.5)
+        ax.set_xticks(xs)
+        ax.set_xlabel(F["ax_ord"])
+        ax.set_ylabel(F["ax_rms"])
+        ax.set_ylim(0, max(ys) * 1.18 if ys and max(ys) > 0 else 1)
+        ax.grid(axis="y", alpha=0.3)
+        if lang == "de":
+            from matplotlib.ticker import FuncFormatter
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",").replace("-", "−")))
+        fig.tight_layout()
+        return fig
+    return draw
+
+
+def _sim_parts(F, lang, r):
+    """Teile der Simulation: die Stoffe, Marken für t½ und das Maximum von B, Kennzahlen."""
+    names = [s for s in r["rows"][0] if s != "t"][:3]
+    rows = [("k.par", F["l_par"], ", ".join(f"{k_} = {_nv(v, 4, lang)}" for k_, v in r["params"].items()))]
+    if r.get("t_half"):
+        rows.append(("k.th", F["l_th"], _fill(F["k_th"], v=_nv(r["t_half"], 4, lang))))
+    if r.get("t_Bmax"):
+        rows.append(("k.tb", F["l_tb"], _fill(F["k_tb"], v=_nv(r["t_Bmax"], 4, lang))))
+    if r.get("K") is not None and math.isfinite(r["K"]):
+        rows.append(("k.K", F["l_K"], _fill(F["k_K"], v=_nv(r["K"], 4, lang))))
+    rows.append(("k.dev", F["l_dev"], _fill(F["k_dev"], v=_nv(r["check"]["max_dev"], 2, lang))))
+    t_half = r["t_half"] if r.get("t_half") and r["t_half"] <= r["t_end"] else None
+    t_bmax = r["t_Bmax"] if r.get("t_Bmax") and r["t_Bmax"] <= r["t_end"] else None
+    parts = [{"id": "sp." + s, "label": s, "group": F["g_curves"]} for s in names]
+    if t_half is not None:
+        parts.append({"id": "thalb", "label": F["l_thm"], "group": F["g_marks"], "off": True, "note": F["n_thm"]})
+    if t_bmax is not None:
+        parts.append({"id": "tbmax", "label": F["l_tbm"], "group": F["g_marks"], "off": True, "note": F["n_tbm"]})
+    return parts + _key_parts(rows, F["g_keys"]), rows, t_half, t_bmax
+
+
+def _sim_figure(P, r, rows, t_half, t_bmax):
+    """Simulierter Konzentrationsverlauf als Funktion (labcompose)."""
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(6.0, 3.0))
+        for s, col in zip([k_ for k_ in r["rows"][0] if k_ != "t"], ["#6d28d9", "#0e7490", "#b45309"]):
+            _part(ax.plot([x["t"] for x in r["rows"]], [x[s] for x in r["rows"]], color=col, lw=1.6, label=s), "sp." + s)
+        ax.legend(fontsize=8, frameon=False)
+        ax.set_xlabel(P["ax_t"])
+        ax.set_ylabel(P["ax_c"])
+        ax.grid(alpha=0.3)
+        if t_half is not None and _on(show, "thalb"):
+            labstyle.layer(ax.axvline(t_half, color="0.35", ls="--", lw=1), "thalb")
+        if t_bmax is not None and _on(show, "tbmax"):
+            labstyle.layer(ax.axvline(t_bmax, color="0.35", ls=":", lw=1.2), "tbmax")
+        if _key_rows(ax, rows, show):
+            _rows_legend(ax)
+        fig.tight_layout()
+        return fig
+    return draw
 
 
 def _kinetics_section(b, lang, res, tables, cite, vals, used):
     P = KT["en" if lang == "en" else "de"]
+    F = CF["en" if lang == "en" else "de"]
     paras, cites_all = [P["conv"]], []
     for j, item in enumerate(res["kinetics"], 1):
         kind, r = item["kind"], item["result"]
@@ -1806,25 +2510,18 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
             if tables:
                 b.add_table(f"kinetik-{j}", booktabs([P["h_q"], P["h_v"], P["h_u"]], trows, "lrr", escape_header=False),
                             P["t_cap"], cites=[cs] if cs else None, steps=[])
-            plt, fig, ax, ar = _kin_fig(lang)
-            xs = [p["x"] * 1000 for p in r["points"]]
-            ys = [p["y"] for p in r["points"]]
-            ax.plot(xs, ys, "o", color="#6d28d9", ms=4)
-            fy = [y - p["res"] for y, p in zip(ys, r["points"])]
-            _part(ax.plot(xs, fy, "-", color="#0e7490", lw=1.4), "anpassung")
-            _part(ar.axhline(0, color="0.3", lw=0.8), "residuen")
-            _part(ar.plot(xs, [p["res"] for p in r["points"]], "o", color="#6d28d9", ms=3), "residuen")
-            ax.set_ylabel(r"$\ln k$" if kind == "arrhenius" else r"$\ln(k/T)$")
-            ar.set_xlabel(r"$1000/T$ in K$^{-1}$")
-            ar.set_ylabel(P["ax_res"])
-            for a in (ax, ar):
-                a.grid(alpha=0.3)
-            fig.tight_layout()
             res_cap = P["f_res_ln"] if kind == "arrhenius" else P["f_res_ln"].replace("\\ln k", "\\ln(k/T)")
-            b.add_figure(fig, f"kinetik-{j}", P["f_arr"], cites=[cs] if cs else None,
-                         parts=[{"id": "anpassung", "label": P["f_line"], "caption": P["f_line"]},
-                                {"id": "residuen", "label": P["ax_res"], "caption": res_cap}], steps=[])
-            plt.close(fig)
+            rows = _arrhenius_rows(F, lang, r, kind)
+            fid = f"kinetik-{j}"
+            opts = _leave_out(P, len(r["points"]), _points_of("Tk", [p["T"] for p in r["points"]], [p["k"] for p in r["points"]]),
+                              "anpassung")
+            words = {"anpassung": P["f_line"], "residuen": res_cap}
+            b.add_figure(_arrhenius_figure(b, fid, P, F, lang, r, kind, rows, words, bool(opts)), fid,
+                         P["f_arr" if kind == "arrhenius" else "f_ey"] + ("{?anpassung|{opt:ohne}}" if opts else ""),
+                         cites=[cs] if cs else None,
+                         parts=[{"id": "anpassung", "label": P["f_line"], "group": F["g_fit"], "caption": P["f_line"]},
+                                {"id": "residuen", "label": P["ax_res"], "group": F["g_fit"], "caption": res_cap},
+                                *_key_parts(rows, F["g_keys"])], steps=[], options=opts)
         elif kind == "order":
             best = next(f for f in r["fits"] if f.get("valid") and f["order"] == r["best"])
             rms = "/".join(_m(ntex(f["rms_c"], 2, lang)) if f.get("valid") else "--" for f in r["fits"])
@@ -1834,24 +2531,17 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
                          + _ds_note(r, lang))
             vals.append((_key(f"ordnung-{j}" if lang == "de" else f"order-{j}", used), P["v_n"], _m(str(r["best"])), str(r["best"])))
             vals.append((_key(f"k-{j}", used), P["v_k"], _m(ntex(best["k"], 4, lang)) + unit, nplain(best["k"], 4, lang)))
-            plt, fig, ax, ar = _kin_fig(lang)
-            from labcalc import kinetics as KN
-            ax.plot(r["t"], r["c"], "o", color="#6d28d9", ms=4)
-            t1 = max(r["t"])
-            tt = [t1 * i / 100 for i in range(101)]
-            _part(ax.plot(tt, [KN._c_pred(r["best"], best["k"], best["c0"], t) for t in tt], "-", color="#0e7490", lw=1.4), "anpassung")
-            _part(ar.axhline(0, color="0.3", lw=0.8), "residuen")
-            _part(ar.plot(r["t"], best["residuals_c"], "o", color="#6d28d9", ms=3), "residuen")
-            ax.set_ylabel(P["ax_c"])
-            ar.set_xlabel(P["ax_t"])
-            ar.set_ylabel(P["ax_res"])
-            for a in (ax, ar):
-                a.grid(alpha=0.3)
-            fig.tight_layout()
-            b.add_figure(fig, f"kinetik-{j}", P["f_ord"], cites=[cs] if cs else None,
-                         parts=[{"id": "anpassung", "label": _fill(P["f_law"], o=r["best"]), "caption": _fill(P["f_law"], o=r["best"])},
-                                {"id": "residuen", "label": P["ax_res"], "caption": P["f_res"]}], steps=[])
-            plt.close(fig)
+            fig_parts, rows, others, t_mark, presets = _order_parts(P, F, lang, r, best)
+            fid = f"kinetik-{j}"
+            of = _points_of("tc", r["t"], r["c"])
+            opts = _leave_out(P, len(r["t"]), of, "anpassung")
+            b.add_figure(_order_figure(b, fid, P, F, lang, r, best, rows, others, t_mark, bool(opts)), fid,
+                         P["f_ord"] + ("{?anpassung|{opt:ohne}}" if opts else ""),
+                         cites=[cs] if cs else None, parts=fig_parts, presets=presets, steps=[], options=opts)
+            if others:                                  # mindestens zwei Ordnungen zum Vergleichen
+                b.add_panel(_order_rms_panel(P, F, lang, r), f"kinetik-{j}-rms", F["pn_rms"],
+                            F["pc_rms"] + ("{opt:ohne}" if opts else ""), parts=[], steps=[],
+                            options=_leave_out(P, len(r["t"]), of))
         elif kind == "sim":
             lab = _ntx((_SIM_EN[r["model"]] if lang == "en" else r["label"]).replace("⇌", "<=>"))
             lab = lab.replace("<=>", r"$\rightleftharpoons$")
@@ -1867,18 +2557,9 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
             if r.get("t_half"):
                 vals.append((_key(f"thalb-{j}" if lang == "de" else f"thalf-{j}", used), P["v_t"],
                              _m(ntex(r["t_half"], 4, lang)), nplain(r["t_half"], 4, lang)))
-            labstyle.use_agg()
-            import matplotlib.pyplot as plt
-            fig, ax = plt.subplots(figsize=(6.0, 3.0))
-            for s, col in zip([k_ for k_ in r["rows"][0] if k_ != "t"], ["#6d28d9", "#0e7490", "#b45309"]):
-                ax.plot([x["t"] for x in r["rows"]], [x[s] for x in r["rows"]], color=col, lw=1.6, label=s)
-            ax.legend(fontsize=8, frameon=False)
-            ax.set_xlabel(P["ax_t"])
-            ax.set_ylabel(P["ax_c"])
-            ax.grid(alpha=0.3)
-            fig.tight_layout()
-            b.add_figure(fig, f"kinetik-{j}", _fill(P["f_sim"], lab=lab), cites=[cs] if cs else None, steps=[])
-            plt.close(fig)
+            fig_parts, rows, t_half, t_bmax = _sim_parts(F, lang, r)
+            b.add_figure(_sim_figure(P, r, rows, t_half, t_bmax), f"kinetik-{j}", _fill(P["f_sim"], lab=lab),
+                         cites=[cs] if cs else None, parts=fig_parts, steps=[])
     if len(paras) > 1:
         b.add_text("kinetik", "\n\n".join(paras) + "\n", P["sec"], steps=[])
 
@@ -1892,6 +2573,8 @@ def _shared_section(b, lang, sh, tables, vals, used):
     env = sh["envelope"]
     rows_in = sh.get("rows") or []
     res = SH.compare(env, rows_in)
+    if isinstance(used, _Used):
+        used.kept["shared"] = res
     p = env.get("producer") or {}
     who = tex_escape(f"{env.get('id')} v{env.get('version')}, TGA-Lauf {p.get('item_name') or p.get('item') or '?'}"
                      f" ({p.get('env_name') or p.get('env') or '?'})" if de else
@@ -1958,6 +2641,8 @@ def _chain_section(b, lang, ch, tables, cite, vals, used):
     ok = [s for s in r["steps"] if s.get("ok")]
     if len(ok) < 2:
         return False
+    if isinstance(used, _Used):
+        used.kept["chain"] = r
     f = (lambda v, d=4: ntex(v, d, lang))
     parts = [("Die Umgebung enthält eine Reaktionskette aus %d Schritten:" if de else "The environment contains a reaction chain of %d steps:") % len(ok)]
     for s in ok:
@@ -2107,7 +2792,7 @@ def _values_section(b, lang, values, tables):
     return True
 
 
-def _unc_section(b, lang, res, tables) -> bool:
+def _unc_section(b, lang, res, tables, kept=None) -> bool:
     """Runde U: Messunsicherheit aller Ergebnisse mit ±-Angaben (labcalc.uncertainty.to_report): Werte <name>-pm,
     -u, -U, Budgettabellen, Methodensatz; zitiert das Verfahren, die Messmittel und Possolo et al. 2018."""
     from labcalc import uncertainty as UN
@@ -2116,6 +2801,8 @@ def _unc_section(b, lang, res, tables) -> bool:
     results = UC.report_results(res)
     if not results:
         return False
+    if kept is not None:
+        kept["unc"] = results
     en = lang == "en"
     at = b.added_mark()
     out = UN.to_report(b, results, lang, prefix="unc-")
@@ -2290,7 +2977,7 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
         """Atomgewichte: Tabelle CIAAW 2024 und die Methode/Werte des Berichts 2021."""
         return ",".join([cite("ciaaw2024"), cite("ciaaw2021")])
 
-    vals, used = [], set()
+    vals, used = [], _Used()
     any_content = False
     chain_err = []
 
@@ -2577,7 +3264,7 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
         any_content = True
 
     if any_content:                                           # Runde U: Messunsicherheit (Angaben im Request)
-        _unc_section(b, lang, res, tables)
+        _unc_section(b, lang, res, tables, used.kept)
 
     sh = state.get("shared")
     if isinstance(sh, dict) and isinstance(sh.get("envelope"), dict):
@@ -2608,7 +3295,8 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
         b.add_methods([], "Methodik" if lang == "de" else "Methods")
     if vals:
         b.add_values(vals)
+    CT.add_catalogue(b, lang, res, state, used, ntex, nplain, _unit_tex)
     b.set_source({"state": state, "slug": b.slug, "lang": lang, "include": inc, "title": title,
                   **({"device": b.device} if b.device else {}),
-                  **{k: request[k] for k in ("styles", "describe_figures") if request.get(k)}}, {})
+                  **{k: request[k] for k in ("styles", "describe_figures", "preview") if request.get(k)}}, {})
     return b.to_dict()

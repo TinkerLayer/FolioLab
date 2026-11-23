@@ -78,7 +78,21 @@
     "% Use as \\labval{berechnung}{<key>}.",
     "\\labset{berechnung}{v}{$72\\,\\mathrm{km}/\\mathrm{h}$}% v: Geschwindigkeit",
     "\\labset{berechnung}{t}{$8\\,\\mathrm{s}$}% t: Zeit",
-    "\\labset{berechnung}{a}{$2{,}5\\,\\mathrm{m}/\\mathrm{s}^{2}$}% a: Beschleunigung"
+    "\\labset{berechnung}{a}{$2{,}5\\,\\mathrm{m}/\\mathrm{s}^{2}$}% a: Beschleunigung",
+    "\\labset{berechnung}{a-eq}{a = \\frac{v}{t}}% eq: a: Beschleunigung",
+    "\\labset{berechnung}{a-eqn}{a = \\frac{72\\,\\mathrm{km}/\\mathrm{h}}{8\\,\\mathrm{s}} = 2{,}5\\,\\mathrm{m}/\\mathrm{s}^{2}}% eqn: a: Beschleunigung",
+    "\\labset{berechnung}{d1-tiefpunkt1-x}{$0$}% x: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt1-x-eq}{x_{\\min} = \\arg\\min_x f(x)}% eq: x: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt1-y}{$0$}% y: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt1-y-eq}{y_{\\min} = f(x_{\\min})}% eq: y: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-yachse1-y}{$0$}% y: y-Achsenabschnitt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-yachse1-y-eq}{y_{0} = f(0)}% eq: y: y-Achsenabschnitt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{konsole-1}{$2$}% Nebenrechnung 1",
+    "\\labset{berechnung}{konsole-1-eq}{1 + 1 = 2}% eq: Nebenrechnung 1",
+    "\\labset{berechnung}{matrix-A-1-1}{$1$}% A[1,1]",
+    "\\labset{berechnung}{matrix-A-1-2}{$2$}% A[1,2]",
+    "\\labset{berechnung}{matrix-A-2-1}{$3$}% A[2,1]",
+    "\\labset{berechnung}{matrix-A-2-2}{$4$}% A[2,2]"
    ],
    "type": "tex"
   }
@@ -123,6 +137,67 @@
    "needs": {
     "steps": []
    },
+   "parts": [
+    {
+     "cites": [],
+     "group": "Kurven und Daten",
+     "id": "f.0",
+     "label": "y = x^2",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Achsen und Gitter",
+     "id": "achsen",
+     "label": "Koordinatenachsen",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Achsen und Gitter",
+     "id": "gitter",
+     "label": "Gitternetz",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.min",
+     "label": "Tiefpunkte",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.min.wert",
+     "label": "Werte anzeigen",
+     "off": true,
+     "parent": "poi.min",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.yachse",
+     "label": "Schnitt mit der y-Achse",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.yachse.wert",
+     "label": "Werte anzeigen",
+     "off": true,
+     "parent": "poi.yachse",
+     "shown": false,
+     "steps": []
+    }
+   ],
    "preview": "fig/diagramm1.png",
    "width": "0.9"
   },
@@ -181,6 +256,38 @@
     [
      "a",
      "2,5 m/s2"
+    ],
+    [
+     "d1-tiefpunkt1-x",
+     "0"
+    ],
+    [
+     "d1-tiefpunkt1-y",
+     "0"
+    ],
+    [
+     "d1-yachse1-y",
+     "0"
+    ],
+    [
+     "konsole-1",
+     "2"
+    ],
+    [
+     "matrix-A-1-1",
+     "1"
+    ],
+    [
+     "matrix-A-1-2",
+     "2"
+    ],
+    [
+     "matrix-A-2-1",
+     "3"
+    ],
+    [
+     "matrix-A-2-2",
+     "4"
     ]
    ]
   }

@@ -88,6 +88,76 @@ test('instant preview helpers: dash patterns and plain texts', (U) => {
   assert.ok(!U.plainText('\\textbf{x}'));
 });
 
+test('a typed y range moves with a unit option', (U) => {
+  const unit = { id: 'einheit', default: 'MPa', scale: { N: 4, MPa: 1, beide: 1 } };
+  const axis = { ymin: '10', ymax: 25 };
+  U.rescaleRange(axis, unit, 'MPa', 'N');
+  assert.deepEqual(axis, { ymin: 40, ymax: 100 });
+  U.rescaleRange(axis, unit, 'N', 'beide');
+  assert.deepEqual(axis, { ymin: 10, ymax: 25 });
+  const open = { ymin: '', ymax: 5 };
+  U.rescaleRange(open, unit, 'MPa', 'N');
+  assert.deepEqual(open, { ymin: '', ymax: 20 });                 // an open end stays open
+  const plain = { ymin: 1, ymax: 2 };
+  U.rescaleRange(plain, { id: 'x' }, 't', 'weg');                 // an option without a scale changes nothing
+  U.rescaleRange(undefined, unit, 'MPa', 'N');
+  assert.deepEqual(plain, { ymin: 1, ymax: 2 });
+});
+
+test('a legend dropped under the plot goes below the x axis', (U) => {
+  const plot = [0.1, 0.05, 0.9, 0.7];
+  const legend = [0.5, 0.1, 0.85, 0.4];
+  assert.equal(U.legendGoesBelow(plot, legend, 0.1), false);
+  assert.equal(U.legendGoesBelow(plot, legend, 0.46), true);
+  assert.equal(U.legendGoesBelow(plot, [0.2, 0.8, 0.8, 1], -0.05), true);   // moved a little while it is already there
+  assert.equal(U.legendGoesBelow(plot, [0.2, 0.8, 0.8, 1], -0.5), false);   // pulled back into the plot
+});
+
+test('a remembered choice fills only an unset option it can take', (U) => {
+  const o = { id: 'legende', default: 'auto', remember: true, choices: [['auto', 'a'], ['N', 'N'], ['MPa', 'MPa']] };
+  const other = { id: 'x', default: 't', choices: [['t', 't'], ['s', 's']] };
+  const fill = (chosen, value) => [U.applyRemembered([o, other], chosen, () => value), chosen];
+  assert.deepEqual(fill({}, 'MPa'), [true, { legende: 'MPa' }]);
+  assert.deepEqual(fill({ legende: 'N' }, 'MPa'), [false, { legende: 'N' }]);
+  assert.deepEqual(fill({}, 'auto'), [false, {}]);
+  assert.deepEqual(fill({}, 'furlong'), [false, {}]);
+  assert.deepEqual(fill({}, undefined), [false, {}]);
+  assert.deepEqual(fill({}, null), [false, {}]);
+});
+
+test('points leave a fit and come back, and enough always stay', (U) => {
+  const o = { id: 'ohne', kind: 'points', min: 3, default: '', choices: ['1', '2', '3', '4', '5'].map((v) => [v, v]) };
+  const chosen = {};
+  assert.deepEqual(U.pointsOut(o, chosen), []);
+  assert.equal(U.flipPoint(o, chosen, '4'), true);
+  assert.equal(U.flipPoint(o, chosen, '1'), true);
+  assert.equal(chosen.ohne, '1,4');                       // in the order of the points
+  assert.equal(U.flipPoint(o, chosen, '2'), false);       // only 2 of 5 would remain
+  assert.equal(chosen.ohne, '1,4');
+  U.flipPoint(o, chosen, '1');
+  U.flipPoint(o, chosen, '4');
+  assert.equal('ohne' in chosen, false);                  // back at the default: nothing stored
+});
+
+test('points the module left out can be put back', (U) => {
+  const o = { id: 'ohne', kind: 'points', min: 2, default: '2', choices: ['1', '2', '3', '4'].map((v) => [v, v]) };
+  const chosen = {};
+  assert.deepEqual(U.pointsOut(o, chosen), ['2']);
+  U.flipPoint(o, chosen, '2');
+  assert.equal(chosen.ohne, '');                          // an empty list differs from the module's default
+  assert.deepEqual(U.pointsOut(o, chosen), []);
+  assert.deepEqual(U.buildSpec({ ...U.stateFrom({}), options: chosen }).options, { ohne: '' });
+  U.setPoints(o, chosen, ['2']);
+  assert.equal('ohne' in chosen, false);
+
+  const series = { ...o, of: 'a' }, kept = {};
+  U.flipPoint(series, kept, '3');
+  assert.equal(kept['ohne:of'], 'a');                     // the numbers belong to this series
+  assert.deepEqual(U.pointsOut({ ...o, of: 'b' }, kept), ['2']);
+  U.setPoints(series, kept, ['2']);
+  assert.equal('ohne:of' in kept, false);
+});
+
 test('a part is off when switched off or when all its elements are hidden', (U) => {
   const item = { parts: [{ id: 'env', label: 'Hüllkurve', cites: ['fit'] }, { id: 'ref', label: 'Referenz' }] };
   const desc = { elements: [
@@ -107,6 +177,43 @@ test('a part is off when switched off or when all its elements are hidden', (U) 
   U.setPart(st, desc, 'ref', false);
   assert.deepEqual(U.buildSpec(st).parts, { ref: { hidden: true } });
   assert.equal(U.partRows(item, U.stateFrom(U.buildSpec(st)), desc)[1].shown, false);
+
+  // parts the module leaves off: a choice is stored only where it differs from the default
+  const parts = [
+    { id: 'peaks', label: 'Peaks', group: 'P' }, { id: 'peaks.nr', label: 'Numbers', group: 'P', parent: 'peaks' },
+    { id: 'drops', label: 'Drops', group: 'P', off: true }, { id: 'stat', label: 'Mean', group: 'K', off: true },
+  ];
+  const ch = {};
+  assert.deepEqual(parts.map((p) => U.partOn(p, ch)), [true, true, false, false]);
+  U.choosePart(ch, parts[2], true);
+  U.choosePart(ch, parts[0], false);
+  assert.deepEqual(ch, { drops: { hidden: false }, peaks: { hidden: true } });
+  const g = U.contentGroups(parts, ch);
+  assert.deepEqual(g.map((x) => x.name), ['P', 'K']);
+  assert.deepEqual(g[0].rows.map((r) => r.id), ['peaks', 'drops']);          // the numbers wait for their parent
+  U.choosePart(ch, parts[0], true);
+  assert.deepEqual(U.contentGroups(parts, ch)[0].rows.map((r) => [r.id, r.child]), [['peaks', false], ['peaks.nr', true], ['drops', false]]);
+  assert.deepEqual(ch, { drops: { hidden: false } });
+  U.choosePart(ch, parts[2], false);
+  assert.deepEqual(ch, {});
+  const preset = { id: 'x', on: ['peaks', 'stat'] };
+  assert.equal(U.presetActive(ch, parts, preset), false);
+  U.applyPreset(ch, parts, preset);
+  assert.equal(U.presetActive(ch, parts, preset), true);
+  assert.deepEqual(ch, { 'peaks.nr': { hidden: true }, stat: { hidden: false } });
+
+  // options, a second figure and a dragged legend survive the way through the spec
+  const full = U.stateFrom({
+    parts: { stat: { hidden: false } }, options: { x: 'strain' }, spread: false, legend: { at: { 0: [0.5, 0.9] }, ncol: 2 },
+    combine: { figure: 'b', layout: 'stack', ratio: 1.4, letters: false, parts: { m: { hidden: true } }, options: { v: 'k' } },
+  });
+  assert.deepEqual(U.buildSpec(full), {
+    parts: { stat: { hidden: false } }, options: { x: 'strain' }, spread: false, legend: { at: { 0: [0.5, 0.9] }, ncol: 2 },
+    combine: { figure: 'b', layout: 'stack', ratio: 1.4, letters: false, parts: { m: { hidden: true } }, options: { v: 'k' } },
+  });
+  assert.equal(U.buildSpec(U.stateFrom({ combine: { figure: 'b' } })).combine.layout, 'side');
+  assert.equal(U.buildSpec({ ...U.stateFrom({}), combine: null }).combine, undefined);
+  assert.deepEqual(U.legendAt([0.1, 0.1, 0.9, 0.7], 0.5, 0.4), [0.5, 0.5]);
 });
 
 (async () => {

@@ -6,6 +6,7 @@ import math
 import numpy as np
 
 from . import expr as E
+from . import fitpoints as FP
 
 FIT_MODELS = {
     "lin": ("Gerade", "Line"), "poly2": ("Polynom 2. Grades", "Quadratic"), "poly3": ("Polynom 3. Grades", "Cubic"),
@@ -309,17 +310,139 @@ def _sgn(v):
     return ("+ " if v >= 0 else "- ") + R.num_tex(abs(v), "de", 5)
 
 
+# ----------------------------------------------------------------------------- Teile eines Bildes (labcompose)
+POI_INK = "#263238"
+POI_STYLE = (("root", "poi.null", "o", ("Nullstellen", "Roots")),               # Art, Teil, Marker, Legende
+             ("max", "poi.max", "^", ("Hochpunkte", "Local maxima")),
+             ("min", "poi.min", "v", ("Tiefpunkte", "Local minima")),
+             ("yint", "poi.yachse", "s", ("Schnitt mit der y-Achse", "y-axis intercept")),
+             ("int", "poi.schnitt", "D", ("Schnittpunkte der Kurven", "Curve intersections")))
+
+
+def item(part, name, x, y, fmt, **kw) -> dict:
+    """Eine gezeichnete Reihe: Teil, Name in der Auswahl, Daten, Linienart und Stil."""
+    return {"part": part, "name": str(name or ""), "x": x, "y": y, "fmt": fmt, "kw": kw}
+
+
+def curve_items(curves) -> list:
+    return [item(f"kurve.{j}", c.get("desc") or c.get("label"), _nan(c["x"]), _nan(c["y"]), "-", lw=1.6,
+                 color=c.get("color") or "#37474f", label=c.get("label")) for j, c in enumerate(curves or [], 1)]
+
+
+def keep(arts, pid: str, on: bool):
+    """Element, das schon immer im Bild stand, als Teil ``pid``. Ausgeschaltet bleibt es als leeres, unsichtbares
+    Element stehen und hält so die Nummerierung der Stilschlüssel in gespeicherten Varianten."""
+    import labstyle
+    labstyle.mark(arts, pid)
+    if not on:
+        for a in arts if isinstance(arts, (list, tuple)) else [arts]:
+            a.set_visible(False)
+    return arts
+
+
+def draw_items(ax, items, on) -> None:
+    """Die Reihen in ihrer Reihenfolge; eine ausgeschaltete ohne Daten, damit sie die Achsen nicht mitbestimmt."""
+    for it in items:
+        vis = on(it["part"])
+        if "segs" in it:
+            from matplotlib.collections import LineCollection
+            keep(ax.add_collection(LineCollection(it["segs"] if vis else [], **it["kw"])), it["part"], vis)
+        else:
+            keep(ax.plot(it["x"] if vis else [], it["y"] if vis else [], it["fmt"], **it["kw"]), it["part"], vis)
+
+
+def zero_lines(ax, on) -> None:
+    vis = on("achsen")
+    keep(ax.axhline(0, color="#90a4ae", lw=0.8, zorder=0), "achsen", vis)
+    keep(ax.axvline(0, color="#90a4ae", lw=0.8, zorder=0), "achsen", vis)
+
+
+def grid(ax, on) -> None:
+    if on("gitter"):
+        ax.grid(True, color="#e0e0e0", lw=0.6)
+    else:
+        ax.grid(False)
+
+
+def shown_legend(ax, **kw) -> None:
+    """Legende aus dem, was sichtbar ist."""
+    pairs = [(h, l) for h, l in zip(*ax.get_legend_handles_labels()) if h.get_visible()]
+    if pairs:
+        ax.legend([p[0] for p in pairs], [p[1] for p in pairs], **kw)
+
+
+def num_text(v, lang="de", digits=5) -> str:
+    s = E.fmt_num(v, digits)
+    return s.replace(".", ",") if lang == "de" else s
+
+
+def pm_text(v, u, lang="de") -> str:
+    """Wert ± Standardunsicherheit: die Unsicherheit auf zwei gültige Ziffern, der Wert auf dieselbe Stelle."""
+    if u is None or not u > 0 or not math.isfinite(u) or not math.isfinite(v):
+        return num_text(v, lang)
+    last = math.floor(math.log10(u)) - 1
+    if abs(v) >= 1e5 or abs(v) < 1e-3:                  # wie im Bericht (bundle._pm_tex): gemeinsame Zehnerpotenz
+        ev = max(math.floor(math.log10(abs(v))) if v != 0 else last, last + 1)
+        d = max(0, ev - last)
+        s = f"({v / 10.0 ** ev:.{d}f} ± {u / 10.0 ** ev:.{d}f})·10^{ev}"
+    else:
+        if last > 0:
+            v, u = round(v, -last), round(u, -last)
+        d = max(0, -last)
+        s = f"{v:.{d}f} ± {u:.{d}f}"
+    return s.replace(".", ",") if lang == "de" else s
+
+
+def _coord(v, lang) -> str:
+    s = f"{v:.4g}".replace("-", "−")
+    return s.replace(".", ",") if lang == "de" else s
+
+
+def draw_layers(ax, show, points, stats, lang) -> None:
+    """Was nur auf Wunsch im Bild steht: besondere Punkte je Art, ihre Werte, Kennzahlen als Zeilen der Legende. Ein
+    Punkt gehört zu seinen Kurven und fällt mit ihnen weg; bleibt von einer Art nichts, verlässt sie auch die Legende
+    und die Bildunterschrift (unsichtbares, markiertes Element)."""
+    import labstyle
+    show = show or ()
+    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+    tx, ty = abs(x1 - x0) * 1e-4 or 1e-12, abs(y1 - y0) * 1e-4 or 1e-12
+    labelled = set()                                     # ein Punkt zweier Arten (Nullstelle und Schnittpunkt): eine Zahl
+    for kind, pid, marker, names in POI_STYLE:
+        if pid not in show:
+            continue
+        seen, xs, ys = set(), [], []
+        for p in points or ():
+            if p["kind"] != kind or not all(q in show for q in p["of"]):
+                continue
+            key = (round(p["x"] / tx), round(p["y"] / ty))     # gemeinsamer Punkt zweier Kurven: einmal zeichnen
+            if key not in seen:
+                seen.add(key)
+                xs.append(p["x"])
+                ys.append(p["y"])
+        line = labstyle.layer(ax.plot(xs, ys, linestyle="none", marker=marker, ms=6, mfc="white", mec=POI_INK, mew=1.2,
+                                      zorder=6, label=names[0 if lang == "de" else 1]), pid)
+        if not xs:
+            line[0].set_visible(False)
+        elif pid + ".wert" in show:
+            sep = " | " if lang == "de" else ", "
+            for x, y in zip(xs, ys):
+                key = (round(x / tx), round(y / ty))
+                if key in labelled:
+                    continue
+                labelled.add(key)
+                labstyle.layer(ax.annotate(f"({_coord(x, lang)}{sep}{_coord(y, lang)})", (x, y), textcoords="offset points",
+                                           xytext=(0, 7), ha="center", fontsize=7.5, color=POI_INK, zorder=7), pid + ".wert")
+    for st in stats or ():
+        if st["id"] in show:
+            labstyle.layer(ax.plot([], [], " ", label=st["text"]), st["id"])
+
+
 # ----------------------------------------------------------------------------- Bild fuer den Bericht
-def figure(plot: dict, ctx: E.Ctx, lang="de", curves=None):
-    """Matplotlib-Bild eines Diagramms (gleiche Angaben wie in der Oberflaeche)."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+def plan(plot: dict, ctx: E.Ctx, lang="de"):
+    """Was das Bild zeigt: (Reihen, {Teil: Funktion y = f(x)}, Kennzahlen der Anpassungen)."""
     view = plot.get("view") or {}
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    x0, x1 = float(view.get("xmin", -10)), float(view.get("xmax", 10))
-    y0, y1 = float(view.get("ymin", -10)), float(view.get("ymax", 10))
     dec = "," if lang == "de" else "."
+    items, fns, stats = [], {}, []
     for i, spec in enumerate(plot.get("functions", [])):
         if spec.get("visible") is False or spec.get("kind") == "curve":     # Formelkurven kommen über curves
             continue
@@ -329,23 +452,86 @@ def figure(plot: dict, ctx: E.Ctx, lang="de", curves=None):
             s = sample(spec, ctx, view, 1200)
         except E.CalcError:
             continue
+        pid = f"f.{i}"
         if s.get("points"):
-            ax.plot([v for v in s["x"]], [v for v in s["y"]], "o", ms=4, color=col, label=label)
+            items.append(item(pid, label, list(s["x"]), list(s["y"]), "o", ms=4, color=col, label=label))
             if s.get("fx"):
                 fr = s["fit"]
-                ax.plot(_nan(s["fx"]), _nan(s["fy"]), "-", lw=1.4, color=col, alpha=0.8,
-                        label=f"{fr['name'] if lang == 'de' else FIT_MODELS[fr['model']][1]} (R² = {fr['r2']:.4f})".replace(".", dec))
+                name = fr["name"] if lang == "de" else FIT_MODELS[fr["model"]][1]
+                items.append({**item(f"{pid}.fit", f"{name}: {label}", _nan(s["fx"]), _nan(s["fy"]), "-", lw=1.4, color=col,
+                                     alpha=0.8, label=f"{name} (R² = {fr['r2']:.4f})".replace(".", dec)),
+                              "nparams": len(fr["params"])})
+                bits = [f"{k} = {num_text(v, lang)}" for k, v in fr["params"].items()] + [f"n = {fr['n']}"]
+                stats.append({"id": f"k.{pid}.fit", "parent": f"{pid}.fit", "text": "; ".join(bits),
+                              "label": (f"Parameter: {label}" if lang == "de" else f"Parameters: {label}")})
         else:
-            ax.plot(_nan(s["x"]), _nan(s["y"]), "-", lw=1.6, color=col, label=label)
-    for c in curves or []:
-        ax.plot(_nan(c["x"]), _nan(c["y"]), "-", lw=1.6, color=c.get("color") or "#37474f", label=c.get("label"))
+            items.append(item(pid, label, _nan(s["x"]), _nan(s["y"]), "-", lw=1.6, color=col, label=label))
+            if spec.get("kind", "fx") == "fx":
+                fns[pid] = fn_of(spec["expr"], "x", ctx)
+    return items, fns, stats
+
+
+def has_axes(plot: dict, curves) -> bool:
+    """Gleiche Ansicht wie im Rechner; nur reine Formelkurven skalieren selbst."""
     has_fn = any(spec.get("visible") is not False and spec.get("kind") != "curve" for spec in plot.get("functions", []))
-    if has_fn or not curves:          # gleiche Ansicht wie im Rechner; nur reine Formelkurven skalieren selbst
+    return bool(has_fn or not curves)
+
+
+def fit_choices(plot: dict, items: list, fig: str) -> list:
+    """Die Anpassungen an Messdaten, aus denen die Abbildung ``fig`` einzelne Punkte auslassen kann (fitpoints)."""
+    parts = {it["part"]: it for it in items}
+    found = []
+    for i, spec in enumerate(plot.get("functions", [])):
+        it = parts.get(f"f.{i}.fit")
+        if it is None:
+            continue
+        d = spec.get("data") or {}
+        pts = [(k, _f(x), _f(y)) for k, (x, y) in enumerate(zip(d.get("x", []), d.get("y", [])))]
+        pts = [p for p in pts if p[1] is not None and p[2] is not None]
+        found.append({"key": i, "part": it["part"], "data": f"f.{i}", "color": it["kw"].get("color"),
+                      "name": spec.get("label") or _label(spec), "nparams": it["nparams"],
+                      "rows": [p[0] for p in pts], "x": [p[1] for p in pts], "y": [p[2] for p in pts]})
+    return FP.choose(found, fig)
+
+
+def _refitted(plot: dict, ctx: E.Ctx, lang: str, items: list, picked: list):
+    """(Reihen, Kennzahlen) mit den Anpassungen ohne die ausgelassenen Punkte: dieselbe Rechnung über ``plan``."""
+    rows = list(plot.get("functions", []))
+    for f, gone in picked:
+        d = rows[f["key"]].get("data") or {}
+        rows[f["key"]] = {**rows[f["key"]], "data": {a: [None if k + 1 in gone else v for k, v in enumerate(d.get(a, []))]
+                                                     for a in "xy"}}
+    new, _fns, stats = plan({**plot, "functions": rows}, ctx, lang)
+    by_part = {it["part"]: it for it in new}
+    failed = {f["part"] for f, _gone in picked
+              if not any(math.isfinite(v) for v in by_part.get(f["part"], {}).get("y", []))}
+    return ([FP.blank(it, lang) if it["part"] in failed else by_part.get(it["part"], it) for it in items],
+            [s for s in stats if s.get("parent") not in failed])
+
+
+def figure(plot: dict, ctx: E.Ctx, lang="de", curves=None, show=None, items=None, points=None, stats=None, fits=None,
+           options=None):
+    """Matplotlib-Bild eines Diagramms (gleiche Angaben wie in der Oberflaeche). ``show``: Teile, die an sind (None: wie
+    immer); ``items``, ``points``, ``stats`` aus ``plan`` und ``graph.report_points``, damit nichts neu gerechnet wird.
+    ``fits`` aus ``fit_choices``, ``options`` die Wahl der Abbildung: welche Punkte nicht in der Anpassung sind."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    view = plot.get("view") or {}
+    on = (lambda p: True) if show is None else (lambda p: p in show)
+    fig, ax = plt.subplots(figsize=(6.4, 4.2))
+    x0, x1 = float(view.get("xmin", -10)), float(view.get("xmax", 10))
+    y0, y1 = float(view.get("ymin", -10)), float(view.get("ymax", 10))
+    items = plan(plot, ctx, lang)[0] if items is None else items
+    picked = FP.chosen(fits, options)
+    if picked:
+        items, stats = _refitted(plot, ctx, lang, items, picked)
+    draw_items(ax, [*items, *curve_items(curves)], on)
+    if has_axes(plot, curves):
         ax.set_xlim(x0, x1)
         ax.set_ylim(y0, y1)
-        ax.axhline(0, color="#90a4ae", lw=0.8, zorder=0)
-        ax.axvline(0, color="#90a4ae", lw=0.8, zorder=0)
-    ax.grid(True, color="#e0e0e0", lw=0.6)
+        zero_lines(ax, on)
+    grid(ax, on)
     ax.set_xlabel(plot.get("xlabel") or "x")
     ax.set_ylabel(plot.get("ylabel") or "y")
     if lang == "de":
@@ -353,9 +539,11 @@ def figure(plot: dict, ctx: E.Ctx, lang="de", curves=None):
         fmt = FuncFormatter(lambda v, _p: f"{v:g}".replace(".", ","))
         ax.xaxis.set_major_formatter(fmt)
         ax.yaxis.set_major_formatter(fmt)
-    if ax.get_legend_handles_labels()[0]:
-        ax.legend(frameon=False, fontsize=8)
+    draw_layers(ax, show, points, stats, lang)
+    FP.draw_out(ax, picked, on, lang)
+    shown_legend(ax, frameon=False, fontsize=8)
     fig.tight_layout()
+    FP.clickable(ax, fits, on)
     return fig
 
 

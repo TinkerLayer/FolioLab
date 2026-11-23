@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import textwrap
 
 import numpy as np
 
@@ -13,6 +14,7 @@ from . import peaks as PK
 from . import quality as QA
 from . import search as SR
 from . import uncert as UC
+from . import valuecat as VC
 from .analysis import Analysis, arr, run
 from .library import GRID, MODEL_ID
 from .readers import XUNIT_CHOICES, YUNIT_CHOICES, load_bytes, ylabel
@@ -287,6 +289,177 @@ def _mix_parts(a: Analysis):
     return out
 
 
+def _draw(fn, *args, **kw):
+    """A figure as a function (labcompose): drawn when written, and again with other choices or as a panel."""
+    def make(show=None, options=None):
+        return fn(*args, show=show, options=options, **kw)
+    return make
+
+
+def _spec_extra(a: Analysis, lang: str) -> dict:
+    """What the spectrum figure can show besides the curve, all of it computed already. A missing value has no entry."""
+    de = lang == "de"
+    L = T[lang]
+    sp = a.sp
+    q = QA.assess(sp.x, sp.y, sp.yunit)
+    rows = {}
+    if a.peaks:
+        top = max(a.peaks, key=lambda p: p["prom"])          # as the value "peak1"
+        rows["k.n"] = [f"{L['npeaks']}: {len(a.peaks)}"]
+        rows["k.top"] = [f"{L['strongest'][:1].upper()}{L['strongest'][1:]}: {C._fmt(top['x'], lang)} cm⁻¹"]
+    if q["snr"] is not None:
+        rows["k.snr"] = [f"S/N ≈ {C._fmt(q['snr'], lang)}"]
+    areas = [r for r in a.bands if r.get("area") is not None]
+    if areas:
+        word = "Fläche" if de else "area"
+        rows["k.flaechen"] = [f"{r['name']}: {word} {C._fmt(r['area'], lang, 3)}"
+                              + (f" ({ylabel(r['basis'], lang)})" if sp.yunit in PK.AREA_BASIS else "") for r in areas]
+    ratios = [r for r in a.ratios if r.get("value") is not None and np.isfinite(r["value"])]
+    if ratios:
+        rows["k.verhaeltnisse"] = [f"{L['ratio']} {r['name']}: {C._fmt(r['value'], lang, 3)}" for r in ratios]
+    classes = (a.groups or {}).get("classes") or []
+    lines = []
+    for v in ("wahrscheinlich", "möglich"):
+        names = [c["name"] for c in classes if c["verdict"] == v]
+        if names:
+            word = L["verdict"][v]
+            lines.append(textwrap.fill(f"{word[:1].upper()}{word[1:]}: " + ", ".join(names), 58))
+    if lines:
+        rows["k.gruppen"] = lines
+    return {"rows": rows, "noisy": [list(r) for r in q["noisy"]],
+            "absent": [list(x["range"]) for x in (a.groups or {}).get("absent") or []],
+            "positions": [r["pos"] for r in areas if r.get("pos") is not None]}
+
+
+def _spec_parts(a: Analysis, lang: str, L: dict, tab_cites, extra: dict) -> list:
+    """Everything the spectrum figure can show. "banden" and "flaechen" are on as before, the rest is off until chosen."""
+    de = lang == "de"
+    G = {"b": "Banden" if de else "Bands", "f": "Bandenflächen" if de else "Band areas",
+         "q": "Qualität und Gruppen" if de else "Quality and groups", "k": "Kennzahlen in der Legende" if de else "Key figures in the legend"}
+    pk = ["banden", "rauschen"]
+
+    def part(pid, label, group, caption="", steps=(), parent="", hint="", cites=None):
+        return {"id": pid, "label": label, "group": G[group], "off": True, "caption": caption, "steps": list(steps),
+                "parent": parent, "hint": hint, "cites": cites or []}
+    out = []
+    if a.peaks:
+        out.append({"id": "banden", "label": "Banden" if de else "Bands", "group": G["b"], "steps": pk,
+                    "caption": L["fig_spec_pk"].split(" ", 2)[2]})
+        out.append(part("banden.punkte", "Punkte an den Banden" if de else "Points at the bands", "b",
+                        "Punkten an den Bandenlagen" if de else "points at the band positions", pk))
+        out.append(part("banden.nr", "Nummern wie in der Tabelle" if de else "Numbers as in the table", "b",
+                        "den Bandennummern" if de else "the band numbers", pk))
+        if any(p.get("fwhm") is not None and np.isfinite(p["fwhm"]) for p in a.peaks):
+            out.append(part("banden.fwhm", "Halbwertsbreiten" if de else "Band widths (FWHM)", "b",
+                            "den Halbwertsbreiten (FWHM in " + CM + ")" if de else "the full widths at half maximum (FWHM in " + CM + ")", pk))
+        if any(p.get("assign") for p in a.peaks):
+            out.append(part("banden.zuordnung", "Mögliche Zuordnungen" if de else "Possible assignments", "b",
+                            "möglichen Zuordnungen (Vorschläge)" if de else "possible assignments (suggestions)", pk,
+                            hint="Erster Vorschlag der Korrelationstabelle, kurz; voller Wortlaut in der Bandentabelle" if de else
+                                 "First suggestion of the correlation table, short; full wording in the table of bands",
+                            cites=tab_cites))
+    if _regions(a):
+        out.append({"id": "flaechen", "label": "Bandenflächen" if de else "Band areas", "group": G["f"], "steps": ["flaechen"]})
+        if extra["positions"]:
+            out.append(part("flaechen.lage", "Lage des Maximums" if de else "Position of the maximum", "f",
+                            "der Lage des Maximums je Bereich" if de else "the position of the maximum in each range", ["flaechen"],
+                            parent="flaechen"))
+    if extra["noisy"]:
+        out.append(part("qa.rauschen", "Verrauschte Bereiche" if de else "Noisy ranges", "q",
+                        "den verrauschten Bereichen (schraffiert)" if de else "the noisy ranges (hatched)", ["rauschen"],
+                        hint="Bleiben bei Bandensuche, Gruppen und Suche unberücksichtigt" if de else
+                             "Ignored for band picking, groups and search"))
+    if extra["absent"]:
+        out.append(part("gruppen.fehlend", "Bereiche ohne Schlüsselbande" if de else "Ranges without a key band", "q",
+                        "den Bereichen ohne Schlüsselbande" if de else "the ranges without a key band", pk))
+    rows = extra["rows"]
+    names = {"k.n": ("Anzahl Banden", "Number of bands", pk), "k.top": ("Stärkste Bande", "Strongest band", pk),
+             "k.snr": ("Signal-Rausch-Verhältnis", "Signal-to-noise ratio", ["rauschen"]),
+             "k.flaechen": ("Bandenflächen", "Band areas", ["flaechen"]),
+             "k.verhaeltnisse": ("Bandenverhältnisse", "Band ratios", ["flaechen"]),
+             "k.gruppen": ("Funktionelle Gruppen", "Functional groups", pk)}
+    for k, (nde, nen, st) in names.items():
+        if k in rows:
+            # the groups name their source, so their words carry the citation
+            word = ("den Hinweisen auf funktionelle Gruppen" if de else "the indications of functional groups") if k == "k.gruppen" else ""
+            out.append(part(k, nde if de else nen, "k", word, st, hint="Steht in der Legende" if de else "Shown in the legend",
+                            cites=tab_cites if k == "k.gruppen" else None))
+    return out
+
+
+def _spec_presets(parts: list, lang: str) -> list:
+    de = lang == "de"
+    have = {p["id"] for p in parts}
+    sets = [("standard", "Wie vorgegeben", "As delivered", ["banden", "flaechen"]),
+            ("kurve", "Nur das Spektrum", "Spectrum only", []),
+            ("banden", "Banden im Detail", "Bands in detail", ["banden", "banden.punkte", "banden.nr", "banden.fwhm"]),
+            ("zuordnung", "Banden mit Zuordnung", "Bands with assignment", ["banden", "banden.punkte", "banden.zuordnung", "k.gruppen"]),
+            ("flaechen", "Bandenflächen", "Band areas", ["flaechen", "flaechen.lage", "k.flaechen", "k.verhaeltnisse"]),
+            ("qualitaet", "Signalqualität", "Signal quality", ["banden", "qa.rauschen", "k.snr"])]
+    out = []
+    for pid, nde, nen, on in sets:
+        keep = [x for x in on if x in have]
+        if pid == "kurve" or len(keep) >= (1 if pid == "standard" else 2):
+            out.append({"id": pid, "label": nde if de else nen, "on": keep})
+    return out if have else []
+
+
+def _ref_parts(extra: dict, lang: str) -> list:
+    """Layers over a search or mixture figure: the bands of the sample and, for the search, the noisy ranges."""
+    de = lang == "de"
+    out = []
+    g = "Probe" if de else "Sample"
+    if extra.get("bands"):
+        out.append({"id": "probe.banden", "label": "Banden der Probe" if de else "Bands of the sample", "group": g, "off": True,
+                    "caption": "den Bandenlagen der Probe" if de else "the band positions of the sample",
+                    "steps": ["banden", "rauschen"]})
+    if extra.get("noisy"):
+        out.append({"id": "qa.rauschen", "label": "Verrauschte Bereiche" if de else "Noisy ranges", "group": g, "off": True,
+                    "caption": "den verrauschten Bereichen (schraffiert)" if de else "the noisy ranges (hatched)",
+                    "steps": ["rauschen"]})
+    return out
+
+
+def _fit_parts(fr: dict, lang: str) -> list:
+    """Everything a band-fit figure can show. "summe" and "banden" are on as before, the rest is off until chosen."""
+    de = lang == "de"
+    G = {"c": "Kurven" if de else "Curves", "z": "Bandenzentren" if de else "Band centres",
+         "k": "Kennzahlen in der Legende" if de else "Key figures in the legend"}
+    out = [{"id": "summe", "label": "Summe der Banden" if de else "Sum of the bands", "group": G["c"]},
+           {"id": "banden", "label": "Einzelbanden" if de else "Single bands", "group": G["c"]}]
+    if fr.get("baseline") == "linear":
+        out.append({"id": "basis", "label": "Basislinie der Anpassung" if de else "Baseline of the fit", "group": G["c"], "off": True,
+                    "caption": "der angepassten Basislinie" if de else "the fitted baseline"})
+    out.append({"id": "zentren", "label": "Bandenzentren" if de else "Band centres", "group": G["z"], "off": True,
+                "caption": "den Bandenzentren (punktiert)" if de else "the band centres (dotted)"})
+    out.append({"id": "zentren.text", "label": "Beschriftung" if de else "Label", "group": G["z"], "off": True, "parent": "zentren",
+                "hint": "Was dort steht, wählt „Beschriftung der Zentren“" if de else "“Label of the centres” chooses what it says"})
+    rows = C.fit_rows(fr, lang)
+    names = {"k.r2": ("Bestimmtheitsmass R²", "Coefficient of determination R²"),
+             "k.rmse": ("Standardabweichung des Rests", "Standard deviation of the residual"),
+             "k.banden": ("Lage, FWHM und Fläche je Bande", "Position, FWHM and area per band")}
+    for k, (nde, nen) in names.items():
+        if k in rows:
+            out.append({"id": k, "label": nde if de else nen, "group": G["k"], "off": True,
+                        "hint": "Steht in der Legende" if de else "Shown in the legend"})
+    return out
+
+
+def _fit_options(lang: str) -> list:
+    de = lang == "de"
+    return [{"id": "wert", "label": "Beschriftung der Zentren" if de else "Label of the centres", "default": "nr",
+             "choices": [["nr", "Nummer" if de else "Number"], ["lage", "Lage" if de else "Position"],
+                         ["fwhm", "Halbwertsbreite" if de else "FWHM"], ["flaeche", "Fläche" if de else "Area"]]}]
+
+
+def _fit_presets(lang: str) -> list:
+    de = lang == "de"
+    return [{"id": "standard", "label": "Wie vorgegeben" if de else "As delivered", "on": ["summe", "banden"]},
+            {"id": "zerlegung", "label": "Zerlegung mit Zentren" if de else "Decomposition with centres",
+             "on": ["summe", "banden", "basis", "zentren", "zentren.text"]},
+            {"id": "guete", "label": "Güte der Anpassung" if de else "Quality of the fit", "on": ["summe", "k.r2", "k.rmse"]}]
+
+
 def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: dict, prefix: str = ""):
     L = T[lang]
     n = tx(a.name)
@@ -337,33 +510,74 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
     algo = ALGOS.get(s.get("algo", "corr"), ALGOS["corr"])[0 if lang == "de" else 1]
     pid = prefix
     if inc.get("figures", True):
-        fig = C.fig_spectra([{"name": _label(a, lang), "x": sp.x, "y": sp.y}], sp.yunit, lang, peaks=a.peaks, regions=_regions(a))
-        # was abschaltbar ist: Banden, Bandenflächen, je Treffer und Komponente die eigene Referenz mit ihrer Quelle
-        sparts = []
-        if a.peaks:
-            sparts.append({"id": "banden", "label": "Banden" if lang == "de" else "Bands", "steps": ["banden", "rauschen"],
-                           "caption": L["fig_spec_pk"].split(" ", 2)[2]})
-        if _regions(a):
-            sparts.append({"id": "flaechen", "label": "Bandenflächen" if lang == "de" else "Band areas", "steps": ["flaechen"]})
-        b.add_figure(fig, f"spektrum{pid}", L["fig_spec"].format(n=n, pk="{parts}"), width="0.9", dpi=150,
-                     cites=rk.get("self"), steps=[], parts=sparts)
+        de = lang == "de"
+        who = f" {a.name}" if prefix else ""
+        extra = _spec_extra(a, lang)
+        series = [{"name": _label(a, lang), "x": sp.x, "y": sp.y}]
+        # was abschaltbar ist: Banden, Bandenflächen, je Treffer und Komponente die eigene Referenz mit ihrer Quelle;
+        # dazu, was bis zur Wahl aus bleibt (siehe _spec_parts)
+        sparts = _spec_parts(a, lang, L, cites.get("tab"), extra)
+        # no spread=True here: it can move a wavenumber label of the default view (a band at the edge of the spectrum);
+        # the Customise window still offers it
+        b.add_figure(_draw(C.fig_spectra, series, sp.yunit, lang, peaks=a.peaks, regions=_regions(a), extra=extra),
+                     f"spektrum{pid}", L["fig_spec"].format(n=n, pk="{parts}"), width="0.9", dpi=150,
+                     cites=rk.get("self"), steps=[], parts=sparts, presets=_spec_presets(sparts, lang),
+                     name=("Spektrum" if de else "Spectrum") + who)
+        if len([r for r in a.bands if r.get("area") is not None]) >= 2:
+            b.add_panel(_draw(C.fig_band_values, [r for r in a.bands if r.get("area") is not None], lang), f"flaechen-werte{pid}",
+                        ("Bandenflächen als Balken" if de else "Band areas as bars") + who,
+                        f"{{opt:wert}} der Banden von {n}{{parts}}." if de else f"{{opt:wert}} of the bands of {n}{{parts}}.",
+                        steps=["flaechen"], parts_lead=", mit" if de else ", with",
+                        parts=[{"id": "balken", "label": "Balken" if de else "Bars"},
+                               {"id": "werte", "label": "Zahlenwerte" if de else "Values", "off": True}],
+                        options=[{"id": "wert", "label": "Kennwert" if de else "Value", "default": "area",
+                                  "choices": [["area", "Fläche" if de else "Area"], ["height", "Höhe" if de else "Height"]]}],
+                        spread=True)
         if hits and q is not None and drawn:
-            hparts = [{"id": f"treffer{i}", "label": h.get("name") or f"{i}", "cites": ref_keys(b, [h], lang) if rk else []}
-                      for i, h in enumerate(drawn, 1)]
-            b.add_figure(C.fig_search(GRID, q, hits, lang, a.name), f"suche{pid}", L["fig_search"].format(n=n, a=tex_escape(algo)),
-                         width="0.9", dpi=150, steps=["suche", "rauschen"], parts=hparts)
+            ref_x = {"bands": [p["x"] for p in a.peaks], "noisy": extra["noisy"],
+                     "rows": {"k.weitere": C.more_hits(hits, lang)} if C.more_hits(hits, lang) else {}}
+            hparts = [{"id": f"treffer{i}", "label": h.get("name") or f"{i}", "cites": ref_keys(b, [h], lang) if rk else [],
+                       "group": "Treffer" if de else "Hits"} for i, h in enumerate(drawn, 1)]
+            hparts += _ref_parts(ref_x, lang)
+            if ref_x["rows"]:
+                rest = [h for h in hits[:10] if not any(h is d for d in drawn)]
+                hparts.append({"id": "k.weitere", "label": "Weitere Treffer (ohne Kurve)" if de else "Further hits (no curve)",
+                               "group": "Kennzahlen in der Legende" if de else "Key figures in the legend", "off": True,
+                               "cites": ref_keys(b, rest, lang) if rk else [],
+                               "hint": "Rang, Name und HQI der übrigen Treffer der Tabelle" if de else
+                                       "Rank, name and HQI of the other hits of the table"})
+            b.add_figure(_draw(C.fig_search, GRID, q, hits, lang, a.name, extra=ref_x), f"suche{pid}",
+                         L["fig_search"].format(n=n, a=tex_escape(algo)), width="0.9", dpi=150, steps=["suche", "rauschen"],
+                         parts=hparts, parts_lead=", mit" if de else ", with",
+                         name=("Bibliothekssuche" if de else "Library search") + who)
         for i, fr in enumerate(_fits_ok(a), 1):
             cap = ((f"Bandenanpassung von {n} im Bereich {num(fr['hi'], 0, lang)}--{num(fr['lo'], 0, lang)}~" + CM +
-                    f" ({SHAPE_NAME[fr['shape']][0]}): Messung, Summe der Banden (gestrichelt), Einzelbanden und Rest.") if lang == "de" else
+                    f" ({SHAPE_NAME[fr['shape']][0]}): Messung{{?summe|, Summe der Banden (gestrichelt)}}{{?banden|, Einzelbanden}} und Rest.")
+                   if lang == "de" else
                    (f"Band fit of {n} between {num(fr['hi'], 0, lang)} and {num(fr['lo'], 0, lang)}~" + CM +
-                    f" ({SHAPE_NAME[fr['shape']][1]}): data, sum of the bands (dashed), single bands and residual."))
-            b.add_figure(C.fig_fit(fr, lang, a.name), f"anpassung{i}{pid}", cap, width="0.9", dpi=150, steps=["anpassung"],
-                         cites=[cites["lm"]] if "lm" in cites else None, parts=[])
+                    f" ({SHAPE_NAME[fr['shape']][1]}): data{{?summe|, sum of the bands (dashed)}}{{?banden|, single bands}} and residual."))
+            b.add_figure(_draw(C.fig_fit, fr, lang, a.name), f"anpassung{i}{pid}", cap, width="0.9", dpi=150, steps=["anpassung"],
+                         cites=[cites["lm"]] if "lm" in cites else None, parts=_fit_parts(fr, lang),
+                         parts_lead=", mit" if de else ", with", options=_fit_options(lang), spread=True,
+                         presets=_fit_presets(lang), name=(f"Bandenanpassung {i}" if de else f"Band fit {i}") + who)
         if mix and mix["query"] is not None:
-            mparts = [{"id": f"komponente{i}", "label": c.get("name") or f"{i}", "cites": ref_keys(b, [c], lang) if rk else []}
-                      for i, c in enumerate(mix["components"], 1)]
-            b.add_figure(C.fig_mixture(GRID, mix["query"], mix, lang, a.name), f"mischung{pid}", L["fig_mix"].format(n=n),
-                         width="0.9", dpi=150, steps=["mischung"], parts=mparts)
+            mix_x = {"bands": [p["x"] for p in a.peaks]}
+            mparts = [{"id": f"komponente{i}", "label": c.get("name") or f"{i}", "cites": ref_keys(b, [c], lang) if rk else [],
+                       "group": "Komponenten" if de else "Components"} for i, c in enumerate(mix["components"], 1)]
+            mparts += _ref_parts(mix_x, lang)
+            b.add_figure(_draw(C.fig_mixture, GRID, mix["query"], mix, lang, a.name, extra=mix_x), f"mischung{pid}",
+                         L["fig_mix"].format(n=n), width="0.9", dpi=150, steps=["mischung"], parts=mparts,
+                         parts_lead=", mit" if de else ", with", name=("Mischungsanalyse" if de else "Mixture analysis") + who)
+            if len(mix["components"]) >= 2:
+                b.add_panel(_draw(C.fig_shares, mix["components"], lang), f"mischung-anteile{pid}",
+                            ("Flächenanteile als Balken" if de else "Area shares as bars") + who,
+                            (f"Flächenanteile der Komponenten von {n} am angepassten Spektrum (spektraler Beitrag, keine Massen- "
+                             "oder Volumenanteile){parts}." if de else
+                             f"Area shares of the components of {n} in the fitted spectrum (spectral contribution, not mass or "
+                             "volume fractions){parts}."),
+                            cites=rk.get("mix"), steps=["mischung"], parts_lead=", mit" if de else ", with",
+                            parts=[{"id": "balken", "label": "Balken" if de else "Bars"},
+                                   {"id": "werte", "label": "Zahlenwerte" if de else "Values", "off": True}], spread=True)
     if inc.get("tables", True):
         if a.peaks:
             head = [h.replace("{y}", tx(yl)) for h in L["h_peaks"]]
@@ -444,16 +658,16 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         for i, r in enumerate(a.ratios, 1):
             if r["value"] is not None:
                 vals.append((f"{k}ratio{i}", f"{L['ratio']} {tex_escape(r['name'])}", num(r["value"], 3, lang), f"{r['value']:.4g}"))
+        for i, fr in enumerate(_fits_ok(a), 1):
+            for j, bd in enumerate(sorted(fr["bands"], key=lambda q: -q["center"]), 1):
+                vals.append((f"{k}fit{i}-c{j}", f"{L['fit_c']} {i}.{j}", num(bd["center"], 1, lang), f"{bd['center']:.1f}"))
+                vals.append((f"{k}fit{i}-a{j}", f"{L['fit_a']} {i}.{j}", num(bd["area"], 3, lang), f"{bd['area']:.4g}"))
         if vals:
             need = {f"{k}npeaks": ["banden"], f"{k}peak1": ["banden"], f"{k}hit1": ["suche"], f"{k}hqi1": ["suche"],
                     f"{k}mixhqi": ["mischung"]}
             need.update({v[0]: ["flaechen"] for v in vals if re.fullmatch(re.escape(k) + r"(band|ratio)\d+", v[0])})
             need.update({v[0]: ["anpassung"] for v in vals if re.fullmatch(re.escape(k) + r"fit\d+-[ca]\d+", v[0])})
             b.add_values(vals, needs=need)
-        for i, fr in enumerate(_fits_ok(a), 1):
-            for j, bd in enumerate(sorted(fr["bands"], key=lambda q: -q["center"]), 1):
-                vals.append((f"{k}fit{i}-c{j}", f"{L['fit_c']} {i}.{j}", num(bd["center"], 1, lang), f"{bd['center']:.1f}"))
-                vals.append((f"{k}fit{i}-a{j}", f"{L['fit_a']} {i}.{j}", num(bd["area"], 3, lang), f"{bd['area']:.4g}"))
         if a.equations:     # eigene Gleichungen: Werte, Tabelle, abgesetzte Formeln (mit Quelle) für den Methodentext
             from labcalc import formulas as Fm
             at = b.added_mark()
@@ -470,6 +684,9 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         at = b.added_mark()
         a.unc_report = UC.report(b, a.unc, lang, prefix=(prefix + "-") if prefix else "")
         b.needs_since(at, ["unsicherheit"])
+    if inc.get("values", True):                        # nach den bestehenden Werten: ein vorhandener Schlüssel gewinnt
+        VC.add_catalogue(b, a, s, hits, mix, lang, prefix)   # alles Weitere aus Abbildungen und Tabellen, mit Gleichungen
+    VC.describe_rest(b, lang, prefix, VC.run_name(a), a.equations)
     if inc.get("data", True):
         step = max(1, len(sp.x) // 4000)
         yname = {"A": "A", "T": "T_pct", "R": "R_pct", "KM": "KM"}.get(sp.yunit, "y")
@@ -928,17 +1145,35 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
         rows, parts_m, res = [], [], []
         any_hits = False
         if inc.get("figures", True):
-            series = [{"name": _label(a, lang), "x": a.sp.x, "y": a.sp.y} for a, _, _ in analyses]
+            de = lang == "de"
+            series = [{"name": _label(a, lang), "x": a.sp.x, "y": a.sp.y, "bands": a.peaks} for a, _, _ in analyses]
             units = {a.sp.yunit for a, _, _ in analyses}
             refs = [h for a, _, _ in analyses for h in a.orig.meta.get("refs") or []]
             for i, se in enumerate(series, 1):
                 se["part"] = f"probe{i}"
-            cparts = [{"id": f"probe{i}", "label": a.name, "caption": tx(a.name),
-                       "cites": ref_keys(b, a.orig.meta.get("refs") or [], lang) if inc.get("citations", True) else []}
-                      for i, (a, _, _) in enumerate(analyses, 1)]
-            b.add_figure(C.fig_spectra(series, units.pop() if len(units) == 1 else "au", lang, stacked=True), "vergleich",
+            g_cmp = "Proben" if de else "Samples"
+            cparts, rows_cmp = [], {}
+            for i, (a, _, _) in enumerate(analyses, 1):
+                cparts.append({"id": f"probe{i}", "label": a.name, "caption": tx(a.name), "group": g_cmp,
+                               "cites": ref_keys(b, a.orig.meta.get("refs") or [], lang) if inc.get("citations", True) else []})
+                if a.peaks:          # a sentence after the caption: inside the list of names it would read as a sample
+                    cparts.append({"id": f"probe{i}.banden", "label": "Bandenlagen" if de else "Band positions", "group": g_cmp,
+                                   "off": True, "parent": f"probe{i}", "steps": ["banden", "rauschen"], "note": tx(a.name),
+                                   "list": "Markiert sind die Banden von" if de else "Marked are the bands of"})
+                    top = max(a.peaks, key=lambda p: p["prom"])
+                    rows_cmp[f"k.top{i}"] = [f"{a.name}: {L['strongest']} {C._fmt(top['x'], lang)} cm⁻¹"]
+                    cparts.append({"id": f"k.top{i}", "label": "Stärkste Bande" if de else "Strongest band", "group": g_cmp,
+                                   "off": True, "parent": f"probe{i}", "steps": ["banden", "rauschen"],
+                                   "hint": "Steht in der Legende" if de else "Shown in the legend"})
+            yu = next(iter(units)) if len(units) == 1 else "au"
+            copts = None
+            if len(units) == 1:      # different units on one axis would not be comparable
+                copts = [{"id": "anordnung", "label": "Anordnung" if de else "Arrangement", "default": "stack",
+                          "choices": [["stack", "gestapelt" if de else "stacked"], ["overlay", "überlagert" if de else "overlaid"]]}]
+            b.add_figure(_draw(C.fig_spectra, series, yu, lang, stacked=True, extra={"rows": rows_cmp}), "vergleich",
                          L["fig_cmp"].format(n="").replace(": .", "{parts}."), width="0.9", dpi=150, steps=[], parts=cparts,
-                         parts_lead=":")
+                         parts_lead=":", options=copts, name="Vergleich der Spektren" if de else "Spectra compared")
+        VC.name_runs([a for a, _, _ in analyses])
         for i, (a, fname, rl) in enumerate(analyses, 1):
             cites, s, hits, mix, algo = _single(b, a, fname, rl, lang, inc, prefix=f"p{i}")
             any_hits = any_hits or bool(hits)
@@ -969,6 +1204,7 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
             if r:
                 b.add_text("ergebnisse", r, L["results"], steps=_RESULT_STEPS)
         b.summary = ", ".join(a.name for a, _, _ in analyses)
+    VC.describe_rest(b, lang)
     files = {}
     for (a, fname, _), (raw, _, _, _) in zip(analyses, items):
         files[fname] = raw

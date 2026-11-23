@@ -84,7 +84,7 @@ main { display: grid; grid-template-columns: 52px minmax(0, 1fr) var(--lab-side,
 #opts .hint { flex: 1; min-width: 100px; }
 .kplink { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--muted); padding: 1px 4px; font-size: 12px; }
 .kplink:hover:not(:disabled) { color: var(--accent); }
-#stage { position: relative; flex: 1; min-height: 0; background: var(--plot); overflow: hidden; }
+#stage { position: relative; isolation: isolate; flex: 1; min-height: 0; background: var(--plot); overflow: hidden; }
 #plot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
 #plotFade { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; opacity: 0; }
 #plot text, #plotFade text { font: 11px system-ui, sans-serif; fill: var(--ink); }
@@ -98,7 +98,7 @@ main { display: grid; grid-template-columns: 52px minmax(0, 1fr) var(--lab-side,
 #empty .box b { font-size: 15px; color: var(--ink); display: block; margin-bottom: 6px; }
 #empty button { margin: 12px 4px 0; }
 #stage.drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
-#selCard { position: absolute; left: 76px; top: 14px; width: min(300px, 46%); max-height: calc(100% - 70px); overflow: auto; overflow-x: hidden; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid #2f9e5b; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 10px 12px; z-index: 6; font-size: 12.5px; }
+#selCard { position: absolute; left: 76px; top: 14px; width: min(300px, 46%); max-height: calc(100% - 70px); overflow: auto; overflow-x: hidden; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid #2f9e5b; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 10px 12px; z-index: 21; font-size: 12.5px; }
 #selCard h3 { margin: 0 22px 2px 0; font-size: 14.5px; }
 #selCard .x { position: absolute; right: 4px; top: 2px; border: 0; background: transparent; font-size: 18px; line-height: 1; padding: 4px 7px; color: var(--muted); }
 #selCard .mut { color: var(--muted); margin-top: 2px; }
@@ -2270,6 +2270,7 @@ function viewInfo(t, r) {
 }
 function showTool() {
   const t = S.tool, r = S.res[t], i = S.inp[t], resEl = $("#res");
+  labViews();
   // Ansichten
   const vs = viewsOf(t);
   $("#viewSeg").innerHTML = vs.map(([id, de, en]) => `<button type="button" data-view="${id}"${view() === id ? ' class="sel"' : ""}>${esc(EN() ? en : de)}</button>`).join("");
@@ -2335,7 +2336,7 @@ function clearSel(step) {
   i.fam = step && i.groups && p && p.familie ? p.familie : null;
   i.sel = null; S.selCard = null; saveSoon(); redrawAuswahl(); renderSelCard();
 }
-function redrawAuswahl() { if (S.tool === "auswahl" && S.res.auswahl) plot(PLOT.auswahl(S.res.auswahl, S.inp.auswahl)); }
+function redrawAuswahl() { labViews(); if (S.tool === "auswahl" && S.res.auswahl) plot(PLOT.auswahl(S.res.auswahl, S.inp.auswahl)); }
 function selVals(d) {
   const tag = matTag(d.card.id);
   return (d.card.werte || []).filter(w => w.v != null && isFinite(w.v)).map(w => ({ sym: `${tag}_${w.prop}`, prop: w.prop, label: w.label, value: +(+w.v).toPrecision(6), unit: w.unit || "", min: w.min, max: w.max, src: w.source || "", rsrc: w.range_source || "" }));
@@ -2476,6 +2477,7 @@ document.addEventListener("click", (e) => {        // Verweise ins Kompendium (A
   const b = e.target.closest("[data-atlas]"); if (b) kpOpen("atlas:" + b.dataset.atlas);
 });
 function switchTool(t) {
+  labViews();
   S.tool = t; S.grp = GROUPS.find(g => g.tools.includes(t)).id;
   S.last = S.last || {}; S.last[S.grp] = t;
   S.recent = [t, ...(S.recent || []).filter(x => x !== t)];
@@ -2744,6 +2746,50 @@ const WS_IMP = {
 // ---------------------------------------------------------------- Bericht, Projektindex, Übersicht
 // Karten brauchen kein Ergebnis im Speicher: der Bericht baut sie aus den Namen
 const reportable = () => Object.keys(REQ).filter(t => t === "karten" ? S.inp.karten.names.length > 0 : S.res[t] && !S.err[t]);
+// Im Grafikfenster Gewähltes im Diagramm der Seite zeigen (Lab.figureView): je Ansicht die Berichtsabbildung, die dasselbe zeigt.
+// "" wo es keine gibt: Zelle mit gewählter Ebene, Einzelbild einer Bildfolge, eine von drei Spannungen, Abkühlung, Eindrücke.
+const REPORT_FIG = {
+  auswahl: () => "diagramm",
+  kristall: (r, i, v) => (v === "cell" ? "" : "linien"),
+  struktur: (r, i, v) => {
+    if (r.mech || r.atlas) return "";                 // kommen nur aus dem Kompendium, mit eigenem Bericht
+    if (r.frames) return r.profile && v === "weg" ? "weg" : "";
+    const p = strPanel(r, v);
+    if (!p || (i.etch && p.kind === "sketch")) return "";                        // geätzt gibt es nur auf der Seite
+    return "a-" + String(p.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");   // wie w_struktur
+  },
+  gitter: (r, i, v) => {
+    if (v === "slice") return i.slice && !r.liquid ? "schnitt" : "";
+    if (v === "cell" && r.cell) return "zelle";
+    return i.cellHl || !r.cell ? "gitter" : "";       // die Abbildung hebt die Zelle immer hervor
+  },
+  xrd: (r, i, v) => {
+    if (v === "wh" && r.wh) return "wh";
+    if (v === "nr") return r.cubic && r.cubic.length && r.cubic_refined && r.cubic_refined.nr ? "nr" : "";
+    return "diagramm";
+  },
+  phasen: (r, i, v) => (!r.computed && v === "cooling" && r.cooling ? "" : "diagramm"),
+  stahl: (r) => (r.carb ? "aufkohlung" : ""),
+  ermuedung: (r, i, v) => (v === "haigh" ? (r.haigh ? "haigh" : "") : v === "rf" ? (r.rainflow ? "rainflow" : "") : (r.points && r.fit ? "woehler" : "")),
+  weibull: () => "diagramm",
+  bruch: (r) => (r.crack ? "risslaenge" : ""),
+  haerte: (r, i, v) => (v === "hp" && r.hp ? "hallpetch" : ""),
+  korrosion: () => "tafel",
+  kriechen: (r, i, v) => (v === "norton" ? (r.norton ? "norton" : "") : (r.lmp ? "lmp" : "")),
+};
+function reportFigure() {
+  const t = S.tool, r = S.res[t], f = REPORT_FIG[t];
+  const id = f && r && !S.err[t] ? f(r, S.inp[t], view()) : "";
+  return id ? `${t}-${id}` : "";
+}
+// Wovon die Abbildung abhängt, kurz (die Eingaben können lange Messreihen sein); Zoom und Hover gehören nicht dazu
+function reportState() {
+  const s = JSON.stringify(reqOf(S.tool));
+  let h = 0;
+  for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) | 0;
+  return { tool: S.tool, n: s.length, h };
+}
+function labViews() { if (window.Lab && Lab.viewsChanged) Lab.viewsChanged(); }
 function sendToReport() {
   if (!window.Lab) return;
   const done = reportable();
@@ -2763,9 +2809,10 @@ function sendToReport() {
       { id: "citations", label: L("Quellen (Werte, Gleichungen, Normen, Dateien)", "Sources (values, equations, standards, files)") },
       { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
-    build: ({ scope, lang: lg, include, title }) => {
+    build: ({ scope, lang: lg, include, title, view: figView }) => {
       const list = scope === "cur" ? [S.tool] : done;
-      return api("api/bundle", { sections: list.map(t => ({ tool: t, req: reqOf(t) })), lang: lg, include, title, ...LabUI.deviceBody() }).then(bundleWarn);
+      const body = { sections: list.map(t => ({ tool: t, req: reqOf(t) })), lang: lg, include, title, ...LabUI.deviceBody(), ...figView };
+      return figView ? api("api/bundle", body, { quiet: true }) : api("api/bundle", body).then(bundleWarn);    // im Diagramm der Seite: still
     },
   });
 }
@@ -3211,7 +3258,10 @@ async function init() {
   S.items = META.items || [];
   await loadPhases();
   bind(); findBind(); kpBind(); numBind(); chromeText(); buildMenus(); renderTools(); renderTabs(); renderPane(); renderChips();
-  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) {
+    $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    if (Lab.figureView) Lab.figureView({ host: "#stage", report: sendToReport, state: reportState, figure: reportFigure, scope: () => "cur" });
+  }
   window.ENVS = LabEnv.create({
     api, toast, label: $("#envName"),
     keep: ["name", "kind"],

@@ -553,14 +553,14 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
         <div class="row"><label style="flex:1">T<textarea data-ki="f.T" rows="2" style="width:100%;font:12px ui-monospace,monospace" placeholder="300 310 320 330"></textarea></label>
           <label style="flex:1">k<textarea data-ki="f.k" rows="2" style="width:100%;font:12px ui-monospace,monospace" placeholder="1,2e-4 3,1e-4 7,4e-4 1,7e-3"></textarea></label></div>
         <div class="row dsrow" hidden><button type="button" class="dsbtn" data-ds="kf" hidden data-i18n="er.ds_btn" data-i18n-title="er.ds_btn_t" title="Messreihe aus einem Datensatz der Datenaufbereitung übernehmen; Einheiten werden umgerechnet">Aus Datensatz …</button><span class="small" id="kfDs" hidden></span></div>
-        <div id="kfOut"></div></div></details>
+        <div id="kfOut"></div><div id="kfPlot" style="max-width:520px"><div id="kfSvg"></div></div><div id="kfAfter"></div></div></details>
       <details class="fold lab-fold" data-fold="ko"><summary>Reaktionsordnung (Konzentration oder Umsatz über der Zeit)</summary><div class="in">
         <div class="row"><select data-ki="o.data"><option value="c">Konzentration c(t)</option><option value="X">Umsatz X(t), 0…1</option></select>
           <label>c₀ <input data-ki="o.c0" style="width:70px" placeholder="nur für X"></label><label>Einheit von k <input data-ki="o.unit_k" style="width:90px"></label></div>
         <div class="row"><label style="flex:1">t<textarea data-ki="o.t" rows="2" style="width:100%;font:12px ui-monospace,monospace" placeholder="0 60 120 240"></textarea></label>
           <label style="flex:1">c bzw. X<textarea data-ki="o.c" rows="2" style="width:100%;font:12px ui-monospace,monospace"></textarea></label></div>
         <div class="row dsrow" hidden><button type="button" class="dsbtn" data-ds="ko" hidden data-i18n="er.ds_btn" data-i18n-title="er.ds_btn_t" title="Messreihe aus einem Datensatz der Datenaufbereitung übernehmen; Einheiten werden umgerechnet">Aus Datensatz …</button><span class="small" id="koDs" hidden></span></div>
-        <div id="koOut"></div></div></details>
+        <div id="koOut"></div><div id="koPlot" style="max-width:520px"><div id="koSvg"></div></div><div id="koAfter"></div></div></details>
       <details class="fold lab-fold" data-fold="ks"><summary>Geschwindigkeitsgesetz simulieren</summary><div class="in">
         <div class="row"><select data-ki="s.model"><option value="1">A → P, 1. Ordnung</option><option value="0">A → P, 0. Ordnung</option><option value="2">A → P, 2. Ordnung</option>
           <option value="2AB">A + B → P, 2. Ordnung</option><option value="consec">A → B → C</option><option value="rev">A ⇌ B</option></select>
@@ -572,7 +572,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
           <div class="row"><label>Eₐ <input data-ki="s.Ea" style="width:60px"> kJ/mol</label><label>T <input data-ki="s.T" style="width:60px"> K</label>
             <label>A <input data-ki="s.A" style="width:70px"></label><span class="small">oder</span><label>k(T_ref) <input data-ki="s.k_ref" style="width:70px"></label><label>T_ref <input data-ki="s.T_ref" style="width:56px"> K</label></div>
           <div class="row"><label style="flex:1">Quelle von Eₐ (Pflicht) <input data-ki="s.source" style="width:100%" placeholder="Autor, Jahr, Tabelle/Seite"></label></div></div></details>
-        <div id="ksOut"></div></div></details>
+        <div id="ksOut"></div><div id="ksPlot" style="max-width:520px"><div id="ksSvg"></div></div><div id="ksAfter"></div></div></details>
       <details class="fold lab-fold" data-fold="kad"><summary>Adiabate Flammentemperatur</summary><div class="in">
         <div class="row"><label>Brennstoff <input data-ki="a.fuel" style="width:90px" placeholder="CH4"></label><label>φ <input data-ki="a.phi" style="width:46px" placeholder="1"></label>
           <select data-ki="a.oxidant"><option value="air">Luft</option><option value="O2">reiner O₂</option></select><label>T₀ <input data-ki="a.T0" style="width:60px" placeholder="298,15"> K</label></div>
@@ -2288,8 +2288,8 @@ function sendToReport() {
   window.Lab.sendToReport({
     module: "elementrechner", title: "Elementrechner", note,
     include: [{ id: "steps", label: L("Rechenweg", "Worked steps") }, { id: "tables", label: L("Tabellen", "Tables") }],
-    build: ({ lang, include, title }) => {
-      const state = reportState();
+    build: ({ lang, include, title, view }) => {
+      const state = view ? quietly(reportState) : reportState();
       // A5: gebundene geteilte Eingabe als gepinnte Version in den Bericht (Umschlag im Request → Aktualisieren bleibt gleich)
       const shareP = S.share ? api("api/share/resolve", { binding: S.share }).then(r => {
         if (r.envelope) state.shared = { envelope: r.envelope, rows: Object.entries(S.share.rows || {}).map(([key, v]) => ({ key, ...v })) };
@@ -2298,7 +2298,7 @@ function sendToReport() {
       const irP = S.irShare && smi ? api("api/share/resolve", { binding: S.irShare }).then(r => {      // A6
         if (r.envelope) state.ir_shared = { envelope: r.envelope, smiles: smi };
       }).catch(() => {}) : Promise.resolve();
-      return Promise.all([shareP, irP]).then(() => fetch("api/bundle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state, lang, include, title, ...(window.LabUI ? LabUI.deviceBody() : {}) }) }).then(r => r.json()));
+      return Promise.all([shareP, irP]).then(() => fetch("api/bundle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state, lang, include, title, ...(window.LabUI ? LabUI.deviceBody() : {}), ...view }) }).then(r => r.json()));
     },
   });
 }
@@ -2858,6 +2858,31 @@ const KIN_LAST = {}, KIN_FOLD = { arrhenius: "kf", eyring: "kf", order: "ko", si
 function kinReportState() {
   return Object.keys(KIN_FOLD).filter(k => KIN_LAST[k]).map(k => ({ kind: k, req: KIN_LAST[k] }));
 }
+// Customised report figures in the plots of the cards (Lab.figureView). The report numbers only the calculations that
+// succeed, in the order of kinReportState: kinetik-{j} of a plot is its rank among those. KIN_OK: the request with a valid result.
+const KIN_OK = {};
+function kinFigure(kind) {
+  if (!toolOn("kinetik") || !KIN_LAST[kind] || KIN_OK[kind] !== KIN_LAST[kind]) return "";
+  return `kinetik-${kinReportState().filter(x => KIN_OK[x.kind] === x.req).findIndex(x => x.kind === kind) + 1}`;
+}
+const kinViews = () => { if (window.Lab) Lab.viewsChanged(); };
+// Painting a view asks for the report state and must leave the page as it is: thermoState and rxState start afresh for a
+// new equation (a paint while one is being typed would drop the choices), syncStep copies into the chain.
+function quietly(fn) {
+  const keep = { thEq: S.thEq, thChoice: S.thChoice, rx: S.rx }, step = Array.isArray(S.steps) ? S.steps[S.cur] : null;
+  const was = step && { equation: step.equation, amounts: step.amounts, actual: step.actual };
+  try { return fn(); } finally { Object.assign(S, keep); if (step) Object.assign(step, was); }
+}
+function kinFigureViews() {                                         // the cards are static: registered once
+  const fit = () => (S.kin && S.kin.f && S.kin.f.method) || "arrhenius";
+  for (const [host, kind] of [["#kfPlot", fit], ["#koPlot", () => "order"], ["#ksPlot", () => "sim"]])
+    Lab.figureView({ host, report: () => quietly(sendToReport), figure: () => kinFigure(kind()), state: () => ({ kind: kind(), req: KIN_LAST[kind()] || null }) });
+}
+// Result, plot and notes of a card. The plot has its own element: the host of the view (#..Plot) keeps its overlay on a redraw.
+function kinPut(fold, head, plot = "", after = "") {
+  $(`#${fold}Out`).innerHTML = head;
+  for (const [id, html] of [["Svg", plot], ["After", after]]) { const el = $(`#${fold}${id}`); if (el) el.innerHTML = html; }
+}
 let kinT = {};
 function kinLater(g) { clearTimeout(kinT[g]); kinT[g] = setTimeout(() => ({ f: runKinF, o: runKinO, s: runKinS, a: runKinA })[g](), 350); }
 async function runKinA() {
@@ -2895,13 +2920,15 @@ function kinPlot(series, xl, yl, resid) {
 async function kinApi(kind, body, out) {
   const j = await api(`api/kinetics/${kind}`, body);
   KIN_LAST[kind] = body;
-  if (j.error) $(out).innerHTML = `<div class="note err">${esc(j.error)}</div>`;
+  KIN_OK[kind] = j.error ? null : body;
+  if (j.error) kinPut(out.slice(1, 3), `<div class="note err">${esc(j.error)}</div>`);
+  kinViews();
   return j.error ? null : j;
 }
 const kinNotes = j => `${(j.notes || []).map(n => `<div class="small">${esc(n)}</div>`).join("")}<div class="src">${esc(refsShort(j.refs || []))}</div>`;
 async function runKinF() {
   const f = KI().f || {}; save();
-  if (!(f.T || "").trim() || !(f.k || "").trim()) { $("#kfOut").innerHTML = ""; KIN_LAST.arrhenius = KIN_LAST.eyring = null; return; }
+  if (!(f.T || "").trim() || !(f.k || "").trim()) { kinPut("kf", ""); KIN_LAST.arrhenius = KIN_LAST.eyring = null; kinViews(); return; }
   const m = f.method || "arrhenius", body = { T: f.T, k: f.k, T_unit: f.T_unit || "K", unit_k: f.unit_k || "" };
   if (DSO().kf) body.dataset = DSO().kf;                          // DP-12: Herkunft geht mit in Ergebnis und Bericht
   delete KIN_LAST[m === "arrhenius" ? "eyring" : "arrhenius"];
@@ -2911,12 +2938,12 @@ async function runKinF() {
     ? `<table class="res"><tr><th>Eₐ</th><td>${fmt(j.Ea_kJ, 5)} ± ${fmt(j.u_Ea_kJ, 2)} kJ/mol</td></tr><tr><th>ln A</th><td>${fmt(j.lnA, 5)} ± ${fmt(j.u_lnA, 2)}</td></tr><tr><th>A</th><td>${fmt(j.A, 4)}${u}</td></tr><tr><th>R²</th><td>${fmt(j.r2, 5)}</td></tr></table>`
     : `<table class="res"><tr><th>ΔH‡</th><td>${fmt(j.dH_kJ, 5)} ± ${fmt(j.u_dH_kJ, 2)} kJ/mol</td></tr><tr><th>ΔS‡</th><td>${fmt(j.dS_J, 4)} ± ${fmt(j.u_dS_J, 2)} J/(mol·K)</td></tr><tr><th>R²</th><td>${fmt(j.r2, 5)}</td></tr></table>`;
   const pts = j.points.map(p => [1000 * p.x, p.y]);
-  $("#kfOut").innerHTML = head + kinPlot([{ pts, dots: true, color: "var(--accent)" }, { pts: j.points.map(p => [1000 * p.x, p.y - p.res]), color: "var(--accent2)" }],
-    "1000/T [1/K]", m === "arrhenius" ? "ln k" : "ln(k/T)", j.points.map(p => [1000 * p.x, p.res])) + dsSrc(j.dataset) + kinNotes(j);
+  kinPut("kf", head, kinPlot([{ pts, dots: true, color: "var(--accent)" }, { pts: j.points.map(p => [1000 * p.x, p.y - p.res]), color: "var(--accent2)" }],
+    "1000/T [1/K]", m === "arrhenius" ? "ln k" : "ln(k/T)", j.points.map(p => [1000 * p.x, p.res])), dsSrc(j.dataset) + kinNotes(j));
 }
 async function runKinO() {
   const o = KI().o || {}; save();
-  if (!(o.t || "").trim() || !(o.c || "").trim()) { $("#koOut").innerHTML = ""; KIN_LAST.order = null; return; }
+  if (!(o.t || "").trim() || !(o.c || "").trim()) { kinPut("ko", ""); KIN_LAST.order = null; kinViews(); return; }
   const body = { t: o.t, c: o.c, data: o.data || "c", c0: o.c0 || "", unit_k: o.unit_k || "" };
   if (DSO().ko) body.dataset = DSO().ko;                          // DP-12
   const j = await kinApi("order", body, "#koOut"); if (!j) return;
@@ -2924,8 +2951,8 @@ async function runKinO() {
   const tb = `<table class="res"><tr><th>Ordnung</th><th>k</th><th>c₀</th><th>Rest in c (RMS)</th><th>R² (linearisiert)</th></tr>${j.fits.map(f => `<tr${f.order === j.best ? ' style="font-weight:600"' : ""}><td>${f.order} (${esc(f.form)})</td><td>${f.valid ? fmt(f.k, 4) + " ± " + fmt(f.u_k, 2) + u : "–"}</td><td>${f.valid ? fmt(f.c0, 4) : "–"}</td><td>${f.valid ? fmt(f.rms_c, 3) : "passt nicht"}</td><td>${fmt(f.r2, 4)}</td></tr>`).join("")}</table>`;
   const t1 = Math.max(...j.t), curve = [];
   for (let i = 0; i <= 80; i++) { const t = t1 * i / 80; curve.push([t, best.order === 0 ? Math.max(best.c0 - best.k * t, 0) : best.order === 1 ? best.c0 * Math.exp(-best.k * t) : best.c0 / (1 + best.k * best.c0 * t)]); }
-  $("#koOut").innerHTML = tb + (best.t_half ? `<div>Halbwertszeit t½ = ${fmt(best.t_half, 4)}</div>` : "") +
-    kinPlot([{ pts: j.t.map((t, i) => [t, j.c[i]]), dots: true, color: "var(--accent)" }, { pts: curve, color: "var(--accent2)" }], "t", "c", j.t.map((t, i) => [t, best.residuals_c[i]])) + dsSrc(j.dataset) + kinNotes(j);
+  kinPut("ko", tb + (best.t_half ? `<div>Halbwertszeit t½ = ${fmt(best.t_half, 4)}</div>` : ""),
+    kinPlot([{ pts: j.t.map((t, i) => [t, j.c[i]]), dots: true, color: "var(--accent)" }, { pts: curve, color: "var(--accent2)" }], "t", "c", j.t.map((t, i) => [t, best.residuals_c[i]])), dsSrc(j.dataset) + kinNotes(j));
 }
 async function runKinS() {
   const s = KI().s || {}; save();
@@ -2933,7 +2960,7 @@ async function runKinS() {
   if (!p.a0) p.a0 = "1";
   const body = { model: s.model || "1", params: p, t_end: s.t_end || "" };
   if ((s.Ea || "").trim() && (s.T || "").trim()) Object.assign(body, { Ea: s.Ea, T: s.T, A: s.A || "", k_ref: s.k_ref || "", T_ref: s.T_ref || "", source: s.source || "" });
-  if (Object.keys(p).length < 2 && !body.Ea) { $("#ksOut").innerHTML = ""; KIN_LAST.sim = null; return; }
+  if (Object.keys(p).length < 2 && !body.Ea) { kinPut("ks", ""); KIN_LAST.sim = null; kinViews(); return; }
   const j = await kinApi("sim", body, "#ksOut"); if (!j) return;
   const sp = Object.keys(j.rows[0]).filter(k => k !== "t"), cols = ["var(--accent)", "var(--accent2)", "#b45309"];
   let info = `<div>${esc(j.label)}; Kontrolle RK4 (${j.check.steps} Schritte): grösste Abweichung ${fmt(j.check.max_dev, 2)}</div>`;
@@ -2941,7 +2968,7 @@ async function runKinS() {
   if (j.t_Bmax) info += `<div>Maximum von B bei t = <b>${fmt(j.t_Bmax, 4)}</b></div>`;
   if (j.K != null) info += `<div>K = k_hin/k_rück = ${fmt(j.K, 4)}</div>`;
   if (body.Ea) info += `<div class="small">k aus Eₐ = ${esc(s.Ea)} kJ/mol bei ${esc(s.T)} K: ${fmt(j.params.k ?? j.params.k1, 4)} (Quelle: ${esc(s.source || "–")})</div>`;
-  $("#ksOut").innerHTML = info + kinPlot(sp.map((k, i) => ({ pts: j.rows.map(r => [r.t, r[k]]), color: cols[i], label: k })), "t", "c") + kinNotes(j);
+  kinPut("ks", info, kinPlot(sp.map((k, i) => ({ pts: j.rows.map(r => [r.t, r[k]]), color: cols[i], label: k })), "t", "c"), kinNotes(j));
 }
 function bindKin() {
   const st = KI();
@@ -3733,7 +3760,7 @@ function migrateTools(st) {
 const TOOL_OWNS = {
   ansetzen: () => { for (const k of Object.keys(PREP_LAST)) delete PREP_LAST[k]; S.plans = []; },
   kern: () => { for (const k of Object.keys(NUC_LAST)) delete NUC_LAST[k]; },
-  kinetik: () => { for (const k of Object.keys(KIN_LAST)) delete KIN_LAST[k]; },
+  kinetik: () => { for (const k of Object.keys(KIN_LAST)) delete KIN_LAST[k]; kinViews(); },
   ph: () => { SPZ_LAST = null; SAT_LAST = null; TIT_REQ = null; S.lastTit = null; },
   thermo: () => { THEQ_REQ = null; },
 };
@@ -5731,7 +5758,7 @@ async function init() {
     erPendingImport();
   }
   LabUI.onLang(() => { if (VIEW === "board") renderBoard(); });
-  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); kinFigureViews(); }
 }
 init();
 </script>

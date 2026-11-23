@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagramme</title>
+<link rel="stylesheet" href="static/dg.css">
+</head>
+<body>
+<header>
+  <span class="brand"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="M7 16l3.5-5 3 2.5L19 7"/><circle cx="10.5" cy="11" r="1"/><circle cx="13.5" cy="13.5" r="1"/></svg><span data-i18n="app.title">Diagramme</span></span>
+  <span id="crumbs"></span>
+  <span class="hsp lov-only"></span>
+  <div id="topbar" data-lov-detail>
+    <button type="button" id="btnFile" data-i18n="top.file">Datei</button>
+    <span class="sep"></span>
+    <button type="button" id="btnUndo" class="icon" data-i18n-title="top.undo" data-i18n-label="top.undo" title="Rückgängig" aria-label="Rückgängig" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7L4 12l5 5"/><path d="M4 12h11a5 5 0 0 1 0 10h-2"/></svg></button>
+    <button type="button" id="btnRedo" class="icon" data-i18n-title="top.redo" data-i18n-label="top.redo" title="Wiederholen" aria-label="Wiederholen" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l5 5-5 5"/><path d="M20 12H9a5 5 0 0 0 0 10h2"/></svg></button>
+    <span class="sep"></span>
+    <button type="button" id="btnExport" data-i18n="top.export">Export</button>
+    <button type="button" id="labBtn" class="primary" hidden data-i18n="top.report">Zum Bericht</button>
+  </div>
+  <span id="langSw"></span>
+</header>
+
+<main id="main">
+  <aside id="dataCol" data-size-col="data" data-size-edge="right" data-lov-detail aria-label="Daten" data-i18n-label="data.title"></aside>
+  <section id="midCol" data-lov-detail>
+    <div id="midTabs" role="tablist">
+      <button type="button" id="tabFig" role="tab" class="on" data-i18n="tab.figure">Abbildung</button>
+      <button type="button" id="tabScript" role="tab"><span data-i18n="tab.script">Script</span><i id="scriptBadge" class="dot" hidden></i></button>
+      <span id="figTools" role="toolbar" aria-label="Werkzeuge" data-i18n-label="tool.bar"></span>
+    </div>
+    <div id="figPane">
+      <div id="stage"></div>
+      <div id="hitNote" class="hitnote" hidden data-i18n="fig.hit_off">Das Script hat Achsen verändert: Klicken und Zoomen in diesem Bild sind aus.</div>
+      <div id="lowerHead"><button type="button" id="btnLower" aria-expanded="false" data-i18n="lower.title">Tabelle</button></div>
+      <div id="lower" hidden data-size-h="lower"><div id="lowerBody"></div></div>
+    </div>
+    <div id="scriptPane" hidden></div>
+  </section>
+  <aside id="inspCol" data-size-col="insp" data-size-edge="left" data-lov-detail aria-label="Einstellungen" data-i18n-label="insp.title">
+    <div id="tree"></div>
+    <div id="form"></div>
+  </aside>
+</main>
+
+<footer>
+  <span id="envName" hidden></span>
+  <button type="button" id="warnCount" class="linkb" hidden></button>
+  <span class="grow"></span>
+  <span id="busy" hidden data-i18n="ui.busy">arbeitet …</span>
+</footer>
+
+<div id="toasts"></div>
+
+<script src="/lab/sdk.js"></script>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
+<script src="labenv.js"></script>
+<script src="labindex.js"></script>
+<script src="labboard.js"></script>
+<script src="labimport.js"></script>
+<script src="laboverview.js"></script>
+<script>
+/* Fallback: an older module server does not deliver the shared files */
+(function (g) {
+  const msg = g.LabUI && g.LabUI.lang && g.LabUI.lang() === "en" ? "Restart the module server (an older version is running)" : "Modulserver neu starten (ältere Version läuft)";
+  if (!g.LabCore && g.LabUI && g.LabUI.staleBanner) g.LabUI.staleBanner();
+  if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ stub: true, ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, dialog: () => o.toast(msg, true) }) };
+  const no = () => g.LabCore && g.LabCore.toast(msg, true);
+  if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
+})(window);
+</script>
+<script src="static/dg-strings.js"></script>
+<script src="static/dg-core.js"></script>
+<script src="static/dg-types.js"></script>
+<script src="static/dg-data.js"></script>
+<script src="static/dg-figure.js"></script>
+<script src="static/dg-inspector.js"></script>
+<script src="static/dg-script.js"></script>
+<script>
+/* Report connection. `view` is the live view of /lab/sdk.js (Values and Graphs windows); it is passed on unchanged. */
+window.DG_report = function () {
+  if (!window.Lab) return;
+  const DG = window.DG, doc = DG.S.doc, t = DG.t;
+  const title = doc.title || t("rep.title");
+  window.Lab.sendToReport({
+    module: "diagramme",
+    title,
+    scopes: [{ id: "figure", label: t("rep.scope", { t: title }) }],
+    include: ["figures", "tables", "values", "data", "text"].map((id) => ({ id, label: t("rep." + id) })),
+    build: ({ scope, lang, include, title, view }) => DG.api("api/bundle", { doc: DG.serverDoc(), lang, include, title, ...view }).then((j) => { delete j._status; return j; }),
+  });
+};
+</script>
+<script src="static/dg-main.js"></script>
+</body>
+</html>

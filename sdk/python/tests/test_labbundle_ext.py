@@ -78,6 +78,20 @@ class DuplicateTest(unittest.TestCase):
                              capture_output=True, text=True, check=True).stdout.strip()
         self.assertEqual(out, "False")                       # off unless asked for: users only get a warning
 
+    def test_value_alias_keeps_an_old_key_out_of_the_list(self):
+        import base64
+        b = bundle()
+        b.add_values([("neu", "Neu", "1,5", "1.5")])
+        b.add_value_alias("alt", "neu")
+        b.add_value_alias("doppelt", "neu", "Key {doppelt} is ambiguous")
+        b.add_value_alias("fehlt", "gibt-es-nicht")
+        d = b.to_dict()
+        self.assertEqual([v["key"] for i in d["items"] if i["kind"] == "values" for v in i["values"]], ["neu"])
+        tex = base64.b64decode(d["files"]["values.tex"]).decode("utf-8")
+        self.assertRegex(tex, r"\{alt\}\{1,5\}%")
+        self.assertIn(r"{doppelt}{1,5\protect\PackageWarning{folio-lab}{Key doppelt is ambiguous}}%", tex)
+        self.assertNotIn("fehlt", tex)
+
     def test_values(self):
         b = bundle()
         b.strict_ids = True

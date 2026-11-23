@@ -12,10 +12,10 @@ For how to use the page, see the [module README](../../modules/rechner/README.md
 
 State the software and the module version:
 
-> Calculated with Folio Lab 0.6.0, module Rechner 1.11.1.
+> Calculated with Folio Lab 0.6.0, module Rechner 1.12.0.
 
 - The Folio Lab version is `version` in the top-level `package.json`.
-- The module version is `version` in `modules/rechner/module.json` (`"1.11.1"`). It is identical to `__version__` in
+- The module version is `version` in `modules/rechner/module.json` (`"1.12.0"`). It is identical to `__version__` in
   `modules/rechner/rechner/__init__.py`.
 - Every report bundle writes a `bundle.json` with a `provenance` block. It records `suite_version` (Folio Lab), `module_id`, `module_version` and
   `source_sha256` (the SHA-256 hash of each source file attached to the bundle), plus a `result_id` and a `revision`.

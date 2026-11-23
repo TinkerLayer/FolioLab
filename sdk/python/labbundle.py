@@ -121,6 +121,47 @@ def num(v, nd: int = 1, lang: str = "de", unit: str = "") -> str:
     return s + (r"\," + tex_escape(unit) if unit else "")
 
 
+def _finite(v):
+    """v as a float, or None for anything that is not a finite number."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+_PLAIN_NUMBER = re.compile(r"\s*([+\-−]?\d+(?:[.,]\d+)?(?:[eE][+\-]?\d+)?)(?:\s+|(?=[^\d.,])|$)(.*?)\s*")
+_PLAIN_UNIT = re.compile(r"(?:1/)?[A-Za-zµμΩ°%‰²³⁻¹·/()^][A-Za-z0-9µμΩ°%‰²³⁻¹·/()^ \-]*")
+
+
+def value_number(text):
+    """(number, unit) of a printed value ("12.3 N", "1,5 %", "0.82"), or None when it is not one number with a unit
+    ("3.2 ± 0.1 N", a date, a model name)."""
+    m = _PLAIN_NUMBER.fullmatch(str(text or ""))
+    if not m or (m.group(2) and not _PLAIN_UNIT.fullmatch(m.group(2))):
+        return None
+    n = _finite(m.group(1).replace("−", "-").replace(",", "."))
+    return None if n is None else (n, m.group(2))
+
+
+_SUPERSCRIPT = str.maketrans("0123456789-−", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁻")
+
+
+def latex_text(latex) -> str:
+    """A printed LaTeX value as plain text, to read its number from ("3,2000\\,mm$^2$" gives "3,2000 mm²")."""
+    s = str(latex or "").replace("{,}", ",")
+    s = re.sub(r"\\[,;: ]|~", " ", s)
+    s = re.sub(r"\\([%&#])", r"\1", s)
+    s = re.sub(r"\^\{?([-−]?\d+)\}?", lambda m: m.group(1).translate(_SUPERSCRIPT), s)
+    return re.sub(r"\s+", " ", s.replace("$", "")).strip()
+
+
+def distinct_names(names) -> list:
+    """The names of compared items, each one usable as a group of its own: a repeated name gets its position ("a (1)", "a (3)")."""
+    clean = [" ".join(str(n).split()) for n in names]
+    return [f"{n} ({i})" if clean.count(n) > 1 else n for i, n in enumerate(clean, 1)]
+
+
 def tx(s) -> str:
     """Report text to LaTeX: `tex_escape` (None gives an empty string). The one text function of every module; it handles
     Greek letters, sub- and superscripts, combining accents (nu with tilde), the identical-to sign and Polish/Nordic
@@ -253,7 +294,7 @@ def join_list(frags, lang: str = "de") -> str:
 
 def clean_parts(parts) -> list[dict]:
     """Parts of a figure as declared by a module (see add_figure), checked: {id, label, cites, steps, caption, note,
-    match}."""
+    match} and, for the composing window, {group, off, parent, hint} (labcompose)."""
     out, seen = [], set()
     for p in parts or []:
         if not isinstance(p, dict) or not p.get("id") or str(p["id"]) in seen:
@@ -266,7 +307,9 @@ def clean_parts(parts) -> list[dict]:
         out.append({"id": pid, "label": str(p.get("label") or pid), "cites": cite_keys(p.get("cites")),
                     "steps": [str(s) for s in (p.get("steps") or []) if s], "caption": str(p.get("caption") or ""),
                     "note": str(p.get("note") or ""), "list": str(p.get("list") or ""),
-                    "match": [m] if isinstance(m, str) else [str(x) for x in m]})
+                    "match": [m] if isinstance(m, str) else [str(x) for x in m],
+                    "group": str(p.get("group") or ""), "off": bool(p.get("off")),
+                    "parent": str(p.get("parent") or ""), "hint": str(p.get("hint") or "")})
     return out
 
 
@@ -280,6 +323,8 @@ def compose_caption(caption: str, cites, parts=(), shown=None, lang: str = "de",
     sentence added after the caption. A part's citations follow its fragment (or its note); a part with neither adds
     them to the end of the caption, with the figure's own ``cites``. ``shown``: {part id: bool}, missing = shown."""
     shown = shown or {}
+    # "{?part|words}": words that are only true while that part is shown ("by phase" without the phase colours is wrong)
+    caption = re.sub(r"\{\?([A-Za-z0-9_.:-]+)\|([^{}]*)\}", lambda m: m.group(2) if shown.get(m.group(1), True) else "", caption)
     vis = [p for p in parts if shown.get(p["id"], True)]
     frags, notes, tail, lists = [], [], list(cite_keys(cites)), {}
     for p in vis:
@@ -309,6 +354,17 @@ def compose_caption(caption: str, cites, parts=(), shown=None, lang: str = "de",
         text = text.rstrip() + " " + " ".join(n.strip() for n in notes)
     keys = cite_keys(cites, *[p["cites"] for p in vis])
     return text, keys
+
+
+def _option_caption(caption: str, options, spec, cites, parts, shown, lang: str, lead):
+    """compose_caption of a caption with option words; a sentence about left-out fit points follows the citations."""
+    import labcompose
+    on = shown or {}
+    words = re.sub(r"\{\?([A-Za-z0-9_.:-]+)\|([^{}]*)\}", lambda m: m.group(2) if on.get(m.group(1), True) else "",
+                   labcompose.option_words(caption, options, spec))
+    words, after = labcompose.points_apart(words, options, spec)
+    text, keys = compose_caption(words, cites, parts, shown, lang, lead)
+    return text.rstrip() + after if after else text, keys
 
 
 def booktabs(header: list[str], rows: list[list[str]], align: str | None = None, small: bool = False,
@@ -489,7 +545,10 @@ def _declare(it: dict, steps, parts) -> dict:
         return it
     it["needs"] = {"steps": [str(s) for s in (steps or []) if s]}
     if parts:
-        it["parts"] = [{"id": p["id"], "label": p["label"], "cites": p["cites"], "steps": p["steps"]} for p in parts]
+        it["parts"] = [{"id": p["id"], "label": p["label"], "cites": p["cites"], "steps": p["steps"],
+                        **({"off": True, "shown": False} if p.get("off") else {}),
+                        **({"group": p["group"]} if p.get("group") else {}),
+                        **({"parent": p["parent"]} if p.get("parent") else {})} for p in parts]
     return it
 
 
@@ -504,12 +563,14 @@ class Bundle:
         self.files: dict[str, bytes] = {}
         self.bib: list[str] = []
         self.values: list[dict] = []
+        self.value_aliases: dict[str, tuple[str, str]] = {}  # older key -> (key, warning), see add_value_alias
         self.source: dict = {}
         self.styles: dict = {}          # figure id -> style spec (labstyle); also taken from source.request.styles
         self._figs: dict = {}           # figure id -> (Figure, dpi), kept for a styled redraw in to_dict
         self._pending: set = set()      # figure ids whose files to_dict still has to write
         self._lazy: dict = {}           # figure id -> function that draws it (add_figure with a function)
         self._capdef: dict = {}         # figure id -> caption, cites and parts, to set them again for what is shown
+        self._panels: list = []         # ids that can only be the second panel of a combined figure (add_panel)
         self.device: dict | None = None  # the user's own measuring device (labdevice), named in the methods
         self.device_cites: list = []
         self.device_named = False       # the module's own text already names the device
@@ -532,7 +593,8 @@ class Bundle:
 
     # ---- pieces
     def add_figure(self, fig, id: str, caption: str, width: str = "0.9", dpi: int = 130, close: bool = True,
-                   cites=None, parts=None, steps=None, parts_lead: str | None = None):
+                   cites=None, parts=None, steps=None, parts_lead: str | None = None, options=None, presets=None,
+                   name: str | None = None, spread: bool = False):
         """Matplotlib figure -> vector PDF (used by LaTeX) plus PNG preview (shown in the editor).
 
         The files are written in to_dict (CS-01): a preview for the editing window (source.request.preview) then
@@ -549,14 +611,25 @@ class Bundle:
         inline fragment ("die Hüllkurve") set where ``{parts}`` stands in the caption (or before its full stop) after
         ``parts_lead`` ("mit"/"with"), ``note`` a sentence after the caption. A part hidden in a style spec (Customise,
         or "parts": {id: {"hidden": true}}) drops its fragment, note, citations and steps.
-        Passing steps or parts (even []) declares the figure: the hub then knows which methods steps it needs."""
+        Passing steps or parts (even []) declares the figure: the hub then knows which methods steps it needs.
+
+        Composing (labcompose, docs/MODULES.md "Composed figures"): a part with "off": True is offered but drawn only
+        when switched on ("group", "parent" and "hint" place it in the window); the figure function then takes the
+        keywords ``show`` and ``options``. options: choices that change the drawing, presets: named sets of parts,
+        name: short name in the list of figures, spread: move overlapping number labels apart."""
+        import labcompose
         cites = cite_keys(cites)
         if id in self._figs or any(it.get("kind") == "figure" and it.get("id") == id for it in self.items):
             self._duplicate(f"figure id used twice: {id!r}")
         declared_parts = parts is not None          # no parts given: the figure stays undeclared
         parts = clean_parts(parts)
-        self._capdef[id] = {"caption": caption, "cites": cites, "parts": parts, "lead": parts_lead}
-        caption, all_cites = compose_caption(caption, cites, parts, None, self.lang, parts_lead)
+        self._capdef[id] = {"caption": caption, "cites": cites, "parts": parts, "lead": parts_lead,
+                            "steps": [str(s) for s in (steps or []) if s], "declared": steps is not None or declared_parts,
+                            "options": labcompose.clean_options(options),
+                            "presets": labcompose.clean_presets(presets, [p["id"] for p in parts]),
+                            "name": name, "spread": bool(spread)}
+        caption, all_cites = _option_caption(caption, self._capdef[id]["options"], None, cites, parts,
+                                             {p["id"]: False for p in parts if p.get("off")}, self.lang, parts_lead)
         import matplotlib
         matplotlib.rcParams["pdf.fonttype"] = 42
         if callable(fig) and not hasattr(fig, "savefig"):
@@ -582,6 +655,23 @@ class Bundle:
         it = {"kind": "figure", "id": id, "file": f"fig/{id}.pdf", "preview": f"fig/{id}.png",
               "caption": caption, "label": f"fig:{self.slug}-{id}", "width": width, "cites": all_cites}
         self.items.append(_declare(it, steps, parts if declared_parts else None))
+
+    def add_panel(self, make, id: str, name: str, caption: str, cites=None, parts=None, steps=None,
+                  parts_lead: str | None = None, options=None, presets=None, spread: bool = False):
+        """A drawing that is no piece of the report by itself but can be chosen as the second panel of a combined
+        figure (labcompose). ``make`` is a function as for add_figure; the arguments mean the same."""
+        import labcompose
+        if id in self._capdef:
+            self._duplicate(f"figure id used twice: {id!r}")
+        declared = steps is not None or parts is not None
+        parts = clean_parts(parts)
+        self._capdef[id] = {"caption": caption, "cites": cite_keys(cites), "parts": parts, "lead": parts_lead,
+                            "steps": [str(s) for s in (steps or []) if s], "declared": declared,
+                            "options": labcompose.clean_options(options),
+                            "presets": labcompose.clean_presets(presets, [p["id"] for p in parts]),
+                            "name": name, "spread": bool(spread)}
+        self._lazy[id] = make
+        self._panels.append(id)
 
     strict_ids = False      # True: a duplicate figure, table, data or value id raises ValueError instead of a warning
 
@@ -662,6 +752,75 @@ class Bundle:
             if needs.get(key):
                 v["needs"] = [str(s) for s in needs[key]]
             self.values.append(v)
+
+    def add_value(self, key: str, label: str, value, nd: int = 1, unit: str = "", needs=None, **info) -> bool:
+        """One number as a value: printed for the report's language, with its exact number kept for further calculation.
+        info: group, sym, eq, eqn (see describe_values). No number (None, NaN) adds nothing and returns False."""
+        n = _finite(value)
+        if n is None:
+            return False
+        digits = f"{n:.{nd}f}"
+        if digits.startswith("-") and not digits.strip("-0."):      # -0.00 is printed as 0.00, as in num()
+            digits = digits[1:]
+        text = f"{digits} {unit}" if unit else digits
+        self.add_values([(key, label, num(n, nd, self.lang, unit), text)], needs={key: needs} if needs else None)
+        self.describe_values({key: {"num": n, "unit": unit, **info}})
+        return True
+
+    def describe_values(self, info: dict) -> None:
+        """Say what the values are, as {key: {...}}; a key this bundle has no value for is skipped, so a module can keep
+        one table for everything it may report.
+          group  heading in the value lists ("Lastspitzen")
+          sym    the symbol, LaTeX math ("F_{\\max}"), used when a value is calculated from this one
+          eq     the defining equation, one line of LaTeX math without $ ("\\Delta F = F_S - F_T"): also usable in the
+                 text as \\labval{slug}{<key>-eq}, so it stays live
+          eqn    the same equation with the numbers put in, as \\labval{slug}{<key>-eqn}
+          num, unit  the exact number and its unit; without them they are read from the printed value"""
+        by_key = {v["key"]: v for v in self.values}
+        for key, d in (info or {}).items():
+            v = by_key.get(key)
+            if v is None or not d:
+                continue
+            for field in ("group", "sym", "unit"):
+                if d.get(field):
+                    v[field] = str(d[field])
+            for field in ("eq", "eqn"):
+                if d.get(field):
+                    eq = self._one_line_math(key, d[field])
+                    if eq:
+                        v[field] = eq
+            n = _finite(d.get("num"))
+            if n is not None:
+                v["num"] = n
+
+    def _one_line_math(self, key: str, tex) -> str:
+        """An equation that can stand in a \\labset line (balanced braces, no $, no comment, one line), or ''."""
+        s = str(tex).strip()
+        depth, i = 0, 0
+        while i < len(s) and depth >= 0:
+            c = s[i]
+            if c == "\\":
+                i += 2
+                continue
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            elif c in "%$\r\n":
+                depth = -1
+            i += 1
+        if depth != 0 or not s:
+            self.warn(f"equation of value {key!r} is not one line of LaTeX math; left out", where="describe_values")
+            return ""
+        return s
+
+    def add_value_alias(self, old: str, key: str, warning: str = "") -> None:
+        """Keep an older value key working in reports that already use it: \\labval with ``old`` prints the value of
+        ``key``. The older key is not listed, so it is not offered for new use. warning: LaTeX reports it wherever the
+        text uses the older key (for a key that stood for several things)."""
+        if not re.fullmatch(r"[A-Za-z0-9-]+", old):
+            raise ValueError(f"value key must be alphanumeric/hyphen: {old!r}")
+        self.value_aliases[old] = (key, re.sub(r"[{}\\%#]", "", str(warning)))
 
     def add_citation(self, key: str, entry_type: str = "misc", **fields):
         """Add a bibliography entry; the first entry for a key wins. When the same key comes again with a different
@@ -833,17 +992,82 @@ class Bundle:
                                                  ensure_ascii=False, indent=1).encode("utf-8")
         self.items.append({"kind": "text", "id": id, "file": f"text-{id}.tex", "title": title, "methods": True,
                            "steps": meta})
-    def _show_parts(self, it: dict, cdef: dict, shown: dict):
+    def _show_parts(self, it: dict, cdef: dict, shown: dict, chosen: dict | None = None):
         """Set caption, citations and the parts' shown flags of a figure item for what is still visible."""
+        import labcompose
         for p in it.get("parts") or []:
             if shown.get(p["id"], True):
                 p.pop("shown", None)
             else:
                 p["shown"] = False
-        cap, keys = compose_caption(cdef["caption"], cdef["cites"], cdef["parts"], shown, self.lang, cdef.get("lead"))
+        cap, keys = _option_caption(cdef["caption"], cdef.get("options"), chosen, cdef["cites"], cdef["parts"], shown,
+                                    self.lang, cdef.get("lead"))
         if cap != it["caption"]:
             it.setdefault("caption_full", it["caption"])
         it["caption"], it["cites"] = cap, keys
+
+    def _combined(self, fid: str, spec: dict, combo: dict):
+        """Figure ``fid`` and the figure named in ``combo`` as two panels of one figure, each drawn with its choices."""
+        import labcompose
+        import labstyle
+
+        def panel(i, chosen, target):
+            d = self._capdef.get(i) or {}
+            if i in self._lazy:
+                labcompose.draw(self._lazy[i], labcompose.active(d.get("parts"), chosen),
+                                labcompose.chosen_options(d.get("options"), chosen), target)
+            else:
+                labcompose.embed(target, self._figs[i][0])
+
+        def second(target):
+            other = combo["figure"]
+            panel(other, {"parts": combo.get("parts") or {}, "options": combo.get("options") or {}}, target)
+            parts = (self._capdef.get(other) or {}).get("parts")
+            if parts:
+                _mark_matches(target, parts, labstyle)
+            labcompose.prefix_parts(target)
+        return labcompose.combine(lambda t: panel(fid, spec, t), second, combo.get("layout", "side"),
+                                  combo.get("ratio", 1.0), combo.get("letters", True))
+
+    def _show_second(self, it: dict, combo: dict) -> None:
+        """Caption "(a) ... (b) ...", citations, methods steps and parts of a figure with a second panel."""
+        import labcompose
+        o = self._capdef[combo["figure"]]
+        chosen = {"parts": combo.get("parts") or {}}
+        on = labcompose.active(o.get("parts"), chosen)
+        cap, keys = _option_caption(o["caption"], o.get("options"), {"options": combo.get("options") or {}}, o["cites"],
+                                    o["parts"], {p["id"]: p["id"] in on for p in o["parts"]}, self.lang, o.get("lead"))
+        it.setdefault("caption_full", it["caption"])
+        it["caption"] = f"(a) {it['caption']} (b) {cap}"
+        it["cites"] = cite_keys(it.get("cites"), keys)
+        if not (it.get("needs") or it.get("parts")) or not o.get("declared"):
+            it.pop("needs", None)           # one panel does not say what it needs: the report keeps every step
+            it.pop("parts", None)
+            return
+        needs = it.setdefault("needs", {"steps": []})
+        needs["steps"] = list(dict.fromkeys([*needs.get("steps", []), *o.get("steps", [])]))
+        it["parts"] = [*(it.get("parts") or []),
+                       *({"id": labcompose.PANEL_B + p["id"], "label": p["label"], "cites": p["cites"], "steps": p["steps"],
+                          **({} if p["id"] in on else {"shown": False})} for p in o["parts"])]
+
+    def _catalogue(self, fid: str) -> dict:
+        """What the composing window offers for a figure: its parts, options and presets, and the other figures of this
+        result that can stand beside it."""
+        import labcompose
+        import labstyle
+
+        def entry(i):
+            d = self._capdef.get(i) or {}
+            text = re.sub(r"\{\?[^|{}]*\|([^{}]*)\}", r"\1", labcompose.option_words(d.get("caption", ""), d.get("options")))
+            name = d.get("name") or labstyle._plain(text.replace("{parts}", ""), 70)
+            return {"id": i, "name": name,
+                    "parts": [{k: p[k] for k in ("id", "label", "group", "off", "parent", "hint") if p.get(k)}
+                              for p in d.get("parts") or []],
+                    "options": d.get("options") or [], "presets": d.get("presets") or [], "spread": bool(d.get("spread"))}
+        out = entry(fid)
+        ids = [it["id"] for it in self.items if it.get("kind") == "figure" and it.get("id") in self._figs] + self._panels
+        out["others"] = [entry(i) for i in ids if i != fid]
+        return out
 
     def set_source(self, request: dict, files: dict[str, bytes]):
         """What the module needs to rebuild this bundle later (Refresh in the editor)."""
@@ -859,6 +1083,7 @@ class Bundle:
         styles = {**(req.get("styles") if isinstance(req.get("styles"), dict) else {}), **self.styles}
         want_desc = bool(req.get("describe_figures"))
         pv = req.get("preview") if isinstance(req.get("preview"), dict) else None
+        import labcompose
         import labstyle
         for it in self.items:
             fid = it.get("id")
@@ -867,33 +1092,72 @@ class Bundle:
             if pv and fid != pv.get("item"):
                 continue                    # a preview draws the edited figure only
             fig, dpi = self._figs[fid]
-            if fig is None:
-                import matplotlib.pyplot as plt
-                fig = self._lazy.pop(fid)()
-                plt.close(fig)
             spec = styles.get(fid)
+            chosen = labstyle.clean(spec) if spec else {}
+            cdef = self._capdef.get(fid) or {}
+            combo = chosen.get("combine")
+            if combo and (combo["figure"] == fid or combo["figure"] not in self._capdef):
+                combo = None                # the other figure is gone from this result: show the first alone
+                chosen = {k: v for k, v in chosen.items() if k != "combine"}
+                spec = {k: v for k, v in spec.items() if k != "combine"}
+            if combo:
+                fig = self._combined(fid, chosen, combo)
+                spec = {**spec, "parts": {**chosen.get("parts", {}),
+                                          **{labcompose.PANEL_B + k: v for k, v in (combo.get("parts") or {}).items()}}}
+            elif fid in self._lazy:
+                import matplotlib.pyplot as plt
+                fig = labcompose.draw(self._lazy[fid], labcompose.active(cdef.get("parts"), chosen),
+                                      labcompose.chosen_options(cdef.get("options"), chosen))
+                plt.close(fig)
             if not (spec or want_desc or pv):
                 if fid in self._pending:    # as the module drew it
+                    if cdef.get("spread"):
+                        labstyle.spread_labels(fig)
                     pdf, png = io.BytesIO(), io.BytesIO()
                     fig.savefig(pdf, format="pdf", bbox_inches="tight")
                     fig.savefig(png, format="png", dpi=dpi, bbox_inches="tight")
                     self.files[it["file"]] = pdf.getvalue()
                     self.files[it["preview"]] = png.getvalue()
                 continue
-            cdef = self._capdef.get(fid) or {}
             if cdef.get("parts"):
                 _mark_matches(fig, cdef["parts"], labstyle)
             if want_desc:
                 it["describe"] = labstyle.describe(fig)
+                it["describe"]["compose"] = self._catalogue(fid)
             gids = labstyle.tag(fig) if pv and pv.get("svg") else None
             used = labstyle.apply(fig, spec or {})
+            if combo:
+                labstyle.fit_legends(fig)
+            labstyle.legends_below(fig)     # the plot keeps its place, the image grows by the legend
+            if "spread" in chosen:          # the user's choice holds for the whole figure
+                spread_on = list(fig.axes) if chosen["spread"] else []
+            elif combo:                     # else each panel as its module declared it
+                other = self._capdef.get(combo["figure"]) or {}
+                spread_on = [*(fig.subfigs[0].axes if cdef.get("spread") else []),
+                             *(fig.subfigs[1].axes if other.get("spread") else [])]
+            else:
+                spread_on = list(fig.axes) if cdef.get("spread") else []
+            if spread_on:
+                labstyle.spread_labels(fig, spread_on)
+            if gids is not None:
+                gids.update(labstyle.tag_legends(fig))
             if cdef.get("parts"):
-                self._show_parts(it, cdef, labstyle.shown_parts(fig, [p["id"] for p in cdef["parts"]], spec=used))
+                on = labcompose.active(cdef["parts"], chosen)
+                shown = labstyle.shown_parts(fig, [p["id"] for p in cdef["parts"]], spec=used)
+                self._show_parts(it, cdef, {k: bool(v and k in on) for k, v in shown.items()}, chosen)
+            elif cdef.get("options"):
+                self._show_parts(it, cdef, {}, chosen)
+            if combo:
+                self._show_second(it, combo)
+                if getattr(fig, "_lab_raster", False) or any(getattr(s, "_lab_raster", False) for s in fig.subfigs):
+                    used.setdefault("notes", []).append("A panel was drawn before composing and is included as a 300 dpi image.")
             # one region for PDF and PNG: the tight box, cut by the crop
             bb = labstyle.frame(fig, used.get("crop"))
             if not (pv and gids is not None):
                 png = io.BytesIO()
-                fig.savefig(png, format="png", dpi=dpi, bbox_inches=bb)
+                sharp = pv.get("dpi") if pv else None           # the module's own view asks for a sharper image
+                fig.savefig(png, format="png", bbox_inches=bb,
+                            dpi=max(72, min(300, int(sharp))) if isinstance(sharp, (int, float)) else dpi)
                 self.files[it["preview"]] = png.getvalue()
             if pv:
                 if gids is not None:
@@ -913,7 +1177,10 @@ class Bundle:
                 # now: size, and per axes where it sits in the image with its limits (drag a box to zoom)
                 w, h = fig.get_size_inches()
                 it["describe"]["now"] = {"width_mm": round(float(w) * 25.4, 1), "aspect": round(float(h / w), 3) if w else 0.7,
-                                         "axes": labstyle.boxes(fig, bb), "notes": used.get("notes") or []}
+                                         "image_aspect": round(float(bb.height / bb.width), 3) if bb.width else 0.7,
+                                         "axes": labstyle.boxes(fig, bb), "notes": used.get("notes") or [],
+                                         "legends": labstyle.legend_boxes(fig, bb),
+                                         "points": labstyle.point_boxes(fig, bb)}
                 if gids is not None:
                     it["describe"]["now"]["gids"] = gids
         self._pending.clear()
@@ -925,19 +1192,36 @@ class Bundle:
         if self.values:
             lines = [f"% Values of '{self.title}' ({self.module_name}). Generated by Folio Lab; do not edit.",
                      f"% Use as \\labval{{{self.slug}}}{{<key>}}."]
+            by_key = {v["key"]: v for v in self.values}
             for v in self.values:
                 lines.append(f"\\labset{{{self.slug}}}{{{v['key']}}}{{{v['latex']}}}% {v['label']}")
+                read = value_number(v.get("text") or latex_text(v.get("latex")))
+                if "num" not in v and read:             # any printed number can be calculated with
+                    v["num"], unit = read
+                    if unit and "unit" not in v:
+                        v["unit"] = unit
+                for field in ("eq", "eqn"):             # the equation is a value of its own, so it stays live in the text
+                    if v.get(field) and f"{v['key']}-{field}" not in by_key:
+                        lines.append(f"\\labset{{{self.slug}}}{{{v['key']}-{field}}}{{{v[field]}}}% {field}: {v['label']}")
+            for old, (key, warning) in self.value_aliases.items():
+                if key in by_key and old not in by_key:
+                    note = f"\\protect\\PackageWarning{{folio-lab}}{{{warning}}}" if warning else ""
+                    lines.append(f"\\labset{{{self.slug}}}{{{old}}}{{{by_key[key]['latex']}{note}}}% older key of {key}")
             files["values.tex"] = ("\n".join(lines) + "\n").encode("utf-8")
             self.items.append({"kind": "values", "file": "values.tex", "values": self.values})
         if self.bib:
             files["refs.bib"] = "\n".join(self.bib).encode("utf-8")
+        source = self.source
+        if isinstance(((source or {}).get("request") or {}).get("preview"), dict) and source.get("files"):
+            # a preview is never stored: the page needs the file names (they key its styles), not the measurement back
+            source = {**source, "files": {k: "" for k in source["files"]}}
         out = {
             "format": FORMAT, "module": self.module, "module_name": self.module_name, "title": self.title,
             "slug": self.slug, "lang": self.lang, "summary": self.summary,
             "created": datetime.now().isoformat(timespec="seconds"),
             "items": self.items,
             "files": {k: base64.b64encode(v).decode("ascii") for k, v in files.items()},
-            "source": self.source,
+            "source": source,
         }
         if self.warnings:
             out["warnings"] = list(self.warnings)

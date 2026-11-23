@@ -6,7 +6,7 @@ it. Code paths are relative to `modules/zugversuch/`. User guide: [modules/zugve
 ## How to cite results from this module
 
 State the Folio Lab version (`version` in `package.json`) and the module version (`version` in
-`modules/zugversuch/module.json`, currently 1.7.1). When a result is sent to a report, Folio Lab writes
+`modules/zugversuch/module.json`, currently 1.8.0). When a result is sent to a report, Folio Lab writes
 `lab/<result>/bundle.json` in the project. Its `provenance` block records the Folio Lab version, the module id, the module version
 and the SHA-256 of every source file stored with the result. "Source files" are the input files kept for *Refresh* (the
 `.flps` file or the converted dataset), not the program code. Also state the evaluation settings that differ from the defaults below; the report's methods text lists them.

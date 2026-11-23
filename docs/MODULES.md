@@ -231,6 +231,106 @@ Conventions:
   styles, sizes and plain texts in that SVG at once and asks the module for the exact drawing after a short pause; the
   hub keeps the last 40 previews in memory, so going back to an earlier state costs nothing.
 
+### Values with a group and an equation
+
+```python
+b.add_value("mean_drop", "Mittlerer Abfall", 17.89, 1, "%", group="Lastspitzen")     # False if there is no finite number
+b.describe_values({"mean_drop": {"sym": r"\bar{\Delta}", "eq": r"\bar{\Delta} = \frac{1}{n}\sum_i \Delta_i",
+                                 "eqn": r"\bar{\Delta} = \frac{89.4}{5}"}})
+```
+
+- `add_value(key, label, value, nd=1, unit="", needs=None, **info)` prints the number for the report's language and keeps
+  the exact number. `describe_values({key: info})` adds `group`, `sym`, `unit`, `eq`, `eqn`, `num` to values made by any
+  helper; keys that do not exist are skipped.
+- `eq` and `eqn` (with numbers) are LaTeX math without `$`, on one line, with balanced braces and an escaped `%`.
+  Anything else is left out with a warning.
+- An equation is a value of its own, `\labval{slug}{<key>-eq}` and `<key>-eqn`, so it is live, and it follows rename, fork,
+  delete and import. It is not listed in the `values` array, and a real value with that key is never overwritten.
+- `num` and `unit` are read from the printed text when not given, or from the LaTeX when a value has no text. A value that
+  is not a single number (`3.2 ± 0.1 N`) has no `num`, and it cannot be used in a calculation.
+- **Values window:** a page with `id="labBtn"` gets a Values button from `/lab/sdk.js`, which calls
+  `Lab.openValues(opts)` with the same `opts` as `Lab.sendToReport`. A page without that button calls `Lab.openValues`
+  itself. It builds the whole bundle, so every value in it is reachable from the module, and it reuses an unchanged result
+  in the report instead of adding a second one.
+- **Calculated values** live in one ordinary result (`module: "derived"`, default slug `berechnete-werte`, definitions in
+  `derived.json`). `server/labvalues.js` recalculates them at every rebuild of the references. Operations: `drop`, `change`,
+  `diff`, `ratio`, `sum`, `mean`. A value can use only values made before it.
+
+### Composed figures
+
+A figure can declare everything it is able to show. The report's Customise window then lists it as checkboxes, so a
+user builds the view they need, and can put a second figure of the same result beside or below it.
+
+```python
+def draw(show=None, options=None):              # show: set of part ids that are on; options: {id: value}
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    ...
+    return fig
+
+b.add_figure(draw, "curve", "Force over {opt:x}{?phases| by phase}{parts}.",
+             parts=[{"id": "phases", "label": "Phases in colour", "group": "Curve"},
+                    {"id": "peaks", "label": "Load peaks", "group": "Peaks", "caption": "the load peaks", "steps": ["peaks"]},
+                    {"id": "peaks.nr", "label": "Numbers", "group": "Peaks", "parent": "peaks"},
+                    {"id": "mean", "label": "Mean drop", "group": "Key figures", "off": True, "hint": "Shown in the legend"}],
+             options=[{"id": "x", "label": "x axis", "default": "t", "choices": [["t", "time"], ["e", "strain"]]}],
+             presets=[{"id": "plain", "label": "Curve only", "on": ["phases"]}],
+             spread=True, name="Force curve")
+b.add_panel(draw_values, "per-peak", "Value per peak", "{opt:v} per load peak{parts}.", parts=[...], options=[...])
+```
+
+- **Pass a function, not a drawn figure.** Only a function can be redrawn with other choices and joined to a second
+  panel as vector graphics. A figure handed over already drawn joins a combination as a 300 dpi image.
+- **Part fields:** `off` (available, not drawn until chosen), `group` (heading), `parent` (needs that part, listed under
+  it), `hint` (one line). `caption`, `cites`, `steps` work as for every part: what is off leaves the caption, the
+  sources and the methods text.
+- **Caption words:** `{parts}` lists the shown parts, `{?id|words}` keeps the words only while that part is on,
+  `{opt:id}` is the chosen option's label (`"words": {value: form}` gives another form inside a compound word).
+- **Option fields:** `note` keeps an option with a single choice and shows it greyed with that reason. `scale`
+  (`{value: factor}`) marks a unit: the window multiplies a y range typed by hand, so it stays on the same part of the
+  curve. `remember` makes the option a preference: the window starts new variants with the user's last choice.
+- **Leaving points out of a fit:** `labcompose.points_option(points, label, text, min_left=3, of="")` is an option whose
+  value is a comma list of left-out point names. Refit from the points that stay, draw the others hollow, and set
+  `ax._lab_points = {"option": id, "points": [(name, x, y), ...]}` after the last change to the y scale (a list of such
+  dicts for several fits in one plot). The window then makes the points clickable. `{opt:id}` in the caption becomes
+  `text` with `{list}`, or nothing while all points are in. It applies to this figure: tables and key values keep the
+  module's own fit unless the module says otherwise.
+- **Legend below the plot:** `legend.loc = "below"` (or a legend dropped there, `legend.at = {"<axes>": "below"}`) keeps
+  the plot's size. `labstyle.legends_below` wraps the legend to the panel width, and the saved region grows.
+- **Renaming a value key:** `add_value_alias(old, key, warning="")` keeps the old key working in existing reports without
+  listing it. A warning appears in the LaTeX log wherever the text uses the old key.
+- **`add_panel`** adds a drawing that is not a figure of its own and can only be chosen as the second panel.
+- **`spread=True`** moves overlapping number labels off each other, their points, the lines and the legend.
+- **Keep saved work valid.** With nothing chosen, a figure must look as it did. A new layer that may be off is added to
+  the axes only while on and marked with `labstyle.layer(artists, part)`, so it keeps its style key whatever else is
+  drawn. Artists that existed before keep their order.
+- **Show only what was computed.** A part draws a value the module already has; a value that is missing for this
+  measurement means no part, not an empty one.
+
+The user's choice is stored in the style spec (`parts`, `options`, `spread`, `legend.at`, `legend.ncol`, `combine`), so
+variants, Refresh and bundles carry it. `sdk/python/labcompose.py` holds the mechanism.
+
+**In the module.** A module with `bundle.rebuild` gets the same window on its own page without extra code. `/lab/sdk.js`
+adds "Customise graphs" beside `#labBtn` and in the send dialog (`Lab.openFigures(opts)` opens it from code). The window
+lists the figures of `build()`. Previews go through `POST /api/modules/<id>/figure {source, item, style}`, and on sending
+`POST /api/modules/<id>/restyle {source, styles}` redraws them, so the report figure and its `source.request.styles`
+carry the choice. Choices are kept in the browser per module, scope and source files (without files, the default title).
+
+**In the module's own plot.** `Lab.figureView({host, report, figure, state, scope})` lays the customised figure over a
+plot and adds Customise, Interactive and Reset.
+
+- `host`: the element around the plot.
+- `report`: the page's function that calls `Lab.sendToReport`. It is called in capture mode, so nothing opens.
+- `figure()`: the id of the report figure that shows the same as the plot right now, or `""`. Return `""` whenever the
+  two differ (another overlay, a zoomed sub-view), and the plot stays native.
+- `state()`: a small value that changes when the figure would change. Call `Lab.viewsChanged()` after a change.
+- `scope()`: optional, the scope to draw.
+
+`build()` then receives `view = {preview: {item, svg: false, dpi: 200}, styles?}`, which the module spreads last into its
+`api/bundle` body, and must keep quiet (no toast, no busy state). Only the named figure is drawn, and the response holds
+the source file names without their contents. A view exists only for a figure with a saved choice, so a module without
+one makes no extra requests. `figureView` returns an object with `remove()` for plots in dialogs. A points option stores
+`"<id>:of"` beside its value, so a choice made on one series is ignored on another (set `of` in `points_option`).
+
 ## 4. What the hub does with it
 
 `POST /api/projects/<id>/lab[?mode=replace|new]` stores the bundle in the report project:

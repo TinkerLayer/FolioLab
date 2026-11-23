@@ -24,7 +24,10 @@ except ImportError:  # Modul ausserhalb des Hubs gestartet: SDK aus dem Suite-Or
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "sdk" / "python"))
     from labbundle import Bundle, booktabs, cite, num, slugify, split_sentences, tex_escape  # noqa: E402
+import labcompose  # noqa: E402  (the SDK folder is on the path by now)
 
+from . import peaks as peaks_mod  # noqa: E402
+from . import report_values as RV  # noqa: E402
 from .analyse import PHASES, Result, specimen_label  # noqa: E402
 from .export import charts as C  # noqa: E402
 
@@ -53,7 +56,7 @@ NORMS = {
 T = {
     "de": {
         "title1": "Zugversuch {n}", "titleN": "Zugversuche {n}",
-        "fig_curve": "{q}-Zeit-Verlauf der Messung {n} nach Phasen{{parts}}.",
+        "fig_curve": "{q}-{{opt:x}}-Verlauf der Messung {n}{{?phasen| nach Phasen}}{{parts}}.",
         "fig_fit": "Messpunkte der Messung {n} gegen die verlängerte Ausgleichsgerade des linearen Abschnitts.",
         "fig_dev": "Abweichung der Messpunkte von der Ausgleichsgeraden mit der Schwelle des Fliessbeginns ({thr}\\,\\% von {ref}).",
         "fig_field": "Gemessene Spannungs-Dehnungs-Kurve{{parts}}. Dehnung aus dem {src}.",
@@ -85,12 +88,12 @@ T = {
         "src_trav": "Traversenweg (scheinbar)", "src_probe": "Weg an der Probe",
         "phase": {"Setzen": "Setzen", "elastisch": "elastisch", "plastisch": "plastisch", "Abfall": "Abfall",
                   "Anstieg": "Anstieg", "Lastspitzen": "Lastspitzen"},
-        "fig_curve_np": "{q}-Zeit-Verlauf der Messung {n} nach Phasen (ohne Einteilung elastisch/plastisch){{parts}}.",
+        "fig_curve_np": "{q}-{{opt:x}}-Verlauf der Messung {n}{{?phasen| nach Phasen (ohne Einteilung elastisch/plastisch)}}{{parts}}.",
         "fig_dev_np": "Abweichung der Messpunkte von der Ausgleichsgeraden.",
     },
     "en": {
         "title1": "Tensile test {n}", "titleN": "Tensile tests {n}",
-        "fig_curve": "{q}--time curve of measurement {n} by phase{{parts}}.",
+        "fig_curve": "{q}--{{opt:x}} curve of measurement {n}{{?phasen| by phase}}{{parts}}.",
         "fig_fit": "Data points of measurement {n} against the extended regression line of the linear section.",
         "fig_dev": "Deviation of the data points from the regression line, with the yield-onset threshold ({thr}\\,\\% of {ref}).",
         "fig_field": "Measured stress--strain curve{{parts}}. Strain from the {src}.",
@@ -122,7 +125,7 @@ T = {
         "src_trav": "crosshead displacement (apparent)", "src_probe": "displacement measured on the specimen",
         "phase": {"Setzen": "settling", "elastisch": "elastic", "plastisch": "plastic", "Abfall": "drop",
                   "Anstieg": "rise", "Lastspitzen": "load peaks"},
-        "fig_curve_np": "{q}--time curve of measurement {n} by phase (not divided into elastic and plastic){{parts}}.",
+        "fig_curve_np": "{q}--{{opt:x}} curve of measurement {n}{{?phasen| by phase (not divided into elastic and plastic)}}{{parts}}.",
         "fig_dev_np": "Deviation of the data points from the regression line.",
     },
 }
@@ -164,7 +167,7 @@ def _translate(fig, lang: str, keep: set[str]):
         out = re.sub(r"^Messung(?=$| \d)", "Measurement", out)
         return re.sub(r"(\d),(\d)", r"\1.\2", out)
 
-    for ax in fig.axes:
+    for ax in [*fig.axes, *(c for a in fig.axes for c in a.child_axes)]:    # auch die rechte Achse in N
         for axis in (ax.xaxis, ax.yaxis):
             fmt_ = axis.get_major_formatter()
             if isinstance(fmt_, FuncFormatter) and getattr(fmt_, "func", None) is C._cf:
@@ -195,6 +198,163 @@ def _fig(draw, lang, keep, size=FIG):
         fig.tight_layout()
         return fig
     return make
+
+
+def _layers(draw, lang, keep, size=FIG):
+    """As _fig for a figure with parts to choose from: ``draw(ax, show, options)`` (labcompose)."""
+    def make(show=None, options=None):
+        fig, ax = plt.subplots(figsize=size)
+        draw(ax, show, options)
+        ax.set_title("")
+        _translate(fig, lang, keep)
+        fig.tight_layout()
+        return fig
+    return make
+
+
+def _curve_options(r: Result, lang: str) -> list:
+    de = lang == "de"
+    names = {"t": "Zeit" if de else "time", "strain": "Dehnung" if de else "strain",
+             "weg": "Traversenweg" if de else "crosshead travel"}
+    return [{"id": "x", "label": "x-Achse" if de else "x axis", "default": "t",
+             "choices": [[k, names[k]] for k in C.curve_axes(r)], "words": {"strain": "Dehnungs"} if de else {}},
+            *_unit_option(r, lang, legend=True), *_leave_out(r, lang, "huellkurve")]
+
+
+def _leave_out(r: Result, lang: str, needs: str = "") -> list:
+    """Single load peaks left out of the fit, for this figure. Starts with those the module already leaves out."""
+    pk = r.kv.get("peaks") or {}
+    if not C.has_peaks(r) or not (pk.get("fit") or {}).get("best") or len(pk["list"]) <= peaks_mod.MIN_FIT:
+        return []
+    de = lang == "de"
+    return [labcompose.points_option(
+        [e["nr"] for e in pk["list"]], "Punkte im Ausgleich" if de else "Points in the fit",
+        " Nicht im Ausgleich: Nr. {list}." if de else " Not in the fit: no. {list}.",
+        default=(pk.get("fit") or {}).get("excluded") or (), min_left=peaks_mod.MIN_FIT, needs=needs, of=r.name,
+        hint=("Gilt für diese Abbildung. Tabellen und Kennwerte im Bericht ändern sich erst, wenn die Punkte im Modul "
+              "Zugversuch abgewählt werden." if de else
+              "Applies to this figure. Tables and values in the report change only when the points are deselected in "
+              "the Zugversuch module."))]
+
+
+def _out_words(r: Result, needs: str = "huellkurve") -> str:
+    """Caption words for the peaks that are not in the fit, while the fit is shown (``needs``: its part)."""
+    if not _leave_out(r, "de"):
+        return ""
+    return "{?" + needs + "|{opt:ohne}}" if needs else "{opt:ohne}"
+
+
+def _unit_option(results, lang: str, legend: bool = False) -> list:
+    """N, MPa or both for the y axis and the values at the points. With both, MPa is on the left and N on the right. The
+    default is the measured unit, so nothing changes until chosen. words: the quantity in the caption ("Kraft-Zeit-Verlauf");
+    scale: what the window multiplies a typed y range by, so it stays on the same part of the curve. ``legend``: the figure
+    has values in its legend, so it also offers the unit preferred there (the window remembers that choice)."""
+    de = lang == "de"
+    rs = results if isinstance(results, (list, tuple)) else [results]
+    label = "Einheit" if de else "Unit"
+    words = {"N": "Kraft" if de else "Force", "MPa": "Spannungs" if de else "Stress",
+             "beide": "Spannungs-/Kraft" if de else "Stress/force"}
+    if not all(r.a0 for r in rs):
+        return [{"id": "einheit", "label": label, "default": "N", "choices": [["N", "N"]], "words": words,
+                 "note": ("Für MPa fehlt der Querschnitt A₀ der Probe (im Modul Zugversuch eintragen)." if de else
+                          "MPa needs the specimen's cross-section A₀ (enter it in the Zugversuch module).")}]
+    out = {"id": "einheit", "label": label, "default": "MPa", "words": words,
+           "choices": [["N", "N"], ["MPa", "MPa"], ["beide", "N und MPa" if de else "N and MPa"]]}
+    if len({r.a0 for r in rs}) == 1:              # a series with different cross-sections has no single factor
+        out["scale"] = {"N": float(rs[0].a0), "MPa": 1.0, "beide": 1.0}
+    if not legend:
+        return [out]
+    return [out, {"id": "legende", "label": "Einheit in der Legende" if de else "Unit in the legend", "default": "auto",
+                  "remember": True, "choices": [["auto", "wie die Einheit" if de else "same as the unit"], ["N", "N"],
+                                                ["MPa", "MPa"], ["beide", "N und MPa" if de else "N and MPa"]]}]
+
+
+def _stat_parts(r: Result, lang: str, keys=None) -> list:
+    """Key figures that can stand in the legend, as parts that are off until chosen."""
+    de = lang == "de"
+    g = "Kennzahlen in der Legende" if de else "Key figures in the legend"
+    names = {"k.max": ("Höchstwert", "Maximum value"), "k.linear": ("Steigung und R² des linearen Abschnitts", "Slope and R² of the linear section"),
+             "k.n": ("Anzahl Lastspitzen", "Number of load peaks"), "k.abfall": ("Mittlerer Abfall Spitze zum Tal", "Mean drop from peak to valley"),
+             "k.delta": ("Mindestabfall Δ", "Minimum drop Δ"), "k.dauer": ("Mittlere Dauer des Abfalls", "Mean duration of the drop"),
+             "k.ratio": ("Mittleres Verhältnis aufeinanderfolgender Spitzen", "Mean ratio of consecutive peaks"),
+             "k.anstieg": ("Mittlerer Anstieg vor der Spitze", "Mean rise before the peak"), "k.arbeit": ("Summe der Arbeit", "Total work"),
+             "k.gl.line": ("Gleichung der Geraden", "Equation of the line"), "k.gl.exp": ("Gleichung der Exponentialfunktion", "Equation of the exponential")}
+    need = {"k.linear": ["linear"], "k.gl.line": ["lastspitzen", "ausgleich"], "k.gl.exp": ["lastspitzen", "ausgleich"], "k.max": []}
+    have = C.curve_stats(r, lang)
+    return [{"id": k, "label": names[k][0 if de else 1], "group": g, "off": True, "steps": need.get(k, ["lastspitzen"])}
+            for k in names if k in have and (keys is None or k in keys)]
+
+
+def _curve_parts(r: Result, lang: str, base: str, marks_txt: dict) -> list:
+    """Everything the measured-curve figures can show. ``base``: the figure whose default it is."""
+    de = lang == "de"
+    on = C.CURVE_DEFAULT[base]
+    G = {"c": "Messkurve" if de else "Measured curve", "l": "Linearer Abschnitt" if de else "Linear section",
+         "p": "Lastspitzen" if de else "Load peaks", "m": "Marken und Linien" if de else "Marks and lines"}
+
+    def part(pid, label, group, caption="", steps=(), parent="", hint=""):
+        return {"id": pid, "label": label, "group": G[group], "off": pid not in on, "caption": caption,
+                "steps": list(steps), "parent": parent, "hint": hint}
+    out = [part("phasen", "Phasen farbig" if de else "Phases in colour", "c",
+                "" if base == "verlauf" else ("den farbig markierten Phasen" if de else "the phases in colour")),
+           part("kurve", "Kurve einfarbig" if de else "Curve in one colour", "c"),
+           part("phasenband", "Phasen als Hintergrund" if de else "Phases as background", "c",
+                "den Phasen als farbigem Hintergrund" if de else "the phases as coloured background",
+                hint="Zeigt, welcher Bereich zu welcher Phase gehört" if de else "Shows which area belongs to which phase"),
+           part("ausgleich", "Ausgleichsgerade" if de else "Regression line", "l",
+                "der Ausgleichsgeraden des linearen Abschnitts" if de else "the regression line of the linear section", ["linear"]),
+           part("fitfenster", "Fitfenster" if de else "Fit window", "l",
+                "dem Fitfenster der Geraden" if de else "the fit window of the line", ["linear"])]
+    if C.has_peaks(r):
+        pk = r.kv["peaks"]
+        nd = _nd_sig(None, pk["delta"], sig_v=3)
+        d = num(pk["delta"], nd, lang, r.unit)
+        fit = pk.get("fit") or {}
+        best = fit.get("best")
+        out += [part("spitzen", "Lastspitzen" if de else "Load peaks", "p",
+                     (f"{pk['n']} nummerierten Lastspitzen (je mit einem Lastabfall von mindestens {d} danach)" if de else
+                      f"{pk['n']} numbered load peaks (each followed by a load drop of at least {d})"), ["lastspitzen"]),
+                part("spitzen.nr", "Nummern" if de else "Numbers", "p", parent="spitzen"),
+                part("spitzen.wert", "Werte" if de else "Values", "p", parent="spitzen"),
+                part("taeler", "Täler" if de else "Valleys", "p", "den Tälern dazwischen" if de else "the valleys between them", ["lastspitzen"]),
+                part("abfaelle", "Abfall Spitze zum Tal" if de else "Drop from peak to valley", "p",
+                     "den Lastabfällen von jeder Spitze zu ihrem Tal" if de else "the load drop from each peak to its valley", ["lastspitzen"])]
+        if best:
+            dat = {"line": "Geraden", "exp": "Exponentialfunktion"}[best]
+            out.append(part("huellkurve", "Hüllkurve (besseres Modell)" if de else "Envelope (better model)", "p",
+                            (f"der besser passenden {dat} der Spitzenlasten als Hüllkurve" if de else
+                             f"the better-fitting {_MODEL['en'][best]} of the peak loads as envelope"), ["lastspitzen", "ausgleich"]))
+            other = "exp" if best == "line" else "line"
+            if other in (fit.get("curve") or {}):
+                out.append(part("huelle2", "Anderes Modell der Hüllkurve" if de else "Other envelope model", "p",
+                                (f"der {_MODEL['de'][other]} als zweitem Modell" if de else
+                                 f"the {_MODEL['en'][other]} as second model"), ["lastspitzen", "ausgleich"]))
+    for pid, label in (("fliessbeginn", "Fliessbeginn" if de else "Yield onset"), ("maximum", "Maximum", ),
+                       ("bruch", "Bruch" if de else "Break")):
+        if pid in marks_txt:
+            out.append(part(pid, label, "m", marks_txt[pid], ["linear"] if pid == "fliessbeginn" else []))
+            out.append(part(pid + ".wert", "Wert anzeigen" if de else "Show value", "m", parent=pid))
+    out.append(part("linie.max", "Höchstwert als Linie" if de else "Maximum as a line", "m",
+                    "dem Höchstwert als Linie" if de else "the maximum as a line"))
+    if (r.kv.get("plateau") or {}).get("mittel"):
+        out.append(part("linie.plateau", "Plateau als Linie" if de else "Plateau as a line", "m",
+                        "dem mittleren Plateau" if de else "the mean plateau"))
+    return out + _stat_parts(r, lang)
+
+
+def _curve_presets(r: Result, lang: str, parts: list) -> list:
+    de = lang == "de"
+    have = {p["id"] for p in parts}
+    marks = [p for p in ("maximum", "maximum.wert", "fliessbeginn", "fliessbeginn.wert", "bruch", "bruch.wert") if p in have]
+    out = [{"id": "seite", "label": "Wie auf der Modulseite" if de else "As on the module page",
+            "on": ["phasen", "spitzen", "spitzen.nr", "huellkurve", *marks]}]
+    if C.has_peaks(r):
+        out.append({"id": "spitzen", "label": "Lastspitzen im Detail" if de else "Load peaks in detail",
+                    "on": ["kurve", "spitzen", "spitzen.nr", "taeler", "abfaelle", "huellkurve", "k.n", "k.abfall"]})
+    out.append({"id": "linear", "label": "Linearer Abschnitt" if de else "Linear section",
+                "on": ["kurve", "ausgleich", "fitfenster", "k.linear", *[m for m in marks if m.startswith("fliess")]]})
+    out.append({"id": "schlicht", "label": "Nur die Kurve" if de else "Curve only", "on": ["kurve"]})
+    return out
 
 
 def _norm(r: Result):
@@ -250,6 +410,31 @@ def _mat_cite(b: Bundle, a, lang: str) -> str:
 
 
 # ----------------------------------------------------------------------------- Eine Messung
+def _curve_data(b: Bundle, r: Result, lang: str, piece: str = "messdaten", name: str | None = None) -> None:
+    """Die Messkurve als Datenteil: im Bericht und für andere Module (Diagramme, Rechner) lesbar."""
+    st = r.mode == "Spannung"
+    de = lang == "de"
+    header = ["t_s", "F_N"] + (["sigma_MPa"] if st else []) + (["eps_pct"] if r.strain is not None else []) + ["phase"]
+    rows = []
+    for i in range(len(r.t)):
+        row = [round(float(r.t[i]), 4), float(r.force[i])]
+        if st:
+            row.append(float(r.y[i]))
+        if r.strain is not None:
+            row.append(float(r.strain[i] * 100))
+        row.append(PHASES[int(r.phases[i])] if i < len(r.phases) else "")
+        rows.append(row)
+    more = (", Spannung" if de else ", stress") if st else ""
+    more += (", Dehnung" if de else ", strain") if r.strain is not None else ""
+    labels = {"t_s": r"Zeit $t$ [s]" if de else r"Time $t$ [s]", "F_N": r"Kraft $F$ [N]" if de else r"Force $F$ [N]",
+              "sigma_MPa": r"Spannung $\sigma$ [MPa]" if de else r"Stress $\sigma$ [MPa]",
+              "eps_pct": r"Dehnung $\varepsilon$ [\%]" if de else r"Strain $\varepsilon$ [\%]",
+              "phase": "Phase"}
+    b.add_data_csv(piece, header, rows, T[lang]["data"].format(n=name or r.name, more=more),
+                   labels={k: v for k, v in labels.items() if k in header},
+                   plot={"x": "t_s", "y": "sigma_MPa" if st else "F_N"})
+
+
 def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
     L = T[lang]
     st = r.mode == "Spannung"
@@ -390,22 +575,26 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
     vneeds.update({v[0]: ["lastspitzen", "ausgleich"] for v in vals if v[0].startswith("pk") and v[0] not in vneeds})
     if inc.get("values", True):
         b.add_values(vals, needs=vneeds)
+        RV.add_single(b, r, lang)               # Gruppen, Gleichungen und alles, was Grafik und Tabellen sonst zeigen
 
     if inc.get("figures", True):
         de = lang == "de"
         # Verlauf: die Phasen folgen aus dem linearen Abschnitt (Fliessbeginn); Marken als Teile
-        marks = []
+        marks = {}
         if ep_on and r.yield_idx is not None:
-            marks.append({"id": "fliessbeginn", "label": "Fliessbeginn" if de else "Yield onset", "steps": ["linear"],
-                          "caption": (f"Fliessbeginn ({thr}\\,\\% von {ref_lbl})" if de else f"yield onset ({thr}\\,\\% of {ref_lbl})")})
-        marks.append({"id": "maximum", "label": "Maximum", "caption": "Maximum" if de else "maximum"})
+            marks["fliessbeginn"] = f"Fliessbeginn ({thr}\\,\\% von {ref_lbl})" if de else f"yield onset ({thr}\\,\\% of {ref_lbl})"
+        marks["maximum"] = "Maximum" if de else "maximum"
         if r.break_idx is not None:
-            marks.append({"id": "bruch", "label": "Bruch" if de else "Break", "caption": "Bruch" if de else "break"})
-        b.add_figure(_fig(lambda ax: C.chart1(r, ax, title=False), lang, keep), "verlauf",
-                     L["fig_curve" if ep_on else "fig_curve_np"].format(q=q, n=n), steps=["linear"], parts=marks,
-                     parts_lead="mit" if de else ", with")
-        b.add_figure(_fig(lambda ax: C.chart2_fit(r, ax, full=True), lang, keep), "linear", L["fig_fit"].format(n=n),
-                     steps=["linear"])
+            marks["bruch"] = "Bruch" if de else "break"
+        cparts = _curve_parts(r, lang, "verlauf", marks)
+        b.add_figure(_layers(lambda ax, show, opt: C.curve_figure(r, ax, lang, show, opt, "verlauf"), lang, keep), "verlauf",
+                     L["fig_curve" if ep_on else "fig_curve_np"].format(q="{opt:einheit}", n=n) + _out_words(r), steps=["linear"],
+                     parts=cparts,
+                     parts_lead="mit" if de else ", with", options=_curve_options(r, lang),
+                     presets=_curve_presets(r, lang, cparts), spread=C.has_peaks(r),
+                     name=f"{q}-Verlauf" if de else f"{q} curve")
+        b.add_figure(_layers(lambda ax, show, opt: C.chart2_fit(r, ax, full=True, options=opt), lang, keep), "linear",
+                     L["fig_fit"].format(n=n), steps=["linear"], options=_unit_option(r, lang))
         b.add_figure(_fig(lambda ax: C.chart2_dev(r, ax), lang, keep, (6.4, 2.8)), "abweichung",
                      L["fig_dev" if ep_on else "fig_dev_np"].format(thr=thr, ref=ref_lbl), steps=["linear"])
         if st and r.strain is not None and r.comparison:
@@ -500,26 +689,7 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
             _peak_tables(b, r, lang)
 
     if inc.get("data", True):
-        header = ["t_s", "F_N"] + (["sigma_MPa"] if st else []) + (["eps_pct"] if r.strain is not None else []) + ["phase"]
-        rows = []
-        for i in range(len(r.t)):
-            row = [round(float(r.t[i]), 4), float(r.force[i])]
-            if st:
-                row.append(float(r.y[i]))
-            if r.strain is not None:
-                row.append(float(r.strain[i] * 100))
-            row.append(PHASES[int(r.phases[i])] if i < len(r.phases) else "")
-            rows.append(row)
-        more = (", Spannung" if lang == "de" else ", stress") if st else ""
-        more += (", Dehnung" if lang == "de" else ", strain") if r.strain is not None else ""
-        de = lang == "de"
-        labels = {"t_s": r"Zeit $t$ [s]" if de else r"Time $t$ [s]", "F_N": r"Kraft $F$ [N]" if de else r"Force $F$ [N]",
-                  "sigma_MPa": r"Spannung $\sigma$ [MPa]" if de else r"Stress $\sigma$ [MPa]",
-                  "eps_pct": r"Dehnung $\varepsilon$ [\%]" if de else r"Strain $\varepsilon$ [\%]",
-                  "phase": "Phase"}
-        b.add_data_csv("messdaten", header, rows, L["data"].format(n=r.name, more=more),
-                       labels={k: v for k, v in labels.items() if k in header},
-                       plot={"x": "t_s", "y": "sigma_MPa" if st else "F_N"})
+        _curve_data(b, r, lang)
 
     eq_text = ""
     if r.equations and inc.get("values", True):
@@ -527,6 +697,7 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
         at = b.added_mark()
         eq_text = Fm.to_report(b, r.equations, lang, cite_prefix="eq").get("latex", "")
         _eq_needs(b, at, ["gleichungen"])
+        RV.describe_equations(b, r.equations, at[1], lang)
 
     uo = None
     if r.unc and inc.get("values", True):              # Messunsicherheit: Werte ±, Budgettabellen, Methodentext
@@ -534,6 +705,7 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
         n_items, n_vals = len(b.items), len(b.values)
         uo = UNC.to_report(b, r, lang)
         if uo:                                          # Werte ± und Budgettabellen brauchen den Unsicherheitsschritt
+            RV.group_since(b, n_vals, "Messunsicherheit", "Measurement uncertainty", lang)
             for v in b.values[n_vals:]:
                 v["needs"] = ["unsicherheit"]
             for it in b.items[n_items:]:
@@ -1072,29 +1244,55 @@ def _peak_figures(b: Bundle, r: Result, lang: str, keep: set[str]):
     fit = pk.get("fit") or {}
     best = fit.get("best")
     de = lang == "de"
-    # was die Grafik zeigt, als abschaltbare Teile: Spitzen, Täler, Hüllkurve (Ausgleich)
-    parts = [{"id": "spitzen", "label": "Lastspitzen" if de else "Load peaks", "steps": ["lastspitzen"],
-              "caption": (f"{pk['n']} nummerierten Lastspitzen (je mit einem Lastabfall von mindestens {d} danach)" if de else
-                          f"{pk['n']} numbered load peaks (each followed by a load drop of at least {d})")},
-             {"id": "taeler", "label": "Täler" if de else "Valleys", "steps": ["lastspitzen"],
-              "caption": "den Tälern dazwischen" if de else "the valleys between them"}]
-    if best:
-        dat = {"line": "Geraden", "exp": "Exponentialfunktion"}[best]
-        parts.append({"id": "huellkurve", "label": "Hüllkurve" if de else "Envelope", "steps": ["lastspitzen", "ausgleich"],
-                      "caption": (f"der besser passenden {dat} der Spitzenlasten als Hüllkurve" if de else
-                                  f"the better-fitting {_MODEL['en'][best]} of the peak loads as envelope")})
+    # was die Grafik zeigt, als wählbare Teile (Verlauf mit allen Ebenen, siehe _curve_parts)
+    marks = {"maximum": "Maximum" if de else "maximum"}
+    if (r.kv.get("ep") or {}).get("on", True) and r.yield_idx is not None:
+        marks["fliessbeginn"] = "Fliessbeginn" if de else "yield onset"
+    if r.break_idx is not None:
+        marks["bruch"] = "Bruch" if de else "break"
+    parts = _curve_parts(r, lang, "lastspitzen", marks)
     cap = (f"Verlauf der Messung {n} (fortschreitendes Versagen){{parts}}." if de else
-           f"Curve of measurement {n} (progressive failure){{parts}}.")
-    b.add_figure(_fig(lambda ax: C.peaks_curve(r, ax, lang), lang, keep), "lastspitzen", cap, steps=[], parts=parts,
-                 parts_lead="mit" if de else ", with")
+           f"Curve of measurement {n} (progressive failure){{parts}}.") + _out_words(r)
+    b.add_figure(_layers(lambda ax, show, opt: C.curve_figure(r, ax, lang, show, opt, "lastspitzen"), lang, keep),
+                 "lastspitzen", cap, steps=[], parts=parts, parts_lead="mit" if de else ", with",
+                 options=_curve_options(r, lang), presets=_curve_presets(r, lang, parts), spread=True,
+                 name="Verlauf mit Lastspitzen" if de else "Curve with load peaks")
     if best:
-        cap = (f"Spitzenlasten der Messung {n} über {_x_text(pk, 'de')} mit Ausgleichsgerade und Exponentialfunktion "
-               "(beide direkt nach kleinsten Quadraten in $y$); durchgezogen und kräftig die besser passende."
+        G = {"p": "Punkte" if de else "Points", "f": "Ausgleich" if de else "Fit"}
+        fparts = [{"id": "punkte", "label": "Spitzenlasten" if de else "Peak loads", "group": G["p"]},
+                  {"id": "punkte.nr", "label": "Nummern" if de else "Numbers", "group": G["p"], "parent": "punkte"},
+                  {"id": "punkte.wert", "label": "Werte" if de else "Values", "group": G["p"], "parent": "punkte", "off": True}]
+        if any(e.get("excluded") for e in pk["list"]):
+            fparts.append({"id": "ausgeschlossen", "label": "Nicht im Ausgleich" if de else "Excluded from the fit", "group": G["p"]})
+        fit_on = [m for m in ("line", "exp") if (fit.get(m) or {}).get("ok")]
+        words = {"line": ("Gerade", "Straight line"), "exp": ("Exponentialfunktion", "Exponential")}
+        for m in fit_on:
+            fparts.append({"id": {"line": "gerade", "exp": "exp"}[m], "label": words[m][0 if de else 1], "group": G["f"],
+                           "steps": ["ausgleich"]})
+        fparts += _stat_parts(r, lang, {"k.n", "k.abfall", "k.delta", "k.ratio", "k.gl.line", "k.gl.exp"})
+        cap = (f"Spitzenlasten der Messung {n} über {_x_text(pk, 'de')}{{?gerade| mit Ausgleichsgerade}}{{?exp|"
+               " und Exponentialfunktion} (direkt nach kleinsten Quadraten in $y$); durchgezogen und kräftig die besser passende."
                if lang == "de" else
-               f"Peak loads of measurement {n} against {_x_text(pk, 'en')} with a straight line and an exponential "
-               "(both direct least squares in $y$); solid and bold: the better fit.")
-        b.add_figure(_fig(lambda ax: C.peaks_fit_chart(r, ax, lang), lang, keep, (6.4, 3.4)), "lastspitzen-ausgleich",
-                     cap, steps=["lastspitzen", "ausgleich"])
+               f"Peak loads of measurement {n} against {_x_text(pk, 'en')}{{?gerade| with a straight line}}{{?exp|"
+               " and an exponential} (direct least squares in $y$); solid and bold: the better fit.") + _out_words(r, "")
+        b.add_figure(_layers(lambda ax, show, opt: C.peaks_fit_figure(r, ax, lang, show, opt), lang, keep, (6.4, 3.4)),
+                     "lastspitzen-ausgleich", cap, steps=["lastspitzen", "ausgleich"], parts=fparts, parts_lead="",
+                     options=[*_unit_option(r, lang, legend=True), *_leave_out(r, lang)], spread=True,
+                     name="Spitzenlasten mit Ausgleich" if de else "Peak loads with fit")
+    have = C.peak_metrics(r)
+    if have:
+        mets = [[k, C.PEAK_METRICS[k][0 if de else 1]] for k in have]
+        b.add_panel(_layers(lambda ax, show, opt: C.peak_values_chart(r, ax, lang, show, opt), lang, keep), "lastspitzen-werte",
+                    "Kennwert je Lastspitze" if de else "Value per load peak",
+                    (f"{{opt:wert}} je Lastspitze der Messung {n}{{parts}}." if de else
+                     f"{{opt:wert}} per load peak of measurement {n}{{parts}}."),
+                    steps=["lastspitzen"], parts_lead="mit" if de else ", with",
+                    parts=[{"id": "balken", "label": "Balken" if de else "Bars"},
+                           {"id": "mittel", "label": "Mittelwert" if de else "Mean", "caption": "dem Mittelwert" if de else "the mean"},
+                           {"id": "werte", "label": "Zahlenwerte" if de else "Values", "off": True}],
+                    options=[*([{"id": "wert", "label": "Kennwert" if de else "Value", "choices": mets, "default": mets[0][0]}]
+                               if len(mets) > 1 else []), *_unit_option(r, lang, legend=True)],
+                    spread=True)
 
 
 def _peak_tables(b: Bundle, r: Result, lang: str):
@@ -1252,6 +1450,16 @@ def _num_s(v, nd, lang):
     return num(v, nd, lang) if v is not None else "--"
 
 
+def _measurement_values(b: Bundle, r: Result, lang: str, keep: set[str]) -> list:
+    """Die Werte, die der Bericht dieser einen Messung hätte, aus demselben Ablauf wie beim Einzelbericht."""
+    one = Bundle(module=b.module, module_name=b.module_name, title=b.title, lang=lang, slug="messung")
+    _single(one, r, lang, {"values": True, "figures": False, "tables": False, "data": False, "citations": False,
+                           "text": False}, keep)
+    for w in one.warnings:
+        b.warn(f"{r.name}: {w.get('message') or w.get('msg') or w}", where=w.get("where") or "")
+    return one.values
+
+
 def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str], excluded: set | None = None):
     from . import iso6892
     L = T[lang]
@@ -1263,8 +1471,10 @@ def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str
     names = ", ".join(tex_escape(r.name) for r in results)
     vals = []
     used: set[str] = set()
+    spec_keys = []
     for i, r in enumerate(results):
         k = _unique_key(slugify(r.name, 20), used)
+        spec_keys.append(k)
         vals.append((f"{k}-max", f"{r.name} max", num(r.kv["max"]["y"], nd, lang, u), ""))
         if r.kv["yield"]:
             vals.append((f"{k}-yield", f"{r.name} yield", num(r.kv["yield"]["y"], nd, lang, u), ""))
@@ -1291,10 +1501,12 @@ def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str
             if x["cv"] is not None:
                 vals.append((f"{kk}-cv", f"{x['label']} CV", num(x["cv"], 1, lang, "%"), ""))
         b.add_values(vals, needs={v[0]: ["serie"] for v in vals if v[0].startswith("serie-")})
+        RV.add_series(b, results, spec_keys, srows, lang)
     steps_all = ["messung"]
     if inc.get("figures", True):
-        b.add_figure(_fig(lambda ax: C.overlay_time(results, ax), lang, keep), "verlauf", L["fig_ov_time"].format(n=names),
-                     steps=["messung"])
+        b.add_figure(_layers(lambda ax, show, opt: C.overlay_time(results, ax, opt if all(r.a0 for r in results) else None),
+                             lang, keep), "verlauf",
+                     L["fig_ov_time"].format(n=names), steps=["messung"], options=_unit_option(results, lang))
         if st and any(r.strain is not None for r in results):
             b.add_figure(_fig(lambda ax: C.overlay_strain(results, ax), lang, keep), "dehnung", L["fig_ov_strain"].format(n=names),
                          steps=["messung"])
@@ -1332,6 +1544,11 @@ def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str
                         steps=["serie"])
     if inc.get("values", True) and any(r.unc for r in results):
         _series_unc(b, results, lang)
+    if inc.get("values", True):                 # zuletzt: ein schon vergebener Schlüssel bleibt, wie er ist
+        RV.add_catalogues(b, results, spec_keys, [_measurement_values(b, r, lang, keep) for r in results])
+    if inc.get("data", True):                   # jede Messkurve, damit andere Module sie weiterverwenden können
+        for r, k, name in zip(results, spec_keys, RV.distinct_names([x.name for x in results])):
+            _curve_data(b, r, lang, f"messdaten-{k}", name)
     cites = {}
     if inc.get("citations", True):
         for r in results:
@@ -1436,6 +1653,7 @@ def _series_unc(b: Bundle, results: list[Result], lang: str):
     at = b.added_mark()
     uo = UN.to_report(b, list(ser.values()), lang, prefix="serie-")
     b.needs_since(at, [])
+    RV.group_since(b, at[1], "Messunsicherheit der Serie", "Measurement uncertainty of the series", lang)
     keys = [labcite.to_bib(b, k, UNC.source(k, lang)) for k in UNC.SOURCES]
     de = lang == "de"
     n = len([r for r in results if r.unc])

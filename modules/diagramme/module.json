@@ -1,0 +1,25 @@
+{
+  "id": "diagramme",
+  "name": "Diagramme",
+  "name_en": "Graphs",
+  "description": "Das offene Diagramm-Modul: jede Tabelle (Datensatz, Datei, eingefügt) zu jeder wissenschaftlichen Abbildung. Viele Diagrammarten, freie Achsen, Raster mit Teilbildern, Anpassungen mit Unsicherheit und Bändern, Beschriftungen, Export als PDF, SVG, PNG, EPS und Python-Skript.",
+  "description_en": "The open graphing module: any table (dataset, file, pasted) into any scientific figure. Many plot types, free axes, grids of panels, fits with uncertainty and bands, annotations, export as PDF, SVG, PNG, EPS and a Python script.",
+  "icon": "chart",
+  "icon_svg": "<path d=\"M4 4v16h16\"/><path d=\"M7 16l3.5-5 3 2.5L19 7\"/><circle cx=\"10.5\" cy=\"11\" r=\"1\"/><circle cx=\"13.5\" cy=\"13.5\" r=\"1\"/>",
+  "color": "#4338ca",
+  "status": "ready",
+  "order": 16,
+  "version": "0.1.0",
+  "accepts": [".csv", ".txt", ".tsv", ".dat", ".xlsx", ".xlsm", ".json"],
+  "produces": ["figure", "table", "data", "values", "text"],
+  "runtime": {
+    "type": "python",
+    "args": ["-m", "diagramme.server", "--port", "{port}", "--out", "{outputs}", "--no-browser"],
+    "health": "/api/meta",
+    "requires": ["numpy", "matplotlib", "openpyxl"]
+  },
+  "bundle": {
+    "build": "/api/bundle",
+    "rebuild": "/api/bundle/rebuild"
+  }
+}

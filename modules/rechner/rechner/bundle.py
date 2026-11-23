@@ -18,8 +18,10 @@ from labbundle import Bundle, booktabs, slugify, step_tag, tex_escape  # noqa: E
 
 import numpy as np  # noqa: E402
 
+from . import catalogue as CT  # noqa: E402
 from . import console as CON  # noqa: E402
 from . import expr as E  # noqa: E402
+from . import fitpoints as FP  # noqa: E402
 from . import graph as G  # noqa: E402
 from . import library as L  # noqa: E402
 from . import plots as P  # noqa: E402
@@ -171,11 +173,14 @@ def _add_range(b, ident, s, lang):
         plot = {"xlabel": head[0], "ylabel": head[1], "view": view,
                 "rows": [{"id": "r", "kind": "table", "table": {"line": s["line"], "cols": [
                     {"name": cx, "values": [repr(x) for x in xs]}, {"name": cy, "values": [repr(y) for y in ys]}]}}]}
-        fig, _, _ = G.figure(plot, {}, lang)
-        if s.get("cur") is not None and fig.axes:                     # Schiebereglerwert als Punkt
-            k = min(range(len(xs)), key=lambda j: abs(xs[j] - s["cur"]))
-            fig.axes[0].plot([xs[k]], [ys[k]], "o", ms=6, color="black", zorder=5)
-        b.add_figure(fig, ident, name, steps=["daten"])
+
+        def draw():                                                   # erst beim Schreiben: eine Vorschau zeichnet nur ihr Bild
+            fig, _, _ = G.figure(plot, {}, lang)
+            if s.get("cur") is not None and fig.axes:                 # Schiebereglerwert als Punkt
+                k = min(range(len(xs)), key=lambda j: abs(xs[j] - s["cur"]))
+                fig.axes[0].plot([xs[k]], [ys[k]], "o", ms=6, color="black", zorder=5)
+            return fig
+        b.add_figure(draw, ident, name, steps=["daten"])
     b.add_data_csv(ident, ["x", "y"], [[x, y] for x, y in pairs], name, labels={"x": head[0], "y": head[1]},
                    plot={"x": "x", "y": "y", **({} if s["line"] else {"style": "marks"})})
 
@@ -302,6 +307,59 @@ def _plot_ctx(req, plot, runs):
     return {**ctx, **full}
 
 
+def _fig_parts(items, curves, axes, points, stats, lang) -> list:
+    """Was ein Diagramm zeigen kann. An sind die Kurven, Achsen und das Gitter wie bisher (ohne Worte in der
+    Bildunterschrift); besondere Punkte und Kennzahlen stehen nur da, wo sie berechnet sind, und sind aus."""
+    de = lang == "de"
+    gc, ga = "Kurven und Daten" if de else "Curves and data", "Achsen und Gitter" if de else "Axes and grid"
+    gp, gk = "Besondere Punkte" if de else "Points of interest", "Kennzahlen in der Legende" if de else "Key figures in the legend"
+    parts = [{"id": it["part"], "label": it["name"][:80], "group": gc} for it in [*items, *P.curve_items(curves)]]
+    if axes:
+        parts.append({"id": "achsen", "label": "Koordinatenachsen" if de else "Coordinate axes", "group": ga})
+    parts.append({"id": "gitter", "label": "Gitternetz" if de else "Grid", "group": ga})
+    n_y = sum(p["kind"] == "yint" for p in points)
+    words = {"root": ("den Nullstellen (Vorzeichenwechsel)", "the roots (sign changes)"),
+             "max": ("den Hochpunkten", "the local maxima"), "min": ("den Tiefpunkten", "the local minima"),
+             "yint": ("den y-Achsenabschnitten" if n_y > 1 else "dem y-Achsenabschnitt",
+                      "the y-intercepts" if n_y > 1 else "the y-intercept"),
+             "int": ("den Schnittpunkten der Kurven", "the curve intersections")}
+    hints = {"root": ("Nur Nullstellen mit Vorzeichenwechsel; eine doppelte Nullstelle erscheint als Extremum",
+                      "Only roots with a sign change; a double root appears as an extremum")}
+    for kind, pid, _marker, names in P.POI_STYLE:
+        if not any(p["kind"] == kind for p in points):
+            continue
+        parts.append({"id": pid, "label": names[0 if de else 1], "group": gp, "off": True,
+                      "caption": words[kind][0 if de else 1], "hint": hints.get(kind, ("", ""))[0 if de else 1]})
+        parts.append({"id": pid + ".wert", "label": "Werte anzeigen" if de else "Show values", "group": gp, "off": True,
+                      "parent": pid})
+    parts += [{"id": s["id"], "label": s["label"][:80], "group": gk, "off": True, "parent": s.get("parent") or "",
+               "hint": "Steht als Zeile in der Legende" if de else "Shown as a row of the legend"} for s in stats]
+    return parts
+
+
+def _fig_presets(parts, lang) -> list:
+    de = lang == "de"
+    base = [p["id"] for p in parts if not p.get("off")]
+    poi = [p["id"] for p in parts if p["id"].startswith("poi.")]
+    key = [p["id"] for p in parts if p["id"].startswith("k.")]
+    lines = [i for i in base if i not in ("achsen", "gitter")]
+    out = [{"id": "standard", "label": "Wie im Rechner" if de else "As in the calculator", "on": base}]
+    if poi:
+        out.append({"id": "punkte", "label": "Kurvendiskussion" if de else "Curve analysis", "on": [*base, *poi]})
+    if key:
+        out.append({"id": "kennzahlen", "label": "Mit Kennzahlen" if de else "With key figures", "on": [*base, *key]})
+    if lines:
+        out.append({"id": "schlicht", "label": "Nur die Kurven" if de else "Curves only", "on": lines})
+    return out
+
+
+def _legacy_painter(plot, ctx, lang, curves, items, points, stats, fits=None):
+    """Zeichenfunktion eines Diagramms alter Form für ``Bundle.add_figure``."""
+    def make(show=None, options=None):
+        return P.figure(plot, ctx, lang, curves, show, items, points, stats, fits, options)
+    return make
+
+
 def build(request: dict, lang="de", include=None, title=None) -> dict:
     L_ = T["en" if lang == "en" else "de"]
     inc = {"worked": True, "table": True, "values": True, "plots": True, "console": True, "matrices": True}
@@ -417,20 +475,26 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
 
     # ---- Tabelle und Werte
     rows, vals, used = [], [], set()
+    val_info = {}                                              # Gruppe, Symbol, Gleichung je Wert (describe_values)
+    g_given = "Gegebene Grössen" if lang == "de" else "Given quantities"
+    g_card = "Formelkarten" if lang == "de" else "Formula cards"
+    g_der = "Abgeleitete Grössen" if lang == "de" else "Derived quantities"
 
-    var_u = {}                                                 # Variablen mit Messunsicherheit: u in ihrer Einheit
+    var_u = {}                                               # Variablen mit Messunsicherheit: u in ihrer Einheit
     for env, n, sh, out, ok in runs:
         for x in (out.get("unc") or {}).get("inputs") or []:
             if x.get("var"):
                 var_u.setdefault(x["var"], x.get("u"))
 
-    def add_row(sym, label, si, unit, kind, src_text, key_hint=None, cite="", u=None):
+    def add_row(sym, label, si, unit, kind, src_text, key_hint=None, cite="", u=None, info=None):
         k = U.ensure_kind(kind)
         v = S.to_unit(si, unit, k)
         qt = "$" + (_pm_tex(v, u, unit, lang) if u else R.qty_tex(v, unit, lang, VALUE_DIGITS)) + "$"
         rows.append(["$" + R.sym_tex(sym) + "$", tex_escape(label), qt, tex_escape(src_text) + (r" \cite{%s}" % cite if cite else "")])
-        vals.append((_key(key_hint or sym, used), tex_escape(f"{E.plain_name(sym)}: {label}"), qt,
+        vkey = _key(key_hint or sym, used)
+        vals.append((vkey, tex_escape(f"{E.plain_name(sym)}: {label}"), qt,
                      re.sub(r"<[^>]+>", "", R.qty_html(v, unit, lang, VALUE_DIGITS)).replace("&#8239;", " ")))
+        val_info[vkey] = {"sym": R.sym_tex(sym), "num": CT.number(v), "unit": CT._unit_parts(unit)[1], **(info or {})}
 
     seen_user = set()
     for env, n, sh, out, ok in runs:
@@ -458,7 +522,7 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             if kn.name != kn.sym:                              # eigener Name, z. B. "Geschwindigkeit_Auto" als v
                 own = E.plain_name(kn.name).replace("_", " ")
                 label = own if fold_eq(own, label) else f"{own} ({label})"
-            add_row(kn.sym, label, kn.si, kn.unit, kn.kind, src, key_hint=kn.name, u=var_u.get(vid))
+            add_row(kn.sym, label, kn.si, kn.unit, kn.kind, src, key_hint=kn.name, u=var_u.get(vid), info={"group": g_given})
     for env, n, sh, out, ok in runs:
         card_no = {id(c): k for k, c in enumerate(W.env_cards(env), 1)}    # "K1" im UI, sprachunabhängig
         where = f" ({env_name[str(env.get('id'))]})" if multi else ""
@@ -470,21 +534,27 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             eq = L.eq_by_id(o["eq"])
             add_row(r["sym"], r["label"], r["si"], r["unit"], r["kind"],
                     L_["calc"].format(eq.de if lang == "de" else eq.en) + where, key_hint=pre + r["sym"] if multi else None,
-                    cite=eq_cites(eq))
+                    cite=eq_cites(eq), info={"group": g_card + where, "eq": CT.one_line(o.get("sol_tex")),
+                                             "eqn": CT.one_line(o.get("sub_tex"))})
             for v in o["vars"]:
                 if v.get("src") == "manual":
                     add_row(v["sym"], v["de"] if lang == "de" else v["en"], v["si"], v["unit"], v["kind"], L_["given"] + where,
-                            key_hint=f"{pre}k{card_no[id(c)]}-{v['sym']}")
+                            key_hint=f"{pre}k{card_no[id(c)]}-{v['sym']}", info={"group": g_card + where})
         if env.get("derive", True) is not False and request.get("include_derived"):
             for kn in sh.derived.values():
                 add_row(kn.sym, kn.label, kn.si, kn.unit, kn.kind, L_["der"].format(kn.prov["name"]) + where,
-                        key_hint=pre + kn.sym if multi else None)
+                        key_hint=pre + kn.sym if multi else None,
+                        info={"group": g_der + where, "eq": CT.one_line(L.eq_by_id(kn.prov["eq"]).to_dict(lang).get("tex"))})
     if inc["table"] and rows:
         b.add_table("groessen", booktabs([L_["h_sym"], L_["h_name"], L_["h_val"], L_["h_src"]], rows, "llrl"), L_["tab_cap"], steps=["daten", "unsicherheit"])
         any_content = True
     if inc["values"] and vals:
         b.add_values(vals)
+        b.describe_values(val_info)
         any_content = True
+    cat = CT.Cat(b, lang) if inc["values"] else None           # weitere Werte: Zeilen, Anpassungen, Punkte, Reihen
+    if cat and unc_res:
+        CT.add_uncertainty(cat, unc_res)
 
     # ---- Diagramme
     env_by_id = {str(e.get("id")): e for e in envs}
@@ -515,9 +585,20 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                 if not vis_rows and not curves:
                     continue
                 ptitle = plot.get("title") or L_["plot"].format(i)
-                fig, data, gres = G.figure(plot, _plot_ctx(req, plot, runs), lang, curves)
+                handles = {}
+                pctx = _plot_ctx(req, plot, runs)
+                gres, gfns = G.evaluate(plot, pctx, lang, handles)
+                items, data = G.plan(plot, gres, lang)
+                points = G.report_points(gfns, {it["row"]: it["part"] for it in items if it.get("row") in gfns},
+                                         G.view_bounds(plot))
+                stats = G.key_figures(plot, gres, items, lang)
+                fparts = _fig_parts(items, curves, G.has_axes(plot, curves), points, stats, lang)
                 pneeds = ["daten"] if any(r.get("ds") for r in vis_rows) else []
-                b.add_figure(fig, f"diagramm{i}", tex_escape(ptitle), steps=pneeds)
+                fits = G.fit_choices(items, handles, f"diagramm{i}")
+                b.add_figure(G.painter(plot, items, lang, curves, points, stats, gres, gfns, fits), f"diagramm{i}",
+                             FP.caption(tex_escape(ptitle), fits), steps=pneeds, parts=fparts,
+                             presets=_fig_presets(fparts, lang), spread=bool(points), name=ptitle,
+                             options=FP.options(fits, tex_escape(ptitle), lang))
                 for j, d in enumerate(data, 1):
                     rows_ = [[x, y] for x, y in zip(d["x"], d["y"]) if x is not None and y is not None]
                     if not rows_:
@@ -549,13 +630,22 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                                                           version=d.get("version"), n=d.get("rows")))
                 if notes:
                     b.add_text(f"diagramm{i}-anpassung", "\n\n".join(notes) + "\n", ptitle, steps=pneeds)
+                if cat:
+                    CT.add_plot(cat, i, plot, vis_rows, gres, items, points, pneeds, pctx)
                 any_content = True
                 continue
             if not fns and not curves:
                 continue
             ptitle = plot.get("title") or L_["plot"].format(i)
-            fig = P.figure(plot, ctx, lang, curves)
-            b.add_figure(fig, f"diagramm{i}", tex_escape(ptitle), steps=[])
+            items, lfns, stats = P.plan(plot, ctx, lang)
+            pv = plot.get("view") or {}
+            points = G.report_points(lfns, {k: k for k in lfns}, (float(pv.get("xmin", -10)), float(pv.get("xmax", 10)),
+                                                                  float(pv.get("ymin", -10)), float(pv.get("ymax", 10))))
+            fparts = _fig_parts(items, curves, P.has_axes(plot, curves), points, stats, lang)
+            fits = P.fit_choices(plot, items, f"diagramm{i}")
+            b.add_figure(_legacy_painter(plot, ctx, lang, curves, items, points, stats, fits), f"diagramm{i}",
+                         FP.caption(tex_escape(ptitle), fits), steps=[], parts=fparts, presets=_fig_presets(fparts, lang),
+                         spread=bool(points), name=ptitle, options=FP.options(fits, tex_escape(ptitle), lang))
             notes = []
             for j, f in enumerate(fns, 1):
                 try:
@@ -572,6 +662,10 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                     notes.append(L_["fit"].format(name=tex_escape(fr["name"] if lang == "de" else P.FIT_MODELS[fr["model"]][1]),
                                                   tex=fr["tex"] if lang == "de" else fr["tex"].replace("{,}", "."),
                                                   r2=R.num_tex(fr["r2"], lang, 5)))
+                    if cat:
+                        CT.add_legacy_fit(cat, i, j, plot, fr)
+            if cat:
+                CT.add_legacy_points(cat, i, plot, points, items, (float(pv.get("xmin", -10)), float(pv.get("xmax", 10))))
             for j, cv in enumerate(curves, 1):
                 b.add_data_csv(f"diagramm{i}-kurve{j}", ["x", "y"], [[x, y] for x, y in zip(cv["x"], cv["y"]) if y is not None],
                                L_["data"].format(cv["desc"]), labels={"x": cv["xl"], "y": cv["yl"]}, plot={"x": "x", "y": "y"})
@@ -630,6 +724,9 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
         for k, s in enumerate(range_series, 1):
             _add_range(b, f"zeile{k}", s, lang)
             any_content = True
+        if cat:
+            CT.add_lines(cat, runs, multi, env_name, _has_unc, _line_series)
+            CT.add_console(cat, request.get("console"))
     if inc["matrices"]:
         mats = []
         for name, m in (request.get("matrices") or {}).items():
@@ -645,6 +742,8 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
         if mats:
             b.add_text("matrizen", "\n".join(mats) + "\n", L_["mat"], steps=[])
             any_content = True
+            if cat:
+                CT.add_matrices(cat, request.get("matrices"))
     if not any_content:
         raise ValueError(L_["nothing"])
     src = {k: v for k, v in request.items() if k not in ("dsvals", "dsinfo")}     # Werte kommen beim Aktualisieren neu

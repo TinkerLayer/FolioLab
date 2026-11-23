@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import base64
 import io
 import json
 import sys
@@ -548,6 +549,31 @@ class ServerTest(unittest.TestCase):
         # Fremde Herkunft
         code, _ = self.post("/api/remove", {"id": iid}, origin="http://evil.example")
         self.assertEqual(code, 403)
+
+    def test_figure_view_preview_draws_only_that_figure_with_its_style(self):
+        """Lab.figureView: preview + styles gives the PNG of one figure, styled; no other figure is drawn."""
+        code, r = self.post("/api/sample", {"which": "oxalat"})
+        self.assertEqual(code, 200, r)
+        iid = r["runs"][0]["id"]
+        code, s = self.post("/api/search", {"id": iid, "state": {}})          # a second figure that must stay undrawn
+        self.assertEqual(code, 200, s)
+        state = {"search": {"hits": s["hits"][:3], "query": s["query"], "mode": s.get("mode"), "shift": s.get("shift")}}
+        body = {"items": [{"id": iid, "state": state}], "lang": "de", "include": {}}
+        view = {"item": "tg", "svg": False}
+        code, plain = self.post("/api/bundle", {**body, "preview": view})
+        self.assertEqual(code, 200, plain)
+        style = {"width_mm": 60, "aspect": 1.0, "parts": {"dtg": {"hidden": True}}}
+        code, out = self.post("/api/bundle", {**body, "preview": view, "styles": {"tg": style}})
+        self.assertEqual(code, 200, out)
+        figs = [i["id"] for i in out["items"] if i["kind"] == "figure"]
+        self.assertIn("suche", figs, "the bundle still lists the other figures")
+        self.assertEqual({k for k in out["files"] if k.startswith("fig/")}, {"fig/tg.png"})
+        it = next(i for i in out["items"] if i["kind"] == "figure" and i["id"] == "tg")
+        self.assertEqual(it["style"]["width_mm"], 60)
+        png, base = (base64.b64decode(b["files"]["fig/tg.png"]) for b in (out, plain))
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertNotEqual(png, base)
+        self.assertLess(int.from_bytes(png[16:20], "big"), int.from_bytes(base[16:20], "big"))    # PNG width
 
     def test_kinetics_endpoint(self):
         code, r = self.post("/api/sample", {"which": "kinetik"})

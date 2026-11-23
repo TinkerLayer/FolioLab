@@ -15,6 +15,7 @@ except ImportError:  # Modul ausserhalb von Folio Lab gestartet
 
 from . import charts as C
 from . import threshold as TH
+from . import valuecat as VC
 from .analysis import Analysis, display_for_pre, run
 from .imageio import Stack
 from .measure import line_scale, sample_line
@@ -23,7 +24,7 @@ T = {
     "de": {
         "module": "Mikroskopie", "title1": "Bildanalyse {n}", "titleN": "Bildanalyse {n}",
         "fig_img": "Aufnahme {n}{roi}.", "fig_img_roi": " mit den gemessenen Auswahlen",
-        "fig_part": "Erkannte Partikel in {n} ({c} Partikel, Konturen türkis).",
+        "fig_part": "Erkannte Partikel in {n} ({c} Partikel{{?umrisse|, Konturen türkis}}).",
         "fig_hist": "Grauwerthistogramm von {n}{thr}.", "fig_hist_thr": " mit Schwellenbereich ({m})",
         "fig_sizes": "Anzahlverteilung (Q0) des flächengleichen Kreisdurchmessers der Partikel in {n}{e}.",
         "fig_sizes_e": ", randkorrigiert nach Miles und Lantuéjoul",
@@ -47,11 +48,39 @@ T = {
         "tab_ovl": "Partikel in {n} und Vergleichsverteilung {c}.", "ovl_img": "Partikel (ECD)",
         "ovl_mean": "Mittelwert", "data_ovl": "Vergleichsverteilung {c}.",
         "methods": "Methodik", "results": "Ergebnisse",
+        "comp": {                                       # Customise-Fenster: was eine Abbildung zeigen kann
+            "g_ovl": "Überlagerungen", "g_data": "Daten", "g_mark": "Kennwerte", "g_key": "Kennzahlen in der Legende",
+            "n_img": "Aufnahme", "n_part": "Erkannte Partikel", "n_hist": "Grauwerthistogramm", "n_sizes": "Grössenverteilung",
+            "n_shape": "Form gegen Grösse", "n_ovl": "Vergleichsverteilung", "n_prof": "Grauwertprofil {l}",
+            "n_cmp": "Summenverteilung im Vergleich", "n_cum": "Summenkurve (Q0, Q3)",
+            "roi": "Auswahlen", "outl": "Partikelkonturen", "outl_c": "den Konturen der erkannten Partikel",
+            "nums": "Partikelnummern", "nums_c": "den Partikelnummern", "bar": "Massstabsbalken",
+            "grid": "Prüflinien der Korngrösse", "grid_c": "den Prüflinien der Korngrössenbestimmung",
+            "plain": "Nur die Aufnahme", "hist": "Histogramm", "thr": "Schwellenbereich", "phases": "Phasenbereiche",
+            "phases_c": "den Grauwertbereichen der Phasen", "k_thr": "Schwelle", "k_frac": "Flächenanteil", "k_n": "Anzahl Partikel",
+            "k_len": "Länge der Linie", "y": "y-Achse", "x": "x-Achse", "log": "logarithmisch", "lin": "linear",
+            "bars": "Balken", "weight": "Gewichtung", "w_q0": "Anzahl (Q0)", "w_q3": "Volumen (Q3)",
+            "dist_q0": "Anzahlverteilung (Q0)", "dist_q3": "Volumenverteilung (Q3)", "quant": "D10 und D90",
+            "quant_c": "den 10-\\%- und 90-\\%-Quantilen (gepunktet)", "quant_h": "Bei Volumen: Dv10 und Dv90",
+            "mean": "Mittelwert", "mean_c": "dem Mittelwert (Q0)", "sd": "Standardabweichung als Band",
+            "sd_c": "der Standardabweichung als Band", "sum": "Summenkurve", "sum_c": "der Summenkurve",
+            "p_key": "Kennwerte", "p_sum": "Verteilung und Summe", "points": "Messpunkte", "y_mean": "Mittelwert des Formkennwerts",
+            "y_mean_c": "dem Mittelwert des aufgetragenen Formkennwerts", "x_mean": "Mittlerer Äquivalentdurchmesser",
+            "x_mean_c": "dem mittleren Äquivalentdurchmesser", "d50_c": "dem $D_{50}$ (Q0)", "curve": "Profil",
+            "median": "Median", "median_c": "dem Median", "minmax": "Minimum und Maximum", "minmax_c": "Minimum und Maximum",
+            "thr_c": "dem Schwellenbereich", "ovl_q": "$D_{10}$/$D_{90}$ der Partikel", "ovl_qc": "$D_{10}$/$D_{90}$ der Vergleichsverteilung",
+            "ovl_m": "Mittelwert der Partikel", "ovl_mc": "Mittelwert der Vergleichsverteilung", "q_lbl": "D10/D90 der Partikel",
+            "qc_lbl": "D10/D90 des Vergleichs", "m_lbl": "Mittelwert der Partikel", "mc_lbl": "Mittelwert des Vergleichs",
+            "ovl_sum": "Summenkurven", "ovl_sum_c": "Summenkurven", "ratio": "D50 Partikel / Vergleich", "curves": "Summenkurven", "d50s": "D50 je Bild",
+            "d50s_c": "den $D_{50}$-Werten", "vals": "Zahlenwerte", "d1090": "D10 und D90 je Bild",
+            "d1090_c": "den $D_{10}$- und $D_{90}$-Werten", "cum_cap": "Summenverteilung des Äquivalentdurchmessers der Partikel in {n}{{parts}}.",
+            "q0_c": "nach Anzahl (Q0)", "q3_c": "nach Volumen (Q3)", "q_d": "D-Werte",
+        },
     },
     "en": {
         "module": "Microscopy", "title1": "Image analysis {n}", "titleN": "Image analysis {n}",
         "fig_img": "Micrograph {n}{roi}.", "fig_img_roi": " with the measured selections",
-        "fig_part": "Detected particles in {n} ({c} particles, outlines in cyan).",
+        "fig_part": "Detected particles in {n} ({c} particles{{?umrisse|, outlines in cyan}}).",
         "fig_hist": "Grey-value histogram of {n}{thr}.", "fig_hist_thr": " with threshold range ({m})",
         "fig_sizes": "Number distribution (Q0) of the equivalent circle diameter of the particles in {n}{e}.",
         "fig_sizes_e": ", edge-corrected after Miles and Lantuéjoul",
@@ -74,6 +103,34 @@ T = {
         "tab_ovl": "Particles in {n} and comparison distribution {c}.", "ovl_img": "Particles (ECD)",
         "ovl_mean": "Mean", "data_ovl": "Comparison distribution {c}.",
         "methods": "Methods", "results": "Results",
+        "comp": {
+            "g_ovl": "Overlays", "g_data": "Data", "g_mark": "Characteristic values", "g_key": "Key figures in the legend",
+            "n_img": "Micrograph", "n_part": "Detected particles", "n_hist": "Grey-value histogram", "n_sizes": "Size distribution",
+            "n_shape": "Shape versus size", "n_ovl": "Comparison distribution", "n_prof": "Grey-value profile {l}",
+            "n_cmp": "Cumulative distributions compared", "n_cum": "Cumulative curve (Q0, Q3)",
+            "roi": "Selections", "outl": "Particle outlines", "outl_c": "the outlines of the detected particles",
+            "nums": "Particle numbers", "nums_c": "the particle numbers", "bar": "Scale bar",
+            "grid": "Grain-size test lines", "grid_c": "the test lines of the grain-size measurement",
+            "plain": "Micrograph only", "hist": "Histogram", "thr": "Threshold range", "phases": "Phase ranges",
+            "phases_c": "the grey-value ranges of the phases", "k_thr": "Threshold", "k_frac": "Area fraction", "k_n": "Number of particles",
+            "k_len": "Line length", "y": "y axis", "x": "x axis", "log": "logarithmic", "lin": "linear",
+            "bars": "Bars", "weight": "Weighting", "w_q0": "Number (Q0)", "w_q3": "Volume (Q3)",
+            "dist_q0": "Number distribution (Q0)", "dist_q3": "Volume distribution (Q3)", "quant": "D10 and D90",
+            "quant_c": "the 10\\,\\% and 90\\,\\% quantiles (dotted)", "quant_h": "By volume: Dv10 and Dv90",
+            "mean": "Mean", "mean_c": "the mean (Q0)", "sd": "Standard deviation as band",
+            "sd_c": "the standard deviation as a band", "sum": "Cumulative curve", "sum_c": "the cumulative curve",
+            "p_key": "Characteristic values", "p_sum": "Distribution and cumulative", "points": "Data points", "y_mean": "Mean of the shape value",
+            "y_mean_c": "the mean of the plotted shape value", "x_mean": "Mean equivalent diameter",
+            "x_mean_c": "the mean equivalent diameter", "d50_c": "the $D_{50}$ (Q0)", "curve": "Profile",
+            "median": "Median", "median_c": "the median", "minmax": "Minimum and maximum", "minmax_c": "minimum and maximum",
+            "thr_c": "the threshold range", "ovl_q": "$D_{10}$/$D_{90}$ of the particles", "ovl_qc": "$D_{10}$/$D_{90}$ of the comparison",
+            "ovl_m": "mean of the particles", "ovl_mc": "mean of the comparison", "q_lbl": "D10/D90 of the particles",
+            "qc_lbl": "D10/D90 of the comparison", "m_lbl": "Mean of the particles", "mc_lbl": "Mean of the comparison",
+            "ovl_sum": "Cumulative curves", "ovl_sum_c": "cumulative curves", "ratio": "D50 particles / comparison", "curves": "Cumulative curves", "d50s": "D50 per image",
+            "d50s_c": "the $D_{50}$ values", "vals": "Values", "d1090": "D10 and D90 per image",
+            "d1090_c": "the $D_{10}$ and $D_{90}$ values", "cum_cap": "Cumulative distribution of the equivalent diameter of the particles in {n}{{parts}}.",
+            "q0_c": "by number (Q0)", "q3_c": "by volume (Q3)", "q_d": "D values",
+        },
     },
 }
 
@@ -497,6 +554,279 @@ def _gp_results(a: Analysis, lang: str, have: set, v) -> list:
     return r
 
 
+# ----------------------------------------------------------------------------- Abbildungen zum Zusammenstellen
+def _part(pid, label, group, off=True, caption="", steps=(), parent="", hint="", cites=()) -> dict:
+    return {"id": pid, "label": label, "group": group, "off": off, "caption": caption, "steps": list(steps),
+            "parent": parent, "hint": hint, "cites": list(cites)}
+
+
+def _v(x, lang, nd=3) -> str:
+    return C._fmt(round(float(x), nd), lang)
+
+
+def _image_extras(a: Analysis) -> dict:
+    """Was die Auswertung für die Aufnahme schon berechnet hat: Konturen, Partikelnummern, Prüflinien der Korngrösse."""
+    from .measure import AREA_TYPES, full_mask, outline_rgba
+    ext = {}
+    if a.part:
+        ext["umrisse"] = outline_rgba(a.part["labels"])
+        rows = a.part["rows"]
+        if rows and len(rows) <= 300:
+            ext["nummern"] = [r["_px"] for r in rows]
+    it = (a.grain or {}).get("intercept") or {}
+    if it.get("lines"):
+        x0, y0 = 0, 0
+        region = (a.state.get("grain") or {}).get("region")
+        if region and region.get("type") in AREA_TYPES:
+            ys, xs = np.nonzero(full_mask(region, a.img.shape[:2]))
+            x0, y0 = int(xs.min()), int(ys.min())
+        ext["pruefraster"] = {"lines": it["lines"], "box": (x0, y0, a.grain["width_px"], a.grain["height_px"])}
+    return ext
+
+
+def _image_fig(rgb, calib, lang, ext: dict, drawn: set, rois, scalebar):
+    """Aufnahme als Funktion. drawn: Teile, die diese Abbildung immer gezeichnet hat; der Rest kommt nur auf Wunsch."""
+    kw = {"scalebar": scalebar, "rois": rois if "auswahl" in drawn else None,
+          "overlay": ext.get("umrisse") if "umrisse" in drawn else None,
+          "labels": ext.get("nummern") if "nummern" in drawn else None}
+    extra = {k: v for k, v in {**ext, "auswahl": rois}.items() if k not in drawn and v is not None}
+
+    def make(show=None, options=None):
+        return C.fig_image(rgb, calib, lang, show=show, extra=extra, **kw)
+    return make
+
+
+def _image_parts(a: Analysis, lang: str, cites: dict, ext: dict, drawn: set, rois, scalebar) -> list:
+    L, K = T[lang], T[lang]["comp"]
+    out = []
+
+    def add(pid, label, caption="", **kw):
+        on = pid in drawn
+        out.append(_part(pid, label, K["g_ovl"], off=not on, caption=caption if pid == "auswahl" or not on else "", **kw))
+    if rois:
+        add("auswahl", K["roi"], L["fig_img_roi"].split(" ", 2)[2])
+    if "umrisse" in ext:
+        add("umrisse", K["outl"], K["outl_c"])
+    if "nummern" in ext:
+        add("nummern", K["nums"], K["nums_c"])
+    if "pruefraster" in ext:
+        add("pruefraster", K["grid"], K["grid_c"], steps=["korngroesse"], cites=[cites["e112"]] if "e112" in cites else [])
+    if C.scalebar_opts(scalebar) and a.calib.calibrated:
+        out.append(_part("massstab", K["bar"], K["g_ovl"], off=False))
+    return out
+
+
+def _image_presets(parts: list, lang: str) -> list | None:
+    ids = [p["id"] for p in parts]
+    if not [i for i in ids if i != "massstab"]:
+        return None
+    return [{"id": "rein", "label": T[lang]["comp"]["plain"], "on": [i for i in ids if i == "massstab"]}]
+
+
+def _hist_view(a: Analysis, lang: str, thr, method: str) -> tuple:
+    """(Teile, Kennzahlen für die Legende, Optionen) des Histogramms."""
+    L, K = T[lang], T[lang]["comp"]
+    parts = [_part("verteilung", K["hist"], K["g_data"], off=False)]
+    rows = []
+    if thr and thr.get("lo") is not None:
+        parts.append(_part("schwelle", K["thr"], K["g_mark"], off=False, steps=["schwelle"],
+                           caption=L["fig_hist_thr"].format(m=tex_escape(method)).split(" ", 2)[2]))
+        parts.append(_part("k.schwelle", K["k_thr"], K["g_key"], parent="schwelle", steps=["schwelle"]))
+        rows.append(("k.schwelle", f"{K['k_thr']}: {_v(thr['lo'], lang, 1)}–{_v(thr['hi'], lang, 1)}"))
+    if a.phases:
+        parts.append(_part("phasen", K["phases"], K["g_mark"], caption=K["phases_c"], steps=["phasen"]))
+    if a.part:
+        parts.append(_part("k.anteil", K["k_frac"], K["g_key"], steps=["partikel"]))
+        rows.append(("k.anteil", f"{K['k_frac']} = {_v(a.part['summary']['AreaFraction'], lang, 2)} %"))
+    opts = [{"id": "y", "label": K["y"], "default": "log", "choices": [["log", K["log"]], ["lin", K["lin"]]]}]
+    return parts, rows, opts
+
+
+def _key_rows(summ: dict, lang: str) -> tuple:
+    """Anzahl und Flächenanteil als Teile und Zeilen der Legende."""
+    K = T[lang]["comp"]
+    parts = [_part("k.n", K["k_n"], K["g_key"]), _part("k.anteil", K["k_frac"], K["g_key"])]
+    n = f"n = {summ['Count']}"
+    if summ.get("EdgeCorrection") == "miles-lantuejoul" and summ.get("CountCorrected") is not None:
+        n += f" ({'randkorrigiert' if lang == 'de' else 'edge-corrected'} {_v(summ['CountCorrected'], lang, 1)})"
+    return parts, [("k.n", n), ("k.anteil", f"{K['k_frac']} = {_v(summ['AreaFraction'], lang, 2)} %")]
+
+
+def _sizes_view(summ: dict, lang: str, caption: str) -> tuple:
+    """(Teile, Legendenzeilen, Optionen, Vorlagen, Bildunterschrift) der Grössenverteilung."""
+    K = T[lang]["comp"]
+    parts = [_part("balken", K["bars"], K["g_data"], off=False), _part("d50", "D50", K["g_mark"], off=False)]
+    if summ.get("D10") is not None and summ.get("D90") is not None:
+        parts.append(_part("quantile", K["quant"], K["g_mark"], caption=K["quant_c"], hint=K["quant_h"]))
+    if summ.get("MeanECD") is not None:
+        parts.append(_part("mittel", K["mean"], K["g_mark"], caption=K["mean_c"]))
+        if summ.get("SDECD") is not None:
+            parts.append(_part("streuung", K["sd"], K["g_mark"], caption=K["sd_c"], parent="mittel"))
+    parts.append(_part("summe", K["sum"], K["g_data"], caption=K["sum_c"]))
+    kp, rows = _key_rows(summ, lang)
+    parts += kp
+    opts = None
+    if summ.get("Dv50") is not None:
+        opts = [{"id": "gewicht", "label": K["weight"], "default": "q0", "choices": [["q0", K["w_q0"]], ["q3", K["w_q3"]]],
+                 "words": {"q0": K["dist_q0"], "q3": K["dist_q3"]}}]
+        caption = caption.replace(K["dist_q0"], "{opt:gewicht}", 1)
+    presets = [{"id": "kennwerte", "label": K["p_key"], "on": ["balken", "d50", "quantile", "mittel", "streuung"]},
+               {"id": "summe", "label": K["p_sum"], "on": ["balken", "d50", "summe"]}]
+    return parts, rows, opts, presets, caption
+
+
+def _shape_view(rows: list, summ: dict, lang: str, caption: str) -> tuple:
+    """(Teile, Legendenzeilen, Optionen, Bildunterschrift) von Form gegen Grösse."""
+    K = T[lang]["comp"]
+    i = 1 if lang == "de" else 2
+    have = [k for k, d in C.SHAPE_KEYS.items() if all(r.get(k) is not None for r in rows) and summ.get("Mean" + d[0]) is not None]
+    parts = [_part("punkte", K["points"], K["g_data"], off=False)]
+    if summ.get("MeanCirc") is not None:
+        parts.append(_part("mittel.y", K["y_mean"], K["g_mark"], caption=K["y_mean_c"]))
+        if all(summ.get("SD" + C.SHAPE_KEYS[k][0]) is not None for k in have):
+            parts.append(_part("streuung.y", K["sd"], K["g_mark"], caption=K["sd_c"], parent="mittel.y"))
+    if summ.get("MeanECD") is not None:
+        parts.append(_part("mittel.x", K["x_mean"], K["g_mark"], caption=K["x_mean_c"]))
+    if summ.get("D50") is not None:
+        parts.append(_part("d50", "D50 (Q0)", K["g_mark"], caption=K["d50_c"], steps=["quantile"]))
+    kp, lrows = _key_rows(summ, lang)
+    parts += kp
+    opts = None
+    if len(have) > 1 and "Circ." in have:
+        names = {k: C.SHAPE_KEYS[k][i] for k in have}
+        opts = [{"id": "y", "label": K["y"], "default": "Circ.", "choices": [[k, names[k]] for k in have]}]
+        caption = caption.replace(names["Circ."], "{opt:y}", 1)
+    return parts, lrows, opts, caption
+
+
+def _profile_view(m: dict, thr, u: str, lang: str) -> tuple:
+    """(Teile, Legendenzeilen) eines Linienprofils aus den Messwerten derselben Linie."""
+    K = T[lang]["comp"]
+    parts = [_part("kurve", K["curve"], K["g_data"], off=False)]
+    if m.get("Mean") is not None:
+        parts.append(_part("mittel", K["mean"], K["g_mark"], caption=K["mean_c"].replace(" (Q0)", "")))
+        if m.get("StdDev") is not None:
+            parts.append(_part("streuung", K["sd"], K["g_mark"], caption=K["sd_c"], parent="mittel"))
+    if m.get("Median") is not None:
+        parts.append(_part("median", K["median"], K["g_mark"], caption=K["median_c"]))
+    if m.get("Min") is not None and m.get("Max") is not None:
+        parts.append(_part("minmax", K["minmax"], K["g_mark"], caption=K["minmax_c"]))
+    if thr and thr.get("lo") is not None:
+        parts.append(_part("schwelle", K["thr"], K["g_mark"], caption=K["thr_c"], steps=["schwelle"]))
+    rows = []
+    if m.get("Length") is not None:
+        parts.append(_part("k.laenge", K["k_len"], K["g_key"]))
+        rows.append(("k.laenge", f"{K['k_len']} = {_v(m['Length'], lang)} {u}"))
+    return parts, rows
+
+
+def _profile_fig(d, v, u, lang, m, thr, rows):
+    def make(show=None, options=None):
+        return C.fig_profile(d, v, u, lang, show=show, stats=m, thr=thr, legend_rows=rows)
+    return make
+
+
+def _overlay_parts(ov: dict, cites: dict, lang: str) -> tuple:
+    """(Teile, Legendenzeilen) der Vergleichsverteilung; der Teil „vergleich“ bleibt, wie er war."""
+    K = T[lang]["comp"]
+    si, sd = ov["s_img"], ov["s_ds"]
+    parts = [{"id": "vergleich", "label": _ovl_name(ov["cmp"]), "group": K["g_data"],
+              "caption": ("Vergleichsverteilung " if lang == "de" else "comparison distribution ") + tex_escape(_ovl_name(ov["cmp"])),
+              "cites": [cites["cmp"]] if "cmp" in cites else []}]
+    if si.get("D10") is not None:
+        parts.append(_part("quantile", K["q_lbl"], K["g_mark"], caption=K["ovl_q"]))
+    if sd.get("D10") is not None:
+        parts.append(_part("vergleich.quantile", K["qc_lbl"], K["g_mark"], caption=K["ovl_qc"], parent="vergleich"))
+    if si.get("mean") is not None:
+        parts.append(_part("mittel", K["m_lbl"], K["g_mark"], caption=K["ovl_m"]))
+    if sd.get("mean") is not None:
+        parts.append(_part("vergleich.mittel", K["mc_lbl"], K["g_mark"], caption=K["ovl_mc"], parent="vergleich"))
+    parts.append(_part("summe", K["ovl_sum"], K["g_data"], caption=K["ovl_sum_c"]))
+    rows = []
+    r = _ovl_ratio(ov)
+    if r is not None:
+        parts.append(_part("k.ratio", K["ratio"], K["g_key"], parent="vergleich"))
+        rows.append(("k.ratio", f"{K['ratio']} = {_v(r, lang, 2)}"))
+    return parts, rows
+
+
+def _base_values(a: Analysis, lang: str, ov: dict | None) -> tuple[list, dict]:
+    """Die Grundwerte eines Bilds: (Schlüssel, Bezeichnung, LaTeX, Text) und die Schritte, die sie brauchen."""
+    u = _u(a.calib)
+    part = a.part
+    summ = part["summary"] if part else {}
+    vals = []
+    if a.calib.calibrated:
+        if a.calib.square:
+            vals.append(("px", "Pixelgrösse" if lang == "de" else "Pixel size", num(a.calib.pw, 4, lang, f"{u}/px"), f"{a.calib.pw:g} {u}/px"))
+        else:
+            vals.append(("px", "Pixelgrösse (Breite × Höhe)" if lang == "de" else "Pixel size (width × height)",
+                         num(a.calib.pw, 4, lang) + r"\,$\times$\," + num(a.calib.ph, 4, lang, f"{u}/px"), _cal_text(a.calib)))
+    st = a.proc.stack
+    vals.append(("imgW", "Bildbreite" if lang == "de" else "Image width", num(st.width * a.calib.pw, _nd(st.width * a.calib.pw), lang, u), ""))
+    vals.append(("imgH", "Bildhöhe" if lang == "de" else "Image height", num(st.height * a.calib.ph, _nd(st.height * a.calib.ph), lang, u), ""))
+    thr = a.proc.thr
+    if thr:
+        vals.append(("thr", "Schwelle" if lang == "de" else "Threshold", num(thr["lo"], 0, lang) + "--" + num(thr["hi"], 0, lang), f"{thr['lo']:.0f}–{thr['hi']:.0f}"))
+        if thr.get("method"):
+            vals.append(("thrMethod", "Schwellenmethode" if lang == "de" else "Threshold method", tex_escape(TH.METHODS[thr["method"]][0]), TH.METHODS[thr["method"]][0]))
+    if part:
+        nd = _nd(summ.get("MeanECD"))
+        vals += [("n", "Anzahl Partikel" if lang == "de" else "Particle count", num(summ["Count"], 0, lang), str(summ["Count"])),
+                 ("areaFrac", "Flächenanteil" if lang == "de" else "Area fraction", num(summ["AreaFraction"], 2, lang, "%"), f"{summ['AreaFraction']:.2f} %")]
+        if summ["Count"]:
+            vals += [("meanArea", "Mittlere Fläche" if lang == "de" else "Mean area", num(summ["AverageSize"], _nd(summ["AverageSize"]), lang, u + "²"), ""),
+                     ("meanECD", "Mittlerer Äquivalentdurchmesser" if lang == "de" else "Mean equivalent diameter", num(summ["MeanECD"], nd, lang, u), f"{summ['MeanECD']:.{nd}f} {u}"),
+                     ("sdECD", "Std.-Abw. Äquivalentdurchmesser" if lang == "de" else "SD of equivalent diameter", num(summ["SDECD"], nd, lang, u), ""),
+                     ("meanCirc", "Mittlere Zirkularität" if lang == "de" else "Mean circularity", num(summ["MeanCirc"], 2, lang), f"{summ['MeanCirc']:.2f}"),
+                     ("meanFeret", "Mittlerer Feret-Durchmesser" if lang == "de" else "Mean Feret diameter", num(summ["MeanFeret"], nd, lang, u), "")]
+            if summ.get("D50") is not None:
+                vals += [(k, f"{k} (Q0)", num(summ[k], nd, lang, u), f"{summ[k]:.{nd}f} {u}") for k in ("D10", "D50", "D90")]
+            if summ.get("Dv50") is not None:
+                vals += [(k, f"{k} (Q3)", num(summ[k], nd, lang, u), f"{summ[k]:.{nd}f} {u}") for k in ("Dv10", "Dv50", "Dv90")]
+            if summ.get("EdgeCorrection") == "miles-lantuejoul":
+                vals.append(("nCorr", "Anzahl randkorrigiert" if lang == "de" else "Number, edge-corrected",
+                             num(summ["CountCorrected"], 1, lang), f"{summ['CountCorrected']:.1f}"))
+    if ov:
+        sd, cn = ov["s_ds"], ov["cmp"].get("name") or ""
+        nd = _nd(sd.get("D50"))
+        vals.append(("cmpN", f"{cn}: n", num(sd["n"], 0, lang), str(sd["n"])))
+        vals += [(f"cmp{k}", f"{cn}: {k} (Q0)", num(sd[k], nd, lang, u), f"{sd[k]:.{nd}f} {u}") for k in ("D10", "D50", "D90")]
+        vals += [(f"cmp{k}", f"{cn}: {k} (Q3)", num(sd[k], nd, lang, u), f"{sd[k]:.{nd}f} {u}") for k in ("Dv10", "Dv50", "Dv90")]
+        r = _ovl_ratio(ov)
+        if r is not None:
+            vals.append(("cmpRatio", "D50 (Q0) Partikel / " + cn if lang == "de" else "D50 (Q0) particles / " + cn,
+                         num(r, 2, lang), f"{r:.2f}"))
+    for i, m in enumerate(a.measurements, 1):
+        if m.get("Mean") is not None and m.get("Type") != "point":
+            vals.append((f"roi{i}Mean", f"{m['Label']}: " + ("Mittelwert" if lang == "de" else "mean"), num(m["Mean"], 1, lang), f"{m['Mean']:.1f}"))
+            if m.get("Area") is not None:
+                vals.append((f"roi{i}Area", f"{m['Label']}: " + ("Fläche" if lang == "de" else "area"), num(m["Area"], _nd(m["Area"]), lang, u + "²"), ""))
+            if m.get("Length") is not None:
+                vals.append((f"roi{i}Length", f"{m['Label']}: " + ("Länge" if lang == "de" else "length"), num(m["Length"], 2, lang, u), ""))
+            if m.get("AreaFraction") is not None:
+                vals.append((f"roi{i}AreaFrac", f"{m['Label']}: " + ("Flächenanteil" if lang == "de" else "area fraction"),
+                             num(m["AreaFraction"], 2, lang, "%"), f"{m['AreaFraction']:.2f} %"))
+    need = {"thr": ["schwelle"], "thrMethod": ["schwelle"]}
+    need.update({k: ["partikel"] for k in ("n", "areaFrac", "meanArea", "meanECD", "sdECD", "meanCirc", "meanFeret", "nCorr")})
+    need.update({v[0]: ["partikel", "quantile"] for v in vals if v[0].startswith(("D10", "D50", "D90", "Dv", "cmp"))})
+    return vals, need
+
+
+def _particle_data(b: Bundle, rows: list, lang: str, piece: str, n: str, ue: str) -> None:
+    """Die Partikeltabelle eines Bilds als Datenteil: im Bericht und für andere Module (Diagramme, Rechner) lesbar."""
+    hdr = [c for c in PART_COLS if c in rows[0]]
+    b.add_data_csv(piece, [_csv_col(c) for c in hdr], [[r.get(c) for c in hdr] for r in rows],
+                   T[lang]["data_part"].format(n=n),
+                   labels={"ECD": f"ECD [{ue}]", "Area": f"Fläche [{ue}$^2$]" if lang == "de" else f"Area [{ue}$^2$]",
+                           "Circ": "Zirkularität" if lang == "de" else "Circularity",
+                           "Feret": f"Feret [{ue}]", "Perim": f"Umfang [{ue}]" if lang == "de" else f"Perimeter [{ue}]",
+                           "AR": "AR", "Solidity": "Solidity", "Mean": "Mittelwert" if lang == "de" else "Mean",
+                           "Weight": "Gewicht (Randkorrektur)" if lang == "de" else "Weight (edge correction)",
+                           "X": f"x [{ue}]", "Y": f"y [{ue}]"},
+                   plot={"x": "ECD", "y": "Circ", "style": "marks"})
+
+
 def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
     L = T[lang]
     n = tex_escape(a.name)
@@ -537,43 +867,72 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
         rgb = C.render(base, kind, disp)
         area_rois = [r for r in (a.state.get("rois") or [])]
         sb = a.state.get("scalebar")
-        _fig(b, C.fig_image(rgb, a.calib, lang, rois=area_rois, scalebar=sb),
-             "bild", L["fig_img"].format(n=n, roi="{parts}"), steps=[],
-             parts=[{"id": "auswahl", "label": "Auswahlen" if lang == "de" else "Selections",
-                     "caption": L["fig_img_roi"].split(" ", 2)[2]}] if area_rois else [])
+        K = L["comp"]
+        ext = _image_extras(a)
+        drawn = {"auswahl"}
+        ip = _image_parts(a, lang, cites, ext, drawn, area_rois, sb)
+        _fig(b, _image_fig(rgb, a.calib, lang, ext, drawn, area_rois, sb),
+             "bild", L["fig_img"].format(n=n, roi="{parts}"), steps=[], parts=ip, presets=_image_presets(ip, lang),
+             name=K["n_img"])
         if part:
-            from .measure import outline_rgba
-            labels = [r["_px"] for r in rows] if len(rows) <= 300 else None
-            _fig(b, C.fig_image(rgb, a.calib, lang, overlay=outline_rgba(part["labels"]), labels=labels, scalebar=sb),
-                 "partikel", L["fig_part"].format(n=n, c=len(rows)), steps=["partikel", "schwelle", "wasserscheide"])
+            drawn = {"umrisse", "nummern"}
+            ip = _image_parts(a, lang, cites, ext, drawn, area_rois, sb)
+            _fig(b, _image_fig(rgb, a.calib, lang, ext, drawn, area_rois, sb),
+                 "partikel", L["fig_part"].format(n=n, c=len(rows)), steps=["partikel", "schwelle", "wasserscheide"],
+                 parts=ip, name=K["n_part"])
         hv = a.intensity
         if hv.ndim == 2:
             thr = a.proc.thr
             m = TH.METHODS.get(thr.get("method"), ("manuell" if lang == "de" else "manual",))[0] if thr else ""
-            _fig(b, C.fig_hist(hv, lang, thr), "histogramm",
-                 L["fig_hist"].format(n=n, thr="{parts}"), "0.75", steps=[],
-                 parts=[{"id": "schwelle", "label": "Schwellenbereich" if lang == "de" else "Threshold range", "steps": ["schwelle"],
-                         "caption": L["fig_hist_thr"].format(m=tex_escape(m)).split(" ", 2)[2]}] if thr and thr.get("lo") is not None else [])
+            hparts, hrows, hopts = _hist_view(a, lang, thr, m)
+            hphases = a.phases["rows"] if a.phases else None
+
+            def draw_hist(show=None, options=None):
+                return C.fig_hist(hv, lang, thr, show=show, options=options, phases=hphases, rows=hrows)
+            _fig(b, draw_hist, "histogramm", L["fig_hist"].format(n=n, thr="{parts}"), "0.75", steps=[],
+                 parts=hparts, options=hopts, name=K["n_hist"])
         if len(rows) >= 3:
             ecorr = summ.get("EdgeCorrection") == "miles-lantuejoul"
-            _fig(b, C.fig_sizes(rows, u, lang), "groessen", L["fig_sizes"].format(n=n, e=L["fig_sizes_e"] if ecorr else ""), "0.75",
-                 steps=["partikel", "quantile"])
-            _fig(b, C.fig_shape(rows, u, lang), "form", L["fig_shape"].format(n=n), "0.75", steps=["partikel"])
+            sparts, srows, sopts, spresets, scap = _sizes_view(summ, lang, L["fig_sizes"].format(n=n, e=L["fig_sizes_e"] if ecorr else ""))
+
+            def draw_sizes(show=None, options=None):
+                return C.fig_sizes(rows, u, lang, show=show, options=options, stats=summ, legend_rows=srows)
+            _fig(b, draw_sizes, "groessen", scap, "0.75", steps=["partikel", "quantile"], parts=sparts,
+                 parts_lead=", mit" if lang == "de" else ", with", options=sopts, presets=spresets, name=K["n_sizes"])
+            fparts, frows, fopts, fcap = _shape_view(rows, summ, lang, L["fig_shape"].format(n=n))
+
+            def draw_shape(show=None, options=None):
+                return C.fig_shape(rows, u, lang, show=show, options=options, stats=summ, legend_rows=frows)
+            _fig(b, draw_shape, "form", fcap, "0.75", steps=["partikel"], parts=fparts,
+                 parts_lead=", mit" if lang == "de" else ", with", options=fopts, name=K["n_shape"])
+            if summ.get("D50") is not None:
+                def draw_cum(show=None, options=None):
+                    return C.fig_cumulative(rows, u, lang, show=show, stats=summ)
+                cum = [_part("q0", K["w_q0"], K["g_data"], off=False, caption=K["q0_c"]),
+                       _part("q0.d", K["q_d"] + " (Q0)", K["g_mark"], off=False, parent="q0"),
+                       _part("q3", K["w_q3"], K["g_data"], caption=K["q3_c"]),
+                       _part("q3.d", K["q_d"] + " (Q3)", K["g_mark"], parent="q3")]
+                b.add_panel(draw_cum, "summenkurve", K["n_cum"], K["cum_cap"].format(n=n), parts=cum,
+                            steps=["partikel", "quantile"], parts_lead="", spread=True)
         if ov:
             cname = ov["cmp"].get("name") or ov["cmp"].get("key")
-            b.add_figure(C.fig_sizes_overlay(ov["ecd"], ov["vals"], u, lang,
-                                             (("Partikel" if lang == "de" else "Particles"), f"{cname}"), weights=ov["w"]),
-                         "vergleichsverteilung", L["fig_ovl"].format(n=n), width="0.8", dpi=150,
+            oparts, orows = _overlay_parts(ov, cites, lang)
+
+            def draw_overlay(show=None, options=None):
+                return C.fig_sizes_overlay(ov["ecd"], ov["vals"], u, lang, (("Partikel" if lang == "de" else "Particles"), f"{cname}"),
+                                           weights=ov["w"], show=show, stats=(ov["s_img"], ov["s_ds"]), legend_rows=orows)
+            b.add_figure(draw_overlay, "vergleichsverteilung", L["fig_ovl"].format(n=n), width="0.8", dpi=150,
                          steps=["partikel", "quantile"], parts_lead="und" if lang == "de" else "and",
-                         parts=[{"id": "vergleich", "label": _ovl_name(ov["cmp"]),
-                                 "caption": ("Vergleichsverteilung " if lang == "de" else "comparison distribution ")
-                                 + tex_escape(_ovl_name(ov["cmp"])),
-                                 "cites": [cites["cmp"]] if "cmp" in cites else []}])
-        for i, r in enumerate([r for r in (a.state.get("rois") or []) if r.get("type") == "line"][:3], 1):
+                         parts=oparts, name=K["n_ovl"])
+        lines = [(j, r) for j, r in enumerate(a.state.get("rois") or []) if r.get("type") == "line"][:3]
+        for i, (j, r) in enumerate(lines, 1):
             d, v = sample_line(a.intensity, r["x1"], r["y1"], r["x2"], r["y2"], int(r.get("width") or 1))
             d = d * line_scale(a.calib, r["x2"] - r["x1"], r["y2"] - r["y1"])
-            _fig(b, C.fig_profile(d, v, u, lang), f"profil{i}",
-                 L["fig_profile"].format(n=n, l=tex_escape(r.get("name") or str(i))), "0.75", steps=[])
+            mrow = a.measurements[j] if j < len(a.measurements) else {}
+            pparts, prows = _profile_view(mrow, a.proc.thr, u, lang)
+            _fig(b, _profile_fig(d, v, u, lang, mrow, a.proc.thr, prows), f"profil{i}",
+                 L["fig_profile"].format(n=n, l=tex_escape(r.get("name") or str(i))), "0.75", steps=[], parts=pparts,
+                 parts_lead=", mit" if lang == "de" else ", with", name=K["n_prof"].format(l=r.get("name") or str(i)))
 
     if inc.get("tables", True):
         if a.measurements:
@@ -658,75 +1017,13 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
         gv, gneed = _gp_values(a, lang)
         if gv:
             b.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in gv], needs=gneed)
-        vals = []
-        if a.calib.calibrated:
-            if a.calib.square:
-                vals.append(("px", "Pixelgrösse" if lang == "de" else "Pixel size", num(a.calib.pw, 4, lang, f"{u}/px"), f"{a.calib.pw:g} {u}/px"))
-            else:
-                vals.append(("px", "Pixelgrösse (Breite × Höhe)" if lang == "de" else "Pixel size (width × height)",
-                             num(a.calib.pw, 4, lang) + r"\,$\times$\," + num(a.calib.ph, 4, lang, f"{u}/px"), _cal_text(a.calib)))
-        st = a.proc.stack
-        vals.append(("imgW", "Bildbreite" if lang == "de" else "Image width", num(st.width * a.calib.pw, _nd(st.width * a.calib.pw), lang, u), ""))
-        vals.append(("imgH", "Bildhöhe" if lang == "de" else "Image height", num(st.height * a.calib.ph, _nd(st.height * a.calib.ph), lang, u), ""))
-        thr = a.proc.thr
-        if thr:
-            vals.append(("thr", "Schwelle" if lang == "de" else "Threshold", num(thr["lo"], 0, lang) + "--" + num(thr["hi"], 0, lang), f"{thr['lo']:.0f}–{thr['hi']:.0f}"))
-            if thr.get("method"):
-                vals.append(("thrMethod", "Schwellenmethode" if lang == "de" else "Threshold method", tex_escape(TH.METHODS[thr["method"]][0]), TH.METHODS[thr["method"]][0]))
-        if part:
-            nd = _nd(summ.get("MeanECD"))
-            vals += [("n", "Anzahl Partikel" if lang == "de" else "Particle count", num(summ["Count"], 0, lang), str(summ["Count"])),
-                     ("areaFrac", "Flächenanteil" if lang == "de" else "Area fraction", num(summ["AreaFraction"], 2, lang, "%"), f"{summ['AreaFraction']:.2f} %")]
-            if summ["Count"]:
-                vals += [("meanArea", "Mittlere Fläche" if lang == "de" else "Mean area", num(summ["AverageSize"], _nd(summ["AverageSize"]), lang, u + "²"), ""),
-                         ("meanECD", "Mittlerer Äquivalentdurchmesser" if lang == "de" else "Mean equivalent diameter", num(summ["MeanECD"], nd, lang, u), f"{summ['MeanECD']:.{nd}f} {u}"),
-                         ("sdECD", "Std.-Abw. Äquivalentdurchmesser" if lang == "de" else "SD of equivalent diameter", num(summ["SDECD"], nd, lang, u), ""),
-                         ("meanCirc", "Mittlere Zirkularität" if lang == "de" else "Mean circularity", num(summ["MeanCirc"], 2, lang), f"{summ['MeanCirc']:.2f}"),
-                         ("meanFeret", "Mittlerer Feret-Durchmesser" if lang == "de" else "Mean Feret diameter", num(summ["MeanFeret"], nd, lang, u), "")]
-                if summ.get("D50") is not None:
-                    vals += [(k, f"{k} (Q0)", num(summ[k], nd, lang, u), f"{summ[k]:.{nd}f} {u}") for k in ("D10", "D50", "D90")]
-                if summ.get("Dv50") is not None:
-                    vals += [(k, f"{k} (Q3)", num(summ[k], nd, lang, u), f"{summ[k]:.{nd}f} {u}") for k in ("Dv10", "Dv50", "Dv90")]
-                if summ.get("EdgeCorrection") == "miles-lantuejoul":
-                    vals.append(("nCorr", "Anzahl randkorrigiert" if lang == "de" else "Number, edge-corrected",
-                                 num(summ["CountCorrected"], 1, lang), f"{summ['CountCorrected']:.1f}"))
-        if ov:
-            sd, cn = ov["s_ds"], ov["cmp"].get("name") or ""
-            nd = _nd(sd.get("D50"))
-            vals.append(("cmpN", f"{cn}: n", num(sd["n"], 0, lang), str(sd["n"])))
-            vals += [(f"cmp{k}", f"{cn}: {k} (Q0)", num(sd[k], nd, lang, u), f"{sd[k]:.{nd}f} {u}") for k in ("D10", "D50", "D90")]
-            vals += [(f"cmp{k}", f"{cn}: {k} (Q3)", num(sd[k], nd, lang, u), f"{sd[k]:.{nd}f} {u}") for k in ("Dv10", "Dv50", "Dv90")]
-            r = _ovl_ratio(ov)
-            if r is not None:
-                vals.append(("cmpRatio", "D50 (Q0) Partikel / " + cn if lang == "de" else "D50 (Q0) particles / " + cn,
-                             num(r, 2, lang), f"{r:.2f}"))
-        for i, m in enumerate(a.measurements, 1):
-            if m.get("Mean") is not None and m.get("Type") != "point":
-                vals.append((f"roi{i}Mean", f"{m['Label']}: " + ("Mittelwert" if lang == "de" else "mean"), num(m["Mean"], 1, lang), f"{m['Mean']:.1f}"))
-                if m.get("Area") is not None:
-                    vals.append((f"roi{i}Area", f"{m['Label']}: " + ("Fläche" if lang == "de" else "area"), num(m["Area"], _nd(m["Area"]), lang, u + "²"), ""))
-                if m.get("Length") is not None:
-                    vals.append((f"roi{i}Length", f"{m['Label']}: " + ("Länge" if lang == "de" else "length"), num(m["Length"], 2, lang, u), ""))
-                if m.get("AreaFraction") is not None:
-                    vals.append((f"roi{i}AreaFrac", f"{m['Label']}: " + ("Flächenanteil" if lang == "de" else "area fraction"),
-                                 num(m["AreaFraction"], 2, lang, "%"), f"{m['AreaFraction']:.2f} %"))
-        need = {"thr": ["schwelle"], "thrMethod": ["schwelle"]}
-        need.update({k: ["partikel"] for k in ("n", "areaFrac", "meanArea", "meanECD", "sdECD", "meanCirc", "meanFeret", "nCorr")})
-        need.update({v[0]: ["partikel", "quantile"] for v in vals if v[0].startswith(("D10", "D50", "D90", "Dv", "cmp"))})
+        vals, need = _base_values(a, lang, ov)
         b.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in vals], needs=need)
+        VC.single(b, a, lang, ov)                       # Gruppen, Gleichungen und alle weiteren Zahlen der Abbildungen
 
     if inc.get("data", True):
         if rows:
-            hdr = [c for c in PART_COLS if c in rows[0]]
-            b.add_data_csv("partikel", [_csv_col(c) for c in hdr], [[r.get(c) for c in hdr] for r in rows],
-                           L["data_part"].format(n=n),
-                           labels={"ECD": f"ECD [{ue}]", "Area": f"Fläche [{ue}$^2$]" if lang == "de" else f"Area [{ue}$^2$]",
-                                   "Circ": "Zirkularität" if lang == "de" else "Circularity",
-                                   "Feret": f"Feret [{ue}]", "Perim": f"Umfang [{ue}]" if lang == "de" else f"Perimeter [{ue}]",
-                                   "AR": "AR", "Solidity": "Solidity", "Mean": "Mittelwert" if lang == "de" else "Mean",
-                                   "Weight": "Gewicht (Randkorrektur)" if lang == "de" else "Weight (edge correction)",
-                                   "X": f"x [{ue}]", "Y": f"y [{ue}]"},
-                           plot={"x": "ECD", "y": "Circ", "style": "marks"})
+            _particle_data(b, rows, lang, "partikel", n, ue)
         if ov:
             b.add_data_csv("vergleichsverteilung", ["d"], [[float(x)] for x in ov["vals"]],
                            L["data_ovl"].format(c=tex_escape(_ovl_name(ov["cmp"]))),
@@ -748,16 +1045,19 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
             at = b.added_mark()
             uo = UNC.to_report(b, a, lang, unc)
             b.needs_since(at, ["unsicherheit"])
+            VC.tag_extra(b, lang)
         if a.state.get("equations"):                    # eigene Gleichungen (mit fortgepflanzter Unsicherheit)
             from labcalc import formulas as Fm
             _v, eqs = UNC.evaluate_equations(a, unc, a.state["equations"], lang)
             if eqs:
                 mark = b.added_mark()
-                eq_text = Fm.to_report(b, eqs, lang, cite_prefix="eq").get("latex", "")
+                eq_out = Fm.to_report(b, eqs, lang, cite_prefix="eq")
+                eq_text = eq_out.get("latex", "")
                 for it in b.items[mark[0]:]:            # Tabelle, Budgets und Werte brauchen den Gleichungsblock
                     if it.get("kind") == "table":
                         it["needs"] = {"steps": ["gleichungen"]}
                 b.needs_since(mark, ["gleichungen"])
+                VC.tag_extra(b, lang, eqs, eq_out.get("values"))
 
     if inc.get("text", True):
         _texts(b, a, lang, cites, uo, eq_text)
@@ -1058,6 +1358,31 @@ def _gp_series(b: Bundle, analyses: list[Analysis], lang: str, fac: dict, u: str
                            r"Area fractions; interval: $t\cdot s/\sqrt{n}$ from the scatter between the fields."))
 
 
+def _item_values(a: Analysis, lang: str) -> list:
+    """Der ganze Wertekatalog eines Bilds, wie ihn der Bericht nur dieses Bilds anbietet (auf einem Hilfs-Bundle)."""
+    tmp = Bundle(module="mikroskopie", module_name=T[lang]["module"], title=a.name, lang=lang)
+    gv, _gneed = _gp_values(a, lang)
+    if gv:
+        tmp.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in gv])
+    ov = _overlay(a)
+    vals, _need = _base_values(a, lang, ov)
+    tmp.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in vals])
+    VC.single(tmp, a, lang, ov)
+    if a.part is not None:
+        from . import uncertainty as UNC
+        unc = UNC.evaluate_all(a, lang) if a.state.get("unc") else None
+        if unc:
+            UNC.to_report(tmp, a, lang, unc)
+            VC.tag_extra(tmp, lang)
+        if a.state.get("equations"):
+            from labcalc import formulas as Fm
+            _v, eqs = UNC.evaluate_equations(a, unc, a.state["equations"], lang)
+            if eqs:
+                eq_out = Fm.to_report(tmp, eqs, lang, cite_prefix="eq")
+                VC.tag_extra(tmp, lang, eqs, eq_out.get("values"))
+    return tmp.values
+
+
 def _multi(b: Bundle, analyses: list[Analysis], raws: list[int], lang: str, inc: dict):
     L = T[lang]
     u, factors = _ref_scale(analyses, lang)
@@ -1083,19 +1408,37 @@ def _multi(b: Bundle, analyses: list[Analysis], raws: list[int], lang: str, inc:
         if with_p:
             series = [(a.name, [r["ECD"] * fac[id(a)] for r in a.part["rows"]], [r.get("Weight", 1.0) for r in a.part["rows"]])
                       for a in with_p]
-            b.add_figure(C.fig_compare(series, u, lang), "vergleich",
+            K = L["comp"]
+            marks = [{k: a.part["summary"][k] * fac[id(a)] for k in ("D10", "D50", "D90") if a.part["summary"].get(k) is not None}
+                     for a in with_p]
+            cparts = [_part("kurven", K["curves"], K["g_data"], off=False)]
+            if any("D50" in m for m in marks):
+                cparts += [_part("d50", K["d50s"], K["g_mark"], caption=K["d50s_c"], steps=[]),
+                           _part("d50.wert", K["vals"], K["g_mark"], parent="d50")]
+            if any("D10" in m and "D90" in m for m in marks):
+                cparts.append(_part("quantile", K["d1090"], K["g_mark"], caption=K["d1090_c"]))
+
+            def draw_compare(show=None, options=None):
+                return C.fig_compare(series, u, lang, show=show, options=options, marks=marks)
+            b.add_figure(draw_compare, "vergleich",
                          L["fig_cmp"].format(n=tex_escape(", ".join(a.name for a in with_p))), width="0.8", dpi=150,
-                         steps=[])
+                         steps=[], parts=cparts, parts_lead=", mit" if lang == "de" else ", with",
+                         options=[{"id": "x", "label": K["x"], "default": "lin", "choices": [["lin", K["lin"]], ["log", K["log"]]]}],
+                         spread=True, name=K["n_cmp"])
         for i, a in enumerate(analyses, 1):
             base = a.intensity if a.kind == "binary" else a.img
             kind = ("gray" if base.ndim == 2 else "rgb")
             disp = display_for_pre(a) if a.kind == "binary" else (a.state.get("display") or {})
             rgb = C.render(base, kind, disp)
-            from .measure import outline_rgba
-            ov = outline_rgba(a.part["labels"]) if a.part else None
-            b.add_figure(C.fig_image(rgb, a.calib, lang, overlay=ov, scalebar=a.state.get("scalebar")), f"bild{i}",
+            ext = _image_extras(a)
+            drawn = {"umrisse"} if a.part else set()
+            rois = list(a.state.get("rois") or [])
+            sb = a.state.get("scalebar")
+            ip = _image_parts(a, lang, {}, ext, drawn, rois, sb)
+            b.add_figure(_image_fig(rgb, a.calib, lang, ext, drawn, rois, sb), f"bild{i}",
                          (L["fig_part"].format(n=tex_escape(a.name), c=len(a.part["rows"])) if a.part
-                          else L["fig_img"].format(n=tex_escape(a.name), roi="")), width="0.48", dpi=130, steps=[])
+                          else L["fig_img"].format(n=tex_escape(a.name), roi="")), width="0.48", dpi=130, steps=[],
+                         parts=ip, presets=_image_presets(ip, lang), name=f"{L['comp']['n_img']} {i}")
     if inc.get("tables", True) and with_p:
         head = [h.format(u=tex_escape(u)) for h in L["cmp_head"]]
         rows = []
@@ -1127,6 +1470,14 @@ def _multi(b: Bundle, analyses: list[Analysis], raws: list[int], lang: str, inc:
         b.add_values([(k, tex_escape(lbl), ltx, txt) for k, lbl, ltx, txt in vals])
         if any(a.state.get("unc") for a in with_p):
             _series_unc(b, with_p, lang, fac)
+    if inc.get("values", True):
+        VC.multi(b, analyses, fac, u, lang, _uniq_key, lambda x: _item_values(x, lang))
+        VC.tag_extra(b, lang)
+    if inc.get("data", True):                   # jede Partikeltabelle, in der Einheit ihres Bilds
+        seen: set = set()
+        for a in with_p:
+            _particle_data(b, a.part["rows"], lang, _uniq_key(seen, f"partikel-{slugify(a.name, 24)}"),
+                           tex_escape(a.name), tex_escape(_u(a.calib)))
     if inc.get("text", True):
         _multi_methods(b, analyses, lang, cites, u, factors)
 

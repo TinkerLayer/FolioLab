@@ -1039,6 +1039,17 @@ function bindMask() {
     fobj.cfg.peak_fit_exclude = nums.length ? nums : null;
     scheduleAnalyse();
   });
+  $("#pkTable").addEventListener("change", (ev) => {                   // Häkchen in der Spalte «Ausgleich»
+    const nr = +(ev.target.dataset && ev.target.dataset.pkfit), fobj = S.files[S.sel];
+    if (!nr || !fobj) return;
+    const out = new Set(fobj.cfg.peak_fit_exclude || []);
+    if (ev.target.checked) out.delete(nr); else out.add(nr);
+    if (fobj.res.kv.peaks.list.length - out.size < 3) { ev.target.checked = true; return; }   // ein Ausgleich braucht 3 Spitzen
+    const nums = [...out].sort((a, b) => a - b);
+    fobj.cfg.peak_fit_exclude = nums.length ? nums : null;
+    $("#pkExcl").value = nums.join(", ");
+    scheduleAnalyse();
+  });
   $("#tol").addEventListener("input", () => {
     const c = S.files[S.sel].cfg; const v = num($("#tol").value); if (v === null || v <= 0) return;
     if (a0Local(c)[0]) c.tol_stress_mpa = v; else c.tol_force_n = v;
@@ -1524,7 +1535,7 @@ function renderPeaks() {
       `<td class="n">${f(e.y, nd)}${st ? `<br><span class="small">${f(e.F, 1, "N")}</span>` : ""}</td><td class="n">${f(e.valley_y, nd)}</td>` +
       `<td class="n">${f(e.drop_pct, 1)}</td><td class="n">${f(e.dauer, 1)}</td><td class="n">${e.ratio === null ? "–" : f(e.ratio, 3)}</td>` +
       `<td class="n">${kmm ? f(e.k_N_mm, 1) : f(e.k_N_s, 2)}</td>` + (hasW ? `<td class="n">${fsig(e.W_J, 3)}</td>` : "") +
-      `<td>${e.excluded ? `<span class="small">${L("nein", "no")}</span>` : L("ja", "yes")}</td></tr>`;
+      `<td><label title="${esc(L("Diese Spitze im Ausgleich verwenden", "Use this peak in the fit"))}"><input type="checkbox" data-pkfit="${e.nr}"${e.excluded ? "" : " checked"}> ${e.excluded ? `<span class="small">${L("nein", "no")}</span>` : L("ja", "yes")}</label></td></tr>`;
   }
   $("#pkTable").innerHTML = h;
   if (window.LabTable) LabTable.enhance($("#pkTable"), { sort: true, tool: true, csv: "lastspitzen.csv" });
@@ -1669,6 +1680,7 @@ function renderAll(mask = true) {
   const fobj = S.files[S.sel];
   $("#sketch").innerHTML = fobj && fobj.res && fobj.res.sketch_svg ? fobj.res.sketch_svg : "";
   renderTabs(); updateFoldSums();
+  if (window.Lab) Lab.viewsChanged();                                  // customised graphs in the plots follow the data
 }
 // UI-08: Werkstofffeld auf Abruf (unter „Mehr“, bleibt sichtbar, solange offen); Titel der Aufklapper nennen den Stand
 const TABS = ["verlauf", "linear", "feld", "wahr"];
@@ -1684,6 +1696,7 @@ function initTabs() {
       if (!changed) return;
       $("#empty").innerHTML = `<div class="big">${esc(tr("zv.none_loaded"))}</div>${esc(tr("zv.none_hint"))}`;
       drawChart();
+      if (window.Lab) Lab.viewsChanged();
     },
   });
 }
@@ -1885,9 +1898,9 @@ function sendToReport() {
       { id: "citations", label: L("Quellen (Norm, Werkstoff, Messdatei)", "Sources (standard, material, data file)") },
       { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
-    build: ({ scope, lang, include, title }) => {
+    build: ({ scope, lang, include, title, view }) => {
       const list = scope === "all" ? S.files : [cur];
-      return api("api/bundle", { items: list.map(o => ({ id: o.id, config: o.cfg, ...(o.excl ? { exclude: true } : {}) })), lang, include, title, ...LabUI.deviceBody() });
+      return api("api/bundle", { items: list.map(o => ({ id: o.id, config: o.cfg, ...(o.excl ? { exclude: true } : {}) })), lang, include, title, ...LabUI.deviceBody(), ...view });
     },
   });
 }
@@ -2084,7 +2097,14 @@ async function eqDialog(e) {
 
 // ---------- Start ----------
 async function init() {
-  if (window.Lab) { $("#labRow").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) {
+    $("#labRow").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    const zvState = () => { const o = S.files[S.sel]; return o ? { id: o.id, cfg: o.cfg, excl: !!o.excl } : null; };
+    Lab.figureView({ host: "#chartwrap", report: sendToReport, state: zvState,
+      figure: () => { const o = S.files[S.sel]; return (o && o.res && { verlauf: "verlauf", linear: "linear", feld: "feld" }[S.tab]) || ""; } });
+    Lab.figureView({ host: "#pkWrap", report: sendToReport, state: zvState,
+      figure: () => { const o = S.files[S.sel], pk = o && o.res && o.res.kv && o.res.kv.peaks; return pk && pk.fit ? "lastspitzen-ausgleich" : ""; } });
+  }
   META = await api("api/meta");
   LabUI.syncNote(META);
   ERR_EN = (META.err_en || []).map(([p, t]) => [new RegExp(p, "s"), t.replace(/\\(\d)/g, "$$$1")]);       // Python-Vorlage \1 wird $1

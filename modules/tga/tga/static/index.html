@@ -1297,10 +1297,11 @@ function updateMix() {
 
 // ---------------------------------------------------------------- Vergleich und eingeblendete Referenzen
 function updateCompare() {
+  viewsDirty();                                       // überlagerte Läufe und eingeblendete Referenzen
   $("#cList").innerHTML = S.runs.map((o, i) => `<div class="it${i === S.sel ? " sel" : ""}" data-i="${i}"><input type="checkbox" data-ov="${i}"${o.overlay || i === S.sel ? " checked" : ""}${i === S.sel ? " disabled" : ""}><input type="color" data-col="${i}" value="${o.color}" style="width:22px;height:18px;padding:0;border:0;background:none"><input type="text" data-nm="${i}" value="${esc(o.name)}"><span class="cv">${o.data && o.data.orig.meta.rate ? fmt(o.data.orig.meta.rate, 1) + " K/min" : ""}</span><button data-x="${i}" title="${L("Schliessen", "Close")}">×</button></div>`).join("") || `<div class="empty">${L("Keine Läufe.", "No runs.")}</div>`;
   $$("#cList [data-ov]").forEach(c => c.addEventListener("change", () => { S.runs[+c.dataset.ov].overlay = c.checked; updateCompare(); draw(); }));
   $$("#cList [data-col]").forEach(c => c.addEventListener("input", () => { S.runs[+c.dataset.col].color = c.value; updateChips(); draw(); }));
-  $$("#cList [data-nm]").forEach(c => c.addEventListener("change", async () => { const o = S.runs[+c.dataset.nm]; const j = await api("api/rename", { id: o.id, name: c.value }); if (!j.error) { o.name = j.name; updateChips(); draw(); } }));
+  $$("#cList [data-nm]").forEach(c => c.addEventListener("change", async () => { const o = S.runs[+c.dataset.nm]; const j = await api("api/rename", { id: o.id, name: c.value }); if (!j.error) { o.name = j.name; updateChips(); draw(); viewsDirty(); } }));
   $$("#cList [data-x]").forEach(b => b.addEventListener("click", () => closeRun(+b.dataset.x)));
   const shown = S.runs.filter((o, i) => (o.overlay || i === S.sel) && o.data);
   if (shown.length > 1) {
@@ -1902,7 +1903,7 @@ function buildTools() {
   setTool(S.tool);
 }
 function setTool(t) { S.tool = t; $$("#tools [data-tool]").forEach(b => b.classList.toggle("sel", b.dataset.tool === t)); updateHint(); }
-function setX(x) { S.x = x; $$("#xSeg button").forEach(b => b.classList.toggle("sel", b.dataset.x === x)); S.view = null; draw(); }
+function setX(x) { S.x = x; $$("#xSeg button").forEach(b => b.classList.toggle("sel", b.dataset.x === x)); S.view = null; draw(); viewsDirty(); }
 function updateMode() {
   const o = cur();
   const ok = { run: true, search: !!(o && o.search && o.search.hits.length), mix: !!(o && o.mix && o.mix.combos.length), kin: !!(S.kin && S.kin.res), dc: !!(o && o.data && o.data.deconv && !o.data.deconv.error) };
@@ -1910,6 +1911,7 @@ function updateMode() {
   $$("#modeSeg button").forEach(b => { b.disabled = !ok[b.dataset.mode]; b.classList.toggle("sel", b.dataset.mode === S.mode); });
   $("#xSeg").hidden = S.mode !== "run";
   updateHint();
+  viewsDirty();
 }
 function updateHint() {
   const h = { zoom: L("Bereich aufziehen zum Vergrössern, Mausrad zoomt, Doppelklick zeigt alles.", "Drag a range to zoom in, the mouse wheel zooms, a double click shows everything."), pan: L("Ziehen verschiebt.", "Drag to pan."),
@@ -1960,15 +1962,55 @@ function sendToReport() {
       { id: "citations", label: L("Quellen (Datei, Normen, Verfahren, Referenzen, Gleichungen)", "Sources (file, standards, methods, references, equations)") },
       { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
     ],
-    build: ({ scope, lang, include, title }) => {
+    build: ({ scope, lang, include, title, view }) => {
       const list = scope === "kin" ? S.kin.ids.map(id => S.runs.find(r => r.id === id)).filter(Boolean) : scope === "all" ? S.runs : scope === "shown" ? shown : [o];
       const body = { items: list.map(s => ({ id: s.id, state: stateOf(s, scope !== "kin") })), lang, include, title, ...LabUI.deviceBody() };
       if ((scope === "kin" || S.kinRep) && S.kin && S.kin.res && S.kin.ids.every(id => list.some(r => r.id === id))) body.kinetics = { T_lo: S.kin.T_lo, T_hi: S.kin.T_hi, opts: S.kin.opts };
       if (S.uncRep && list.length > 1 && scope !== "kin") body.unc_replicates = true;      // Mittelwert ± U der Wiederholungen
-      return api("api/bundle", body);
+      return api("api/bundle", { ...body, ...view });
     },
   });
 }
+// Angepasste Berichtsabbildung im Diagramm (Lab.figureView): nur wo das Diagramm dasselbe zeigt wie die Abbildung des
+// ersten Umfangs (aktueller Lauf). Überlagerte Läufe, Zeitachse, Bereichswahl (Tabs Kinetik, Trennung), Treffer ausserhalb
+// der drei gezeichneten und die Kinetik (mehrere Läufe, eigener Umfang) bleiben interaktiv.
+function viewFigure() {
+  const o = cur();
+  if (!o || !o.data) return "";
+  if (S.mode === "run") {
+    if (S.tab === "kinetik" || S.tab === "trennung") return "";
+    if (S.runs.some((r, i) => i !== S.sel && r.overlay && r.data)) return "";
+    return S.x === "t" && o.data.orig.has_T ? "" : "tg";
+  }
+  if (S.mode === "search") {
+    const s = o.search, h = s && s.hits[o.hitSel];
+    if (!h || !o.searchRep || o.searchStale || !s.query) return "";
+    return s.hits.slice(0, 10).filter(x => x.y != null).slice(0, 3).includes(h) ? "suche" : "";
+  }
+  if (S.mode === "mix") {
+    const c = o.mix && o.mix.combos[o.mixSel];
+    return c && o.mixRep && !o.mixStale && o.mix.query && c.components.length ? "mischung" : "";
+  }
+  if (S.mode === "dc") return o.data.deconv && !o.data.deconv.error ? "trennung" : "";
+  return "";
+}
+function viewState() {
+  const o = cur();
+  if (!o || !o.data) return null;
+  const m = o.data.m;
+  const st = { id: o.id, name: o.name, mode: S.mode, data: [m.length, m[0], m[m.length - 1]], state: stateOf(o) };   // ohne Kurven der Treffer
+  if (S.mode === "run") st.refs = S.refs.map(r => [r.lib, r.eid]);
+  if (S.mode === "search" && o.search) {
+    const s = o.search;
+    st.search = [s.mode, s.shift, s.w_curve, s.hits.slice(0, 10).map(h => [h.lib, h.name, h.hqi, h.shift])];
+  }
+  if (S.mode === "mix" && o.mix) {
+    const c = o.mix.combos[o.mixSel];
+    st.mix = c ? [c.hqi, c.components.map(x => [x.lib, x.name, x.frac])] : null;
+  }
+  return st;
+}
+function viewsDirty() { if (window.Lab) Lab.viewsChanged(); }
 
 // A3: Stufentabelle (nur Zahlen, nie die Kurve) im Projekt für den Elementrechner veröffentlichen.
 async function shareSteps() {
@@ -2221,9 +2263,9 @@ function bind() {
 
   // Suche / Mischung
   $("#sRun").addEventListener("click", runSearch);
-  $("#sRep").addEventListener("change", (e) => { const o = cur(); if (o) o.searchRep = e.target.checked; });
+  $("#sRep").addEventListener("change", (e) => { const o = cur(); if (o) o.searchRep = e.target.checked; viewsDirty(); });
   $("#mRun").addEventListener("click", runMixture);
-  $("#mRep").addEventListener("change", (e) => { const o = cur(); if (o) o.mixRep = e.target.checked; });
+  $("#mRep").addEventListener("change", (e) => { const o = cur(); if (o) o.mixRep = e.target.checked; viewsDirty(); });
 
   // Vergleich
   $("#refAdd").addEventListener("click", refPicker);
@@ -2294,7 +2336,10 @@ async function init() {
   await loadEqs();
   applyStaticLang(); buildMenus(); buildTools(); bind(); renderParams(); uncInit();
   updateAll(); sizeCanvas();
-  if (window.Lab) { $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport); }
+  if (window.Lab) {
+    $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    Lab.figureView({ host: "#stage", report: sendToReport, state: viewState, figure: viewFigure });
+  }
   // A2: Läufe und Arbeitsstand der Umgebung wiederherstellen
   window.ENVS = LabEnv.create({
     api, toast, label: $("#envName"),

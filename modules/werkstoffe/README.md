@@ -5,7 +5,7 @@ and the mechanics and lab data of a materials lab (laminates, fatigue, Weibull, 
 Every value and every equation has a source; anything that is computed or drawn schematically, rather than measured,
 says so in the page, the figure and the report.
 
-Module version: see `module.json` (currently 0.7.1). Methods, formulas, defaults, limits and test references:
+Module version: see `module.json` (currently 0.8.0). Methods, formulas, defaults, limits and test references:
 [docs/methods/werkstoffe.md](../../docs/methods/werkstoffe.md).
 
 ## Starting

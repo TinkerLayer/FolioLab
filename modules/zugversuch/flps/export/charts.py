@@ -6,6 +6,7 @@ Jede Funktion zeichnet auf eine uebergebene Achse, damit der Bericht sie wiederv
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import matplotlib
@@ -13,10 +14,13 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Patch, Polygon, Rectangle  # noqa: E402
+from matplotlib.text import Annotation  # noqa: E402
 from matplotlib.ticker import FuncFormatter  # noqa: E402
 
 from .. import alloys as alloys_mod  # noqa: E402
+from .. import peaks as peaks_mod  # noqa: E402
 from ..analyse import PHASE_ORDER, PHASES, Result, fmt  # noqa: E402
 
 PHASE_COLORS = ["#9aa0a6", "#1a73e8", "#e8710a", "#d93025", "#000000", "#cccccc", "#129eaf", "#b06000"]
@@ -63,8 +67,8 @@ def _comma(ax, x=True, y=True):
         ax.yaxis.set_major_formatter(FuncFormatter(_cf))
 
 
-def _ylabel(r: Result) -> str:
-    return "Spannung σ [MPa]" if r.mode == "Spannung" else "Kraft |F| [N]"
+def _ylabel(r: Result, options=None) -> str:
+    return "Spannung σ [MPa]" if _y_unit(r, options) == "MPa" else "Kraft |F| [N]"
 
 
 def _nd(r: Result) -> int:
@@ -72,8 +76,67 @@ def _nd(r: Result) -> int:
     return 0 if r.mode == "Spannung" else 1
 
 
-def _sym(r: Result) -> str:
-    return "σ" if r.mode == "Spannung" else "F"
+def _sym(r: Result, options=None) -> str:
+    return "σ" if _y_unit(r, options) == "MPa" else "F"
+
+
+def unit_choice(r: Result, options=None) -> str:
+    """In welcher Einheit die Werte an den Punkten stehen: N, MPa oder beide. MPa und N zusammen brauchen A0."""
+    want = (options or {}).get("einheit") or r.unit
+    return want if r.a0 and want in ("N", "MPa", "beide") else r.unit
+
+
+def val_text(r: Result, v, nd: int, options=None, per: str = "") -> str:
+    """Ein Wert der Messgrösse in der gewählten Einheit (F = σ·A0). Die gemessene Einheit behält ihre Stellen."""
+    want = unit_choice(r, options)
+    own = fmt(v, nd, r.unit + per)
+    if want == r.unit or v is None or not math.isfinite(float(v)):
+        return own
+    force = float(v) * r.a0
+    digits = 1 if not force or abs(force) >= 10 else min(4, 2 - math.floor(math.log10(abs(force))))
+    alt = fmt(force, digits, "N" + per)
+    return alt if want == "N" else f"{own} / {alt}"
+
+
+def _legend_opts(options):
+    """Die Werte in der Legende: in der bevorzugten Einheit, sonst wie die Werte an den Punkten."""
+    want = (options or {}).get("legende")
+    return {**(options or {}), "einheit": want} if want in ("N", "MPa", "beide") else options
+
+
+def _y_unit(r: Result, options=None) -> str:
+    """Einheit der (linken) y-Achse. Bei «beide» bleibt links die gemessene, rechts steht N."""
+    return "N" if unit_choice(r, options) == "N" else r.unit
+
+
+def _y_factor(r: Result, options=None) -> float:
+    """Von der gemessenen Einheit zur Einheit der y-Achse."""
+    return float(r.a0) if _y_unit(r, options) != r.unit else 1.0
+
+
+def _second_y(ax, r: Result, options, label: str) -> None:
+    """Bei «N und MPa» rechts die Achse in N (F = σ·A0). Sie folgt Grenzen und Massstab der linken Achse."""
+    if unit_choice(r, options) != "beide":
+        return
+    a0 = float(r.a0)
+    sec = ax.secondary_yaxis("right", functions=(lambda v: v * a0, lambda v: v / a0))
+    sec.set_ylabel(label)
+    sec.yaxis.set_major_formatter(FuncFormatter(_cf))
+
+
+def _finish_y(ax, r: Result, options=None, right: str = "Kraft |F| [N]") -> None:
+    """Die fertig gezeichnete Achse in die gewählte Einheit bringen: Linien, Punkte und Grenzen, dazu die rechte Achse."""
+    f = _y_factor(r, options)
+    if f != 1.0:
+        lo, hi = ax.get_ylim()
+        for line in ax.lines:
+            line.set_ydata(np.asarray(line.get_ydata(), float) * f)
+        for t in ax.texts:
+            if isinstance(t, Annotation) and t.xycoords == "data":
+                t.xy = (t.xy[0], t.xy[1] * f)
+        ax.relim()
+        ax.set_ylim(lo * f, hi * f)
+    _second_y(ax, r, options, right)
 
 
 def _new(ax, size=(10, 5.6)):
@@ -138,7 +201,7 @@ def _lin_end(r: Result) -> int:
     return min(len(r.t) - 1, (r.yield_idx or r.fit.hi) + int(3 * r.prep.rate_hz) + 20)
 
 
-def chart2_fit(r: Result, ax, title: str | None = None, full: bool = False):
+def chart2_fit(r: Result, ax, title: str | None = None, full: bool = False, options=None):
     t, y, u = r.t, r.y, r.unit
     end = len(t) - 1 if full else _lin_end(r)
     sl = slice(0, end + 1)
@@ -147,13 +210,14 @@ def chart2_fit(r: Result, ax, title: str | None = None, full: bool = False):
     ax.plot(t[sl], y[sl], ".", ms=3.5, color="#3c78b4", label="Messpunkte")
     tt = np.array([r.t0, t[end]])
     ax.plot(tt, r.fit.k * tt + r.fit.q, "--", color="#c5221f", lw=1.4,
-            label=f"Gerade aus dem Fitfenster, {_sym(r)} = {fmt(r.fit.k, 3)}·t {'−' if r.fit.q < 0 else '+'} {fmt(abs(r.fit.q), 2)}")
+            label=f"Gerade aus dem Fitfenster, {_sym(r, options)} = {fmt(r.fit.k * _y_factor(r, options), 3)}·t "
+                  f"{'−' if r.fit.q < 0 else '+'} {fmt(abs(r.fit.q) * _y_factor(r, options), 2)}")
     if r.yield_idx is not None:
         i = r.yield_idx
         ax.plot(t[i], y[i], "o", ms=8, color=MARK["yield"], zorder=5)
-        ax.annotate(fmt(y[i], _nd(r), u), (t[i], y[i]), textcoords="offset points", xytext=(8, -14),
+        ax.annotate(val_text(r, y[i], _nd(r), options), (t[i], y[i]), textcoords="offset points", xytext=(8, -14),
                     fontsize=9, color=MARK["yield"], fontweight="bold")
-    ax.set_ylabel(_ylabel(r))
+    ax.set_ylabel(_ylabel(r, options))
     ax.set_xlabel("Zeit t [s]")
     ax.set_xlim(0, t[end] * 1.02)
     ax.set_ylim(0, y[sl].max() * (1.6 if full else 1.15))
@@ -161,6 +225,7 @@ def chart2_fit(r: Result, ax, title: str | None = None, full: bool = False):
         ax.set_title(title)
     ax.legend(loc="upper left", fontsize=8.5)
     _comma(ax)
+    _finish_y(ax, r, options)
 
 
 def chart2_dev(r: Result, ax, title: str | None = None):
@@ -587,20 +652,23 @@ def kpi_tile(ax, label: str, value: str, sub: str = "", color: str = "#1a73e8", 
 
 
 # --------------------------------------------------------------------------- Vergleich mehrerer Messungen
-def overlay_time(results: list[Result], ax):
+def overlay_time(results: list[Result], ax, options=None):
     for i, r in enumerate(results):
         c = FILE_COLORS[i % len(FILE_COLORS)]
-        ax.plot(r.t, r.y, "-", color=c, lw=1.8, label=r.name)
-        ax.plot(r.t[r.imax], r.y[r.imax], "o", color=c, ms=7)
-        ax.annotate(fmt(r.y[r.imax], _nd(r), r.unit), (r.t[r.imax], r.y[r.imax]), textcoords="offset points",
+        f = _y_factor(r, options)                  # jede Messung mit ihrem eigenen Querschnitt
+        ax.plot(r.t, r.y * f, "-", color=c, lw=1.8, label=r.name)
+        ax.plot(r.t[r.imax], r.y[r.imax] * f, "o", color=c, ms=7)
+        ax.annotate(val_text(r, r.y[r.imax], _nd(r), options), (r.t[r.imax], r.y[r.imax] * f), textcoords="offset points",
                     xytext=(-6, 8), ha="right", fontsize=8.5, color=c, fontweight="bold")
     r0 = results[0]
     ax.set_xlabel("Zeit t [s]")
-    ax.set_ylabel(_ylabel(r0))
-    ax.set_ylim(0, max(r.y.max() for r in results) * 1.15)
+    ax.set_ylabel(_ylabel(r0, options))
+    ax.set_ylim(0, max(r.y.max() * _y_factor(r, options) for r in results) * 1.15)
     ax.set_xlim(0, max(r.t[-1] for r in results) * 1.02)
     ax.legend(loc="lower right", fontsize=8.5)
     _comma(ax)
+    if len({r.a0 for r in results}) == 1:          # eine rechte Achse gilt nur für einen gemeinsamen Querschnitt
+        _second_y(ax, r0, options, "Kraft |F| [N]")
 
 
 def overlay_strain(results: list[Result], ax):
@@ -718,7 +786,7 @@ def peaks_fit_chart(r: Result, ax, lang: str = "de"):
     sym = "σ" if r.mode == "Spannung" else "|F|"
     ax.set_ylabel((f"Peak load {sym} [{r.unit}]") if en else f"Spitzenlast {sym} [{r.unit}]")
     ax.set_ylim(0, max(e["y"] for e in pk["list"]) * 1.2)
-    ax.legend(loc="upper right", fontsize=7.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=7.5)
     _comma(ax)
 
 
@@ -731,7 +799,370 @@ def chart5(r: Result, ax=None, title: bool = True):
     peaks_fit_chart(r, a2)
     if title:
         a1.set_title("Lastspitzen (fortschreitendes Versagen)")
+    fig.tight_layout()
+    try:
+        from labstyle import spread_labels
+        spread_labels(fig)                  # Nummern dicht liegender Spitzen auseinander
+    except ImportError:                     # Bilddateien ohne SDK: Nummern bleiben, wo sie sind
+        pass
     return fig
+
+
+# --------------------------------------------------------------------------- Diagramme nach Wahl (Bericht: Anpassen)
+# Jede Ebene ist ein Teil der Abbildung (labcompose): gezeichnet wird immer alles, sichtbar ist, was eingeschaltet ist.
+# So behalten die Elemente ihre Schlüssel, und eine gespeicherte Gestaltung bleibt beim Umschalten erhalten.
+CURVE_DEFAULT = {
+    "verlauf": {"phasen", "fliessbeginn", "fliessbeginn.wert", "maximum", "maximum.wert", "bruch", "bruch.wert"},
+    "lastspitzen": {"kurve", "spitzen", "spitzen.nr", "taeler", "huellkurve"},
+}
+FIT_DEFAULT = {"punkte", "punkte.nr", "ausgeschlossen", "gerade", "exp"}
+PEAK_METRICS = {
+    "drop_y": ("Abfall Spitze zum Tal", "Drop from peak to valley"), "drop_pct": ("Abfall in Prozent", "Drop in percent"),
+    "dauer": ("Dauer des Abfalls", "Duration of the drop"), "ratio": ("Verhältnis zur vorigen Spitze", "Ratio to the previous peak"),
+    "k_N_s": ("Anstieg vor der Spitze", "Rise before the peak"), "W_J": ("Arbeit bis zur Spitze", "Work up to the peak"),
+}
+
+
+def _put(arts, pid: str, on: bool, stable: bool = True):
+    """Artists als Ebene ``pid`` markieren. Eine ausgeschaltete Ebene verschwindet ganz, damit sie weder die Achsen noch
+    die Platzwahl der Legende beeinflusst. stable=False: Teil aus älteren Fassungen, dessen Elementschlüssel in
+    gespeicherten Varianten stehen können; er bleibt als leeres, unsichtbares Element und hält so die Nummerierung."""
+    _part(arts, pid)
+    todo = [arts]
+    while todo:
+        a = todo.pop()
+        if isinstance(a, (list, tuple)):
+            todo.extend(a)
+        elif a is not None:
+            if stable:
+                a._labstable = True
+            if on:
+                continue
+            if stable:
+                a.remove()
+            else:
+                a.set_visible(False)
+                if isinstance(a, Line2D):
+                    a.set_data([], [])
+    return arts
+
+
+def _shown_legend(ax, **kw):
+    """Legende nur aus dem, was sichtbar ist."""
+    pairs = [(h, l) for h, l in zip(*ax.get_legend_handles_labels()) if h.get_visible()]
+    if pairs:
+        ax.legend([p[0] for p in pairs], [p[1] for p in pairs], **kw)
+
+
+def curve_axes(r: Result) -> list[str]:
+    """Welche x-Achsen diese Messung erlaubt."""
+    out = ["t"]
+    if r.strain is not None and len(r.strain) == len(r.t):
+        out.append("strain")
+    if r.config.speed_mm_min:
+        out.append("weg")
+    return out
+
+
+def _curve_x(r: Result, which: str, lang: str):
+    """(x je Messpunkt, Achsenbeschriftung, Einheit, Nachkommastellen)."""
+    if which == "strain" and "strain" in curve_axes(r):
+        app = "" if r.config.displacement_source == "probe" else " (scheinbar)"
+        return np.asarray(r.strain, float) * 100.0, f"Dehnung ε [%]{app}", "%", 2
+    if which == "weg" and r.config.speed_mm_min:
+        lab = "Crosshead travel v·(t − t₀) [mm]" if lang == "en" else "Traversenweg v·(t − t₀) [mm]"
+        return (r.config.speed_mm_min / 60.0) * (r.t - r.t0), lab, "mm", 2
+    return r.t, "Zeit t [s]", "s", 1
+
+
+def fit_points(r: Result, options=None) -> tuple[dict, set]:
+    """Der Ausgleich der Lastspitzen für eine Abbildung und die Nummern, die nicht in ihm sind. Sind in der Abbildung
+    andere Punkte ausgelassen als im Modul, wird er ohne sie neu gerechnet."""
+    pk = r.kv["peaks"]
+    fit = pk.get("fit") or {}
+    now = {int(e) for e in fit.get("excluded") or []}
+    want = (options or {}).get("ohne")
+    if want is None:
+        return fit, now
+    out = {int(v) for v in str(want).split(",") if v.strip().isdigit()}
+    if out == now:
+        return fit, now
+    new = peaks_mod.fit_peaks([e["x"] for e in pk["list"]], [e["y"] for e in pk["list"]], pk["unit"], pk["x_unit"], sorted(out))
+    cv = new.get("curve")
+    if cv:
+        cv["t"] = [pk["x_origin"] + xx / pk["x_factor"] for xx in cv["x"]]
+    return new, set(new["excluded"])
+
+
+def curve_stats(r: Result, lang: str = "de", options=None, peak_fit=None) -> dict:
+    """Kennzahlen, die als Zeile in die Legende können: {Teil: Text}. ``peak_fit``: der Ausgleich dieser Abbildung."""
+    en = lang == "en"
+    nd = _nd(r)
+    shown = _legend_opts(options)                # die Zeilen stehen in der Legende
+    out = {"k.max": f"{'Rm' if r.mode == 'Spannung' else 'Fmax'} = {val_text(r, float(r.y[r.imax]), nd, shown)}"}
+    lf = r.kv.get("fit") or {}
+    if lf.get("k") is not None:
+        out["k.linear"] = (f"{'Slope' if en else 'Steigung'} k = {val_text(r, lf['k'], 3, shown, '/s')}"
+                           + (f", R² = {fmt(lf['r2'], 4)}" if lf.get("r2") is not None else ""))
+    if not has_peaks(r):
+        return out
+    pk = r.kv["peaks"]
+    pts = pk["list"]
+
+    def mean(key):
+        v = [e[key] for e in pts if e.get(key) is not None]
+        return float(np.mean(v)) if v else None
+    out["k.n"] = f"n = {pk['n']} " + ("load peaks" if en else "Lastspitzen")
+    ndrop = 2 if pk["delta"] < 1 else 1
+    if mean("drop_y") is not None:
+        pct_txt = f" ({fmt(mean('drop_pct'), 1, '%')})" if mean("drop_pct") is not None else ""
+        out["k.abfall"] = f"Ø {'drop peak to valley' if en else 'Abfall Spitze zum Tal'}: {val_text(r, mean('drop_y'), ndrop, shown)}{pct_txt}"
+    out["k.delta"] = f"{'Minimum drop' if en else 'Mindestabfall'} Δ = {val_text(r, pk['delta'], ndrop, shown)}"
+    if mean("dauer") is not None:
+        out["k.dauer"] = f"Ø {'duration of the drop' if en else 'Dauer des Abfalls'}: {fmt(mean('dauer'), 1, 's')}"
+    if mean("ratio") is not None:
+        out["k.ratio"] = f"Ø Fᵢ/Fᵢ₋₁ = {fmt(mean('ratio'), 3)}"
+    if mean("k_N_s") is not None:
+        out["k.anstieg"] = f"Ø {'rise before the peak' if en else 'Anstieg vor der Spitze'}: {fmt(mean('k_N_s'), 3, 'N/s')}"
+    work = [e["W_J"] for e in pts if e.get("W_J") is not None]
+    if work:
+        out["k.arbeit"] = f"Σ W = {fmt(float(np.sum(work)), 3, 'J')}"
+    fit = peak_fit if peak_fit is not None else (pk.get("fit") or {})
+    for m in ("line", "exp"):
+        d = fit.get(m) or {}
+        if d.get("ok"):
+            f = _y_factor(r, options)              # die Gleichung gilt in der Einheit der Achse
+            eq = (f"y = {fmt(d['a'] * f, 3)} {'−' if d['b'] < 0 else '+'} {fmt(abs(d['b']) * f, 4)}·x" if m == "line"
+                  else f"y = {fmt(d['a'] * f, 3)}·exp({fmt(d['b'], 4)}·x)")
+            name = FIT_NAMES["en" if en else "de"][m].split(" y")[0]
+            out[f"k.gl.{m}"] = f"{name}: {eq}, R² = {fmt(d['r2'], 4)}"
+    return out
+
+
+def curve_figure(r: Result, ax, lang: str = "de", show=None, options=None, base: str = "verlauf"):
+    """Verlauf mit allen Ebenen; ``base`` ist die Abbildung, deren Grundeinstellung gilt."""
+    en = lang == "en"
+    show = set(CURVE_DEFAULT[base] if show is None else show)
+    which = (options or {}).get("x", "t")
+    X, xlabel, xunit, xnd = _curve_x(r, which, lang)
+    t, y = r.t, r.y
+    at = lambda tt: np.interp(tt, t, X)          # noqa: E731
+    nd = _nd(r)
+    uv = lambda v, digits=nd: val_text(r, v, digits, options)      # noqa: E731
+    lv = lambda v, digits=nd: val_text(r, v, digits, _legend_opts(options))    # noqa: E731  (Werte in der Legende)
+    ph = r.phases[:len(t)]
+    peak_fit, left_out = fit_points(r, options) if has_peaks(r) else ({}, set())
+
+    def on(p):
+        return p in show
+
+    # Messkurve und Phasen
+    _put(ax.plot(X, y, "-", color="#5f6368", lw=1.1, label="Measured curve" if en else "Messkurve"), "kurve", on("kurve"),
+         base != "lastspitzen")
+    for code in PHASE_ORDER:
+        idx = np.where(ph == code)[0]
+        if not len(idx):
+            continue
+        lo, hi = idx[0], min(idx[-1] + 1, len(t) - 1)
+        _put(ax.plot(X[lo:hi + 1], y[lo:hi + 1], color=PHASE_COLORS[code], lw=1.8, label=_phase_label(code)), "phasen",
+             on("phasen"), base != "verlauf")
+        _put(ax.axvspan(X[lo], X[hi], color=PHASE_COLORS[code], alpha=0.10, lw=0), "phasenband", on("phasenband"))
+        _put(ax.plot([], [], "s", ms=7, color=PHASE_COLORS[code], alpha=0.35, label=f"{_phase_label(code)} ({'area' if en else 'Bereich'})"),
+             "phasenband", on("phasenband") and not on("phasen"))
+
+    # linearer Abschnitt
+    lf = r.fit
+    _put(ax.axvspan(X[lf.lo], X[lf.hi], color=PHASE_COLORS[1], alpha=0.14, lw=0,
+                    label=f"{'Fit window' if en else 'Fitfenster'}, n = {lf.n}"), "fitfenster", on("fitfenster"))
+    top = float(y.max()) * 1.08
+    t_end = min(float(t[-1]), (top - lf.q) / lf.k) if lf.k > 0 else float(t[-1])
+    tt = np.array([max(r.t0, float(t[0])), t_end])
+    _put(ax.plot(at(tt), lf.k * tt + lf.q, "--", color="#c5221f", lw=1.4,
+                 label=f"{'Line from the fit window' if en else 'Ausgleichsgerade'}, {_sym(r, options)} = "
+                       f"{fmt(lf.k * _y_factor(r, options), 3)}·t "
+                       f"{'−' if lf.q < 0 else '+'} {fmt(abs(lf.q) * _y_factor(r, options), 2)}"), "ausgleich", on("ausgleich"))
+    if not on("kurve") and not on("phasen") and not on("phasenband"):
+        ax.plot([], [])                          # nichts von der Kurve gewählt: leere Achsen bleiben gültig
+
+    # Lastspitzen
+    if has_peaks(r):
+        pk = r.kv["peaks"]
+        pts = pk["list"]
+        px = [float(X[e["idx"]]) for e in pts]
+        py = [e["y"] for e in pts]
+        vx = [float(at(e["valley_t"])) for e in pts]
+        vy = [e["valley_y"] for e in pts]
+        _put(ax.plot(px, py, "o", ms=5, color=PEAK_COLOR, zorder=5,
+                     label=(f"Load peaks (drop ≥ {lv(pk['delta'], 2)} after each)" if en else
+                            f"Lastspitzen (je Abfall ≥ {lv(pk['delta'], 2)} danach)")), "spitzen", on("spitzen"),
+             base != "lastspitzen")
+        _put(ax.plot(vx, vy, "v", ms=4, color="#9aa0a6", zorder=4, label="Valleys" if en else "Täler"), "taeler",
+             on("taeler"), base != "lastspitzen")
+        for e, x_, y_ in zip(pts, px, py):
+            _put(ax.annotate(str(e["nr"]), (x_, y_), textcoords="offset points", xytext=(0, 5), ha="center", fontsize=7,
+                             color=PEAK_COLOR, fontweight="bold"), "spitzen.nr", on("spitzen") and on("spitzen.nr"),
+                 base != "lastspitzen")
+            _put(ax.annotate(uv(y_), (x_, y_), textcoords="offset points", xytext=(0, 13 if on("spitzen.nr") else 5), ha="center",
+                             fontsize=6.5, color=PEAK_COLOR), "spitzen.wert",
+                 on("spitzen") and on("spitzen.wert") and not (e["idx"] == r.imax and on("maximum") and on("maximum.wert")))
+        segx, segy = [], []
+        for a, b, c, d in zip(px, py, vx, vy):
+            segx += [a, c, np.nan]
+            segy += [b, d, np.nan]
+        _put(ax.plot(segx, segy, "-", color=PEAK_COLOR, lw=0.9, alpha=0.7, zorder=3,
+                     label="Drop from peak to valley" if en else "Abfall Spitze zum Tal"), "abfaelle", on("abfaelle"))
+        best, cv = peak_fit.get("best"), peak_fit.get("curve") or {}
+        names = FIT_NAMES["en" if en else "de"]
+        if best and best in cv:
+            cx = at(np.asarray(cv["t"], float))
+            _put(ax.plot(cx, cv[best], "--", color=FIT_COLORS[best], lw=1.6,
+                         label=("Envelope: " if en else "Hüllkurve: ") + names[best]), "huellkurve", on("huellkurve"),
+                 base != "lastspitzen")
+            other = "exp" if best == "line" else "line"
+            if other in cv:
+                _put(ax.plot(cx, cv[other], ":", color=FIT_COLORS[other], lw=1.3,
+                             label=("Other model: " if en else "Anderes Modell: ") + names[other]), "huelle2", on("huelle2"))
+
+    # Marken
+    marks = []
+    if r.yield_idx is not None:
+        marks.append(("yield", "fliessbeginn", r.yield_idx, f"Fliessbeginn ({fmt(r.config.yield_threshold * 100, 1)} %)"))
+    marks.append(("max", "maximum", r.imax, "Maximum"))
+    if r.break_idx is not None:
+        marks.append(("break", "bruch", r.break_idx, "Bruch"))
+    offsets = {"yield": ((8, 10), "left"), "max": ((-12, 10), "right"), "break": ((-12, -28), "right")}
+    legacy = base != "verlauf"
+    for key, part, i, lab in marks:
+        _put(ax.plot(X[i], y[i], "o", ms=8, color=MARK[key], zorder=6, label=f"{lab}: {lv(y[i])}"), part, on(part), legacy)
+        off, ha = offsets[key]
+        _put(ax.annotate(f"{uv(y[i])}\n{fmt(float(X[i]), xnd, xunit)}", (X[i], y[i]), textcoords="offset points",
+                         xytext=off, ha=ha, fontsize=9, color=MARK[key], fontweight="bold"),
+             part + ".wert", on(part) and on(part + ".wert"), legacy)
+    ymax = float(y[r.imax])
+    _put(ax.axhline(ymax, color=MARK["max"], ls=":", lw=0.9,
+                    label=f"{'Rm' if r.mode == 'Spannung' else 'Fmax'}: {lv(ymax)}"), "linie.max", on("linie.max"))
+    plateau = (r.kv.get("plateau") or {}).get("mittel")
+    if plateau:
+        _put(ax.axhline(plateau, color="#5f6368", ls="-.", lw=0.9,
+                        label=f"{'Plateau (mean)' if en else 'Plateau (Mittel)'}: {lv(plateau)}"), "linie.plateau",
+             on("linie.plateau"))
+
+    # Kennzahlen als Zeilen der Legende
+    for part, text in curve_stats(r, lang, options, peak_fit if has_peaks(r) else None).items():
+        _put(ax.plot([], [], " ", label=text), part, on(part))
+
+    # Spitzen, die nicht in der gezeigten Hüllkurve sind: hohl (zuletzt gezeichnet, die Schlüssel der Linien davor bleiben)
+    with_envelope = has_peaks(r) and on("spitzen") and on("huellkurve") and bool(peak_fit.get("best"))
+    if with_envelope:
+        out = [e for e in r.kv["peaks"]["list"] if e["nr"] in left_out]
+        if out:
+            ax.plot([float(X[e["idx"]]) for e in out], [e["y"] for e in out], "o", ms=5, mfc="white", mec=PEAK_COLOR, zorder=5.5)
+
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(("Stress σ [MPa]" if _y_unit(r, options) == "MPa" else "Force |F| [N]") if en else _ylabel(r, options))
+    ax.set_xlim(0, float(np.nanmax(X)) * 1.02)
+    ax.set_ylim(0, float(y.max()) * 1.15)
+    if base == "verlauf":
+        _shown_legend(ax, loc="best", fontsize=8.5, ncol=2)
+    else:
+        _shown_legend(ax, loc="best", fontsize=8, framealpha=0.9, frameon=True, edgecolor="none")
+    _comma(ax)
+    _finish_y(ax, r, options, "Force |F| [N]" if en else "Kraft |F| [N]")
+    if with_envelope:                            # in der Vorschau anklickbar
+        f = _y_factor(r, options)
+        ax._lab_points = {"option": "ohne", "points": [(e["nr"], float(X[e["idx"]]), e["y"] * f) for e in r.kv["peaks"]["list"]]}
+
+
+def peaks_fit_figure(r: Result, ax, lang: str = "de", show=None, options=None):
+    """Spitzenlast über der Verlängerung bei der Spitze; jede Ausgleichsfunktion und jede Zahl einzeln wählbar."""
+    pk = r.kv["peaks"]
+    en = lang == "en"
+    show = set(FIT_DEFAULT if show is None else show)
+    names = FIT_NAMES["en" if en else "de"]
+    fit, left_out = fit_points(r, options)
+    cv = fit.get("curve") or {}
+    # die Hohlpunkte sind ein eigener Teil nur, wenn schon das Modul Spitzen auslässt; sonst immer zu sehen
+    out_on = "ausgeschlossen" in show or not any(e.get("excluded") for e in pk["list"])
+    part = {"line": "gerade", "exp": "exp"}
+    for m in ("line", "exp"):
+        d = fit.get(m)
+        if not (d and d.get("ok") and m in cv):
+            continue
+        b = fit.get("best") == m
+        lab = f"{names[m]}, R² = {fmt(d['r2'], 4)}" + ((" (better)" if en else " (besser)") if b else "")
+        _put(ax.plot(cv["x"], cv[m], "-" if b else "--", color=FIT_COLORS[m], lw=2.2 if b else 1.2, label=lab,
+                     zorder=4 if b else 3), part[m], part[m] in show)
+    inc = [e for e in pk["list"] if e["nr"] not in left_out]
+    exc = [e for e in pk["list"] if e["nr"] in left_out]
+    _put(ax.plot([e["x"] for e in inc], [e["y"] for e in inc], "o", ms=6, color=PEAK_COLOR, zorder=5,
+                 label="Peak loads" if en else "Spitzenlasten"), "punkte", "punkte" in show)
+    if exc:
+        _put(ax.plot([e["x"] for e in exc], [e["y"] for e in exc], "o", ms=6, mfc="none", color=PEAK_COLOR, zorder=5,
+                     label="excluded from the fit" if en else "nicht im Ausgleich"), "ausgeschlossen", out_on)
+    for e in pk["list"]:
+        here = out_on if e["nr"] in left_out else "punkte" in show
+        _put(ax.annotate(str(e["nr"]), (e["x"], e["y"]), textcoords="offset points", xytext=(5, 3), fontsize=7,
+                         color=PEAK_COLOR), "punkte.nr", "punkte.nr" in show and here)
+        _put(ax.annotate(val_text(r, e["y"], _nd(r), options), (e["x"], e["y"]), textcoords="offset points", xytext=(5, -9),
+                         fontsize=6.5, color=PEAK_COLOR), "punkte.wert", "punkte.wert" in show and here)
+    stats = curve_stats(r, lang, options, fit)
+    for pid in ("k.n", "k.abfall", "k.delta", "k.ratio", "k.gl.line", "k.gl.exp"):
+        if pid in stats:
+            _put(ax.plot([], [], " ", label=stats[pid]), pid, pid in show)
+    ax.set_xlabel(peak_x_label(pk, lang))
+    unit = _y_unit(r, options)
+    sym = "σ" if unit == "MPa" else "|F|"
+    ax.set_ylabel((f"Peak load {sym} [{unit}]") if en else f"Spitzenlast {sym} [{unit}]")
+    ax.set_ylim(0, max(e["y"] for e in pk["list"]) * 1.2)
+    _shown_legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=7.5)
+    _comma(ax)
+    _finish_y(ax, r, options, "Peak load |F| [N]" if en else "Spitzenlast |F| [N]")
+    f = _y_factor(r, options)                    # in der Vorschau anklickbar
+    ax._lab_points = {"option": "ohne", "points": [(e["nr"], e["x"], e["y"] * f) for e in pk["list"]]}
+
+
+def peak_metrics(r: Result) -> list[str]:
+    """Kennwerte je Spitze, die diese Messung hat."""
+    pts = r.kv["peaks"]["list"]
+    return [k for k in PEAK_METRICS if any(e.get(k) is not None for e in pts)]
+
+
+def peak_values_chart(r: Result, ax, lang: str = "de", show=None, options=None):
+    """Ein Kennwert je Lastspitze als Balken, mit Mittelwert."""
+    en = lang == "en"
+    show = {"balken", "mittel"} if show is None else set(show)
+    have = peak_metrics(r)
+    key = (options or {}).get("wert")
+    key = key if key in have else have[0]
+    unit = {"drop_y": r.unit, "drop_pct": "%", "dauer": "s", "ratio": "", "k_N_s": "N/s", "W_J": "J"}[key]
+    nd = {"drop_y": 2, "drop_pct": 1, "dauer": 1, "ratio": 3, "k_N_s": 3, "W_J": 4}[key]
+    pts = [e for e in r.kv["peaks"]["list"] if e.get(key) is not None]
+    x = [e["nr"] for e in pts]
+    v = [e[key] for e in pts]
+    load = key == "drop_y"                       # nur der Abfall ist eine Last und folgt der gewählten Einheit
+    changed = load and unit_choice(r, options) != r.unit
+    f = _y_factor(r, options) if load else 1.0
+    _put(ax.bar(x, [b * f for b in v], color=PEAK_COLOR, alpha=0.75, width=0.7), "balken", "balken" in show)
+    m = float(np.mean(v))
+    shown = _legend_opts(options)
+    mean_text = val_text(r, m, nd, shown) if load and unit_choice(r, shown) != r.unit else fmt(m, nd, unit)
+    _put(ax.axhline(m * f, color="#202124", ls="--", lw=1.1, label=f"{'Mean' if en else 'Mittelwert'}: {mean_text}"), "mittel",
+         "mittel" in show)
+    for a, b in zip(x, v):
+        _put(ax.annotate(val_text(r, b, nd, options) if changed else fmt(b, nd), (a, b * f), textcoords="offset points", xytext=(0, 2),
+                         ha="center", fontsize=6.5), "werte", "werte" in show)
+    ax.set_xlabel("Load peak no." if en else "Lastspitze Nr.")
+    name = PEAK_METRICS[key][1 if en else 0]
+    y_unit = _y_unit(r, options) if load else unit
+    ax.set_ylabel(f"{name} [{y_unit}]" if y_unit else name)
+    ax.set_xticks(x)
+    ax.tick_params(axis="x", labelsize=7)
+    ax.grid(axis="x", visible=False)
+    ax.set_ylim(min(0, min(v) * f * 1.15), max(v) * f * 1.18 if max(v) > 0 else 1)
+    _shown_legend(ax, loc="best", fontsize=8)
+    ax.yaxis.set_major_formatter(FuncFormatter(_cf))
+    if load:
+        _second_y(ax, r, options, f"{name} [N]")
 
 
 # --------------------------------------------------------------------------- Bilddateien

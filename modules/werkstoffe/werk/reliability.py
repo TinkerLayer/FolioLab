@@ -118,6 +118,14 @@ def size_scale(sigma1: float, m: float, Veff1: float, Veff2: float) -> float:
     return sigma1 * (Veff1 / Veff2) ** (1 / m)
 
 
+def size_effect(sigma0: float, m: float, spec: dict) -> dict:
+    """σ₀ beim zweiten Volumen; die effektiven Volumina hängen bei Biegung von m ab. ``spec``: Belastungsart, Volumen und
+    Stützweiten beider Proben."""
+    V1 = v_eff(spec["kind1"], spec["V1"], m, spec.get("Li1"), spec.get("L1"))
+    V2 = v_eff(spec["kind2"], spec["V2"], m, spec.get("Li2"), spec.get("L2"))
+    return {"Veff1": V1, "Veff2": V2, "sigma2": size_scale(sigma0, m, V1, V2), "spec": spec}
+
+
 # ----------------------------------------------------------------------------- E399
 def f_senb(a_W: float) -> float:
     a = a_W

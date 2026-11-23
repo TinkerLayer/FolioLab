@@ -16,6 +16,7 @@ const combiner = require('./combine');
 const modules = require('./modules');
 const lab = require('./lab');
 const labManager = require('./labmanager');
+const labValues = require('./labvalues');
 const suite = require('./suite');
 const portable = require('./portable');
 const importer = require('./importer');
@@ -330,6 +331,8 @@ route('POST', '/api/modules/:id/start', async (req, res, p) => {
   json(res, modules.publicInfo(await modules.get(p.id)));
 });
 route('POST', '/api/modules/:id/stop', async (req, res, p) => json(res, { stopped: modules.stop(p.id) }));
+route('POST', '/api/modules/:id/figure', async (req, res, p) => json(res, await lab.previewLive(p.id, await readJson(req))));
+route('POST', '/api/modules/:id/restyle', async (req, res, p) => json(res, await lab.restyle(p.id, await readJson(req))));
 
 // ---------------------------------------------------------------- results in reports (server/lab.js)
 route('GET', '/api/projects/:id/lab', async (req, res, p) => json(res, await lab.list(p.id)));
@@ -350,6 +353,10 @@ route('DELETE', '/api/projects/:id/lab/:slug', async (req, res, p, q) => {
 route('GET', '/api/projects/:id/lab/:slug/uses-info', async (req, res, p) => json(res, await lab.usesInfo(p.id, p.slug)));
 route('POST', '/api/projects/:id/lab-undo', async (req, res, p) => json(res, await lab.restoreRemoved(p.id, (await readJson(req)).undo)));
 // import manager (server/labmanager.js): list everything imported, delete any of it for good
+route('GET', '/api/projects/:id/lab-values', async (req, res, p) => json(res, await labValues.catalogue(p.id)));
+route('POST', '/api/projects/:id/lab-values/preview', async (req, res, p) => json(res, await labValues.previewDerived(p.id, await readJson(req))));
+route('POST', '/api/projects/:id/lab-values/derived', async (req, res, p) => json(res, await labValues.addDerived(p.id, await readJson(req)), 201));
+route('POST', '/api/projects/:id/lab-values/derived/:key', async (req, res, p) => json(res, await labValues.updateDerived(p.id, p.key, await readJson(req))));
 route('GET', '/api/projects/:id/lab-manager', async (req, res, p) => json(res, await labManager.overview(p.id)));
 route('POST', '/api/projects/:id/lab-manager/plan', async (req, res, p) => json(res, await labManager.plan(p.id, await readJson(req))));
 route('POST', '/api/projects/:id/lab-manager/delete', async (req, res, p) => json(res, await labManager.execute(p.id, await readJson(req))));

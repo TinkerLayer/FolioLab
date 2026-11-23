@@ -145,4 +145,4 @@ def hall_petch(d_um, sigma) -> dict:
         raise HardError("Mindestens zwei positive Korngrössen nötig")
     f = linreg(d ** -0.5, s)
     return {"sigma0": f["a"], "k": f["b"], "s_sigma0": f.get("sa"), "s_k": f.get("sb"), "r2": f["r2"], "n": f["n"],
-            "x": (d ** -0.5).tolist(), "y": s.tolist()}
+            "x": (d ** -0.5).tolist(), "y": s.tolist(), "d_um": np.asarray(d_um, float).tolist()}

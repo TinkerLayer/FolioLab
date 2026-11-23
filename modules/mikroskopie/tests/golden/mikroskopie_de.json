@@ -32,11 +32,11 @@
    "type": "png"
   },
   "fig/form.pdf": {
-   "size": 12843,
+   "size": 12862,
    "type": "pdf"
   },
   "fig/form.png": {
-   "size": 25783,
+   "size": 25460,
    "type": "png"
   },
   "fig/groessen.pdf": {
@@ -48,11 +48,11 @@
    "type": "png"
   },
   "fig/histogramm.pdf": {
-   "size": 14315,
+   "size": 14493,
    "type": "pdf"
   },
   "fig/histogramm.png": {
-   "size": 25231,
+   "size": 23998,
    "type": "png"
   },
   "fig/partikel.pdf": {
@@ -338,28 +338,584 @@
     "% Use as \\labval{bildanalyse-beispiel-partikel-tif}{<key>}.",
     "\\labset{bildanalyse-beispiel-partikel-tif}{px}{0,2500\\,$\\mu$m/px}% Pixelgrösse",
     "\\labset{bildanalyse-beispiel-partikel-tif}{imgW}{192\\,$\\mu$m}% Bildbreite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{imgW-eq}{W = n_x\\,p_x}% eq: Bildbreite",
     "\\labset{bildanalyse-beispiel-partikel-tif}{imgH}{144\\,$\\mu$m}% Bildhöhe",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{imgH-eq}{H = n_y\\,p_y}% eq: Bildhöhe",
     "\\labset{bildanalyse-beispiel-partikel-tif}{thr}{1307--5457}% Schwelle",
     "\\labset{bildanalyse-beispiel-partikel-tif}{thrMethod}{Otsu}% Schwellenmethode",
     "\\labset{bildanalyse-beispiel-partikel-tif}{n}{55}% Anzahl Partikel",
     "\\labset{bildanalyse-beispiel-partikel-tif}{areaFrac}{4,50\\,\\%}% Flächenanteil",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{areaFrac-eq}{f_A = 100\\,\\% \\cdot \\frac{A_P}{A_R}}% eq: Flächenanteil",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{areaFrac-eqn}{f_A = 100\\,\\% \\cdot \\frac{1245{,}125}{27648{,}000} = 4{,}50\\,\\%}% eqn: Flächenanteil",
     "\\labset{bildanalyse-beispiel-partikel-tif}{meanArea}{21,0\\,$\\mu$m$^2$}% Mittlere Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanArea-eq}{\\bar{A} = \\frac{\\sum_i w_i A_i}{\\sum_i w_i},\\quad A_i = n_i\\,p_x p_y}% eq: Mittlere Fläche",
     "\\labset{bildanalyse-beispiel-partikel-tif}{meanECD}{4,81\\,$\\mu$m}% Mittlerer Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanECD-eq}{\\bar{d} = \\frac{\\sum_i w_i d_i}{\\sum_i w_i},\\quad d_i = 2\\sqrt{A_i/\\pi}}% eq: Mittlerer Äquivalentdurchmesser",
     "\\labset{bildanalyse-beispiel-partikel-tif}{sdECD}{1,91\\,$\\mu$m}% Std.-Abw. Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdECD-eq}{s_{d} = \\sqrt{\\frac{\\sum_i w_i (d_i - \\bar{d})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Std.-Abw. Äquivalentdurchmesser",
     "\\labset{bildanalyse-beispiel-partikel-tif}{meanCirc}{0,85}% Mittlere Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanCirc-eq}{\\bar{C} = \\frac{\\sum_i w_i C_i}{\\sum_i w_i},\\quad C_i = \\min\\left(1,\\,\\frac{4\\pi A_i}{U_i^2}\\right)}% eq: Mittlere Zirkularität",
     "\\labset{bildanalyse-beispiel-partikel-tif}{meanFeret}{5,92\\,$\\mu$m}% Mittlerer Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanFeret-eq}{\\bar{d_F} = \\frac{\\sum_i w_i {d_F}_i}{\\sum_i w_i}}% eq: Mittlerer Feret-Durchmesser",
     "\\labset{bildanalyse-beispiel-partikel-tif}{D10}{2,34\\,$\\mu$m}% D10 (Q0)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{D10-eq}{D_{10}:\\ P = 0{,}10,\\quad P_i = \\frac{S_i - g_i/2}{S_n},\\quad g_i = w_i}% eq: D10 (Q0)",
     "\\labset{bildanalyse-beispiel-partikel-tif}{D50}{5,04\\,$\\mu$m}% D50 (Q0)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{D50-eq}{D_{50}:\\ P = 0{,}50,\\quad P_i = \\frac{S_i - g_i/2}{S_n},\\quad g_i = w_i}% eq: D50 (Q0)",
     "\\labset{bildanalyse-beispiel-partikel-tif}{D90}{7,13\\,$\\mu$m}% D90 (Q0)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{D90-eq}{D_{90}:\\ P = 0{,}90,\\quad P_i = \\frac{S_i - g_i/2}{S_n},\\quad g_i = w_i}% eq: D90 (Q0)",
     "\\labset{bildanalyse-beispiel-partikel-tif}{Dv10}{4,63\\,$\\mu$m}% Dv10 (Q3)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{Dv10-eq}{D_{v10}:\\ P = 0{,}10,\\quad P_i = \\frac{S_i - g_i/2}{S_n},\\quad g_i = w_i d_i^3}% eq: Dv10 (Q3)",
     "\\labset{bildanalyse-beispiel-partikel-tif}{Dv50}{6,44\\,$\\mu$m}% Dv50 (Q3)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{Dv50-eq}{D_{v50}:\\ P = 0{,}50,\\quad P_i = \\frac{S_i - g_i/2}{S_n},\\quad g_i = w_i d_i^3}% eq: Dv50 (Q3)",
     "\\labset{bildanalyse-beispiel-partikel-tif}{Dv90}{8,44\\,$\\mu$m}% Dv90 (Q3)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{Dv90-eq}{D_{v90}:\\ P = 0{,}90,\\quad P_i = \\frac{S_i - g_i/2}{S_n},\\quad g_i = w_i d_i^3}% eq: Dv90 (Q3)",
     "\\labset{bildanalyse-beispiel-partikel-tif}{nCorr}{58,7}% Anzahl randkorrigiert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{nCorr-eq}{N_c = \\sum_i w_i,\\quad w_i = \\frac{|R|}{N_{\\mathrm{pos},i}}}% eq: Anzahl randkorrigiert",
     "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Mean}{290,9}% Feld A: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Mean-eq}{\\bar{I} = \\frac{1}{n}\\sum_j I_j}% eq: Feld A: Mittelwert",
     "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Area}{1875\\,$\\mu$m$^2$}% Feld A: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Area-eq}{A = n\\,p_x p_y}% eq: Feld A: Fläche",
     "\\labset{bildanalyse-beispiel-partikel-tif}{roi1AreaFrac}{3,45\\,\\%}% Feld A: Flächenanteil",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1AreaFrac-eq}{f = 100\\,\\% \\cdot \\frac{n_{\\mathrm{VG}}}{n}}% eq: Feld A: Flächenanteil",
     "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Mean}{536,7}% L1: Mittelwert",
-    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Length}{125,10\\,$\\mu$m}% L1: Länge"
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Mean-eq}{\\bar{I} = \\frac{1}{n}\\sum_j I_j}% eq: L1: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Length}{125,10\\,$\\mu$m}% L1: Länge",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Length-eq}{L = \\sqrt{(\\Delta x\\,p_x)^2 + (\\Delta y\\,p_y)^2}}% eq: L1: Länge",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{imgWpx}{768\\,px}% Bildbreite in Pixeln",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{imgHpx}{576\\,px}% Bildhöhe in Pixeln",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{thrLo}{1306,8}% Untere Schwelle",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{thrHi}{5457,0}% Obere Schwelle",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{thrValue}{1306,8}% Schwellenwert im Histogramm",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{regionArea}{27648\\,$\\mu$m$^2$}% Ausgewertete Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{regionArea-eq}{A_R = n_R\\,p_x p_y}% eq: Ausgewertete Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{fgArea}{1245\\,$\\mu$m$^2$}% Fläche aller Partikel (mit Rand)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{fgArea-eq}{A_P = \\sum_k A_k}% eq: Fläche aller Partikel (mit Rand)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{totalArea}{1133\\,$\\mu$m$^2$}% Fläche der vermessenen Partikel",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{totalArea-eq}{A_{\\mathrm{mess}} = \\sum_i A_i}% eq: Fläche der vermessenen Partikel",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{density}{0,00212\\,1/$\\mu$m$^2$}% Teilchendichte",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{density-eq}{N_A = \\frac{\\sum_i w_i}{A_R}}% eq: Teilchendichte",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdArea}{15,0\\,$\\mu$m$^2$}% Fläche: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdArea-eq}{s_{A} = \\sqrt{\\frac{\\sum_i w_i (A_i - \\bar{A})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Fläche: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianArea}{19,9\\,$\\mu$m$^2$}% Fläche: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianArea-eq}{\\tilde{A} = A(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Fläche: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minArea}{2,4\\,$\\mu$m$^2$}% Fläche: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minArea-eq}{A_{\\min} = \\min_i A_i}% eq: Fläche: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxArea}{62,2\\,$\\mu$m$^2$}% Fläche: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxArea-eq}{A_{\\max} = \\max_i A_i}% eq: Fläche: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvArea}{71,3\\,\\%}% Fläche: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvArea-eq}{\\mathrm{CV}_{A} = 100\\,\\% \\cdot \\frac{s_{A}}{\\bar{A}}}% eq: Fläche: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvArea-eqn}{\\mathrm{CV}_{A} = 100\\,\\% \\cdot \\frac{15{,}0}{21{,}0} = 71{,}3\\,\\%}% eqn: Fläche: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanPerim}{16,7\\,$\\mu$m}% Umfang: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanPerim-eq}{\\bar{U} = \\frac{\\sum_i w_i U_i}{\\sum_i w_i}}% eq: Umfang: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdPerim}{7,5\\,$\\mu$m}% Umfang: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdPerim-eq}{s_{U} = \\sqrt{\\frac{\\sum_i w_i (U_i - \\bar{U})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Umfang: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianPerim}{17,1\\,$\\mu$m}% Umfang: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianPerim-eq}{\\tilde{U} = U(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Umfang: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minPerim}{6,0\\,$\\mu$m}% Umfang: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minPerim-eq}{U_{\\min} = \\min_i U_i}% eq: Umfang: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxPerim}{37,4\\,$\\mu$m}% Umfang: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxPerim-eq}{U_{\\max} = \\max_i U_i}% eq: Umfang: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvPerim}{44,7\\,\\%}% Umfang: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvPerim-eq}{\\mathrm{CV}_{U} = 100\\,\\% \\cdot \\frac{s_{U}}{\\bar{U}}}% eq: Umfang: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvPerim-eqn}{\\mathrm{CV}_{U} = 100\\,\\% \\cdot \\frac{7{,}48}{16{,}7} = 44{,}7\\,\\%}% eqn: Umfang: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianECD}{5,04\\,$\\mu$m}% Äquivalentdurchmesser: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianECD-eq}{\\tilde{d} = d(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Äquivalentdurchmesser: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minECD}{1,74\\,$\\mu$m}% Äquivalentdurchmesser: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minECD-eq}{d_{\\min} = \\min_i d_i}% eq: Äquivalentdurchmesser: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxECD}{8,90\\,$\\mu$m}% Äquivalentdurchmesser: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxECD-eq}{d_{\\max} = \\max_i d_i}% eq: Äquivalentdurchmesser: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvECD}{39,7\\,\\%}% Äquivalentdurchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvECD-eq}{\\mathrm{CV}_{d} = 100\\,\\% \\cdot \\frac{s_{d}}{\\bar{d}}}% eq: Äquivalentdurchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvECD-eqn}{\\mathrm{CV}_{d} = 100\\,\\% \\cdot \\frac{1{,}91}{4{,}81} = 39{,}7\\,\\%}% eqn: Äquivalentdurchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdFeret}{2,67\\,$\\mu$m}% Feret-Durchmesser: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdFeret-eq}{s_{d_F} = \\sqrt{\\frac{\\sum_i w_i ({d_F}_i - \\bar{d_F})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Feret-Durchmesser: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianFeret}{6,16\\,$\\mu$m}% Feret-Durchmesser: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianFeret-eq}{\\tilde{d_F} = d_F(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Feret-Durchmesser: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minFeret}{2,24\\,$\\mu$m}% Feret-Durchmesser: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minFeret-eq}{{d_F}_{\\min} = \\min_i {d_F}_i}% eq: Feret-Durchmesser: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxFeret}{13,76\\,$\\mu$m}% Feret-Durchmesser: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxFeret-eq}{{d_F}_{\\max} = \\max_i {d_F}_i}% eq: Feret-Durchmesser: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvFeret}{45,1\\,\\%}% Feret-Durchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvFeret-eq}{\\mathrm{CV}_{d_F} = 100\\,\\% \\cdot \\frac{s_{d_F}}{\\bar{d_F}}}% eq: Feret-Durchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvFeret-eqn}{\\mathrm{CV}_{d_F} = 100\\,\\% \\cdot \\frac{2{,}67}{5{,}92} = 45{,}1\\,\\%}% eqn: Feret-Durchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanMinFeret}{4,26\\,$\\mu$m}% Minimaler Feret-Durchmesser: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanMinFeret-eq}{\\bar{d_{F,\\min}} = \\frac{\\sum_i w_i {d_{F,\\min}}_i}{\\sum_i w_i}}% eq: Minimaler Feret-Durchmesser: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdMinFeret}{1,57\\,$\\mu$m}% Minimaler Feret-Durchmesser: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdMinFeret-eq}{s_{d_{F,\\min}} = \\sqrt{\\frac{\\sum_i w_i ({d_{F,\\min}}_i - \\bar{d_{F,\\min}})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Minimaler Feret-Durchmesser: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianMinFeret}{4,25\\,$\\mu$m}% Minimaler Feret-Durchmesser: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianMinFeret-eq}{\\tilde{d_{F,\\min}} = d_{F,\\min}(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Minimaler Feret-Durchmesser: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minMinFeret}{1,50\\,$\\mu$m}% Minimaler Feret-Durchmesser: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minMinFeret-eq}{{d_{F,\\min}}_{\\min} = \\min_i {d_{F,\\min}}_i}% eq: Minimaler Feret-Durchmesser: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxMinFeret}{6,89\\,$\\mu$m}% Minimaler Feret-Durchmesser: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxMinFeret-eq}{{d_{F,\\min}}_{\\max} = \\max_i {d_{F,\\min}}_i}% eq: Minimaler Feret-Durchmesser: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvMinFeret}{37,0\\,\\%}% Minimaler Feret-Durchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvMinFeret-eq}{\\mathrm{CV}_{d_{F,\\min}} = 100\\,\\% \\cdot \\frac{s_{d_{F,\\min}}}{\\bar{d_{F,\\min}}}}% eq: Minimaler Feret-Durchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvMinFeret-eqn}{\\mathrm{CV}_{d_{F,\\min}} = 100\\,\\% \\cdot \\frac{1{,}57}{4{,}26} = 37{,}0\\,\\%}% eqn: Minimaler Feret-Durchmesser: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdCirc}{0,090}% Zirkularität: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdCirc-eq}{s_{C} = \\sqrt{\\frac{\\sum_i w_i (C_i - \\bar{C})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Zirkularität: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianCirc}{0,876}% Zirkularität: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianCirc-eq}{\\tilde{C} = C(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Zirkularität: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minCirc}{0,492}% Zirkularität: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minCirc-eq}{C_{\\min} = \\min_i C_i}% eq: Zirkularität: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxCirc}{0,954}% Zirkularität: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxCirc-eq}{C_{\\max} = \\max_i C_i}% eq: Zirkularität: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvCirc}{10,6\\,\\%}% Zirkularität: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvCirc-eq}{\\mathrm{CV}_{C} = 100\\,\\% \\cdot \\frac{s_{C}}{\\bar{C}}}% eq: Zirkularität: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvCirc-eqn}{\\mathrm{CV}_{C} = 100\\,\\% \\cdot \\frac{0{,}0900}{0{,}846} = 10{,}6\\,\\%}% eqn: Zirkularität: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanAR}{1,382}% Seitenverhältnis: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanAR-eq}{\\bar{\\mathrm{AR}} = \\frac{\\sum_i w_i \\mathrm{AR}_i}{\\sum_i w_i},\\quad \\mathrm{AR}_i = a_i/b_i}% eq: Seitenverhältnis: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdAR}{0,336}% Seitenverhältnis: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdAR-eq}{s_{\\mathrm{AR}} = \\sqrt{\\frac{\\sum_i w_i (\\mathrm{AR}_i - \\bar{\\mathrm{AR}})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Seitenverhältnis: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianAR}{1,317}% Seitenverhältnis: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianAR-eq}{\\tilde{\\mathrm{AR}} = \\mathrm{AR}(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Seitenverhältnis: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minAR}{1,000}% Seitenverhältnis: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minAR-eq}{\\mathrm{AR}_{\\min} = \\min_i \\mathrm{AR}_i}% eq: Seitenverhältnis: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxAR}{2,549}% Seitenverhältnis: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxAR-eq}{\\mathrm{AR}_{\\max} = \\max_i \\mathrm{AR}_i}% eq: Seitenverhältnis: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvAR}{24,3\\,\\%}% Seitenverhältnis: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvAR-eq}{\\mathrm{CV}_{\\mathrm{AR}} = 100\\,\\% \\cdot \\frac{s_{\\mathrm{AR}}}{\\bar{\\mathrm{AR}}}}% eq: Seitenverhältnis: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvAR-eqn}{\\mathrm{CV}_{\\mathrm{AR}} = 100\\,\\% \\cdot \\frac{0{,}336}{1{,}38} = 24{,}3\\,\\%}% eqn: Seitenverhältnis: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanSolidity}{0,930}% Solidität: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanSolidity-eq}{\\bar{S} = \\frac{\\sum_i w_i S_i}{\\sum_i w_i},\\quad S_i = \\min\\left(1,\\,\\frac{A_i}{A_{H,i}}\\right)}% eq: Solidität: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdSolidity}{0,030}% Solidität: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdSolidity-eq}{s_{S} = \\sqrt{\\frac{\\sum_i w_i (S_i - \\bar{S})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Solidität: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianSolidity}{0,939}% Solidität: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianSolidity-eq}{\\tilde{S} = S(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Solidität: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minSolidity}{0,803}% Solidität: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minSolidity-eq}{S_{\\min} = \\min_i S_i}% eq: Solidität: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxSolidity}{0,959}% Solidität: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxSolidity-eq}{S_{\\max} = \\max_i S_i}% eq: Solidität: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvSolidity}{3,3\\,\\%}% Solidität: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvSolidity-eq}{\\mathrm{CV}_{S} = 100\\,\\% \\cdot \\frac{s_{S}}{\\bar{S}}}% eq: Solidität: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvSolidity-eqn}{\\mathrm{CV}_{S} = 100\\,\\% \\cdot \\frac{0{,}0305}{0{,}930} = 3{,}3\\,\\%}% eqn: Solidität: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanGrey}{2268,4}% Grauwert: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{meanGrey-eq}{\\bar{I} = \\frac{\\sum_i w_i I_i}{\\sum_i w_i}}% eq: Grauwert: Mittelwert",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdGrey}{293,5}% Grauwert: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{sdGrey-eq}{s_{I} = \\sqrt{\\frac{\\sum_i w_i (I_i - \\bar{I})^2}{\\sum_i w_i - \\sum_i w_i^2 / \\sum_i w_i}}}% eq: Grauwert: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianGrey}{2216,8}% Grauwert: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{medianGrey-eq}{\\tilde{I} = I(P = 0{,}5),\\quad P_i = \\frac{S_i - w_i/2}{S_n},\\quad S_i = \\sum_{j \\le i} w_j}% eq: Grauwert: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minGrey}{1792,9}% Grauwert: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{minGrey-eq}{I_{\\min} = \\min_i I_i}% eq: Grauwert: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxGrey}{2874,6}% Grauwert: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{maxGrey-eq}{I_{\\max} = \\max_i I_i}% eq: Grauwert: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvGrey}{12,9\\,\\%}% Grauwert: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvGrey-eq}{\\mathrm{CV}_{I} = 100\\,\\% \\cdot \\frac{s_{I}}{\\bar{I}}}% eq: Grauwert: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{cvGrey-eqn}{\\mathrm{CV}_{I} = 100\\,\\% \\cdot \\frac{293}{2268} = 12{,}9\\,\\%}% eqn: Grauwert: Variationskoeffizient",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{spanD}{0,951}% Relative Breite der Verteilung (Q0)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{spanD-eq}{\\mathrm{span} = \\frac{D_{90} - D_{10}}{D_{50}}}% eq: Relative Breite der Verteilung (Q0)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{spanD-eqn}{\\mathrm{span} = \\frac{7{,}132 - 2{,}343}{5{,}037} = 0{,}951}% eqn: Relative Breite der Verteilung (Q0)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{spanDv}{0,592}% Relative Breite der Verteilung (Q3)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{spanDv-eq}{\\mathrm{span} = \\frac{D_{v90} - D_{v10}}{D_{v50}}}% eq: Relative Breite der Verteilung (Q3)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{spanDv-eqn}{\\mathrm{span} = \\frac{8{,}444 - 4{,}630}{6{,}441} = 0{,}592}% eqn: Relative Breite der Verteilung (Q3)",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Area}{19,8\\,$\\mu$m$^2$}% Partikel 1: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Area-eq}{A_{1} = n_{1}\\,p_x p_y}% eq: Partikel 1: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Perim}{17,3\\,$\\mu$m}% Partikel 1: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1ECD}{5,02\\,$\\mu$m}% Partikel 1: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1ECD-eq}{d_{1} = 2\\sqrt{A_{1}/\\pi}}% eq: Partikel 1: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Feret}{6,32\\,$\\mu$m}% Partikel 1: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Circ}{0,834}% Partikel 1: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Circ-eq}{C_{1} = \\min\\left(1,\\,\\frac{4\\pi A_{1}}{U_{1}^2}\\right)}% eq: Partikel 1: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1AR}{1,492}% Partikel 1: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1AR-eq}{\\mathrm{AR}_{1} = a_{1}/b_{1}}% eq: Partikel 1: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Solidity}{0,939}% Partikel 1: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p1Solidity-eq}{S_{1} = \\min\\left(1,\\,\\frac{A_{1}}{A_{H,1}}\\right)}% eq: Partikel 1: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Area}{6,69\\,$\\mu$m$^2$}% Partikel 2: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Area-eq}{A_{2} = n_{2}\\,p_x p_y}% eq: Partikel 2: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Perim}{9,80\\,$\\mu$m}% Partikel 2: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2ECD}{2,92\\,$\\mu$m}% Partikel 2: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2ECD-eq}{d_{2} = 2\\sqrt{A_{2}/\\pi}}% eq: Partikel 2: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Feret}{3,69\\,$\\mu$m}% Partikel 2: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Circ}{0,874}% Partikel 2: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Circ-eq}{C_{2} = \\min\\left(1,\\,\\frac{4\\pi A_{2}}{U_{2}^2}\\right)}% eq: Partikel 2: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2AR}{1,457}% Partikel 2: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2AR-eq}{\\mathrm{AR}_{2} = a_{2}/b_{2}}% eq: Partikel 2: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Solidity}{0,926}% Partikel 2: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p2Solidity-eq}{S_{2} = \\min\\left(1,\\,\\frac{A_{2}}{A_{H,2}}\\right)}% eq: Partikel 2: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Area}{32,7\\,$\\mu$m$^2$}% Partikel 3: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Area-eq}{A_{3} = n_{3}\\,p_x p_y}% eq: Partikel 3: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Perim}{21,4\\,$\\mu$m}% Partikel 3: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3ECD}{6,45\\,$\\mu$m}% Partikel 3: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3ECD-eq}{d_{3} = 2\\sqrt{A_{3}/\\pi}}% eq: Partikel 3: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Feret}{6,80\\,$\\mu$m}% Partikel 3: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Circ}{0,897}% Partikel 3: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Circ-eq}{C_{3} = \\min\\left(1,\\,\\frac{4\\pi A_{3}}{U_{3}^2}\\right)}% eq: Partikel 3: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3AR}{1,027}% Partikel 3: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3AR-eq}{\\mathrm{AR}_{3} = a_{3}/b_{3}}% eq: Partikel 3: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Solidity}{0,958}% Partikel 3: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p3Solidity-eq}{S_{3} = \\min\\left(1,\\,\\frac{A_{3}}{A_{H,3}}\\right)}% eq: Partikel 3: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Area}{10,1\\,$\\mu$m$^2$}% Partikel 4: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Area-eq}{A_{4} = n_{4}\\,p_x p_y}% eq: Partikel 4: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Perim}{12,6\\,$\\mu$m}% Partikel 4: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4ECD}{3,58\\,$\\mu$m}% Partikel 4: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4ECD-eq}{d_{4} = 2\\sqrt{A_{4}/\\pi}}% eq: Partikel 4: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Feret}{4,93\\,$\\mu$m}% Partikel 4: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Circ}{0,800}% Partikel 4: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Circ-eq}{C_{4} = \\min\\left(1,\\,\\frac{4\\pi A_{4}}{U_{4}^2}\\right)}% eq: Partikel 4: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4AR}{1,749}% Partikel 4: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4AR-eq}{\\mathrm{AR}_{4} = a_{4}/b_{4}}% eq: Partikel 4: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Solidity}{0,920}% Partikel 4: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p4Solidity-eq}{S_{4} = \\min\\left(1,\\,\\frac{A_{4}}{A_{H,4}}\\right)}% eq: Partikel 4: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Area}{31,5\\,$\\mu$m$^2$}% Partikel 5: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Area-eq}{A_{5} = n_{5}\\,p_x p_y}% eq: Partikel 5: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Perim}{21,5\\,$\\mu$m}% Partikel 5: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5ECD}{6,33\\,$\\mu$m}% Partikel 5: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5ECD-eq}{d_{5} = 2\\sqrt{A_{5}/\\pi}}% eq: Partikel 5: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Feret}{7,91\\,$\\mu$m}% Partikel 5: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Circ}{0,860}% Partikel 5: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Circ-eq}{C_{5} = \\min\\left(1,\\,\\frac{4\\pi A_{5}}{U_{5}^2}\\right)}% eq: Partikel 5: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5AR}{1,458}% Partikel 5: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5AR-eq}{\\mathrm{AR}_{5} = a_{5}/b_{5}}% eq: Partikel 5: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Solidity}{0,957}% Partikel 5: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p5Solidity-eq}{S_{5} = \\min\\left(1,\\,\\frac{A_{5}}{A_{H,5}}\\right)}% eq: Partikel 5: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Area}{30,3\\,$\\mu$m$^2$}% Partikel 6: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Area-eq}{A_{6} = n_{6}\\,p_x p_y}% eq: Partikel 6: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Perim}{21,3\\,$\\mu$m}% Partikel 6: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6ECD}{6,21\\,$\\mu$m}% Partikel 6: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6ECD-eq}{d_{6} = 2\\sqrt{A_{6}/\\pi}}% eq: Partikel 6: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Feret}{7,98\\,$\\mu$m}% Partikel 6: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Circ}{0,843}% Partikel 6: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Circ-eq}{C_{6} = \\min\\left(1,\\,\\frac{4\\pi A_{6}}{U_{6}^2}\\right)}% eq: Partikel 6: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6AR}{1,529}% Partikel 6: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6AR-eq}{\\mathrm{AR}_{6} = a_{6}/b_{6}}% eq: Partikel 6: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Solidity}{0,953}% Partikel 6: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p6Solidity-eq}{S_{6} = \\min\\left(1,\\,\\frac{A_{6}}{A_{H,6}}\\right)}% eq: Partikel 6: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Area}{20,2\\,$\\mu$m$^2$}% Partikel 7: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Area-eq}{A_{7} = n_{7}\\,p_x p_y}% eq: Partikel 7: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Perim}{17,1\\,$\\mu$m}% Partikel 7: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7ECD}{5,08\\,$\\mu$m}% Partikel 7: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7ECD-eq}{d_{7} = 2\\sqrt{A_{7}/\\pi}}% eq: Partikel 7: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Feret}{6,01\\,$\\mu$m}% Partikel 7: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Circ}{0,867}% Partikel 7: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Circ-eq}{C_{7} = \\min\\left(1,\\,\\frac{4\\pi A_{7}}{U_{7}^2}\\right)}% eq: Partikel 7: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7AR}{1,302}% Partikel 7: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7AR-eq}{\\mathrm{AR}_{7} = a_{7}/b_{7}}% eq: Partikel 7: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Solidity}{0,946}% Partikel 7: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p7Solidity-eq}{S_{7} = \\min\\left(1,\\,\\frac{A_{7}}{A_{H,7}}\\right)}% eq: Partikel 7: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Area}{4,31\\,$\\mu$m$^2$}% Partikel 8: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Area-eq}{A_{8} = n_{8}\\,p_x p_y}% eq: Partikel 8: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Perim}{7,54\\,$\\mu$m}% Partikel 8: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8ECD}{2,34\\,$\\mu$m}% Partikel 8: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8ECD-eq}{d_{8} = 2\\sqrt{A_{8}/\\pi}}% eq: Partikel 8: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Feret}{2,57\\,$\\mu$m}% Partikel 8: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Circ}{0,954}% Partikel 8: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Circ-eq}{C_{8} = \\min\\left(1,\\,\\frac{4\\pi A_{8}}{U_{8}^2}\\right)}% eq: Partikel 8: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8AR}{1,000}% Partikel 8: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8AR-eq}{\\mathrm{AR}_{8} = a_{8}/b_{8}}% eq: Partikel 8: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Solidity}{0,945}% Partikel 8: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p8Solidity-eq}{S_{8} = \\min\\left(1,\\,\\frac{A_{8}}{A_{H,8}}\\right)}% eq: Partikel 8: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Area}{28,2\\,$\\mu$m$^2$}% Partikel 9: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Area-eq}{A_{9} = n_{9}\\,p_x p_y}% eq: Partikel 9: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Perim}{20,2\\,$\\mu$m}% Partikel 9: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9ECD}{5,99\\,$\\mu$m}% Partikel 9: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9ECD-eq}{d_{9} = 2\\sqrt{A_{9}/\\pi}}% eq: Partikel 9: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Feret}{7,16\\,$\\mu$m}% Partikel 9: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Circ}{0,869}% Partikel 9: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Circ-eq}{C_{9} = \\min\\left(1,\\,\\frac{4\\pi A_{9}}{U_{9}^2}\\right)}% eq: Partikel 9: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9AR}{1,376}% Partikel 9: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9AR-eq}{\\mathrm{AR}_{9} = a_{9}/b_{9}}% eq: Partikel 9: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Solidity}{0,954}% Partikel 9: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p9Solidity-eq}{S_{9} = \\min\\left(1,\\,\\frac{A_{9}}{A_{H,9}}\\right)}% eq: Partikel 9: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Area}{6,81\\,$\\mu$m$^2$}% Partikel 10: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Area-eq}{A_{10} = n_{10}\\,p_x p_y}% eq: Partikel 10: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Perim}{9,80\\,$\\mu$m}% Partikel 10: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10ECD}{2,95\\,$\\mu$m}% Partikel 10: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10ECD-eq}{d_{10} = 2\\sqrt{A_{10}/\\pi}}% eq: Partikel 10: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Feret}{3,26\\,$\\mu$m}% Partikel 10: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Circ}{0,891}% Partikel 10: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Circ-eq}{C_{10} = \\min\\left(1,\\,\\frac{4\\pi A_{10}}{U_{10}^2}\\right)}% eq: Partikel 10: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10AR}{1,047}% Partikel 10: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10AR-eq}{\\mathrm{AR}_{10} = a_{10}/b_{10}}% eq: Partikel 10: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Solidity}{0,916}% Partikel 10: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p10Solidity-eq}{S_{10} = \\min\\left(1,\\,\\frac{A_{10}}{A_{H,10}}\\right)}% eq: Partikel 10: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Area}{39,6\\,$\\mu$m$^2$}% Partikel 11: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Area-eq}{A_{11} = n_{11}\\,p_x p_y}% eq: Partikel 11: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Perim}{23,7\\,$\\mu$m}% Partikel 11: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11ECD}{7,10\\,$\\mu$m}% Partikel 11: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11ECD-eq}{d_{11} = 2\\sqrt{A_{11}/\\pi}}% eq: Partikel 11: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Feret}{8,11\\,$\\mu$m}% Partikel 11: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Circ}{0,889}% Partikel 11: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Circ-eq}{C_{11} = \\min\\left(1,\\,\\frac{4\\pi A_{11}}{U_{11}^2}\\right)}% eq: Partikel 11: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11AR}{1,224}% Partikel 11: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11AR-eq}{\\mathrm{AR}_{11} = a_{11}/b_{11}}% eq: Partikel 11: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Solidity}{0,959}% Partikel 11: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p11Solidity-eq}{S_{11} = \\min\\left(1,\\,\\frac{A_{11}}{A_{H,11}}\\right)}% eq: Partikel 11: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Area}{32,6\\,$\\mu$m$^2$}% Partikel 12: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Area-eq}{A_{12} = n_{12}\\,p_x p_y}% eq: Partikel 12: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Perim}{21,6\\,$\\mu$m}% Partikel 12: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12ECD}{6,45\\,$\\mu$m}% Partikel 12: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12ECD-eq}{d_{12} = 2\\sqrt{A_{12}/\\pi}}% eq: Partikel 12: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Feret}{7,56\\,$\\mu$m}% Partikel 12: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Circ}{0,878}% Partikel 12: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Circ-eq}{C_{12} = \\min\\left(1,\\,\\frac{4\\pi A_{12}}{U_{12}^2}\\right)}% eq: Partikel 12: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12AR}{1,292}% Partikel 12: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12AR-eq}{\\mathrm{AR}_{12} = a_{12}/b_{12}}% eq: Partikel 12: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Solidity}{0,955}% Partikel 12: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p12Solidity-eq}{S_{12} = \\min\\left(1,\\,\\frac{A_{12}}{A_{H,12}}\\right)}% eq: Partikel 12: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Area}{44,7\\,$\\mu$m$^2$}% Partikel 13: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Area-eq}{A_{13} = n_{13}\\,p_x p_y}% eq: Partikel 13: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Perim}{27,0\\,$\\mu$m}% Partikel 13: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13ECD}{7,54\\,$\\mu$m}% Partikel 13: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13ECD-eq}{d_{13} = 2\\sqrt{A_{13}/\\pi}}% eq: Partikel 13: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Feret}{9,65\\,$\\mu$m}% Partikel 13: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Circ}{0,769}% Partikel 13: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Circ-eq}{C_{13} = \\min\\left(1,\\,\\frac{4\\pi A_{13}}{U_{13}^2}\\right)}% eq: Partikel 13: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13AR}{1,663}% Partikel 13: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13AR-eq}{\\mathrm{AR}_{13} = a_{13}/b_{13}}% eq: Partikel 13: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Solidity}{0,927}% Partikel 13: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p13Solidity-eq}{S_{13} = \\min\\left(1,\\,\\frac{A_{13}}{A_{H,13}}\\right)}% eq: Partikel 13: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Area}{10,0\\,$\\mu$m$^2$}% Partikel 14: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Area-eq}{A_{14} = n_{14}\\,p_x p_y}% eq: Partikel 14: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Perim}{11,9\\,$\\mu$m}% Partikel 14: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14ECD}{3,57\\,$\\mu$m}% Partikel 14: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14ECD-eq}{d_{14} = 2\\sqrt{A_{14}/\\pi}}% eq: Partikel 14: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Feret}{4,27\\,$\\mu$m}% Partikel 14: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Circ}{0,880}% Partikel 14: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Circ-eq}{C_{14} = \\min\\left(1,\\,\\frac{4\\pi A_{14}}{U_{14}^2}\\right)}% eq: Partikel 14: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14AR}{1,323}% Partikel 14: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14AR-eq}{\\mathrm{AR}_{14} = a_{14}/b_{14}}% eq: Partikel 14: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Solidity}{0,944}% Partikel 14: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p14Solidity-eq}{S_{14} = \\min\\left(1,\\,\\frac{A_{14}}{A_{H,14}}\\right)}% eq: Partikel 14: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Area}{14,8\\,$\\mu$m$^2$}% Partikel 15: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Area-eq}{A_{15} = n_{15}\\,p_x p_y}% eq: Partikel 15: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Perim}{14,6\\,$\\mu$m}% Partikel 15: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15ECD}{4,34\\,$\\mu$m}% Partikel 15: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15ECD-eq}{d_{15} = 2\\sqrt{A_{15}/\\pi}}% eq: Partikel 15: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Feret}{4,93\\,$\\mu$m}% Partikel 15: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Circ}{0,877}% Partikel 15: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Circ-eq}{C_{15} = \\min\\left(1,\\,\\frac{4\\pi A_{15}}{U_{15}^2}\\right)}% eq: Partikel 15: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15AR}{1,172}% Partikel 15: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15AR-eq}{\\mathrm{AR}_{15} = a_{15}/b_{15}}% eq: Partikel 15: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Solidity}{0,939}% Partikel 15: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p15Solidity-eq}{S_{15} = \\min\\left(1,\\,\\frac{A_{15}}{A_{H,15}}\\right)}% eq: Partikel 15: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Area}{36,3\\,$\\mu$m$^2$}% Partikel 16: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Area-eq}{A_{16} = n_{16}\\,p_x p_y}% eq: Partikel 16: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Perim}{22,8\\,$\\mu$m}% Partikel 16: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16ECD}{6,80\\,$\\mu$m}% Partikel 16: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16ECD-eq}{d_{16} = 2\\sqrt{A_{16}/\\pi}}% eq: Partikel 16: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Feret}{7,95\\,$\\mu$m}% Partikel 16: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Circ}{0,877}% Partikel 16: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Circ-eq}{C_{16} = \\min\\left(1,\\,\\frac{4\\pi A_{16}}{U_{16}^2}\\right)}% eq: Partikel 16: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16AR}{1,316}% Partikel 16: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16AR-eq}{\\mathrm{AR}_{16} = a_{16}/b_{16}}% eq: Partikel 16: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Solidity}{0,956}% Partikel 16: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p16Solidity-eq}{S_{16} = \\min\\left(1,\\,\\frac{A_{16}}{A_{H,16}}\\right)}% eq: Partikel 16: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Area}{3,44\\,$\\mu$m$^2$}% Partikel 17: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Area-eq}{A_{17} = n_{17}\\,p_x p_y}% eq: Partikel 17: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Perim}{6,89\\,$\\mu$m}% Partikel 17: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17ECD}{2,09\\,$\\mu$m}% Partikel 17: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17ECD-eq}{d_{17} = 2\\sqrt{A_{17}/\\pi}}% eq: Partikel 17: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Feret}{2,37\\,$\\mu$m}% Partikel 17: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Circ}{0,910}% Partikel 17: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Circ-eq}{C_{17} = \\min\\left(1,\\,\\frac{4\\pi A_{17}}{U_{17}^2}\\right)}% eq: Partikel 17: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17AR}{1,089}% Partikel 17: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17AR-eq}{\\mathrm{AR}_{17} = a_{17}/b_{17}}% eq: Partikel 17: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Solidity}{0,909}% Partikel 17: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p17Solidity-eq}{S_{17} = \\min\\left(1,\\,\\frac{A_{17}}{A_{H,17}}\\right)}% eq: Partikel 17: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Area}{4,31\\,$\\mu$m$^2$}% Partikel 18: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Area-eq}{A_{18} = n_{18}\\,p_x p_y}% eq: Partikel 18: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Perim}{7,68\\,$\\mu$m}% Partikel 18: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18ECD}{2,34\\,$\\mu$m}% Partikel 18: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18ECD-eq}{d_{18} = 2\\sqrt{A_{18}/\\pi}}% eq: Partikel 18: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Feret}{2,85\\,$\\mu$m}% Partikel 18: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Circ}{0,918}% Partikel 18: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Circ-eq}{C_{18} = \\min\\left(1,\\,\\frac{4\\pi A_{18}}{U_{18}^2}\\right)}% eq: Partikel 18: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18AR}{1,175}% Partikel 18: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18AR-eq}{\\mathrm{AR}_{18} = a_{18}/b_{18}}% eq: Partikel 18: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Solidity}{0,945}% Partikel 18: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p18Solidity-eq}{S_{18} = \\min\\left(1,\\,\\frac{A_{18}}{A_{H,18}}\\right)}% eq: Partikel 18: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Area}{5,50\\,$\\mu$m$^2$}% Partikel 19: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Area-eq}{A_{19} = n_{19}\\,p_x p_y}% eq: Partikel 19: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Perim}{8,74\\,$\\mu$m}% Partikel 19: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19ECD}{2,65\\,$\\mu$m}% Partikel 19: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19ECD-eq}{d_{19} = 2\\sqrt{A_{19}/\\pi}}% eq: Partikel 19: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Feret}{3,25\\,$\\mu$m}% Partikel 19: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Circ}{0,904}% Partikel 19: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Circ-eq}{C_{19} = \\min\\left(1,\\,\\frac{4\\pi A_{19}}{U_{19}^2}\\right)}% eq: Partikel 19: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19AR}{1,355}% Partikel 19: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19AR-eq}{\\mathrm{AR}_{19} = a_{19}/b_{19}}% eq: Partikel 19: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Solidity}{0,936}% Partikel 19: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p19Solidity-eq}{S_{19} = \\min\\left(1,\\,\\frac{A_{19}}{A_{H,19}}\\right)}% eq: Partikel 19: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Area}{2,38\\,$\\mu$m$^2$}% Partikel 20: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Area-eq}{A_{20} = n_{20}\\,p_x p_y}% eq: Partikel 20: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Perim}{5,97\\,$\\mu$m}% Partikel 20: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20ECD}{1,74\\,$\\mu$m}% Partikel 20: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20ECD-eq}{d_{20} = 2\\sqrt{A_{20}/\\pi}}% eq: Partikel 20: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Feret}{2,24\\,$\\mu$m}% Partikel 20: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Circ}{0,836}% Partikel 20: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Circ-eq}{C_{20} = \\min\\left(1,\\,\\frac{4\\pi A_{20}}{U_{20}^2}\\right)}% eq: Partikel 20: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20AR}{1,418}% Partikel 20: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20AR-eq}{\\mathrm{AR}_{20} = a_{20}/b_{20}}% eq: Partikel 20: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Solidity}{0,894}% Partikel 20: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p20Solidity-eq}{S_{20} = \\min\\left(1,\\,\\frac{A_{20}}{A_{H,20}}\\right)}% eq: Partikel 20: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Area}{5,50\\,$\\mu$m$^2$}% Partikel 21: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Area-eq}{A_{21} = n_{21}\\,p_x p_y}% eq: Partikel 21: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Perim}{9,10\\,$\\mu$m}% Partikel 21: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21ECD}{2,65\\,$\\mu$m}% Partikel 21: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21ECD-eq}{d_{21} = 2\\sqrt{A_{21}/\\pi}}% eq: Partikel 21: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Feret}{3,40\\,$\\mu$m}% Partikel 21: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Circ}{0,835}% Partikel 21: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Circ-eq}{C_{21} = \\min\\left(1,\\,\\frac{4\\pi A_{21}}{U_{21}^2}\\right)}% eq: Partikel 21: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21AR}{1,486}% Partikel 21: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21AR-eq}{\\mathrm{AR}_{21} = a_{21}/b_{21}}% eq: Partikel 21: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Solidity}{0,907}% Partikel 21: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p21Solidity-eq}{S_{21} = \\min\\left(1,\\,\\frac{A_{21}}{A_{H,21}}\\right)}% eq: Partikel 21: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Area}{29,0\\,$\\mu$m$^2$}% Partikel 22: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Area-eq}{A_{22} = n_{22}\\,p_x p_y}% eq: Partikel 22: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Perim}{20,3\\,$\\mu$m}% Partikel 22: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22ECD}{6,08\\,$\\mu$m}% Partikel 22: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22ECD-eq}{d_{22} = 2\\sqrt{A_{22}/\\pi}}% eq: Partikel 22: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Feret}{6,60\\,$\\mu$m}% Partikel 22: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Circ}{0,888}% Partikel 22: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Circ-eq}{C_{22} = \\min\\left(1,\\,\\frac{4\\pi A_{22}}{U_{22}^2}\\right)}% eq: Partikel 22: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22AR}{1,097}% Partikel 22: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22AR-eq}{\\mathrm{AR}_{22} = a_{22}/b_{22}}% eq: Partikel 22: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Solidity}{0,950}% Partikel 22: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p22Solidity-eq}{S_{22} = \\min\\left(1,\\,\\frac{A_{22}}{A_{H,22}}\\right)}% eq: Partikel 22: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Area}{5,38\\,$\\mu$m$^2$}% Partikel 23: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Area-eq}{A_{23} = n_{23}\\,p_x p_y}% eq: Partikel 23: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Perim}{9,10\\,$\\mu$m}% Partikel 23: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23ECD}{2,62\\,$\\mu$m}% Partikel 23: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23ECD-eq}{d_{23} = 2\\sqrt{A_{23}/\\pi}}% eq: Partikel 23: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Feret}{3,55\\,$\\mu$m}% Partikel 23: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Circ}{0,816}% Partikel 23: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Circ-eq}{C_{23} = \\min\\left(1,\\,\\frac{4\\pi A_{23}}{U_{23}^2}\\right)}% eq: Partikel 23: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23AR}{1,643}% Partikel 23: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23AR-eq}{\\mathrm{AR}_{23} = a_{23}/b_{23}}% eq: Partikel 23: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Solidity}{0,905}% Partikel 23: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p23Solidity-eq}{S_{23} = \\min\\left(1,\\,\\frac{A_{23}}{A_{H,23}}\\right)}% eq: Partikel 23: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Area}{3,44\\,$\\mu$m$^2$}% Partikel 24: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Area-eq}{A_{24} = n_{24}\\,p_x p_y}% eq: Partikel 24: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Perim}{6,83\\,$\\mu$m}% Partikel 24: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24ECD}{2,09\\,$\\mu$m}% Partikel 24: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24ECD-eq}{d_{24} = 2\\sqrt{A_{24}/\\pi}}% eq: Partikel 24: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Feret}{2,36\\,$\\mu$m}% Partikel 24: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Circ}{0,926}% Partikel 24: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Circ-eq}{C_{24} = \\min\\left(1,\\,\\frac{4\\pi A_{24}}{U_{24}^2}\\right)}% eq: Partikel 24: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24AR}{1,035}% Partikel 24: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24AR-eq}{\\mathrm{AR}_{24} = a_{24}/b_{24}}% eq: Partikel 24: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Solidity}{0,940}% Partikel 24: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p24Solidity-eq}{S_{24} = \\min\\left(1,\\,\\frac{A_{24}}{A_{H,24}}\\right)}% eq: Partikel 24: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Area}{53,4\\,$\\mu$m$^2$}% Partikel 25: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Area-eq}{A_{25} = n_{25}\\,p_x p_y}% eq: Partikel 25: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Perim}{29,8\\,$\\mu$m}% Partikel 25: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25ECD}{8,24\\,$\\mu$m}% Partikel 25: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25ECD-eq}{d_{25} = 2\\sqrt{A_{25}/\\pi}}% eq: Partikel 25: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Feret}{11,0\\,$\\mu$m}% Partikel 25: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Circ}{0,757}% Partikel 25: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Circ-eq}{C_{25} = \\min\\left(1,\\,\\frac{4\\pi A_{25}}{U_{25}^2}\\right)}% eq: Partikel 25: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25AR}{1,726}% Partikel 25: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25AR-eq}{\\mathrm{AR}_{25} = a_{25}/b_{25}}% eq: Partikel 25: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Solidity}{0,927}% Partikel 25: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p25Solidity-eq}{S_{25} = \\min\\left(1,\\,\\frac{A_{25}}{A_{H,25}}\\right)}% eq: Partikel 25: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Area}{20,0\\,$\\mu$m$^2$}% Partikel 26: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Area-eq}{A_{26} = n_{26}\\,p_x p_y}% eq: Partikel 26: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Perim}{17,1\\,$\\mu$m}% Partikel 26: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26ECD}{5,05\\,$\\mu$m}% Partikel 26: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26ECD-eq}{d_{26} = 2\\sqrt{A_{26}/\\pi}}% eq: Partikel 26: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Feret}{6,41\\,$\\mu$m}% Partikel 26: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Circ}{0,856}% Partikel 26: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Circ-eq}{C_{26} = \\min\\left(1,\\,\\frac{4\\pi A_{26}}{U_{26}^2}\\right)}% eq: Partikel 26: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26AR}{1,528}% Partikel 26: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26AR-eq}{\\mathrm{AR}_{26} = a_{26}/b_{26}}% eq: Partikel 26: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Solidity}{0,952}% Partikel 26: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p26Solidity-eq}{S_{26} = \\min\\left(1,\\,\\frac{A_{26}}{A_{H,26}}\\right)}% eq: Partikel 26: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Area}{4,88\\,$\\mu$m$^2$}% Partikel 27: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Area-eq}{A_{27} = n_{27}\\,p_x p_y}% eq: Partikel 27: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Perim}{8,24\\,$\\mu$m}% Partikel 27: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27ECD}{2,49\\,$\\mu$m}% Partikel 27: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27ECD-eq}{d_{27} = 2\\sqrt{A_{27}/\\pi}}% eq: Partikel 27: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Feret}{2,70\\,$\\mu$m}% Partikel 27: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Circ}{0,902}% Partikel 27: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Circ-eq}{C_{27} = \\min\\left(1,\\,\\frac{4\\pi A_{27}}{U_{27}^2}\\right)}% eq: Partikel 27: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27AR}{1,014}% Partikel 27: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27AR-eq}{\\mathrm{AR}_{27} = a_{27}/b_{27}}% eq: Partikel 27: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Solidity}{0,918}% Partikel 27: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p27Solidity-eq}{S_{27} = \\min\\left(1,\\,\\frac{A_{27}}{A_{H,27}}\\right)}% eq: Partikel 27: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Area}{35,9\\,$\\mu$m$^2$}% Partikel 28: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Area-eq}{A_{28} = n_{28}\\,p_x p_y}% eq: Partikel 28: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Perim}{22,3\\,$\\mu$m}% Partikel 28: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28ECD}{6,76\\,$\\mu$m}% Partikel 28: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28ECD-eq}{d_{28} = 2\\sqrt{A_{28}/\\pi}}% eq: Partikel 28: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Feret}{7,15\\,$\\mu$m}% Partikel 28: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Circ}{0,907}% Partikel 28: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Circ-eq}{C_{28} = \\min\\left(1,\\,\\frac{4\\pi A_{28}}{U_{28}^2}\\right)}% eq: Partikel 28: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28AR}{1,043}% Partikel 28: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28AR-eq}{\\mathrm{AR}_{28} = a_{28}/b_{28}}% eq: Partikel 28: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Solidity}{0,958}% Partikel 28: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p28Solidity-eq}{S_{28} = \\min\\left(1,\\,\\frac{A_{28}}{A_{H,28}}\\right)}% eq: Partikel 28: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Area}{40,9\\,$\\mu$m$^2$}% Partikel 29: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Area-eq}{A_{29} = n_{29}\\,p_x p_y}% eq: Partikel 29: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Perim}{32,3\\,$\\mu$m}% Partikel 29: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29ECD}{7,21\\,$\\mu$m}% Partikel 29: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29ECD-eq}{d_{29} = 2\\sqrt{A_{29}/\\pi}}% eq: Partikel 29: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Feret}{11,0\\,$\\mu$m}% Partikel 29: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Circ}{0,492}% Partikel 29: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Circ-eq}{C_{29} = \\min\\left(1,\\,\\frac{4\\pi A_{29}}{U_{29}^2}\\right)}% eq: Partikel 29: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29AR}{2,343}% Partikel 29: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29AR-eq}{\\mathrm{AR}_{29} = a_{29}/b_{29}}% eq: Partikel 29: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Solidity}{0,803}% Partikel 29: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p29Solidity-eq}{S_{29} = \\min\\left(1,\\,\\frac{A_{29}}{A_{H,29}}\\right)}% eq: Partikel 29: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Area}{30,9\\,$\\mu$m$^2$}% Partikel 30: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Area-eq}{A_{30} = n_{30}\\,p_x p_y}% eq: Partikel 30: Fläche",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Perim}{21,3\\,$\\mu$m}% Partikel 30: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30ECD}{6,28\\,$\\mu$m}% Partikel 30: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30ECD-eq}{d_{30} = 2\\sqrt{A_{30}/\\pi}}% eq: Partikel 30: Äquivalentdurchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Feret}{7,67\\,$\\mu$m}% Partikel 30: Feret-Durchmesser",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Circ}{0,861}% Partikel 30: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Circ-eq}{C_{30} = \\min\\left(1,\\,\\frac{4\\pi A_{30}}{U_{30}^2}\\right)}% eq: Partikel 30: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30AR}{1,398}% Partikel 30: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30AR-eq}{\\mathrm{AR}_{30} = a_{30}/b_{30}}% eq: Partikel 30: Seitenverhältnis",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Solidity}{0,951}% Partikel 30: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{p30Solidity-eq}{S_{30} = \\min\\left(1,\\,\\frac{A_{30}}{A_{H,30}}\\right)}% eq: Partikel 30: Solidität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1SD}{429,5}% Feld A: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1SD-eq}{s_I = \\sqrt{\\frac{1}{n-1}\\sum_j (I_j - \\bar{I})^2}}% eq: Feld A: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Median}{202,0}% Feld A: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Median-eq}{\\tilde{I} = \\mathrm{median}_j\\,I_j}% eq: Feld A: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Mode}{204,0}% Feld A: Modus",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Min}{132,0}% Feld A: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Min-eq}{I_{\\min} = \\min_j I_j}% eq: Feld A: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Max}{3070,0}% Feld A: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Max-eq}{I_{\\max} = \\max_j I_j}% eq: Feld A: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Range}{2938,0}% Feld A: Spannweite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Range-eq}{R_I = I_{\\max} - I_{\\min}}% eq: Feld A: Spannweite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Range-eqn}{R_I = 3070{,}0 - 132{,}0 = 2938{,}0}% eqn: Feld A: Spannweite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Pixels}{30000}% Feld A: Pixel",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Perim}{175\\,$\\mu$m}% Feld A: Umfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Circ}{0,769}% Feld A: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1Circ-eq}{C = \\min\\left(1,\\,\\frac{4\\pi A}{U^2}\\right)}% eq: Feld A: Zirkularität",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1IntDen}{545498,1}% Feld A: Integrierte Dichte",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi1IntDen-eq}{\\mathrm{IntDen} = A\\,\\bar{I}}% eq: Feld A: Integrierte Dichte",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2SD}{803,5}% L1: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2SD-eq}{s_I = \\sqrt{\\frac{1}{n-1}\\sum_j (I_j - \\bar{I})^2}}% eq: L1: Standardabweichung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Median}{226,2}% L1: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Median-eq}{\\tilde{I} = \\mathrm{median}_j\\,I_j}% eq: L1: Median",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Mode}{225,4}% L1: Modus",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Min}{170,7}% L1: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Min-eq}{I_{\\min} = \\min_j I_j}% eq: L1: Minimum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Max}{3281,1}% L1: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Max-eq}{I_{\\max} = \\max_j I_j}% eq: L1: Maximum",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Range}{3110,3}% L1: Spannweite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Range-eq}{R_I = I_{\\max} - I_{\\min}}% eq: L1: Spannweite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Range-eqn}{R_I = 3281{,}1 - 170{,}7 = 3110{,}3}% eqn: L1: Spannweite",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Angle}{$-$2,3\\,\\textdegree{}}% L1: Winkel",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Angle-eq}{\\alpha = \\operatorname{atan2}(-\\Delta y,\\,\\Delta x)}% eq: L1: Winkel",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Points}{501}% L1: Punkte des Profils",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Start}{211,0}% L1: Grauwert am Anfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2End}{214,5}% L1: Grauwert am Ende",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Delta}{3,5}% L1: Differenz Ende - Anfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Delta-eq}{\\Delta I = I_N - I_1}% eq: L1: Differenz Ende - Anfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Delta-eqn}{\\Delta I = 214{,}5 - 211{,}0 = 3{,}5}% eqn: L1: Differenz Ende - Anfang",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2DeltaPct}{1,7\\,\\%}% L1: Änderung Anfang bis Ende",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2DeltaPct-eq}{\\delta I = 100\\,\\% \\cdot \\frac{I_N - I_1}{I_1}}% eq: L1: Änderung Anfang bis Ende",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2DeltaPct-eqn}{\\delta I = 100\\,\\% \\cdot \\frac{214{,}5 - 211{,}0}{211{,}0} = 1{,}7\\,\\%}% eqn: L1: Änderung Anfang bis Ende",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2MeanStep}{0,007}% L1: Mittlere Differenz je Schritt",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2MeanStep-eq}{\\overline{\\Delta I} = \\frac{1}{N-1}\\sum_{j=1}^{N-1}(I_{j+1} - I_j) = \\frac{I_N - I_1}{N-1}}% eq: L1: Mittlere Differenz je Schritt",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2MeanStep-eqn}{\\overline{\\Delta I} = \\frac{3{,}5}{500} = 0{,}007}% eqn: L1: Mittlere Differenz je Schritt",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2MeanStepPct}{0,726\\,\\%}% L1: Mittlere prozentuale Änderung je Schritt",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2MeanStepPct-eq}{\\overline{\\delta I} = \\frac{100\\,\\%}{N-1}\\sum_{j=1}^{N-1}\\frac{I_{j+1} - I_j}{I_j}}% eq: L1: Mittlere prozentuale Änderung je Schritt",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Slope}{0,0280\\,1/$\\mu$m}% L1: Mittlere Steigung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Slope-eq}{m_I = \\frac{I_N - I_1}{L}}% eq: L1: Mittlere Steigung",
+    "\\labset{bildanalyse-beispiel-partikel-tif}{roi2Slope-eqn}{m_I = \\frac{3{,}5}{125{,}100} = 0{,}0280}% eqn: L1: Mittlere Steigung"
    ],
    "type": "tex"
   }
@@ -393,8 +949,34 @@
    "parts": [
     {
      "cites": [],
+     "group": "Überlagerungen",
      "id": "auswahl",
      "label": "Auswahlen",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "umrisse",
+     "label": "Partikelkonturen",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "nummern",
+     "label": "Partikelnummern",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "massstab",
+     "label": "Massstabsbalken",
      "steps": []
     }
    ],
@@ -415,6 +997,38 @@
      "wasserscheide"
     ]
    },
+   "parts": [
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "auswahl",
+     "label": "Auswahlen",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "umrisse",
+     "label": "Partikelkonturen",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "nummern",
+     "label": "Partikelnummern",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Überlagerungen",
+     "id": "massstab",
+     "label": "Massstabsbalken",
+     "steps": []
+    }
+   ],
    "preview": "fig/partikel.png",
    "width": "0.8"
   },
@@ -431,10 +1045,41 @@
    "parts": [
     {
      "cites": [],
+     "group": "Daten",
+     "id": "verteilung",
+     "label": "Histogramm",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
      "id": "schwelle",
      "label": "Schwellenbereich",
      "steps": [
       "schwelle"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.schwelle",
+     "label": "Schwelle",
+     "off": true,
+     "parent": "schwelle",
+     "shown": false,
+     "steps": [
+      "schwelle"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.anteil",
+     "label": "Flächenanteil",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "partikel"
      ]
     }
    ],
@@ -454,6 +1099,77 @@
      "quantile"
     ]
    },
+   "parts": [
+    {
+     "cites": [],
+     "group": "Daten",
+     "id": "balken",
+     "label": "Balken",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "d50",
+     "label": "D50",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "quantile",
+     "label": "D10 und D90",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "mittel",
+     "label": "Mittelwert",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "streuung",
+     "label": "Standardabweichung als Band",
+     "off": true,
+     "parent": "mittel",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Daten",
+     "id": "summe",
+     "label": "Summenkurve",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.n",
+     "label": "Anzahl Partikel",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.anteil",
+     "label": "Flächenanteil",
+     "off": true,
+     "shown": false,
+     "steps": []
+    }
+   ],
    "preview": "fig/groessen.png",
    "width": "0.75"
   },
@@ -469,6 +1185,72 @@
      "partikel"
     ]
    },
+   "parts": [
+    {
+     "cites": [],
+     "group": "Daten",
+     "id": "punkte",
+     "label": "Messpunkte",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "mittel.y",
+     "label": "Mittelwert des Formkennwerts",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "streuung.y",
+     "label": "Standardabweichung als Band",
+     "off": true,
+     "parent": "mittel.y",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "mittel.x",
+     "label": "Mittlerer Äquivalentdurchmesser",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "d50",
+     "label": "D50 (Q0)",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "quantile"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.n",
+     "label": "Anzahl Partikel",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.anteil",
+     "label": "Flächenanteil",
+     "off": true,
+     "shown": false,
+     "steps": []
+    }
+   ],
    "preview": "fig/form.png",
    "width": "0.75"
   },
@@ -482,6 +1264,72 @@
    "needs": {
     "steps": []
    },
+   "parts": [
+    {
+     "cites": [],
+     "group": "Daten",
+     "id": "kurve",
+     "label": "Profil",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "mittel",
+     "label": "Mittelwert",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "streuung",
+     "label": "Standardabweichung als Band",
+     "off": true,
+     "parent": "mittel",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "median",
+     "label": "Median",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "minmax",
+     "label": "Minimum und Maximum",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennwerte",
+     "id": "schwelle",
+     "label": "Schwellenbereich",
+     "off": true,
+     "shown": false,
+     "steps": [
+      "schwelle"
+     ]
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.laenge",
+     "label": "Länge der Linie",
+     "off": true,
+     "shown": false,
+     "steps": []
+    }
+   ],
    "preview": "fig/profil1.png",
    "width": "0.75"
   },
@@ -806,6 +1654,1186 @@
     [
      "roi2Length",
      ""
+    ],
+    [
+     "imgWpx",
+     "768 px"
+    ],
+    [
+     "imgHpx",
+     "576 px"
+    ],
+    [
+     "thrLo",
+     "1306.8"
+    ],
+    [
+     "thrHi",
+     "5457.0"
+    ],
+    [
+     "thrValue",
+     "1306.8"
+    ],
+    [
+     "regionArea",
+     "27648 µm²"
+    ],
+    [
+     "fgArea",
+     "1245 µm²"
+    ],
+    [
+     "totalArea",
+     "1133 µm²"
+    ],
+    [
+     "density",
+     "0.00212 1/µm²"
+    ],
+    [
+     "sdArea",
+     "15.0 µm²"
+    ],
+    [
+     "medianArea",
+     "19.9 µm²"
+    ],
+    [
+     "minArea",
+     "2.4 µm²"
+    ],
+    [
+     "maxArea",
+     "62.2 µm²"
+    ],
+    [
+     "cvArea",
+     "71.3 %"
+    ],
+    [
+     "meanPerim",
+     "16.7 µm"
+    ],
+    [
+     "sdPerim",
+     "7.5 µm"
+    ],
+    [
+     "medianPerim",
+     "17.1 µm"
+    ],
+    [
+     "minPerim",
+     "6.0 µm"
+    ],
+    [
+     "maxPerim",
+     "37.4 µm"
+    ],
+    [
+     "cvPerim",
+     "44.7 %"
+    ],
+    [
+     "medianECD",
+     "5.04 µm"
+    ],
+    [
+     "minECD",
+     "1.74 µm"
+    ],
+    [
+     "maxECD",
+     "8.90 µm"
+    ],
+    [
+     "cvECD",
+     "39.7 %"
+    ],
+    [
+     "sdFeret",
+     "2.67 µm"
+    ],
+    [
+     "medianFeret",
+     "6.16 µm"
+    ],
+    [
+     "minFeret",
+     "2.24 µm"
+    ],
+    [
+     "maxFeret",
+     "13.76 µm"
+    ],
+    [
+     "cvFeret",
+     "45.1 %"
+    ],
+    [
+     "meanMinFeret",
+     "4.26 µm"
+    ],
+    [
+     "sdMinFeret",
+     "1.57 µm"
+    ],
+    [
+     "medianMinFeret",
+     "4.25 µm"
+    ],
+    [
+     "minMinFeret",
+     "1.50 µm"
+    ],
+    [
+     "maxMinFeret",
+     "6.89 µm"
+    ],
+    [
+     "cvMinFeret",
+     "37.0 %"
+    ],
+    [
+     "sdCirc",
+     "0.090"
+    ],
+    [
+     "medianCirc",
+     "0.876"
+    ],
+    [
+     "minCirc",
+     "0.492"
+    ],
+    [
+     "maxCirc",
+     "0.954"
+    ],
+    [
+     "cvCirc",
+     "10.6 %"
+    ],
+    [
+     "meanAR",
+     "1.382"
+    ],
+    [
+     "sdAR",
+     "0.336"
+    ],
+    [
+     "medianAR",
+     "1.317"
+    ],
+    [
+     "minAR",
+     "1.000"
+    ],
+    [
+     "maxAR",
+     "2.549"
+    ],
+    [
+     "cvAR",
+     "24.3 %"
+    ],
+    [
+     "meanSolidity",
+     "0.930"
+    ],
+    [
+     "sdSolidity",
+     "0.030"
+    ],
+    [
+     "medianSolidity",
+     "0.939"
+    ],
+    [
+     "minSolidity",
+     "0.803"
+    ],
+    [
+     "maxSolidity",
+     "0.959"
+    ],
+    [
+     "cvSolidity",
+     "3.3 %"
+    ],
+    [
+     "meanGrey",
+     "2268.4"
+    ],
+    [
+     "sdGrey",
+     "293.5"
+    ],
+    [
+     "medianGrey",
+     "2216.8"
+    ],
+    [
+     "minGrey",
+     "1792.9"
+    ],
+    [
+     "maxGrey",
+     "2874.6"
+    ],
+    [
+     "cvGrey",
+     "12.9 %"
+    ],
+    [
+     "spanD",
+     "0.951"
+    ],
+    [
+     "spanDv",
+     "0.592"
+    ],
+    [
+     "p1Area",
+     "19.8 µm²"
+    ],
+    [
+     "p1Perim",
+     "17.3 µm"
+    ],
+    [
+     "p1ECD",
+     "5.02 µm"
+    ],
+    [
+     "p1Feret",
+     "6.32 µm"
+    ],
+    [
+     "p1Circ",
+     "0.834"
+    ],
+    [
+     "p1AR",
+     "1.492"
+    ],
+    [
+     "p1Solidity",
+     "0.939"
+    ],
+    [
+     "p2Area",
+     "6.69 µm²"
+    ],
+    [
+     "p2Perim",
+     "9.80 µm"
+    ],
+    [
+     "p2ECD",
+     "2.92 µm"
+    ],
+    [
+     "p2Feret",
+     "3.69 µm"
+    ],
+    [
+     "p2Circ",
+     "0.874"
+    ],
+    [
+     "p2AR",
+     "1.457"
+    ],
+    [
+     "p2Solidity",
+     "0.926"
+    ],
+    [
+     "p3Area",
+     "32.7 µm²"
+    ],
+    [
+     "p3Perim",
+     "21.4 µm"
+    ],
+    [
+     "p3ECD",
+     "6.45 µm"
+    ],
+    [
+     "p3Feret",
+     "6.80 µm"
+    ],
+    [
+     "p3Circ",
+     "0.897"
+    ],
+    [
+     "p3AR",
+     "1.027"
+    ],
+    [
+     "p3Solidity",
+     "0.958"
+    ],
+    [
+     "p4Area",
+     "10.1 µm²"
+    ],
+    [
+     "p4Perim",
+     "12.6 µm"
+    ],
+    [
+     "p4ECD",
+     "3.58 µm"
+    ],
+    [
+     "p4Feret",
+     "4.93 µm"
+    ],
+    [
+     "p4Circ",
+     "0.800"
+    ],
+    [
+     "p4AR",
+     "1.749"
+    ],
+    [
+     "p4Solidity",
+     "0.920"
+    ],
+    [
+     "p5Area",
+     "31.5 µm²"
+    ],
+    [
+     "p5Perim",
+     "21.5 µm"
+    ],
+    [
+     "p5ECD",
+     "6.33 µm"
+    ],
+    [
+     "p5Feret",
+     "7.91 µm"
+    ],
+    [
+     "p5Circ",
+     "0.860"
+    ],
+    [
+     "p5AR",
+     "1.458"
+    ],
+    [
+     "p5Solidity",
+     "0.957"
+    ],
+    [
+     "p6Area",
+     "30.3 µm²"
+    ],
+    [
+     "p6Perim",
+     "21.3 µm"
+    ],
+    [
+     "p6ECD",
+     "6.21 µm"
+    ],
+    [
+     "p6Feret",
+     "7.98 µm"
+    ],
+    [
+     "p6Circ",
+     "0.843"
+    ],
+    [
+     "p6AR",
+     "1.529"
+    ],
+    [
+     "p6Solidity",
+     "0.953"
+    ],
+    [
+     "p7Area",
+     "20.2 µm²"
+    ],
+    [
+     "p7Perim",
+     "17.1 µm"
+    ],
+    [
+     "p7ECD",
+     "5.08 µm"
+    ],
+    [
+     "p7Feret",
+     "6.01 µm"
+    ],
+    [
+     "p7Circ",
+     "0.867"
+    ],
+    [
+     "p7AR",
+     "1.302"
+    ],
+    [
+     "p7Solidity",
+     "0.946"
+    ],
+    [
+     "p8Area",
+     "4.31 µm²"
+    ],
+    [
+     "p8Perim",
+     "7.54 µm"
+    ],
+    [
+     "p8ECD",
+     "2.34 µm"
+    ],
+    [
+     "p8Feret",
+     "2.57 µm"
+    ],
+    [
+     "p8Circ",
+     "0.954"
+    ],
+    [
+     "p8AR",
+     "1.000"
+    ],
+    [
+     "p8Solidity",
+     "0.945"
+    ],
+    [
+     "p9Area",
+     "28.2 µm²"
+    ],
+    [
+     "p9Perim",
+     "20.2 µm"
+    ],
+    [
+     "p9ECD",
+     "5.99 µm"
+    ],
+    [
+     "p9Feret",
+     "7.16 µm"
+    ],
+    [
+     "p9Circ",
+     "0.869"
+    ],
+    [
+     "p9AR",
+     "1.376"
+    ],
+    [
+     "p9Solidity",
+     "0.954"
+    ],
+    [
+     "p10Area",
+     "6.81 µm²"
+    ],
+    [
+     "p10Perim",
+     "9.80 µm"
+    ],
+    [
+     "p10ECD",
+     "2.95 µm"
+    ],
+    [
+     "p10Feret",
+     "3.26 µm"
+    ],
+    [
+     "p10Circ",
+     "0.891"
+    ],
+    [
+     "p10AR",
+     "1.047"
+    ],
+    [
+     "p10Solidity",
+     "0.916"
+    ],
+    [
+     "p11Area",
+     "39.6 µm²"
+    ],
+    [
+     "p11Perim",
+     "23.7 µm"
+    ],
+    [
+     "p11ECD",
+     "7.10 µm"
+    ],
+    [
+     "p11Feret",
+     "8.11 µm"
+    ],
+    [
+     "p11Circ",
+     "0.889"
+    ],
+    [
+     "p11AR",
+     "1.224"
+    ],
+    [
+     "p11Solidity",
+     "0.959"
+    ],
+    [
+     "p12Area",
+     "32.6 µm²"
+    ],
+    [
+     "p12Perim",
+     "21.6 µm"
+    ],
+    [
+     "p12ECD",
+     "6.45 µm"
+    ],
+    [
+     "p12Feret",
+     "7.56 µm"
+    ],
+    [
+     "p12Circ",
+     "0.878"
+    ],
+    [
+     "p12AR",
+     "1.292"
+    ],
+    [
+     "p12Solidity",
+     "0.955"
+    ],
+    [
+     "p13Area",
+     "44.7 µm²"
+    ],
+    [
+     "p13Perim",
+     "27.0 µm"
+    ],
+    [
+     "p13ECD",
+     "7.54 µm"
+    ],
+    [
+     "p13Feret",
+     "9.65 µm"
+    ],
+    [
+     "p13Circ",
+     "0.769"
+    ],
+    [
+     "p13AR",
+     "1.663"
+    ],
+    [
+     "p13Solidity",
+     "0.927"
+    ],
+    [
+     "p14Area",
+     "10.0 µm²"
+    ],
+    [
+     "p14Perim",
+     "11.9 µm"
+    ],
+    [
+     "p14ECD",
+     "3.57 µm"
+    ],
+    [
+     "p14Feret",
+     "4.27 µm"
+    ],
+    [
+     "p14Circ",
+     "0.880"
+    ],
+    [
+     "p14AR",
+     "1.323"
+    ],
+    [
+     "p14Solidity",
+     "0.944"
+    ],
+    [
+     "p15Area",
+     "14.8 µm²"
+    ],
+    [
+     "p15Perim",
+     "14.6 µm"
+    ],
+    [
+     "p15ECD",
+     "4.34 µm"
+    ],
+    [
+     "p15Feret",
+     "4.93 µm"
+    ],
+    [
+     "p15Circ",
+     "0.877"
+    ],
+    [
+     "p15AR",
+     "1.172"
+    ],
+    [
+     "p15Solidity",
+     "0.939"
+    ],
+    [
+     "p16Area",
+     "36.3 µm²"
+    ],
+    [
+     "p16Perim",
+     "22.8 µm"
+    ],
+    [
+     "p16ECD",
+     "6.80 µm"
+    ],
+    [
+     "p16Feret",
+     "7.95 µm"
+    ],
+    [
+     "p16Circ",
+     "0.877"
+    ],
+    [
+     "p16AR",
+     "1.316"
+    ],
+    [
+     "p16Solidity",
+     "0.956"
+    ],
+    [
+     "p17Area",
+     "3.44 µm²"
+    ],
+    [
+     "p17Perim",
+     "6.89 µm"
+    ],
+    [
+     "p17ECD",
+     "2.09 µm"
+    ],
+    [
+     "p17Feret",
+     "2.37 µm"
+    ],
+    [
+     "p17Circ",
+     "0.910"
+    ],
+    [
+     "p17AR",
+     "1.089"
+    ],
+    [
+     "p17Solidity",
+     "0.909"
+    ],
+    [
+     "p18Area",
+     "4.31 µm²"
+    ],
+    [
+     "p18Perim",
+     "7.68 µm"
+    ],
+    [
+     "p18ECD",
+     "2.34 µm"
+    ],
+    [
+     "p18Feret",
+     "2.85 µm"
+    ],
+    [
+     "p18Circ",
+     "0.918"
+    ],
+    [
+     "p18AR",
+     "1.175"
+    ],
+    [
+     "p18Solidity",
+     "0.945"
+    ],
+    [
+     "p19Area",
+     "5.50 µm²"
+    ],
+    [
+     "p19Perim",
+     "8.74 µm"
+    ],
+    [
+     "p19ECD",
+     "2.65 µm"
+    ],
+    [
+     "p19Feret",
+     "3.25 µm"
+    ],
+    [
+     "p19Circ",
+     "0.904"
+    ],
+    [
+     "p19AR",
+     "1.355"
+    ],
+    [
+     "p19Solidity",
+     "0.936"
+    ],
+    [
+     "p20Area",
+     "2.38 µm²"
+    ],
+    [
+     "p20Perim",
+     "5.97 µm"
+    ],
+    [
+     "p20ECD",
+     "1.74 µm"
+    ],
+    [
+     "p20Feret",
+     "2.24 µm"
+    ],
+    [
+     "p20Circ",
+     "0.836"
+    ],
+    [
+     "p20AR",
+     "1.418"
+    ],
+    [
+     "p20Solidity",
+     "0.894"
+    ],
+    [
+     "p21Area",
+     "5.50 µm²"
+    ],
+    [
+     "p21Perim",
+     "9.10 µm"
+    ],
+    [
+     "p21ECD",
+     "2.65 µm"
+    ],
+    [
+     "p21Feret",
+     "3.40 µm"
+    ],
+    [
+     "p21Circ",
+     "0.835"
+    ],
+    [
+     "p21AR",
+     "1.486"
+    ],
+    [
+     "p21Solidity",
+     "0.907"
+    ],
+    [
+     "p22Area",
+     "29.0 µm²"
+    ],
+    [
+     "p22Perim",
+     "20.3 µm"
+    ],
+    [
+     "p22ECD",
+     "6.08 µm"
+    ],
+    [
+     "p22Feret",
+     "6.60 µm"
+    ],
+    [
+     "p22Circ",
+     "0.888"
+    ],
+    [
+     "p22AR",
+     "1.097"
+    ],
+    [
+     "p22Solidity",
+     "0.950"
+    ],
+    [
+     "p23Area",
+     "5.38 µm²"
+    ],
+    [
+     "p23Perim",
+     "9.10 µm"
+    ],
+    [
+     "p23ECD",
+     "2.62 µm"
+    ],
+    [
+     "p23Feret",
+     "3.55 µm"
+    ],
+    [
+     "p23Circ",
+     "0.816"
+    ],
+    [
+     "p23AR",
+     "1.643"
+    ],
+    [
+     "p23Solidity",
+     "0.905"
+    ],
+    [
+     "p24Area",
+     "3.44 µm²"
+    ],
+    [
+     "p24Perim",
+     "6.83 µm"
+    ],
+    [
+     "p24ECD",
+     "2.09 µm"
+    ],
+    [
+     "p24Feret",
+     "2.36 µm"
+    ],
+    [
+     "p24Circ",
+     "0.926"
+    ],
+    [
+     "p24AR",
+     "1.035"
+    ],
+    [
+     "p24Solidity",
+     "0.940"
+    ],
+    [
+     "p25Area",
+     "53.4 µm²"
+    ],
+    [
+     "p25Perim",
+     "29.8 µm"
+    ],
+    [
+     "p25ECD",
+     "8.24 µm"
+    ],
+    [
+     "p25Feret",
+     "11.0 µm"
+    ],
+    [
+     "p25Circ",
+     "0.757"
+    ],
+    [
+     "p25AR",
+     "1.726"
+    ],
+    [
+     "p25Solidity",
+     "0.927"
+    ],
+    [
+     "p26Area",
+     "20.0 µm²"
+    ],
+    [
+     "p26Perim",
+     "17.1 µm"
+    ],
+    [
+     "p26ECD",
+     "5.05 µm"
+    ],
+    [
+     "p26Feret",
+     "6.41 µm"
+    ],
+    [
+     "p26Circ",
+     "0.856"
+    ],
+    [
+     "p26AR",
+     "1.528"
+    ],
+    [
+     "p26Solidity",
+     "0.952"
+    ],
+    [
+     "p27Area",
+     "4.88 µm²"
+    ],
+    [
+     "p27Perim",
+     "8.24 µm"
+    ],
+    [
+     "p27ECD",
+     "2.49 µm"
+    ],
+    [
+     "p27Feret",
+     "2.70 µm"
+    ],
+    [
+     "p27Circ",
+     "0.902"
+    ],
+    [
+     "p27AR",
+     "1.014"
+    ],
+    [
+     "p27Solidity",
+     "0.918"
+    ],
+    [
+     "p28Area",
+     "35.9 µm²"
+    ],
+    [
+     "p28Perim",
+     "22.3 µm"
+    ],
+    [
+     "p28ECD",
+     "6.76 µm"
+    ],
+    [
+     "p28Feret",
+     "7.15 µm"
+    ],
+    [
+     "p28Circ",
+     "0.907"
+    ],
+    [
+     "p28AR",
+     "1.043"
+    ],
+    [
+     "p28Solidity",
+     "0.958"
+    ],
+    [
+     "p29Area",
+     "40.9 µm²"
+    ],
+    [
+     "p29Perim",
+     "32.3 µm"
+    ],
+    [
+     "p29ECD",
+     "7.21 µm"
+    ],
+    [
+     "p29Feret",
+     "11.0 µm"
+    ],
+    [
+     "p29Circ",
+     "0.492"
+    ],
+    [
+     "p29AR",
+     "2.343"
+    ],
+    [
+     "p29Solidity",
+     "0.803"
+    ],
+    [
+     "p30Area",
+     "30.9 µm²"
+    ],
+    [
+     "p30Perim",
+     "21.3 µm"
+    ],
+    [
+     "p30ECD",
+     "6.28 µm"
+    ],
+    [
+     "p30Feret",
+     "7.67 µm"
+    ],
+    [
+     "p30Circ",
+     "0.861"
+    ],
+    [
+     "p30AR",
+     "1.398"
+    ],
+    [
+     "p30Solidity",
+     "0.951"
+    ],
+    [
+     "roi1SD",
+     "429.5"
+    ],
+    [
+     "roi1Median",
+     "202.0"
+    ],
+    [
+     "roi1Mode",
+     "204.0"
+    ],
+    [
+     "roi1Min",
+     "132.0"
+    ],
+    [
+     "roi1Max",
+     "3070.0"
+    ],
+    [
+     "roi1Range",
+     "2938.0"
+    ],
+    [
+     "roi1Pixels",
+     "30000"
+    ],
+    [
+     "roi1Perim",
+     "175 µm"
+    ],
+    [
+     "roi1Circ",
+     "0.769"
+    ],
+    [
+     "roi1IntDen",
+     "545498.1"
+    ],
+    [
+     "roi2SD",
+     "803.5"
+    ],
+    [
+     "roi2Median",
+     "226.2"
+    ],
+    [
+     "roi2Mode",
+     "225.4"
+    ],
+    [
+     "roi2Min",
+     "170.7"
+    ],
+    [
+     "roi2Max",
+     "3281.1"
+    ],
+    [
+     "roi2Range",
+     "3110.3"
+    ],
+    [
+     "roi2Angle",
+     "-2.3 °"
+    ],
+    [
+     "roi2Points",
+     "501"
+    ],
+    [
+     "roi2Start",
+     "211.0"
+    ],
+    [
+     "roi2End",
+     "214.5"
+    ],
+    [
+     "roi2Delta",
+     "3.5"
+    ],
+    [
+     "roi2DeltaPct",
+     "1.7 %"
+    ],
+    [
+     "roi2MeanStep",
+     "0.007"
+    ],
+    [
+     "roi2MeanStepPct",
+     "0.726 %"
+    ],
+    [
+     "roi2Slope",
+     "0.0280 1/µm"
     ]
    ]
   }

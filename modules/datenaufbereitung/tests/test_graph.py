@@ -144,6 +144,34 @@ class GraphRoute(DatasetServerTest):
         self.assertIn("error", bad["plot"])
         self.assertIn("page", bad)
 
+    def test_bundle_preview_draws_only_the_styled_figure(self):
+        """What Lab.figureView asks for: `vorschau` as PNG with its style, no PDF and no other figure; and the graph counts as
+        that figure only with the figure's columns and before any step."""
+        iid, steps = self.sheet()
+        st, p = self.post("/api/ds/publish", {"id": iid, "sheet": 0, "steps": steps, "title": "Zugprobe"})
+        sid = p["share"]
+        body = {"share": sid, "lang": "de", "preview": {"item": "vorschau", "svg": False}}
+        st, plain = self.post("/api/bundle", body)
+        self.assertEqual(st, 200, plain)
+        st, styled = self.post("/api/bundle", {**body, "styles": {"vorschau": {"parts": {"mittel": {"hidden": False}}}}})
+        self.assertEqual(st, 200, styled)
+        for b in (plain, styled):
+            self.assertEqual([k for k in b["files"] if k.startswith("fig/")], ["fig/vorschau.png"])
+            self.assertTrue(base64.b64decode(b["files"]["fig/vorschau.png"]).startswith(b"\x89PNG"))
+        self.assertNotEqual(styled["files"]["fig/vorschau.png"], plain["files"]["fig/vorschau.png"])
+        it = next(i for i in styled["items"] if i.get("id") == "vorschau")
+        self.assertIn("Mittelwert", it["caption"])
+        ds, _ = D.load(S.STATE.envs, sid, None)
+        xc, ys = B.plot_columns(ds)
+        same = {"x": xc["key"], "y": ys[0]["key"]}
+        st, g = self.post("/api/ds/preview", {"share": sid, "ops": [], "plot": same})
+        self.assertEqual(g["plot"]["report"], {"figure": "vorschau", "version": p["version"]})
+        st, g = self.post("/api/ds/preview", {"share": sid, "ops": [], "plot": {"x": "", "y": same["y"]}})
+        self.assertNotIn("report", g["plot"])                                          # row number on x: not the figure
+        ops = [{"op": "exclude", "rows": [1], "reason": "Grafik"}]
+        st, g = self.post("/api/ds/preview", {"share": sid, "ops": ops, "plot": same})
+        self.assertNotIn("report", g["plot"])                                          # an unsaved result: no report figure
+
 
 class ThinSwitchReachesTheBundle(DatasetServerTest):
     """The report dialog's box "thin long tables": page -> shared send dialog (name=inc, value=data_thin, checked) ->

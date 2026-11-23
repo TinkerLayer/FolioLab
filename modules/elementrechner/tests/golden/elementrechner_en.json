@@ -365,25 +365,207 @@
     "% Use as \\labval{reaction-equation}{<key>}.",
     "\\labset{reaction-equation}{equation}{$\\mathrm{Zn} + \\mathrm{CuSO_{4}} \\longrightarrow \\mathrm{ZnSO_{4}} + \\mathrm{Cu}$}% Balanced equation",
     "\\labset{reaction-equation}{extent}{$0.09942\\,\\mathrm{mol}$}% Extent $\\xi$",
+    "\\labset{reaction-equation}{extent-eq}{\\xi = \\min_i \\frac{n_i}{\\nu_i}}% eq: Extent $\\xi$",
+    "\\labset{reaction-equation}{extent-eqn}{\\xi = \\frac{0.09942}{1.000} = 0.09942}% eqn: Extent $\\xi$",
     "\\labset{reaction-equation}{limiting}{$\\mathrm{Zn}$}% Limiting reagent",
     "\\labset{reaction-equation}{masse-znso4}{$16.05\\,\\mathrm{g}$}% Theoretical mass $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{masse-znso4-eq}{m_{\\mathrm{th}} = n_{\\mathrm{th}}\\,M}% eq: Theoretical mass $\\mathrm{ZnSO_{4}}$",
     "\\labset{reaction-equation}{stoffmenge-znso4}{$0.09942\\,\\mathrm{mol}$}% Theoretical amount $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{stoffmenge-znso4-eq}{n_{\\mathrm{th}} = \\nu\\,\\xi}% eq: Theoretical amount $\\mathrm{ZnSO_{4}}$",
     "\\labset{reaction-equation}{masse-cu}{$6.318\\,\\mathrm{g}$}% Theoretical mass $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{masse-cu-eq}{m_{\\mathrm{th}} = n_{\\mathrm{th}}\\,M}% eq: Theoretical mass $\\mathrm{Cu}$",
     "\\labset{reaction-equation}{stoffmenge-cu}{$0.09942\\,\\mathrm{mol}$}% Theoretical amount $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{stoffmenge-cu-eq}{n_{\\mathrm{th}} = \\nu\\,\\xi}% eq: Theoretical amount $\\mathrm{Cu}$",
     "\\labset{reaction-equation}{ae-znso4}{$71.8$\\,\\%}% Atom economy $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{ae-znso4-eq}{\\mathrm{AE} = \\frac{\\nu_{\\mathrm{P}} M_{\\mathrm{P}}}{\\sum_{\\mathrm{E}} \\nu_{\\mathrm{E}} M_{\\mathrm{E}}} \\cdot 100\\,\\%}% eq: Atom economy $\\mathrm{ZnSO_{4}}$",
     "\\labset{reaction-equation}{ae-cu}{$28.2$\\,\\%}% Atom economy $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{ae-cu-eq}{\\mathrm{AE} = \\frac{\\nu_{\\mathrm{P}} M_{\\mathrm{P}}}{\\sum_{\\mathrm{E}} \\nu_{\\mathrm{E}} M_{\\mathrm{E}}} \\cdot 100\\,\\%}% eq: Atom economy $\\mathrm{Cu}$",
     "\\labset{reaction-equation}{Q-r}{$-21.02\\,\\mathrm{kJ}$}% Heat of reaction $Q$",
+    "\\labset{reaction-equation}{Q-r-eq}{Q = \\xi\\,\\Delta_{\\mathrm{r}}H^\\circ}% eq: Heat of reaction $Q$",
     "\\labset{reaction-equation}{dH-r}{$-211.40\\,\\mathrm{kJ\\,mol^{-1}}$}% Enthalpy of reaction $\\Delta_\\mathrm{r}H^\\circ$",
+    "\\labset{reaction-equation}{dH-r-eq}{\\Delta_{\\mathrm{r}}H^\\circ = \\sum_i \\nu_i\\,\\Delta_{\\mathrm{f}}H^\\circ_i}% eq: Enthalpy of reaction $\\Delta_\\mathrm{r}H^\\circ$",
     "\\labset{reaction-equation}{dS-r}{$-7.18\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% Entropy of reaction $\\Delta_\\mathrm{r}S^\\circ$",
+    "\\labset{reaction-equation}{dS-r-eq}{\\Delta_{\\mathrm{r}}S^\\circ = \\sum_i \\nu_i\\,S^\\circ_i}% eq: Entropy of reaction $\\Delta_\\mathrm{r}S^\\circ$",
     "\\labset{reaction-equation}{dG-r}{$-209.26\\,\\mathrm{kJ\\,mol^{-1}}$}% Gibbs energy of reaction $\\Delta_\\mathrm{r}G^\\circ$",
+    "\\labset{reaction-equation}{dG-r-eq}{\\Delta_{\\mathrm{r}}G^\\circ = \\Delta_{\\mathrm{r}}H^\\circ - T^\\circ\\,\\frac{\\Delta_{\\mathrm{r}}S^\\circ}{1000}}% eq: Gibbs energy of reaction $\\Delta_\\mathrm{r}G^\\circ$",
+    "\\labset{reaction-equation}{dG-r-eqn}{\\Delta_{\\mathrm{r}}G^\\circ = -211.400 - 298.15 \\cdot \\frac{-7.18000}{1000} = -209.259}% eqn: Gibbs energy of reaction $\\Delta_\\mathrm{r}G^\\circ$",
     "\\labset{reaction-equation}{K-298}{$4.58\\cdot 10^{36}$}% Equilibrium constant $K$ (298.15 K)",
+    "\\labset{reaction-equation}{K-298-eq}{K = \\exp\\left(-\\frac{\\Delta_{\\mathrm{r}}G^\\circ \\cdot 1000}{R\\,T^\\circ}\\right)}% eq: Equilibrium constant $K$ (298.15 K)",
     "\\labset{reaction-equation}{lgK-298}{$36.66$}% $\\lg K$ (298.15 K)",
+    "\\labset{reaction-equation}{lgK-298-eq}{\\lg K = -\\frac{\\Delta_{\\mathrm{r}}G^\\circ \\cdot 1000}{R\\,T^\\circ \\ln 10}}% eq: $\\lg K$ (298.15 K)",
     "\\labset{reaction-equation}{T-star}{$29442.9\\,\\mathrm{K}$}% Temperature $T^*$ with $\\Delta_\\mathrm{r}G = 0$",
+    "\\labset{reaction-equation}{T-star-eq}{T^* = \\frac{\\Delta_{\\mathrm{r}}H^\\circ \\cdot 1000}{\\Delta_{\\mathrm{r}}S^\\circ}}% eq: Temperature $T^*$ with $\\Delta_\\mathrm{r}G = 0$",
     "\\labset{reaction-equation}{E0-r}{$1.100\\,\\mathrm{V}$}% Standard cell potential $E^\\circ$",
+    "\\labset{reaction-equation}{E0-r-eq}{E^\\circ = E^\\circ_{\\mathrm{cathode}} - E^\\circ_{\\mathrm{anode}}}% eq: Standard cell potential $E^\\circ$",
     "\\labset{reaction-equation}{n-e}{$2$}% Electrons transferred $n$",
     "\\labset{reaction-equation}{ph}{$2.88$}% pH of the solution",
+    "\\labset{reaction-equation}{ph-eq}{\\mathrm{pH} = -\\lg c(\\mathrm{H^+})}% eq: pH of the solution",
     "\\labset{reaction-equation}{V-eq1}{$25.00\\,\\mathrm{mL}$}% Equivalence volume 1",
-    "\\labset{reaction-equation}{molmasse-nacl}{$58.440 \\pm 0.010\\ \\mathrm{g\\,mol^{-1}}$}% Molar mass of $\\mathrm{NaCl}$"
+    "\\labset{reaction-equation}{V-eq1-eq}{V_{\\mathrm{eq}} = \\arg\\max_V \\left|\\frac{\\mathrm{d\\,pH}}{\\mathrm{d}V}\\right|}% eq: Equivalence volume 1",
+    "\\labset{reaction-equation}{molmasse-nacl}{$58.440 \\pm 0.010\\ \\mathrm{g\\,mol^{-1}}$}% Molar mass of $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{molmasse-nacl-eq}{M = \\sum_i n_i A_{\\mathrm{r},i}}% eq: Molar mass of $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{molmasse-nacl-eqn}{M = 1 \\cdot 22.9900 + 1 \\cdot 35.4500 = 58.4400}% eqn: Molar mass of $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{bilanz-O-l}{$4$}% O: left side",
+    "\\labset{reaction-equation}{bilanz-O-r}{$4$}% O: right side",
+    "\\labset{reaction-equation}{bilanz-S-l}{$1$}% S: left side",
+    "\\labset{reaction-equation}{bilanz-S-r}{$1$}% S: right side",
+    "\\labset{reaction-equation}{bilanz-Cu-l}{$1$}% Cu: left side",
+    "\\labset{reaction-equation}{bilanz-Cu-r}{$1$}% Cu: right side",
+    "\\labset{reaction-equation}{bilanz-Zn-l}{$1$}% Zn: left side",
+    "\\labset{reaction-equation}{bilanz-Zn-r}{$1$}% Zn: right side",
+    "\\labset{reaction-equation}{st-1-nu}{$1.00000$}% $\\nu$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-M}{$65.3800\\,\\mathrm{g\\,mol^{-1}}$}% Molar mass $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-M-eq}{M = \\sum_k n_k A_{\\mathrm{r},k}}% eq: Molar mass $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-n0}{$0.09942\\,\\mathrm{mol}$}% Initial amount $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-m0}{$6.500\\,\\mathrm{g}$}% Initial mass $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-m0-eq}{m_0 = n_0 M}% eq: Initial mass $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-n}{$0.09942\\,\\mathrm{mol}$}% Amount used $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-n-eq}{n_{\\mathrm{used}} = \\nu\\,\\xi}% eq: Amount used $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-m}{$6.500\\,\\mathrm{g}$}% Mass used $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-m-eq}{m_{\\mathrm{used}} = n_{\\mathrm{used}} M}% eq: Mass used $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-nrest}{$0\\,\\mathrm{mol}$}% Amount left $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-nrest-eq}{n_{\\mathrm{left}} = n_0 - \\nu\\,\\xi}% eq: Amount left $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-mrest}{$0\\,\\mathrm{g}$}% Mass left $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-1-mrest-eq}{m_{\\mathrm{left}} = n_{\\mathrm{left}} M}% eq: Mass left $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{st-2-nu}{$1.00000$}% $\\nu$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-2-M}{$159.602\\,\\mathrm{g\\,mol^{-1}}$}% Molar mass $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-2-M-eq}{M = \\sum_k n_k A_{\\mathrm{r},k}}% eq: Molar mass $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-2-n}{$0.09942\\,\\mathrm{mol}$}% Amount used $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-2-n-eq}{n_{\\mathrm{used}} = \\nu\\,\\xi}% eq: Amount used $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-2-m}{$15.87\\,\\mathrm{g}$}% Mass used $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-2-m-eq}{m_{\\mathrm{used}} = n_{\\mathrm{used}} M}% eq: Mass used $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{st-3-nu}{$1.00000$}% $\\nu$ $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{st-3-M}{$161.436\\,\\mathrm{g\\,mol^{-1}}$}% Molar mass $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{st-3-M-eq}{M = \\sum_k n_k A_{\\mathrm{r},k}}% eq: Molar mass $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{st-4-nu}{$1.00000$}% $\\nu$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{st-4-M}{$63.5460\\,\\mathrm{g\\,mol^{-1}}$}% Molar mass $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{st-4-M-eq}{M = \\sum_k n_k A_{\\mathrm{r},k}}% eq: Molar mass $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-1-H}{$0\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}H^\\circ$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-1-G}{$0\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}G^\\circ$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-1-S}{$41.630\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $S^\\circ$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-1-Cp}{$25.400\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $C_p^\\circ$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-1-uH}{$0\\,\\mathrm{kJ\\,mol^{-1}}$}% $u(\\Delta_\\mathrm{f}H^\\circ)$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-1-uS}{$0.150\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $u(S^\\circ)$ $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-2-H}{$-771.40\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}H^\\circ$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{th-2-G}{$-662.18\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}G^\\circ$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{th-2-S}{$109.20\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $S^\\circ$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{th-2-Cp}{$100.00\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $C_p^\\circ$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{th-2-uH}{$1.20\\,\\mathrm{kJ\\,mol^{-1}}$}% $u(\\Delta_\\mathrm{f}H^\\circ)$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{th-2-uS}{$0.400\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $u(S^\\circ)$ $\\mathrm{CuSO_{4}}$",
+    "\\labset{reaction-equation}{th-3-H}{$-982.80\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}H^\\circ$ $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{th-3-G}{$-871.50\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}G^\\circ$ $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{th-3-S}{$110.50\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $S^\\circ$ $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{th-3-Cp}{$99.200\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $C_p^\\circ$ $\\mathrm{ZnSO_{4}}$",
+    "\\labset{reaction-equation}{th-4-H}{$0\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}H^\\circ$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-4-G}{$0\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{f}G^\\circ$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-4-S}{$33.150\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $S^\\circ$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-4-Cp}{$24.435\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $C_p^\\circ$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-4-uH}{$0\\,\\mathrm{kJ\\,mol^{-1}}$}% $u(\\Delta_\\mathrm{f}H^\\circ)$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-4-uS}{$0.0800\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $u(S^\\circ)$ $\\mathrm{Cu}$",
+    "\\labset{reaction-equation}{th-lnK}{$84.414$}% $\\ln K$ (298.15\\,K)",
+    "\\labset{reaction-equation}{th-lnK-eq}{\\ln K = -\\frac{\\Delta_{\\mathrm{r}}G^\\circ \\cdot 1000}{R\\,T^\\circ}}% eq: $\\ln K$ (298.15\\,K)",
+    "\\labset{reaction-equation}{th-dGf}{$-209.315\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\sum_i \\nu_i\\,\\Delta_\\mathrm{f}G^\\circ_i$",
+    "\\labset{reaction-equation}{th-dGf-eq}{\\Delta_{\\mathrm{r}}G^\\circ_{\\mathrm{f}} = \\sum_i \\nu_i\\,\\Delta_{\\mathrm{f}}G^\\circ_i}% eq: $\\sum_i \\nu_i\\,\\Delta_\\mathrm{f}G^\\circ_i$",
+    "\\labset{reaction-equation}{th-dCp}{$-1.7650\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $\\Delta_\\mathrm{r}C_p^\\circ$",
+    "\\labset{reaction-equation}{th-dCp-eq}{\\Delta_{\\mathrm{r}}C_p^\\circ = \\sum_i \\nu_i\\,C^\\circ_{p,i}}% eq: $\\Delta_\\mathrm{r}C_p^\\circ$",
+    "\\labset{reaction-equation}{th-uH}{$1.20\\,\\mathrm{kJ\\,mol^{-1}}$}% $u(\\Delta_\\mathrm{r}H^\\circ)$",
+    "\\labset{reaction-equation}{th-uH-eq}{u(\\Delta_{\\mathrm{r}}H^\\circ) = \\sqrt{\\sum_i \\left(\\nu_i\\,u(\\Delta_{\\mathrm{f}}H^\\circ_i)\\right)^2}}% eq: $u(\\Delta_\\mathrm{r}H^\\circ)$",
+    "\\labset{reaction-equation}{th-uS}{$0.435\\,\\mathrm{J\\,mol^{-1}\\,K^{-1}}$}% $u(\\Delta_\\mathrm{r}S^\\circ)$",
+    "\\labset{reaction-equation}{th-uS-eq}{u(\\Delta_{\\mathrm{r}}S^\\circ) = \\sqrt{\\sum_i \\left(\\nu_i\\,u(S^\\circ_i)\\right)^2}}% eq: $u(\\Delta_\\mathrm{r}S^\\circ)$",
+    "\\labset{reaction-equation}{th-q1-mol}{$-211.40\\,\\mathrm{kJ\\,mol^{-1}}$}% Reaction enthalpy per mol of $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-q1-mol-eq}{\\Delta_{\\mathrm{r}}H^\\circ/\\nu}% eq: Reaction enthalpy per mol of $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-q1-kg}{$-3233.4\\,\\mathrm{kJ\\,kg^{-1}}$}% Reaction enthalpy per kg of $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-q1-kg-eq}{q_{m} = \\frac{\\Delta_{\\mathrm{r}}H^\\circ}{\\nu\\,M} \\cdot 1000}% eq: Reaction enthalpy per kg of $\\mathrm{Zn}$",
+    "\\labset{reaction-equation}{th-q2-mol}{$-211.40\\,\\mathrm{kJ\\,mol^{-1}}$}% Reaction enthalpy per mol of $\\mathrm{CuSO}$",
+    "\\labset{reaction-equation}{th-q2-mol-eq}{\\Delta_{\\mathrm{r}}H^\\circ/\\nu}% eq: Reaction enthalpy per mol of $\\mathrm{CuSO}$",
+    "\\labset{reaction-equation}{th-q2-kg}{$-1324.5\\,\\mathrm{kJ\\,kg^{-1}}$}% Reaction enthalpy per kg of $\\mathrm{CuSO}$",
+    "\\labset{reaction-equation}{th-q2-kg-eq}{q_{m} = \\frac{\\Delta_{\\mathrm{r}}H^\\circ}{\\nu\\,M} \\cdot 1000}% eq: Reaction enthalpy per kg of $\\mathrm{CuSO}$",
+    "\\labset{reaction-equation}{rx-dG}{$-212.24\\,\\mathrm{kJ\\,mol^{-1}}$}% $\\Delta_\\mathrm{r}G^\\circ = -nFE^\\circ$",
+    "\\labset{reaction-equation}{rx-dG-eq}{\\Delta_{\\mathrm{r}}G^\\circ = -\\frac{n F E^\\circ}{1000}}% eq: $\\Delta_\\mathrm{r}G^\\circ = -nFE^\\circ$",
+    "\\labset{reaction-equation}{rx-E0-dG}{$1.0844\\,\\mathrm{V}$}% $E^\\circ$ from $\\Delta_\\mathrm{r}G^\\circ$",
+    "\\labset{reaction-equation}{rx-E0-dG-eq}{E^\\circ = -\\frac{\\Delta_{\\mathrm{r}}G^\\circ \\cdot 1000}{n F}}% eq: $E^\\circ$ from $\\Delta_\\mathrm{r}G^\\circ$",
+    "\\labset{reaction-equation}{rx-E0-oxidation}{$-0.76283\\,\\mathrm{V}$}% $E^\\circ$ Oxidation (anode)",
+    "\\labset{reaction-equation}{rx-E0-reduction}{$0.33705\\,\\mathrm{V}$}% $E^\\circ$ Reduction (cathode)",
+    "\\labset{reaction-equation}{rx-lnQ}{$0$}% $\\ln Q$",
+    "\\labset{reaction-equation}{rx-lnQ-eq}{\\ln Q = \\sum_i \\nu_i \\ln a_i}% eq: $\\ln Q$",
+    "\\labset{reaction-equation}{rx-T}{$298.15\\,\\mathrm{K}$}% Temperature (Nernst)",
+    "\\labset{reaction-equation}{ph-poh}{$11.11$}% pOH",
+    "\\labset{reaction-equation}{ph-poh-eq}{\\mathrm{pOH} = \\mathrm{p}K_{\\mathrm{w}} - \\mathrm{pH}}% eq: pOH",
+    "\\labset{reaction-equation}{ph-pkw}{$13.99$}% p$K_\\mathrm{w}$",
+    "\\labset{reaction-equation}{ph-neutral}{$6.997$}% Neutral point",
+    "\\labset{reaction-equation}{ph-neutral-eq}{\\mathrm{pH}_{\\mathrm{n}} = \\frac{\\mathrm{p}K_{\\mathrm{w}}}{2}}% eq: Neutral point",
+    "\\labset{reaction-equation}{ph-h}{$0.001314\\,\\mathrm{mol\\,L^{-1}}$}% $c(\\mathrm{H^+})$",
+    "\\labset{reaction-equation}{ph-oh}{$7.698\\cdot 10^{-12}\\,\\mathrm{mol\\,L^{-1}}$}% $c(\\mathrm{OH^-})$",
+    "\\labset{reaction-equation}{ph-i}{$0.001314\\,\\mathrm{mol\\,L^{-1}}$}% Ionic strength $I$",
+    "\\labset{reaction-equation}{ph-i-eq}{I = \\frac{1}{2}\\sum_i c_i z_i^2}% eq: Ionic strength $I$",
+    "\\labset{reaction-equation}{ph-sp1-alpha}{$98.7\\,\\%$}% Fraction CH3COOH, $\\mathrm{HA}$",
+    "\\labset{reaction-equation}{ph-sp1-alpha-eq}{\\alpha_j = \\frac{c_j}{c_{\\mathrm{tot}}} \\cdot 100\\,\\%}% eq: Fraction CH3COOH, $\\mathrm{HA}$",
+    "\\labset{reaction-equation}{ph-sp1-c}{$0.0987\\,\\mathrm{mol\\,L^{-1}}$}% $c$ CH3COOH, $\\mathrm{HA}$",
+    "\\labset{reaction-equation}{ph-sp1-c-eq}{c_j = \\alpha_j\\,c_{\\mathrm{tot}}}% eq: $c$ CH3COOH, $\\mathrm{HA}$",
+    "\\labset{reaction-equation}{ph-sp2-alpha}{$1.31\\,\\%$}% Fraction CH3COOH, $\\mathrm{A^{-}}$",
+    "\\labset{reaction-equation}{ph-sp2-alpha-eq}{\\alpha_j = \\frac{c_j}{c_{\\mathrm{tot}}} \\cdot 100\\,\\%}% eq: Fraction CH3COOH, $\\mathrm{A^{-}}$",
+    "\\labset{reaction-equation}{ph-sp2-c}{$0.00131\\,\\mathrm{mol\\,L^{-1}}$}% $c$ CH3COOH, $\\mathrm{A^{-}}$",
+    "\\labset{reaction-equation}{ph-sp2-c-eq}{c_j = \\alpha_j\\,c_{\\mathrm{tot}}}% eq: $c$ CH3COOH, $\\mathrm{A^{-}}$",
+    "\\labset{reaction-equation}{ti-V0}{$25.00\\,\\mathrm{mL}$}% Sample $V_0$",
+    "\\labset{reaction-equation}{ti-c}{$0.1000\\,\\mathrm{mol\\,L^{-1}}$}% Titrant concentration",
+    "\\labset{reaction-equation}{ti-eq1-pH}{$8.725$}% pH at equivalence point 1",
+    "\\labset{reaction-equation}{ti-eq1-ind1-lo}{$8.00$}% Thymol blue: transition from",
+    "\\labset{reaction-equation}{ti-eq1-ind1-hi}{$9.60$}% Thymol blue: transition to",
+    "\\labset{reaction-equation}{ti-eq1-ind1-fehler}{$0.00371\\,\\%$}% Thymol blue: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind1-fehler-eq}{e_{\\mathrm{T}} = \\frac{V_{\\mathrm{m}} - V_{\\mathrm{eq}}}{V_{\\mathrm{eq}}} \\cdot 100\\,\\%}% eq: Thymol blue: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind2-lo}{$8.00$}% Phenolphthalein: transition from",
+    "\\labset{reaction-equation}{ti-eq1-ind2-hi}{$9.60$}% Phenolphthalein: transition to",
+    "\\labset{reaction-equation}{ti-eq1-ind2-fehler}{$0.00371\\,\\%$}% Phenolphthalein: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind2-fehler-eq}{e_{\\mathrm{T}} = \\frac{V_{\\mathrm{m}} - V_{\\mathrm{eq}}}{V_{\\mathrm{eq}}} \\cdot 100\\,\\%}% eq: Phenolphthalein: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind3-lo}{$7.60$}% Cresol purple: transition from",
+    "\\labset{reaction-equation}{ti-eq1-ind3-hi}{$9.20$}% Cresol purple: transition to",
+    "\\labset{reaction-equation}{ti-eq1-ind3-fehler}{$-0.0177\\,\\%$}% Cresol purple: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind3-fehler-eq}{e_{\\mathrm{T}} = \\frac{V_{\\mathrm{m}} - V_{\\mathrm{eq}}}{V_{\\mathrm{eq}}} \\cdot 100\\,\\%}% eq: Cresol purple: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind4-lo}{$8.30$}% Thymolphthalein: transition from",
+    "\\labset{reaction-equation}{ti-eq1-ind4-hi}{$10.5$}% Thymolphthalein: transition to",
+    "\\labset{reaction-equation}{ti-eq1-ind4-fehler}{$0.0486\\,\\%$}% Thymolphthalein: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind4-fehler-eq}{e_{\\mathrm{T}} = \\frac{V_{\\mathrm{m}} - V_{\\mathrm{eq}}}{V_{\\mathrm{eq}}} \\cdot 100\\,\\%}% eq: Thymolphthalein: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind5-lo}{$7.20$}% Cresol red: transition from",
+    "\\labset{reaction-equation}{ti-eq1-ind5-hi}{$8.80$}% Cresol red: transition to",
+    "\\labset{reaction-equation}{ti-eq1-ind5-fehler}{$-0.0551\\,\\%$}% Cresol red: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind5-fehler-eq}{e_{\\mathrm{T}} = \\frac{V_{\\mathrm{m}} - V_{\\mathrm{eq}}}{V_{\\mathrm{eq}}} \\cdot 100\\,\\%}% eq: Cresol red: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind6-lo}{$6.80$}% Neutral red: transition from",
+    "\\labset{reaction-equation}{ti-eq1-ind6-hi}{$8.00$}% Neutral red: transition to",
+    "\\labset{reaction-equation}{ti-eq1-ind6-fehler}{$-0.227\\,\\%$}% Neutral red: titration error",
+    "\\labset{reaction-equation}{ti-eq1-ind6-fehler-eq}{e_{\\mathrm{T}} = \\frac{V_{\\mathrm{m}} - V_{\\mathrm{eq}}}{V_{\\mathrm{eq}}} \\cdot 100\\,\\%}% eq: Neutral red: titration error",
+    "\\labset{reaction-equation}{ti-kurve-erster}{$2.881$}% pH: first value",
+    "\\labset{reaction-equation}{ti-kurve-letzter}{$12.52$}% pH: last value",
+    "\\labset{reaction-equation}{ti-kurve-min}{$2.881$}% pH: minimum",
+    "\\labset{reaction-equation}{ti-kurve-min-eq}{{\\mathrm{pH}}_{\\min} = \\min_i {\\mathrm{pH}}_{i}}% eq: pH: minimum",
+    "\\labset{reaction-equation}{ti-kurve-max}{$12.52$}% pH: maximum",
+    "\\labset{reaction-equation}{ti-kurve-max-eq}{{\\mathrm{pH}}_{\\max} = \\max_i {\\mathrm{pH}}_{i}}% eq: pH: maximum",
+    "\\labset{reaction-equation}{ti-kurve-mittel}{$8.462$}% pH: mean",
+    "\\labset{reaction-equation}{ti-kurve-mittel-eq}{\\bar{\\mathrm{pH}} = \\frac{1}{n}\\sum_{i=1}^{n} {\\mathrm{pH}}_{i}}% eq: pH: mean",
+    "\\labset{reaction-equation}{ti-kurve-delta}{$9.636$}% pH: change first to last value",
+    "\\labset{reaction-equation}{ti-kurve-delta-eq}{\\Delta \\mathrm{pH} = {\\mathrm{pH}}_{n} - {\\mathrm{pH}}_{1}}% eq: pH: change first to last value",
+    "\\labset{reaction-equation}{ti-kurve-delta-eqn}{\\Delta \\mathrm{pH} = 12.52 - 2.881 = 9.636}% eqn: pH: change first to last value",
+    "\\labset{reaction-equation}{ti-kurve-prozent}{$334.4\\,\\%$}% pH: percent change first to last value (negative: decline)",
+    "\\labset{reaction-equation}{ti-kurve-prozent-eq}{\\Delta {\\mathrm{pH}}_{\\%} = \\frac{{\\mathrm{pH}}_{n} - {\\mathrm{pH}}_{1}}{{\\mathrm{pH}}_{1}} \\cdot 100\\,\\%}% eq: pH: percent change first to last value (negative: decline)",
+    "\\labset{reaction-equation}{ti-kurve-prozent-eqn}{\\Delta {\\mathrm{pH}}_{\\%} = \\frac{12.52 - 2.881}{2.881} \\cdot 100\\,\\% = 334.4\\,\\%}% eqn: pH: percent change first to last value (negative: decline)",
+    "\\labset{reaction-equation}{ti-kurve-schritt}{$0.06023$}% pH: mean change per step",
+    "\\labset{reaction-equation}{ti-kurve-schritt-eq}{\\overline{\\Delta \\mathrm{pH}} = \\frac{1}{n-1}\\sum_{i=1}^{n-1}\\left({\\mathrm{pH}}_{i+1} - {\\mathrm{pH}}_{i}\\right) = \\frac{{\\mathrm{pH}}_{n} - {\\mathrm{pH}}_{1}}{n-1}}% eq: pH: mean change per step",
+    "\\labset{reaction-equation}{ti-kurve-schritt-prozent}{$0.9649\\,\\%$}% pH: mean percent change per step (negative: decline)",
+    "\\labset{reaction-equation}{ti-kurve-schritt-prozent-eq}{\\overline{\\Delta {\\mathrm{pH}}_{\\%}} = \\frac{1}{n-1}\\sum_{i=1}^{n-1}\\frac{{\\mathrm{pH}}_{i+1} - {\\mathrm{pH}}_{i}}{{\\mathrm{pH}}_{i}} \\cdot 100\\,\\%}% eq: pH: mean percent change per step (negative: decline)",
+    "\\labset{reaction-equation}{ti-kurve-steigung}{$0.1927$}% pH: mean slope",
+    "\\labset{reaction-equation}{ti-kurve-steigung-eq}{\\overline{\\Delta \\mathrm{pH}/\\Delta V} = \\frac{1}{n-1}\\sum_{i=1}^{n-1}\\frac{{\\mathrm{pH}}_{i+1} - {\\mathrm{pH}}_{i}}{{V}_{i+1} - {V}_{i}}}% eq: pH: mean slope",
+    "\\labset{reaction-equation}{mm1-u}{$0.010\\,\\mathrm{g\\,mol^{-1}}$}% $u(M)$ $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Na-n}{$1$}% Count Na in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Na-Ar}{$22.9900$}% $A_\\mathrm{r}$ Na in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Na-m}{$22.9900\\,\\mathrm{g\\,mol^{-1}}$}% Mass contribution Na in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Na-m-eq}{M_i = n_i A_{\\mathrm{r},i}}% eq: Mass contribution Na in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Na-w}{$39.34\\,\\%$}% Mass fraction Na in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Na-w-eq}{w_i = \\frac{n_i A_{\\mathrm{r},i}}{M} \\cdot 100\\,\\%}% eq: Mass fraction Na in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Cl-n}{$1$}% Count Cl in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Cl-Ar}{$35.4500$}% $A_\\mathrm{r}$ Cl in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Cl-m}{$35.4500\\,\\mathrm{g\\,mol^{-1}}$}% Mass contribution Cl in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Cl-m-eq}{M_i = n_i A_{\\mathrm{r},i}}% eq: Mass contribution Cl in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Cl-w}{$60.66\\,\\%$}% Mass fraction Cl in $\\mathrm{NaCl}$",
+    "\\labset{reaction-equation}{mm1-Cl-w-eq}{w_i = \\frac{n_i A_{\\mathrm{r},i}}{M} \\cdot 100\\,\\%}% eq: Mass fraction Cl in $\\mathrm{NaCl}$"
    ],
    "type": "tex"
   },
@@ -524,14 +706,61 @@
    "parts": [
     {
      "cites": [],
+     "group": "Curves",
      "id": "cp",
      "label": "with Cp(T)",
      "steps": []
     },
     {
      "cites": [],
+     "group": "Curves",
      "id": "konstant",
      "label": "ΔrH°, ΔrS° constant",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Key figures in the legend",
+     "id": "k.dH",
+     "label": "Enthalpy of reaction",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Key figures in the legend",
+     "id": "k.dS",
+     "label": "Entropy of reaction",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Key figures in the legend",
+     "id": "k.dG",
+     "label": "Gibbs energy of reaction at 298 K",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Key figures in the legend",
+     "id": "k.lgK",
+     "label": "lg K at 298 K",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Key figures in the legend",
+     "id": "k.Ts",
+     "label": "Temperature T*",
+     "off": true,
+     "shown": false,
      "steps": []
     }
    ],
@@ -652,8 +881,47 @@
    "parts": [
     {
      "cites": [],
+     "group": "Equivalence points",
      "id": "aequivalenz",
      "label": "equivalence points",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Equivalence points",
+     "id": "aequivalenz.werte",
+     "label": "Values at the points",
+     "off": true,
+     "parent": "aequivalenz",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Indicator",
+     "id": "indikator",
+     "label": "Transition range",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Indicator",
+     "id": "indikator.fehler",
+     "label": "Titration error",
+     "off": true,
+     "parent": "indikator",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Key figures in the legend",
+     "id": "k.Veq",
+     "label": "Equivalence volume and pH",
+     "off": true,
+     "shown": false,
      "steps": []
     }
    ],
@@ -771,6 +1039,450 @@
     [
      "molmasse-nacl",
      "58.440 ± 0.010 g/mol"
+    ],
+    [
+     "bilanz-O-l",
+     "4"
+    ],
+    [
+     "bilanz-O-r",
+     "4"
+    ],
+    [
+     "bilanz-S-l",
+     "1"
+    ],
+    [
+     "bilanz-S-r",
+     "1"
+    ],
+    [
+     "bilanz-Cu-l",
+     "1"
+    ],
+    [
+     "bilanz-Cu-r",
+     "1"
+    ],
+    [
+     "bilanz-Zn-l",
+     "1"
+    ],
+    [
+     "bilanz-Zn-r",
+     "1"
+    ],
+    [
+     "st-1-nu",
+     "1.00000"
+    ],
+    [
+     "st-1-M",
+     "65.3800 g/mol"
+    ],
+    [
+     "st-1-n0",
+     "0.09942 mol"
+    ],
+    [
+     "st-1-m0",
+     "6.500 g"
+    ],
+    [
+     "st-1-n",
+     "0.09942 mol"
+    ],
+    [
+     "st-1-m",
+     "6.500 g"
+    ],
+    [
+     "st-1-nrest",
+     "0 mol"
+    ],
+    [
+     "st-1-mrest",
+     "0 g"
+    ],
+    [
+     "st-2-nu",
+     "1.00000"
+    ],
+    [
+     "st-2-M",
+     "159.602 g/mol"
+    ],
+    [
+     "st-2-n",
+     "0.09942 mol"
+    ],
+    [
+     "st-2-m",
+     "15.87 g"
+    ],
+    [
+     "st-3-nu",
+     "1.00000"
+    ],
+    [
+     "st-3-M",
+     "161.436 g/mol"
+    ],
+    [
+     "st-4-nu",
+     "1.00000"
+    ],
+    [
+     "st-4-M",
+     "63.5460 g/mol"
+    ],
+    [
+     "th-1-H",
+     "0 kJ/mol"
+    ],
+    [
+     "th-1-G",
+     "0 kJ/mol"
+    ],
+    [
+     "th-1-S",
+     "41.630 J/(mol·K)"
+    ],
+    [
+     "th-1-Cp",
+     "25.400 J/(mol·K)"
+    ],
+    [
+     "th-1-uH",
+     "0 kJ/mol"
+    ],
+    [
+     "th-1-uS",
+     "0.150 J/(mol·K)"
+    ],
+    [
+     "th-2-H",
+     "-771.40 kJ/mol"
+    ],
+    [
+     "th-2-G",
+     "-662.18 kJ/mol"
+    ],
+    [
+     "th-2-S",
+     "109.20 J/(mol·K)"
+    ],
+    [
+     "th-2-Cp",
+     "100.00 J/(mol·K)"
+    ],
+    [
+     "th-2-uH",
+     "1.20 kJ/mol"
+    ],
+    [
+     "th-2-uS",
+     "0.400 J/(mol·K)"
+    ],
+    [
+     "th-3-H",
+     "-982.80 kJ/mol"
+    ],
+    [
+     "th-3-G",
+     "-871.50 kJ/mol"
+    ],
+    [
+     "th-3-S",
+     "110.50 J/(mol·K)"
+    ],
+    [
+     "th-3-Cp",
+     "99.200 J/(mol·K)"
+    ],
+    [
+     "th-4-H",
+     "0 kJ/mol"
+    ],
+    [
+     "th-4-G",
+     "0 kJ/mol"
+    ],
+    [
+     "th-4-S",
+     "33.150 J/(mol·K)"
+    ],
+    [
+     "th-4-Cp",
+     "24.435 J/(mol·K)"
+    ],
+    [
+     "th-4-uH",
+     "0 kJ/mol"
+    ],
+    [
+     "th-4-uS",
+     "0.0800 J/(mol·K)"
+    ],
+    [
+     "th-lnK",
+     "84.414"
+    ],
+    [
+     "th-dGf",
+     "-209.315 kJ/mol"
+    ],
+    [
+     "th-dCp",
+     "-1.7650 J/(mol·K)"
+    ],
+    [
+     "th-uH",
+     "1.20 kJ/mol"
+    ],
+    [
+     "th-uS",
+     "0.435 J/(mol·K)"
+    ],
+    [
+     "th-q1-mol",
+     "-211.40 kJ/mol"
+    ],
+    [
+     "th-q1-kg",
+     "-3233.4 kJ/kg"
+    ],
+    [
+     "th-q2-mol",
+     "-211.40 kJ/mol"
+    ],
+    [
+     "th-q2-kg",
+     "-1324.5 kJ/kg"
+    ],
+    [
+     "rx-dG",
+     "-212.24 kJ/mol"
+    ],
+    [
+     "rx-E0-dG",
+     "1.0844 V"
+    ],
+    [
+     "rx-E0-oxidation",
+     "-0.76283 V"
+    ],
+    [
+     "rx-E0-reduction",
+     "0.33705 V"
+    ],
+    [
+     "rx-lnQ",
+     "0"
+    ],
+    [
+     "rx-T",
+     "298.15 K"
+    ],
+    [
+     "ph-poh",
+     "11.11"
+    ],
+    [
+     "ph-pkw",
+     "13.99"
+    ],
+    [
+     "ph-neutral",
+     "6.997"
+    ],
+    [
+     "ph-h",
+     "0.001314 mol/L"
+    ],
+    [
+     "ph-oh",
+     "7.698e-12 mol/L"
+    ],
+    [
+     "ph-i",
+     "0.001314 mol/L"
+    ],
+    [
+     "ph-sp1-alpha",
+     "98.7 %"
+    ],
+    [
+     "ph-sp1-c",
+     "0.0987 mol/L"
+    ],
+    [
+     "ph-sp2-alpha",
+     "1.31 %"
+    ],
+    [
+     "ph-sp2-c",
+     "0.00131 mol/L"
+    ],
+    [
+     "ti-V0",
+     "25.00 mL"
+    ],
+    [
+     "ti-c",
+     "0.1000 mol/L"
+    ],
+    [
+     "ti-eq1-pH",
+     "8.725"
+    ],
+    [
+     "ti-eq1-ind1-lo",
+     "8.00"
+    ],
+    [
+     "ti-eq1-ind1-hi",
+     "9.60"
+    ],
+    [
+     "ti-eq1-ind1-fehler",
+     "0.00371 %"
+    ],
+    [
+     "ti-eq1-ind2-lo",
+     "8.00"
+    ],
+    [
+     "ti-eq1-ind2-hi",
+     "9.60"
+    ],
+    [
+     "ti-eq1-ind2-fehler",
+     "0.00371 %"
+    ],
+    [
+     "ti-eq1-ind3-lo",
+     "7.60"
+    ],
+    [
+     "ti-eq1-ind3-hi",
+     "9.20"
+    ],
+    [
+     "ti-eq1-ind3-fehler",
+     "-0.0177 %"
+    ],
+    [
+     "ti-eq1-ind4-lo",
+     "8.30"
+    ],
+    [
+     "ti-eq1-ind4-hi",
+     "10.5"
+    ],
+    [
+     "ti-eq1-ind4-fehler",
+     "0.0486 %"
+    ],
+    [
+     "ti-eq1-ind5-lo",
+     "7.20"
+    ],
+    [
+     "ti-eq1-ind5-hi",
+     "8.80"
+    ],
+    [
+     "ti-eq1-ind5-fehler",
+     "-0.0551 %"
+    ],
+    [
+     "ti-eq1-ind6-lo",
+     "6.80"
+    ],
+    [
+     "ti-eq1-ind6-hi",
+     "8.00"
+    ],
+    [
+     "ti-eq1-ind6-fehler",
+     "-0.227 %"
+    ],
+    [
+     "ti-kurve-erster",
+     "2.881"
+    ],
+    [
+     "ti-kurve-letzter",
+     "12.52"
+    ],
+    [
+     "ti-kurve-min",
+     "2.881"
+    ],
+    [
+     "ti-kurve-max",
+     "12.52"
+    ],
+    [
+     "ti-kurve-mittel",
+     "8.462"
+    ],
+    [
+     "ti-kurve-delta",
+     "9.636"
+    ],
+    [
+     "ti-kurve-prozent",
+     "334.4 %"
+    ],
+    [
+     "ti-kurve-schritt",
+     "0.06023"
+    ],
+    [
+     "ti-kurve-schritt-prozent",
+     "0.9649 %"
+    ],
+    [
+     "ti-kurve-steigung",
+     "0.1927"
+    ],
+    [
+     "mm1-u",
+     "0.010 g/mol"
+    ],
+    [
+     "mm1-Na-n",
+     "1"
+    ],
+    [
+     "mm1-Na-Ar",
+     "22.9900"
+    ],
+    [
+     "mm1-Na-m",
+     "22.9900 g/mol"
+    ],
+    [
+     "mm1-Na-w",
+     "39.34 %"
+    ],
+    [
+     "mm1-Cl-n",
+     "1"
+    ],
+    [
+     "mm1-Cl-Ar",
+     "35.4500"
+    ],
+    [
+     "mm1-Cl-m",
+     "35.4500 g/mol"
+    ],
+    [
+     "mm1-Cl-w",
+     "60.66 %"
     ]
    ]
   }

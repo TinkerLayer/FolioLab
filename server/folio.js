@@ -15,6 +15,7 @@ const suite = require('./suite');
 const modules = require('./modules');
 
 const STAGE = path.join(P.PROJECTS_DIR, '.staging', 'folio');
+const BOOT = Date.now().toString(36);           // a stage is valid for one run: an updated module must not serve its old bundle
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const STAGE_RE = /^[a-z0-9-]{1,40}-[a-z0-9-]{1,40}-[0-9a-f]{12}-(de|en)$/;
 const MODES = ['live', 'pin', 'copy'];
@@ -90,12 +91,12 @@ function describe(stage, b) {
   for (const it of b.items || []) {
     const cite = (it.cites || []).map((k) => ({ key: k, title: cites.get(k) || k }));
     // what a piece needs and the parts it can leave out (report pieces cite and describe only what they show)
-    const decl = it.needs || it.parts ? { needs: it.needs || { steps: [] }, parts: (it.parts || []).map((p) => ({ id: p.id, label: p.label, steps: p.steps || [], cites: (p.cites || []).map((k) => ({ key: k, title: cites.get(k) || k })) })) } : {};
+    const decl = it.needs || it.parts ? { needs: it.needs || { steps: [] }, parts: (it.parts || []).map((p) => ({ id: p.id, label: p.label, ...(p.off ? { off: true } : {}), ...(p.parent ? { parent: p.parent } : {}), steps: p.steps || [], cites: (p.cites || []).map((k) => ({ key: k, title: cites.get(k) || k })) })) } : {};
     if (it.kind === 'figure') pieces.push({ key: `item:${it.id}`, kind: 'figure', id: it.id, title: it.caption || it.id, preview: it.preview || null, cites: cite, ...decl });
     else if (it.kind === 'table') pieces.push({ key: `item:${it.id}`, kind: 'table', id: it.id, title: it.caption || it.id, notes: it.notes || '', cites: cite, snippet: (b._texts || {})[it.file] || '', ...decl });
-    else if (it.kind === 'data') pieces.push({ key: `item:${it.id}`, kind: 'data', id: it.id, title: it.description || it.id, columns: it.columns || [], rows: it.rows || null });
+    else if (it.kind === 'data') pieces.push({ key: `item:${it.id}`, kind: 'data', id: it.id, title: it.description || it.id, columns: it.columns || [], labels: it.labels || {}, rows: it.rows || null });
     else if (it.kind === 'text') pieces.push({ key: `item:${it.id}`, kind: 'text', id: it.id, title: it.title || it.id, methods: methods.includes(it), snippet: ((b._texts || {})[it.file] || '').slice(0, 1500), ...decl });
-    else if (it.kind === 'values') for (const v of it.values || []) pieces.push({ key: `value:${v.key}`, kind: 'value', id: v.key, title: v.label || v.key, text: v.text || '', latex: v.latex || '', ...(v.needs ? { needs: { steps: v.needs } } : {}) });
+    else if (it.kind === 'values') for (const v of it.values || []) pieces.push({ key: `value:${v.key}`, kind: 'value', id: v.key, title: v.label || v.key, text: v.text || '', latex: v.latex || '', ...(v.group ? { group: v.group } : {}), ...(v.eq ? { eq: v.eq } : {}), ...(v.eqn ? { eqn: v.eqn } : {}), ...(v.needs ? { needs: { steps: v.needs } } : {}) });
   }
   return {
     stage, module: b.module, module_name: b.module_name, title: b.title, lang: b.lang, summary: b.summary || '',
@@ -125,7 +126,7 @@ async function envPieces(module, env, lang, target) {
   const man = await readJsonFile(path.join(edir, 'manifest.json'));
   if (!man) throw new HttpError(404, 'This environment no longer exists');
   const hash = envHash(await readJsonFile(path.join(edir, 'state.json'), {}));
-  const key = `${module}-${env}-${sha(hash + (m.version || '')).slice(0, 12)}-${lg}`;
+  const key = `${module}-${env}-${sha(hash + (m.version || '') + BOOT).slice(0, 12)}-${lg}`;
   const dir = path.join(STAGE, key);
   let b = await readJsonFile(path.join(dir, 'bundle.json'));
   if (!b) {
@@ -191,6 +192,14 @@ async function importEnv(id, body = {}, opts = {}) {
     else missing.push(k);
   }
   if (missing.length && !opts.slug) throw new HttpError(400, `Not in this environment: ${missing.join(', ')}`);
+  // only values, from an environment whose result is already here unchanged: they are in it, so nothing new is stored
+  if (!opts.slug && !pick.items.length && pick.values.length && b._env) {
+    const same = (await lab.list(id)).find((m) => !m.fork && m.link && m.link.type === 'env' && m.link.mode === mode && m.link.module === b._env.module && m.link.env === b._env.env && m.link.hash === b._hash && m.lang === b.lang);
+    if (same) {
+      const man = await lab.repick(id, same.slug, { values: pick.values });
+      return { results: [man], warnings: [], pick: man.pick, reused: true };
+    }
+  }
   const dir = path.join(STAGE, body.source.stage, 'files');
   const readStaged = (rel) => {
     if (!isBundleRel(rel)) return '';

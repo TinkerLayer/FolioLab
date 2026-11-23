@@ -127,8 +127,72 @@
     "\\labset{berechnung}{t}{$8\\,\\mathrm{s}$}% t: Zeit",
     "\\labset{berechnung}{m}{$1{,}2\\,\\mathrm{t}$}% m: Masse",
     "\\labset{berechnung}{u2-E-kin}{$240\\,\\mathrm{kJ}$}% E\\_kin: Kinetische Energie",
+    "\\labset{berechnung}{u2-E-kin-eq}{E_{\\mathrm{kin}} = 0{,}5\\,m \\cdot {v}^{2}}% eq: E\\_kin: Kinetische Energie",
+    "\\labset{berechnung}{u2-E-kin-eqn}{E_{\\mathrm{kin}} = 0{,}5 \\cdot 1{,}2\\,\\mathrm{t} \\cdot {\\left(72\\,\\mathrm{km}/\\mathrm{h}\\right)}^{2} = 240\\,\\mathrm{kJ}}% eqn: E\\_kin: Kinetische Energie",
     "\\labset{berechnung}{u2-E-kin-2}{$400\\,\\mathrm{J}$}% E\\_kin: Kinetische Energie",
-    "\\labset{berechnung}{u2-k2-m}{$2\\,\\mathrm{kg}$}% m: Masse"
+    "\\labset{berechnung}{u2-E-kin-2-eq}{E_{\\mathrm{kin}} = 0{,}5\\,m \\cdot {v}^{2}}% eq: E\\_kin: Kinetische Energie",
+    "\\labset{berechnung}{u2-E-kin-2-eqn}{E_{\\mathrm{kin}} = 0{,}5 \\cdot 2\\,\\mathrm{kg} \\cdot {\\left(72\\,\\mathrm{km}/\\mathrm{h}\\right)}^{2} = 400\\,\\mathrm{J}}% eqn: E\\_kin: Kinetische Energie",
+    "\\labset{berechnung}{u2-k2-m}{$2\\,\\mathrm{kg}$}% m: Masse",
+    "\\labset{berechnung}{d1-t-1-n}{$3$}% y1: Anzahl Werte",
+    "\\labset{berechnung}{d1-t-1-erster}{$0$}% y1: erster Wert",
+    "\\labset{berechnung}{d1-t-1-letzter}{$3{,}9$}% y1: letzter Wert",
+    "\\labset{berechnung}{d1-t-1-min}{$0$}% y1: Minimum",
+    "\\labset{berechnung}{d1-t-1-min-eq}{{y_{1}}_{\\min} = \\min_i {y_{1}}_{i}}% eq: y1: Minimum",
+    "\\labset{berechnung}{d1-t-1-max}{$3{,}9$}% y1: Maximum",
+    "\\labset{berechnung}{d1-t-1-max-eq}{{y_{1}}_{\\max} = \\max_i {y_{1}}_{i}}% eq: y1: Maximum",
+    "\\labset{berechnung}{d1-t-1-mittel}{$1{,}66667$}% y1: Mittelwert",
+    "\\labset{berechnung}{d1-t-1-mittel-eq}{\\bar{y_{1}} = \\frac{1}{n}\\sum_{i=1}^{n} {y_{1}}_{i}}% eq: y1: Mittelwert",
+    "\\labset{berechnung}{d1-t-1-mittel-eqn}{\\bar{y_{1}} = \\frac{5}{3} = 1{,}66667}% eqn: y1: Mittelwert",
+    "\\labset{berechnung}{d1-t-1-delta}{$3{,}9$}% y1: Änderung erster bis letzter Wert",
+    "\\labset{berechnung}{d1-t-1-delta-eq}{\\Delta y_{1} = {y_{1}}_{n} - {y_{1}}_{1}}% eq: y1: Änderung erster bis letzter Wert",
+    "\\labset{berechnung}{d1-t-1-delta-eqn}{\\Delta y_{1} = 3{,}9 - 0 = 3{,}9}% eqn: y1: Änderung erster bis letzter Wert",
+    "\\labset{berechnung}{d1-t-1-schritt}{$1{,}95$}% y1: mittlere Änderung je Schritt",
+    "\\labset{berechnung}{d1-t-1-schritt-eq}{\\overline{\\Delta y_{1}} = \\frac{1}{n-1}\\sum_{i=1}^{n-1}\\left({y_{1}}_{i+1} - {y_{1}}_{i}\\right) = \\frac{{y_{1}}_{n} - {y_{1}}_{1}}{n-1}}% eq: y1: mittlere Änderung je Schritt",
+    "\\labset{berechnung}{d1-t-1-schritt-eqn}{\\overline{\\Delta y_{1}} = \\frac{3{,}9}{2} = 1{,}95}% eqn: y1: mittlere Änderung je Schritt",
+    "\\labset{berechnung}{d1-t-1-steigung}{$1{,}95$}% y1: mittlere Steigung",
+    "\\labset{berechnung}{d1-t-1-steigung-eq}{\\overline{\\Delta y_{1}/\\Delta x_{1}} = \\frac{1}{n-1}\\sum_{i=1}^{n-1}\\frac{{y_{1}}_{i+1} - {y_{1}}_{i}}{{x_{1}}_{i+1} - {x_{1}}_{i}}}% eq: y1: mittlere Steigung",
+    "\\labset{berechnung}{d1-t-1-x1}{$0$}% y1: Zeile 1, x1",
+    "\\labset{berechnung}{d1-t-1-y1}{$0$}% y1: Zeile 1 (x1 = 0)",
+    "\\labset{berechnung}{d1-t-1-x2}{$1$}% y1: Zeile 2, x1",
+    "\\labset{berechnung}{d1-t-1-y2}{$1{,}1$}% y1: Zeile 2 (x1 = 1)",
+    "\\labset{berechnung}{d1-t-1-x3}{$2$}% y1: Zeile 3, x1",
+    "\\labset{berechnung}{d1-t-1-y3}{$3{,}9$}% y1: Zeile 3 (x1 = 2)",
+    "\\labset{berechnung}{d1-r-a}{$0{,}982353$}% a: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-a-eq}{\\min_{a} \\sum_i \\left[y_{1} - \\left(a \\cdot {x_{1}}^{2}\\right)\\right]^2}% eq: a: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-a-u}{$0{,}0207973$}% u(a): Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-a-u-eq}{u(a) = \\sqrt{\\frac{\\mathrm{SSE}}{n - p}\\left[\\left(J^{\\mathsf{T}} J\\right)^{+}\\right]_{aa}}}% eq: u(a): Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-a-ci}{$0{,}0894834$}% U95(a): Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-a-ci-eq}{U_{95}(a) = t_{0{,}975,\\nu}\\, u(a)}% eq: U95(a): Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-r2}{$0{,}998181$}% R$^2$: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-r2-eq}{R^2 = 1 - \\frac{\\sum_i \\left(y_i - \\hat{y}_i\\right)^2}{\\sum_i \\left(y_i - \\bar{y}\\right)^2}}% eq: R$^2$: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-n}{$3$}% n: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-dof}{$2$}% Freiheitsgrade: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-dof-eq}{\\nu = n - p}% eq: Freiheitsgrade: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-r-t}{$4{,}30265$}% t: Regression y1 \\textasciitilde{} a x1\\textasciicircum{}2",
+    "\\labset{berechnung}{d1-tiefpunkt1-x}{$0$}% x: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt1-x-eq}{x_{\\min} = \\arg\\min_x f(x)}% eq: x: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt1-y}{$0$}% y: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt1-y-eq}{y_{\\min} = f(x_{\\min})}% eq: y: Tiefpunkt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-yachse1-y}{$0$}% y: y-Achsenabschnitt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-yachse1-y-eq}{y_{0} = f(0)}% eq: y: y-Achsenabschnitt 1 (y = x\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt2-x}{$0$}% x: Tiefpunkt 2 (y1 \\textasciitilde{} a x1\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt2-x-eq}{x_{\\min} = \\arg\\min_x f(x)}% eq: x: Tiefpunkt 2 (y1 \\textasciitilde{} a x1\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt2-y}{$0$}% y: Tiefpunkt 2 (y1 \\textasciitilde{} a x1\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-tiefpunkt2-y-eq}{y_{\\min} = f(x_{\\min})}% eq: y: Tiefpunkt 2 (y1 \\textasciitilde{} a x1\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-yachse2-y}{$0$}% y: y-Achsenabschnitt 2 (y1 \\textasciitilde{} a x1\\textasciicircum{}2)",
+    "\\labset{berechnung}{d1-yachse2-y-eq}{y_{0} = f(0)}% eq: y: y-Achsenabschnitt 2 (y1 \\textasciitilde{} a x1\\textasciicircum{}2)",
+    "\\labset{berechnung}{u1-zeile-c1}{$2{,}5\\,\\mathrm{m}/\\mathrm{s}^{2}$}% v/t (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-c1-eq}{\\frac{v}{t}}% eq: v/t (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-c1-eqn}{\\frac{v}{t} = 2{,}5\\,\\mathrm{m}/\\mathrm{s}^{2}}% eqn: v/t (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-k}{$40\\,\\mathrm{m}/\\mathrm{s}$}% k (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-k-eq}{k = 2\\,v}% eq: k (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-k-eqn}{k = 2\\,v = 40\\,\\mathrm{m}/\\mathrm{s}}% eqn: k (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-c3}{$72\\,\\mathrm{km}/\\mathrm{h}$}% k/2 -$>$ km/h (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-c3-eq}{\\frac{k}{2}}% eq: k/2 -$>$ km/h (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-c3-eqn}{\\frac{k}{2} = 72\\,\\mathrm{km}/\\mathrm{h}}% eqn: k/2 -$>$ km/h (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-RT}{$2478{,}957\\,\\mathrm{J}/(\\mathrm{mol}\\cdot \\mathrm{K})$}% RT (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-RT-eq}{\\mathrm{RT} = R \\cdot 298{,}15}% eq: RT (Bremsen): Rechenzeile",
+    "\\labset{berechnung}{u1-zeile-RT-eqn}{\\mathrm{RT} = R \\cdot 298{,}15 = 2478{,}957\\,\\mathrm{J}/(\\mathrm{mol}\\cdot \\mathrm{K})}% eqn: RT (Bremsen): Rechenzeile"
    ],
    "type": "tex"
   }
@@ -173,6 +237,98 @@
    "needs": {
     "steps": []
    },
+   "parts": [
+    {
+     "cites": [],
+     "group": "Kurven und Daten",
+     "id": "z.1",
+     "label": "y = x^2",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kurven und Daten",
+     "id": "z.t.1",
+     "label": "x1, y1",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kurven und Daten",
+     "id": "z.r",
+     "label": "y1 ~ a x1^2",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kurven und Daten",
+     "id": "kurve.1",
+     "label": "E_kin über v (Kinetische Energie)",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Achsen und Gitter",
+     "id": "achsen",
+     "label": "Koordinatenachsen",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Achsen und Gitter",
+     "id": "gitter",
+     "label": "Gitternetz",
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.min",
+     "label": "Tiefpunkte",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.min.wert",
+     "label": "Werte anzeigen",
+     "off": true,
+     "parent": "poi.min",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.yachse",
+     "label": "Schnitt mit der y-Achse",
+     "off": true,
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Besondere Punkte",
+     "id": "poi.yachse.wert",
+     "label": "Werte anzeigen",
+     "off": true,
+     "parent": "poi.yachse",
+     "shown": false,
+     "steps": []
+    },
+    {
+     "cites": [],
+     "group": "Kennzahlen in der Legende",
+     "id": "k.z.r",
+     "label": "Parameter: y1 ~ a x1^2",
+     "off": true,
+     "parent": "z.r",
+     "shown": false,
+     "steps": []
+    }
+   ],
    "preview": "fig/diagramm1.png",
    "width": "0.9"
   },
@@ -306,6 +462,134 @@
     [
      "u2-k2-m",
      "2 kg"
+    ],
+    [
+     "d1-t-1-n",
+     "3"
+    ],
+    [
+     "d1-t-1-erster",
+     "0"
+    ],
+    [
+     "d1-t-1-letzter",
+     "3,9"
+    ],
+    [
+     "d1-t-1-min",
+     "0"
+    ],
+    [
+     "d1-t-1-max",
+     "3,9"
+    ],
+    [
+     "d1-t-1-mittel",
+     "1,66667"
+    ],
+    [
+     "d1-t-1-delta",
+     "3,9"
+    ],
+    [
+     "d1-t-1-schritt",
+     "1,95"
+    ],
+    [
+     "d1-t-1-steigung",
+     "1,95"
+    ],
+    [
+     "d1-t-1-x1",
+     "0"
+    ],
+    [
+     "d1-t-1-y1",
+     "0"
+    ],
+    [
+     "d1-t-1-x2",
+     "1"
+    ],
+    [
+     "d1-t-1-y2",
+     "1,1"
+    ],
+    [
+     "d1-t-1-x3",
+     "2"
+    ],
+    [
+     "d1-t-1-y3",
+     "3,9"
+    ],
+    [
+     "d1-r-a",
+     "0,982353"
+    ],
+    [
+     "d1-r-a-u",
+     "0,0207973"
+    ],
+    [
+     "d1-r-a-ci",
+     "0,0894834"
+    ],
+    [
+     "d1-r-r2",
+     "0,998181"
+    ],
+    [
+     "d1-r-n",
+     "3"
+    ],
+    [
+     "d1-r-dof",
+     "2"
+    ],
+    [
+     "d1-r-t",
+     "4,30265"
+    ],
+    [
+     "d1-tiefpunkt1-x",
+     "0"
+    ],
+    [
+     "d1-tiefpunkt1-y",
+     "0"
+    ],
+    [
+     "d1-yachse1-y",
+     "0"
+    ],
+    [
+     "d1-tiefpunkt2-x",
+     "0"
+    ],
+    [
+     "d1-tiefpunkt2-y",
+     "0"
+    ],
+    [
+     "d1-yachse2-y",
+     "0"
+    ],
+    [
+     "u1-zeile-c1",
+     "2,5 m/s^2"
+    ],
+    [
+     "u1-zeile-k",
+     "40 m/s"
+    ],
+    [
+     "u1-zeile-c3",
+     "72 km/h"
+    ],
+    [
+     "u1-zeile-RT",
+     "2478,96 J/(mol*K)"
     ]
    ]
   }

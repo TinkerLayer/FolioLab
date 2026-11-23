@@ -12,16 +12,17 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Module | Version | What it is for | Test methods |
 |---|---|---|---|
 | Report editor (Folio) and hub | – | LaTeX reports, projects with trash, file history and save-conflict handling, search and replace, module launcher, results in reports with revisions, import from module environments, German and English | smoke test (compiles every template), `suite-test.js`, revisions, report-import and Folio-import tests, hub storage, HTTP, tools, routes and gaps tests |
-| Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1135 |
-| Zugversuch (tensile test) | 1.7.1 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, PDF report | 201 |
-| Mikroskopie (microscopy) | 1.6.1 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions, comparison with a dataset | 113 |
-| Rechner (calculator) | 1.11.1 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 279 |
-| FTIR | 1.8.1 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 121 |
-| TGA | 0.17.1 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 140 |
-| Elementrechner (chemistry) | 0.14.1 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 322 |
-| Datenaufbereitung (Data Purification) | 0.5.1 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR | 163 + `tools/e2e_datasets.py` |
+| Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1190 |
+| Zugversuch (tensile test) | 1.8.0 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, graphs in N, MPa or both with a preferred legend unit, PDF report | 223 |
+| Mikroskopie (microscopy) | 1.7.0 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions, comparison with a dataset | 128 |
+| Rechner (calculator) | 1.12.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 336 |
+| FTIR | 1.9.0 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 138 |
+| TGA | 0.18.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 157 |
+| Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
+| Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.7.1 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion, creep | 281 |
+| Werkstoffe (materials) | 0.8.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion, creep | 332 |
+| Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
 shares addressed to it, its environments and its own shares; a click opens an environment. **⇄** next to a value
@@ -94,6 +95,14 @@ sizes are kept in proportion to the window.
   methods text (equations, assumptions) as an optional paragraph; the references come along. The import is a result of
   the real module, linked to the environment (live/pinned/copy) with Refresh and Update; an environment changed in its
   module shows "source changed".
+- **built** **Values panel (Ctrl+Shift+U):** all values of the report's results, grouped and searchable. A click inserts
+  a live `\labval` at the cursor as often as needed, with a use count, autocomplete after `\labval{` and hover details.
+  Each value can show its equation (ƒ) and insert it as a numbered equation, with numbers or inline, again as a live value.
+- **built** **Values window in the modules:** every value a module calculates, grouped and searchable with its equation,
+  can be ticked and sent to a report from inside the module.
+- **built** **Calculated values:** percent decline or change between two values, difference, ratio, sum and mean, across
+  results and modules, with their own equation. They follow their sources at every refresh, and a lost source leaves
+  the last number marked †.
 - **built** **Choose what is shown:** the whole result is kept in its folder; pieces not ticked stay in the Lab dialog
   under "Also in this result". The methods text is split into sentences: **Short** (default, at most three: what was
   measured, the standard followed, the software with version and citation), **Full** or own ticks, with or without
@@ -110,6 +119,20 @@ sizes are kept in proportion to the window.
   reference. It leaves the text, the bibliography, old revisions and the lab folder, and stays gone after Refresh. The
   report still compiles, one Undo restores it, and sentences to read again are listed with links. It also shows what
   the module reported at the last import or refresh (for example a figure that could not be drawn).
+- **built** **Build your own graph** in Customise: tick what a figure shows (curves, coloured phases or regions, fit
+  lines, peaks, maxima, limits, key figures as legend rows), with presets and module options such as the x axis. A
+  **second plot** of the same result goes beside or below as (a) and (b) with its own checkboxes and a joint caption.
+  The legend can be dragged, placed beside the plot or below the x axis (the plot keeps its size, the legend wraps to
+  the image width and the image grows) and set in columns; overlapping point numbers can be spread apart. Caption, sources and methods name only what is shown. Figures that a module cannot redraw (Rechner
+  sheet lines, Werkstoffe 3D views) join a combination as 300 dpi images.
+- **built** **Graph window in every module with graphs:** "Grafiken anpassen …" beside "Zum Bericht" (and in the send
+  dialog) lists the module's figures and opens the same window before anything reaches a report. Choices are kept per
+  measurement in this browser and go with the figure into the report.
+- **built** **Customised graphs in the module's own view:** "Anpassen" on a plot shows the chosen look in the module
+  itself, without a report, and it follows every change to the data. "Interaktiv" returns to the module's plot and tools.
+  Plots that no report figure matches stay native.
+- **built** **Leave points out of a fit:** click points on the preview. The line, its equation and R² are recalculated
+  from the rest, left-out points stay visible as hollow marks, and the caption names them.
 - **built** **Customise…** a figure, table or text block: in the Lab dialog, after an import (**Then edit**: Graphs by
   default, All pieces or Nothing), or
   from the editor's context menu on a lab figure or table. Figures are redrawn by their module (journal presets,
@@ -721,7 +744,32 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   are equilibrium-type states along the path (no kinetics of nucleation, no retained austenite amount); microstructure
   sketches are not to scale; heating and cooling times on the path are assumed.
 
-## 11. Suite-wide plans
+## 11. Diagramme (graphs)
+
+The open module for figures that no fixed workflow covers. A figure is one JSON document, drawn by matplotlib, so the
+preview is the report figure.
+
+- **Data:** tables typed in or pasted, files, derived columns from formulas, live datasets from the Datenaufbereitung,
+  and the values and measured curves of any other module ("from another module", grouped and searchable).
+- **39 plot types:** lines, scatter, steps, stems, areas, bands, bars, histograms, ECDF, KDE, box, violin, strip, Q–Q,
+  bubble, colour-mapped scatter, hexbin, 2D histogram, heatmap, contours, vector and stream plots, waterfall, surface,
+  wireframe, 3D scatter, polar, ternary, pie, functions, reference lines and bands, point labels.
+- **Layout:** Cartesian, polar, ternary and 3D panels on a free grid, twin axes, seven axis scales, six tick formats,
+  legends inside or outside the plot, annotations (text, arrows, lines, shapes, brackets, live values), palettes that are
+  safe for colour-blind readers, and access to matplotlib's style settings.
+- **Per-layer operations:** normalise, offset, scale, baseline, smooth, derivative, integral, sort, downsample, rolling
+  statistics, grouping.
+- **Fits:** eleven built-in models and own equations, by Levenberg–Marquardt, with parameter uncertainties, fit statistics,
+  confidence and prediction bands, residuals and points left out by a click.
+- **Python, with approval:** a script from a file never runs until you approve exactly that text. Refresh never runs an
+  unapproved script. Scripts run in a separate process with a time limit.
+- **Output:** PNG, PDF, SVG and EPS, the document as JSON, a template, a standalone Python script, and a report result with
+  the figure, data, fit tables and every fit number as a live value with its equation. Refresh redraws it.
+
+**Limits.** Points are left out by click only (no box or lasso), 3D views are set through angle fields, and the script
+editor has no syntax highlighting. The Elementrechner holds no data tables, so its curves cannot be drawn here directly.
+
+## 12. Suite-wide plans
 
 ### Cross-module features – built
 - Values from the project index go into the own equations of Zugversuch, Mikroskopie, FTIR and TGA, the constants of

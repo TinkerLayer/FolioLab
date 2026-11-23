@@ -161,6 +161,14 @@ async function headersAndGuards(id) {
   const noHeader = await request('POST', '/api/projects', { headers: { 'X-Folio': '' }, json: { name: 'x' } });
   assert.equal(noHeader.status, 403);
   check('state-changing requests still need the X-Folio header');
+
+  const noSource = await post('/api/modules/zugversuch/figure', { item: 'x' });
+  assert.equal(noSource.status, 400);
+  const noModule = await post('/api/modules/no-such-module/restyle', { source: { request: {} }, styles: {} });
+  assert.equal(noModule.status, 404);
+  const tooBig = await post('/api/modules/zugversuch/figure', { source: { request: {} }, item: 'x', style: { title: 'x'.repeat(30000) } });
+  assert.equal(tooBig.status, 400);
+  check('the graph window of a module refuses a missing source, an unknown module and an oversized style');
 }
 
 async function conflictsAndTrash(id) {

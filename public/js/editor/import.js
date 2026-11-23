@@ -5,6 +5,8 @@
 // analysis result lab/<slug>/; the Lab dialog shows whether its source has changed since (live link).
 import { api, fileUrl, esc, h, icon, modal, toast, store } from '../ui.js';
 import { insertImported, customiseImported } from './lab.js';
+import { equationHtml, groupName, groupValues } from './valueview.js';
+import { plain } from './mathview.mjs';
 import { L, plural, locale, lang } from '../i18n.js';
 
 let ctx; // { projectId, refreshFiles(), openLab(slug) }
@@ -27,7 +29,6 @@ const staged = []; // ZIPs uploaded in this editor session: {stage, name}
 let lastModule = null; // the module opened last in this editor session
 
 /** LaTeX caption -> readable text. */
-const plain = (s) => String(s ?? '').replace(/~?\\cite\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').replace(/\\([%&#_$])/g, '$1').replace(/[_^]\{([^}]*)\}/g, '$1').replace(/[{}$\\]/g, '').replace(/\s+/g, ' ').trim();
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
@@ -54,6 +55,9 @@ export async function openImport() {
   let methods = { mode: 'short', steps: null, eq: false };
   const chosen = new Set();
   const partsOff = {}; // figure id -> Set of part ids switched off before inserting (inserted as a live variant)
+  const withEq = new Set();         // values whose equation goes in with them
+  const openValGroups = new Set();  // the value groups unfolded in this dialog
+  let eqShown = null;               // the value whose equation is open
   let closeDialog = () => {};
 
   const body = h(`<div class="lab-dlg imp-dlg">
@@ -145,6 +149,9 @@ export async function openImport() {
     current = s;
     chosen.clear();
     for (const k of Object.keys(partsOff)) delete partsOff[k];
+    withEq.clear();
+    openValGroups.clear();
+    eqShown = null;
     methods.steps = null;
     filter = '';
     query = '';
@@ -210,7 +217,7 @@ export async function openImport() {
     const named = new Set();
     const active = new Set();
     let everything = !pcs.some((p) => chosen.has(p.key));
-    const partSteps = (p, onlyOn) => (p.parts || []).filter((x) => !onlyOn || !(partsOff[p.id] || new Set()).has(x.id)).flatMap((x) => x.steps || []);
+    const partSteps = (p, onlyOn) => (p.parts || []).filter((x) => !onlyOn || (!x.off && !(partsOff[p.id] || new Set()).has(x.id))).flatMap((x) => x.steps || []);
     for (const p of pcs) {
       [...((p.needs || {}).steps || []), ...partSteps(p, false)].forEach((s) => named.add(s));
       if (!chosen.has(p.key)) continue;
@@ -262,7 +269,7 @@ export async function openImport() {
     if (!figs.length) return '';
     const off = figs.reduce((n, p) => n + (partsOff[p.id] ? partsOff[p.id].size : 0), 0);
     return `<details class="imp-steps imp-parts"><summary>${L('Was die gewählten Abbildungen zeigen', 'What the chosen figures show')}: ${off ? L(`${off} ${off === 1 ? 'Teil' : 'Teile'} weggelassen`, `${off} part${off === 1 ? '' : 's'} left out`) : L('alles', 'everything')}</summary>
-      ${figs.map((p) => `<div class="hint">${esc(plain(p.title).slice(0, 90))}</div><div class="imp-steplist">${p.parts.map((x) => {
+      ${figs.map((p) => `<div class="hint">${esc(plain(p.title).slice(0, 90))}</div><div class="imp-steplist">${p.parts.filter((x) => !x.off && !x.parent).map((x) => {
         const on = !(partsOff[p.id] && partsOff[p.id].has(x.id));
         const n = (x.cites || []).length;
         return `<label class="imp-step ${on ? 'on' : ''}" title="${esc(n ? `${L('Zitiert', 'Cites')} ${x.cites.map((c) => plain(c.title)).join('; ')}` : L('Keine eigenen Quellen', 'No own sources'))}"><input type="checkbox" data-part="${esc(p.id)}|${esc(x.id)}" ${on ? 'checked' : ''}><span>${esc(x.label)}</span>${n ? `<i class="hint">${n} ${plural(n, 'Quelle', 'Quellen', 'source', 'sources')}</i>` : ''}</label>`;
@@ -327,7 +334,14 @@ export async function openImport() {
           <span class="cap">${esc(plain(p.title))}</span>${(p.cites || []).length ? `<span class="hint">${L('zitiert', 'cites')} ${p.cites.length}</span>` : ''}<i class="imp-check">${icon('check')}</i></button>`;
       }).join('')}</div>` : ''}
       ${rows.length ? `<div class="imp-pieces">${rows.map(pieceRow).join('')}</div>` : ''}
-      ${vals.length ? `<div class="imp-valgrid">${vals.map((p) => `<button class="lab-val imp-val ${chosen.has(p.key) ? 'on' : ''}" data-key="${esc(p.key)}" title="\\labval{…}{${esc(p.id)}}"><span>${esc(plain(p.title))}</span><b>${esc(p.text || plain(p.latex))}</b></button>`).join('')}</div>` : ''}
+      ${vals.length ? groupValues(vals).map(([g, gv], i, groups) => {
+        const grid = `<div class="imp-valgrid">${gv.map((p) => `<span class="val-tile"><button class="lab-val imp-val ${chosen.has(p.key) ? 'on' : ''}" data-key="${esc(p.key)}" title="\\labval{…}{${esc(p.id)}}"><span>${esc(plain(p.title))}</span><b>${esc(p.text || plain(p.latex))}</b></button>${p.eq ? `<button class="val-f ${withEq.has(p.id) ? 'on' : ''}" data-eqfor="${esc(p.id)}" aria-expanded="${eqShown === p.id}" title="${esc(L('Gleichung zeigen', 'Show the equation'))}">ƒ</button>` : ''}</span>`).join('')}</div>`;
+        return groups.length === 1 ? grid : `<details class="val-group" data-vg="${esc(g)}" ${q || openValGroups.has(g) || (!openValGroups.size && i === 0) ? 'open' : ''}><summary>${esc(groupName(g))} <i>${gv.length}</i></summary>${grid}</details>`;
+      }).join('') : ''}
+      ${eqShown && vals.some((p) => p.id === eqShown && p.eq) ? (() => {
+        const p = vals.find((x) => x.id === eqShown);
+        return `<div class="val-eqbox"><b>${esc(plain(p.title))}</b>${equationHtml(p)}<label class="imp-step"><input type="checkbox" data-eqon="${esc(p.id)}" ${withEq.has(p.id) ? 'checked' : ''}> ${L('Gleichung mit einfügen', 'Insert the equation too')}</label></div>`;
+      })() : ''}
       ${!shown.length ? `<div class="hint">${all.length ? L('Nichts passt.', 'Nothing matches.') : L('Diese Quelle enthält nichts zum Importieren.', 'This source has nothing to import.')}</div>` : ''}
       ${env ? partsBlock() + stepList() + comesWith() : ''}`;
     detailEl.querySelectorAll('[data-part]').forEach((el) => (el.onchange = () => {
@@ -405,6 +419,22 @@ export async function openImport() {
       if (env) syncMethods();       // the methods text and the parts follow the chosen pieces
     };
     detailEl.querySelectorAll('.imp-tile, .imp-val').forEach((el) => (el.onclick = () => toggle(el.dataset.key, el)));
+    detailEl.querySelectorAll('[data-vg]').forEach((d) => (d.ontoggle = () => {
+      if (d.open) openValGroups.add(d.dataset.vg);
+      else openValGroups.delete(d.dataset.vg);
+    }));
+    detailEl.querySelectorAll('[data-eqfor]').forEach((el) => (el.onclick = () => {
+      eqShown = eqShown === el.dataset.eqfor ? null : el.dataset.eqfor;
+      syncMethods();
+    }));
+    const eqOn = detailEl.querySelector('[data-eqon]');
+    if (eqOn) eqOn.onchange = () => {
+      if (eqOn.checked) {
+        withEq.add(eqOn.dataset.eqon);
+        chosen.add(`value:${eqOn.dataset.eqon}`);       // an equation comes with its value
+      } else withEq.delete(eqOn.dataset.eqon);
+      syncMethods();
+    };
     detailEl.querySelectorAll('.imp-piece').forEach((row) => {
       const key = row.dataset.key;
       const p = all.find((x) => x.key === key);
@@ -485,7 +515,8 @@ export async function openImport() {
     }
     await ctx.refreshFiles();
     closeDialog();
-    const res = await insertImported(man, keys, { methods: methods.mode !== 'none' && (loaded.methods || []).length > 0, variants });
+    // values of a result that is already here: its methods text is in the report already
+    const res = await insertImported(man, keys, { methods: !r.reused && methods.mode !== 'none' && (loaded.methods || []).length > 0, variants, equations: [...withEq].filter((k) => keys.includes(`value:${k}`)) });
     const nref = (loaded.references || []).length;
     toast(L(`${keys.length} ${keys.length === 1 ? 'Teil' : 'Teile'} aus «${current.title}» ${res.inserted ? 'eingefügt' : 'importiert'}${nref ? ` mit ${nref} ${nref === 1 ? 'Literaturangabe' : 'Literaturangaben'}` : ''} · im Lab-Dialog als «${plain(man.title)}»`, `${res.inserted ? 'Inserted' : 'Imported'} ${keys.length} piece${keys.length === 1 ? '' : 's'} from “${current.title}”${nref ? ` with ${nref} reference${nref === 1 ? '' : 's'}` : ''} · in the Lab dialog as “${plain(man.title)}”`), 'ok', 5000);
     if (res.data) toast(L('Datenreihen liegen im Lab-Dialog: wähle dort die Achsen und füge ein Diagramm ein.', 'Data series are in the Lab dialog: choose the axes there and insert a plot.'), 'info', 7000);

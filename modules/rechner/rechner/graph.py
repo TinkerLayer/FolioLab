@@ -20,6 +20,7 @@ range}); siehe labcalc.fitting.
 from __future__ import annotations
 
 import ast
+import copy
 import math
 import re
 
@@ -29,6 +30,7 @@ from labcalc import fitting as F
 
 from . import expr as E
 from labcalc import deriv as D
+from . import fitpoints as FP
 from . import plots as P
 from . import render as R
 from . import units as U
@@ -348,8 +350,9 @@ def _cell(v, ctx):
         return np.nan
 
 
-def regress(lhs, rhs, params, ctx):
-    """Kleinste Quadrate (Levenberg-Marquardt, numerische Ableitungen) für beliebige Modelle lhs ~ rhs."""
+def regress(lhs, rhs, params, ctx, omit=()):
+    """Kleinste Quadrate (Levenberg-Marquardt, numerische Ableitungen) für beliebige Modelle lhs ~ rhs. ``omit``: Zeilen
+    (ab 0), die nicht in den Ausgleich gehen; die Spalten bleiben ganz, so ändert sich z. B. max(y) im Modell nicht."""
     with np.errstate(all="ignore"):
         Yv = np.asarray(E.evaluate(lhs, ctx), dtype=float).ravel()
 
@@ -359,6 +362,7 @@ def regress(lhs, rhs, params, ctx):
 
         base = model(np.ones(len(params)))
         mask = np.isfinite(Yv) & np.isfinite(base)
+        mask[[i for i in omit if 0 <= i < mask.size]] = False
         if mask.sum() < max(2, len(params)):
             raise E.CalcError(f"Zu wenige Wertepaare für {len(params)} Parameter")
 
@@ -426,9 +430,51 @@ def regress(lhs, rhs, params, ctx):
             cov = (best_s / dof) * np.linalg.pinv(J.T @ J)
             u = [float(math.sqrt(cov[k, k])) if cov[k, k] >= 0 else None for k in range(n)]
         t = F.stats.t_ppf(0.975, dof) if dof > 0 else None
-        info = {"u": dict(zip(params, u)), "t": t, "dof": dof, "converged": bool(conv),
+        info = {"u": dict(zip(params, u)), "t": t, "dof": dof, "converged": bool(conv), "rows": np.nonzero(mask)[0].tolist(),
                 "ci": {p: (t * v if (t is not None and v is not None) else None) for p, v in zip(params, u)}}
         return dict(zip(params, (float(v) for v in best_p))), r2, m, info
+
+
+def _reg_out(vals, r2, npts, info, html) -> dict:
+    """Das Ergebnis einer Regressionszeile."""
+    o = {"type": "regression", "params": vals, "r2": r2, "n": npts, "html": html,
+         "param_text": {k: E.fmt_num(v, 6) for k, v in vals.items()},
+         "u": info["u"], "ci": info["ci"], "t": info["t"], "dof": info["dof"],
+         "converged": info["converged"],
+         "u_text": {k: (E.fmt_num(v, 2) if v is not None else None) for k, v in info["u"].items()},
+         "ci_text": {k: (E.fmt_num(v, 2) if v is not None else None) for k, v in info["ci"].items()}}
+    if not info["converged"]:
+        o["warn"] = ("Anpassung nicht konvergiert (Gradientenkriterium) – Werte unzuverlässig; "
+                     "Startwerte über Schieberegler oder anderes Modell versuchen")
+    return o
+
+
+def _series_of(data_of, xname, yname):
+    """(Zeile, Spalte) der Tabellenreihe, die yname über xname zeichnet; None, wenn es keine solche Reihe gibt."""
+    for rid, d in data_of.items():
+        if d["x"][0] == xname:
+            for k, t in enumerate(d["ys"], 1):
+                if t[0] == yname:
+                    return (rid, k)
+    return None
+
+
+def _reg_choice(lhs, rhs, params, ctx, xname, xcol, rows, name, html, grid, yspan, data_of) -> dict:
+    """Was ein Bild braucht, um diese Regression ohne einzelne Punkte zu zeigen (fitpoints). ``refit`` rechnet mit
+    ``regress`` neu und lässt ``ctx`` unberührt: Zeilen, die die Parameter benutzen, behalten den vollen Ausgleich."""
+    with np.errstate(all="ignore"):
+        ys = np.asarray(E.evaluate(lhs, ctx), dtype=float).ravel()
+    if len(ys) != len(xcol) or len(rows) > FP.MAX_POINTS:
+        rows = []
+
+    def refit(omit):
+        vals, r2, npts, info = regress(lhs, rhs, params, ctx, omit)
+        here = copy.copy(ctx)
+        here.names = {**ctx.names, **vals}
+        xs_, ys_ = P._breaks(grid, _vec(rhs, here, xname, grid), yspan)
+        return {**_reg_out(vals, r2, npts, info, html), "x": xs_, "y": ys_}, (lambda v: E.evaluate(rhs, here, {xname: v}))
+    return {"nparams": len(params), "rows": rows, "x": [xcol[i] for i in rows], "y": [ys[i] for i in rows], "name": name,
+            "series": _series_of(data_of, xname, lhs.id) if isinstance(lhs, ast.Name) else None, "refit": refit}
 
 
 def _first_local(used, *cands):
@@ -567,7 +613,36 @@ def _dataset_rows(rows, out, cols, ctx, data_of, view, resolve):
         out[rid] = {"type": "table", "columns": [names[kk] for kk in keys], "series": series, "ds": info}
 
 
-def _fit_rows(rows, out, data_of, view, nfx, yspan, lang):
+def _fit_drawn(res, meta, xunit, grid, yspan) -> dict:
+    """Das Ergebnis einer Anpassungszeile mit ihrer Kurve über ``grid``."""
+    Ys = F.predict(res["model"], [p["value"] if p["value"] is not None else math.nan for p in res["params"]], grid, xunit)
+    xs_, ys_ = P._breaks(grid, np.asarray(Ys, dtype=float), yspan)
+    return {**res, "type": "fit", "x": xs_, "y": ys_, **meta}
+
+
+def _fit_choice(res, r, X, Y, mask, ysel, src, meta, grid, yspan, lang) -> dict:
+    """Was ein Bild braucht, um diese Anpassung ohne einzelne Punkte zu zeigen (fitpoints)."""
+    xunit, yunit = src["x"][2], ysel[2]
+    model, mode = str(r.get("model") or "lin"), str(r.get("mode") or "lin")
+    rows = []
+    if res["n"] <= FP.MAX_POINTS:                        # nur die Punkte, die das Modell wirklich verwendet
+        used = F._direct_points(model, X[mask], xunit) if res["mode"] == "direct" else \
+            F._lin_points(model, X[mask], Y[mask], xunit)[2]
+        rows = np.nonzero(mask)[0][used].tolist()
+
+    def refit(omit):
+        keep = mask.copy()
+        keep[omit] = False
+        new = F.fit(X[keep], Y[keep], model, mode, xunit, yunit, lang)
+        if any(p["value"] is None for p in new["params"]):
+            raise F.FitError("Anpassung ohne diese Punkte nicht bestimmbar")
+        return _fit_drawn(new, meta, xunit, grid, yspan), None
+    return {"nparams": len(res["params"]), "rows": rows, "x": [X[i] for i in rows], "y": [Y[i] for i in rows],
+            "name": f"{res.get('name')}, {ysel[0]}", "refit": refit,
+            "series": (str(r.get("of")), next(k for k, t in enumerate(src["ys"], 1) if t is ysel))}
+
+
+def _fit_rows(rows, out, data_of, view, nfx, yspan, lang, fits_out=None):
     """G-02: Anpassungen an Tabellen- oder Datensatz-Zeilen."""
     x0, x1 = view[0], view[1]
     for r in rows:
@@ -599,17 +674,19 @@ def _fit_rows(rows, out, data_of, view, nfx, yspan, lang):
             out[rid] = {"type": "error", "error": str(e)}
             continue
         Xs = np.linspace(x0, x1, nfx)
-        Ys = F.predict(res["model"], [p["value"] if p["value"] is not None else math.nan for p in res["params"]], Xs, xunit)
-        xs_, ys_ = P._breaks(Xs, np.asarray(Ys, dtype=float), yspan)
-        out[rid] = {**res, "type": "fit", "x": xs_, "y": ys_, "xname": xname, "yname": yname, "ykey": ykey,
-                    "ynames": [t[0] for t in src["ys"]], "ykeys": [t[3] for t in src["ys"]], "range": rng,
-                    "of_title": src.get("title") or ""}
+        meta = {"xname": xname, "yname": yname, "ykey": ykey, "ynames": [t[0] for t in src["ys"]],
+                "ykeys": [t[3] for t in src["ys"]], "range": rng, "of_title": src.get("title") or ""}
+        out[rid] = _fit_drawn(res, meta, xunit, Xs, yspan)
+        if fits_out is not None:
+            fits_out[rid] = _fit_choice(res, r, X, Y, mask, ysel, src, meta, Xs, yspan, lang)
 
 
-def compute(req: dict, resolve=None) -> dict:
+def compute(req: dict, resolve=None, fns_out=None, fits_out=None) -> dict:
     """Alle Zeilen auswerten. Antwort: {"rows": {id: {...}}}, dazu "poi" für die Zeile ``focus``.
 
-    ``resolve(spec)`` liest einen Datensatz (G-01); ohne Angabe gilt das vom Server gesetzte ``DATASETS``."""
+    ``resolve(spec)`` liest einen Datensatz (G-01); ohne Angabe gilt das vom Server gesetzte ``DATASETS``.
+    ``fns_out``: ein dict, das die Funktionen y = f(x) der Zeilen erhält (für die besonderen Punkte im Bericht).
+    ``fits_out``: ein dict, das je gezeichneter Anpassung erhält, was ein Bild zum Auslassen von Punkten braucht."""
     resolve = resolve or DATASETS
     lang = req.get("lang", "de")
     ctx = P.make_ctx(req.get("ctx") or {})
@@ -658,7 +735,7 @@ def compute(req: dict, resolve=None) -> dict:
         except _EVAL_ERR as e:
             out[rid] = {"type": "error", "error": str(e)}
     _dataset_rows(rows, out, cols, ctx, data_of, (x0, x1, y0, y1, w, h), resolve)          # G-01
-    _fit_rows(rows, out, data_of, (x0, x1, y0, y1, w, h), nfx, yspan, req.get("ui_lang") or lang)   # G-02
+    _fit_rows(rows, out, data_of, (x0, x1, y0, y1, w, h), nfx, yspan, req.get("ui_lang") or lang, fits_out)   # G-02
 
     # 2. Zeilen lesen
     stmts = {}
@@ -777,6 +854,7 @@ def compute(req: dict, resolve=None) -> dict:
     # 4. Konstanten und Regressionen in passender Reihenfolge
     pending = [rid for rid, s in stmts.items() if rid in nodes and s[0] in ("def", "reg")]
     last_err = {}
+    reg_rows = {}                                      # Zeilen, die in die Regression gingen
     for _ in range(len(pending) + 2):
         progress = False
         for rid in list(pending):
@@ -806,15 +884,8 @@ def compute(req: dict, resolve=None) -> dict:
                     a, b = nd["node"]
                     vals, r2, npts, info = regress(a, b, params, ctx)
                     ctx.names.update(vals)
-                    out[rid] = {"type": "regression", "params": vals, "r2": r2, "n": npts, "html": nd["html"],
-                                "param_text": {k: E.fmt_num(v, 6) for k, v in vals.items()},
-                                "u": info["u"], "ci": info["ci"], "t": info["t"], "dof": info["dof"],
-                                "converged": info["converged"],
-                                "u_text": {k: (E.fmt_num(v, 2) if v is not None else None) for k, v in info["u"].items()},
-                                "ci_text": {k: (E.fmt_num(v, 2) if v is not None else None) for k, v in info["ci"].items()}}
-                    if not info["converged"]:
-                        out[rid]["warn"] = ("Anpassung nicht konvergiert (Gradientenkriterium) – Werte unzuverlässig; "
-                                            "Startwerte über Schieberegler oder anderes Modell versuchen")
+                    reg_rows[rid] = info["rows"]
+                    out[rid] = _reg_out(vals, r2, npts, info, nd["html"])
                 pending.remove(rid)
                 progress = True
             except _EVAL_ERR as e:
@@ -843,10 +914,15 @@ def compute(req: dict, resolve=None) -> dict:
                 a, b = nd["node"]
                 xs = [c for c in cols if c in nd["used"] and c not in {n.id for n in ast.walk(a) if isinstance(n, ast.Name)}]
                 if len(xs) == 1:
+                    own = copy.copy(ctx)                   # mit den eigenen Parametern: eine andere Regression kann denselben Namen gesetzt haben
+                    own.names = {**ctx.names, **out[rid]["params"]}
                     X = np.linspace(x0, x1, nfx)
-                    Y = _vec(b, ctx, xs[0], X)
+                    Y = _vec(b, own, xs[0], X)
                     out[rid]["x"], out[rid]["y"] = P._breaks(X, Y, yspan)
-                    fx_fns[rid] = (lambda node, var: lambda v: E.evaluate(node, ctx, {var: v}))(b, xs[0])
+                    fx_fns[rid] = (lambda node, var, c: lambda v: E.evaluate(node, c, {var: v}))(b, xs[0], own)
+                    if fits_out is not None:
+                        fits_out[rid] = _reg_choice(a, b, params_of.get(rid, []), ctx, xs[0], cols[xs[0]], reg_rows[rid],
+                                                    s[1], nd["html"], X, yspan, data_of)
                 continue
             if nd["free"] - ({"x", "y"} if kind in ("eq", "x", "y") else set()):
                 free_error(rid, nd["free"] - ({"x", "y"} if kind in ("eq", "x", "y") else set()))
@@ -916,6 +992,8 @@ def compute(req: dict, resolve=None) -> dict:
     focus = str(req.get("focus") or "")
     if focus in fx_fns:
         res["poi"] = {"row": focus, "points": poi(focus, fx_fns, rows, x0, x1)}
+    if fns_out is not None:
+        fns_out.update(fx_fns)
     return res
 
 
@@ -957,74 +1035,298 @@ def poi(rid, fns, rows, a, b):
     return [p for p in pts if math.isfinite(p["y"])][:60]
 
 
+# ----------------------------------------------------------------------------- Besondere Punkte im Bericht
+POI_CURVES = 8               # mehr Kurven: keine Punkte (das Bild wäre nicht mehr lesbar, die Paare werden teuer)
+POI_LIMIT = 40               # mehr Punkte einer Art an einer Kurve: keine (eine Auswahl davon wäre irreführend)
+_SCAN = 4000                 # Raster von plots._scan
+
+
+def _crossings(Y) -> int:
+    """Vorzeichenwechsel im Raster; jeder kostet in plots.roots_in eine Bisektion."""
+    return int(np.count_nonzero(Y[:-1] * Y[1:] < 0))
+
+
+def _isolated(g, xs, dx, tol):
+    """Nullstellen, die wirklich einzeln liegen: g ist drei Rasterschritte daneben nicht mehr null (sonst fällt die
+    Kurve dort mit der Achse oder der anderen Kurve zusammen). Eine Definitionslücke daneben zählt nicht dagegen."""
+    xs = np.asarray(xs, dtype=float)
+    if not xs.size:
+        return xs
+    lo, hi = P.eval_vec(g, xs - 3 * dx), P.eval_vec(g, xs + 3 * dx)
+    return xs[~((np.abs(lo) <= tol) | (np.abs(hi) <= tol))]
+
+
+def _true_extremum(f, e, dx, tol) -> bool:
+    """Auf beiden Seiten echt tiefer (höher) und ohne Sprung: bei einem Sprung ändert der doppelte Abstand fast nichts,
+    bei einer glatten Kurve oder einem Knick wächst der Unterschied mindestens linear."""
+    sign = 1.0 if e["type"] == "max" else -1.0
+    near = P.eval_vec(f, np.array([e["x"] - dx, e["x"] + dx]))
+    far = P.eval_vec(f, np.array([e["x"] - 2 * dx, e["x"] + 2 * dx]))
+    if not (np.all(np.isfinite(near)) and np.all(np.isfinite(far))):
+        return False
+    d1, d2 = sign * (e["y"] - near), sign * (e["y"] - far)
+    return bool(np.all(d1 > tol) and np.all(d2 >= 1.3 * d1))
+
+
+def report_points(fns: dict, part_of: dict, bounds) -> list:
+    """Nullstellen, Extrema, y-Achsenabschnitte und Schnittpunkte der gezeichneten Funktionen im Ausschnitt, mit den
+    Rechenwegen der Seite (plots.roots_in, plots.extrema_in). Für den Bericht bleibt nur, was sicher ein solcher Punkt
+    ist: keine Polstellen, Sprünge oder Abschnitte, auf denen zwei Kurven zusammenfallen. [{kind, x, y, of: [Teile]}]"""
+    a, b = sorted(bounds[:2])
+    y0, y1 = sorted(bounds[2:])
+    if not (b > a and y1 > y0):
+        return []
+    span, dx = y1 - y0, (b - a) / (_SCAN - 1)
+    tol = 1e-12 * span
+    X = np.linspace(a, b, _SCAN)
+    fast = {}
+    for rid, pid in part_of.items():                     # nur Funktionen, die sich als Ganzes auswerten lassen
+        f = fns.get(rid)
+        if f is None:
+            continue
+        try:
+            with np.errstate(all="ignore"):
+                Y = np.asarray(f(X))
+        except _EVAL_ERR:
+            continue
+        if Y.shape == X.shape or Y.ndim == 0:
+            fast[rid] = (f, pid, P.eval_vec(f, X))
+    if not fast or len(fast) > POI_CURVES:
+        return []
+    out = []
+
+    def add(kind, x, y, of):
+        x, y = float(x), float(y)
+        if math.isfinite(x) and math.isfinite(y) and a <= x <= b and y0 <= y <= y1:
+            out.append({"kind": kind, "x": 0.0 if abs(x) < 1e-7 * (b - a) else x,
+                        "y": 0.0 if abs(y) < 1e-7 * span else y, "of": sorted(of)})
+
+    with np.errstate(all="ignore"):
+        for f, pid, Y in fast.values():
+            if _crossings(Y) <= POI_LIMIT:
+                rts = _isolated(f, P.roots_in(f, a, b), dx, tol)
+                if rts.size <= POI_LIMIT:
+                    for r in rts:
+                        add("root", r, 0.0, [pid])
+            d = np.diff(Y)
+            if np.count_nonzero(d[:-1] * d[1:] < 0) <= POI_LIMIT:       # sonst wäre die Verfeinerung teuer und das Bild voll
+                for e in P.extrema_in(f, a, b):
+                    if _true_extremum(f, e, dx, tol):
+                        add(e["type"], e["x"], e["y"], [pid])
+            if a < 0 < b:
+                add("yint", 0.0, P.eval_vec(f, np.array([0.0]))[0], [pid])
+        ids = list(fast)
+        for i, p in enumerate(ids):
+            for q in ids[i + 1:]:
+                f, g = fast[p][0], fast[q][0]
+                h = (lambda f_, g_: lambda x: P.eval_vec(f_, np.atleast_1d(np.asarray(x, dtype=float)))
+                     - P.eval_vec(g_, np.atleast_1d(np.asarray(x, dtype=float))))(f, g)
+                diff = fast[p][2] - fast[q][2]
+                if not np.any(np.abs(diff[np.isfinite(diff)]) > tol) or _crossings(diff) > POI_LIMIT:
+                    continue                             # dieselbe Kurve in zwei Zeilen, oder zu viele Schnitte
+                rts = _isolated(h, P.roots_in(h, a, b), dx, tol)
+                if rts.size <= POI_LIMIT:
+                    for r in rts:
+                        add("int", r, P.eval_vec(f, np.array([float(r)]))[0], [fast[p][1], fast[q][1]])
+    return out
+
+
+def key_figures(plot: dict, res: dict, items: list, lang="de") -> list:
+    """Schon berechnete Werte, die das Bild nicht zeigt, als mögliche Zeilen der Legende: Parameter ± Unsicherheit und
+    n einer Anpassung (hängt an deren Kurve), Werte der Zeilen. Eine nicht konvergierte Anpassung liefert keine."""
+    de = lang == "de"
+    drawn = {it["row"]: it["part"] for it in items if it.get("row") is not None}
+    used = {it["part"] for it in items}
+    out = []
+    for r in plot.get("rows") or []:
+        if r.get("hidden"):
+            continue
+        rid = str(r.get("id"))
+        o = res.get(rid) or {}
+        t = o.get("type")
+        src = (r.get("src") or "").strip()
+        if t in ("regression", "fit") and rid in drawn and o.get("converged") is not False:
+            if t == "regression":
+                us = o.get("u") or {}
+                bits = [f"{E.plain_name(p)} = {P.pm_text(float(v), us.get(p), lang)}" for p, v in (o.get("params") or {}).items()]
+                name = src
+            else:
+                bits = [f"{E.plain_name(p['sym'])} = {P.pm_text(float(p['value']), p.get('u'), lang)}"
+                        + (f" {p['unit']}" if p.get("unit") else "") for p in o.get("params") or [] if p.get("value") is not None]
+                name = o.get("name") or "fit"
+            if bits:
+                if o.get("n") is not None:
+                    bits.append(f"n = {o['n']}")
+                out.append({"id": f"k.{drawn[rid]}", "parent": drawn[rid], "text": "; ".join(bits).replace("$", r"\$"),
+                            "label": f"Parameter: {name}" if de else f"Parameters: {name}"})
+        elif t in ("value", "slider") and o.get("value") is not None and math.isfinite(o["value"]):
+            head = o.get("name") or src
+            text = f"{head} = {P.num_text(o['value'], lang, 6)}".replace("$", r"\$")
+            out.append({"id": "k." + _row_part(rid, used), "parent": "", "text": text, "label": text.replace(r"\$", "$")})
+    return out
+
+
 # ----------------------------------------------------------------------------- Bild für den Bericht
-def figure(plot: dict, ctx_req: dict, lang="de", curves=None):
-    """Matplotlib-Bild der Ausdrucksliste plus Formelkurven; gibt (fig, Datenreihen für CSV) zurück."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.collections import LineCollection
+def _row_part(rid, used: set) -> str:
+    """Teil-ID einer Zeile: folgt der Zeile, auch wenn die Reihenfolge sich ändert."""
+    s = re.sub(r"[^A-Za-z0-9_-]", "_", str(rid))[:40] or "_"
+    pid, n = f"z.{s}", 2
+    while pid in used:
+        pid, n = f"z.{s}-{n}", n + 1
+    used.add(pid)
+    return pid
+
+
+def evaluate(plot: dict, ctx_req: dict, lang="de", fits_out=None):
+    """Die Zeilen eines Diagramms rechnen: (Ergebnis je Zeile, Funktionen y = f(x) je Zeile). ``fits_out`` wie bei
+    ``compute``."""
     view = {**(plot.get("view") or {}), "w": 1400, "h": 900}
-    res = compute({"rows": plot.get("rows") or [], "view": view, "ctx": ctx_req, "lang": lang})["rows"]
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    data = []
+    fns = {}
+    res = compute({"rows": plot.get("rows") or [], "view": view, "ctx": ctx_req, "lang": lang}, fns_out=fns,
+                  fits_out=fits_out)["rows"]
+    return res, fns
+
+
+def fit_choices(items: list, handles: dict, fig: str) -> list:
+    """Die gezeichneten Anpassungen, aus denen die Abbildung ``fig`` einzelne Punkte auslassen kann (fitpoints)."""
+    series = {it["series"]: it["part"] for it in items if it.get("series")}
+    found = []
+    for it in items:
+        h = handles.get(it.get("row"))
+        if h:
+            found.append({**h, "key": it["row"], "part": it["part"], "color": it["kw"].get("color"),
+                          "data": series.get(h["series"], "") if h.get("series") else None})
+    return FP.choose(found, fig)
+
+
+def plan(plot: dict, res: dict, lang="de"):
+    """Was das Bild zeigt, in Zeichenreihenfolge: (Reihen mit Teil und Stil, Datenreihen für CSV)."""
+    items, data, used = [], [], set()
     for k, r in enumerate(plot.get("rows") or []):
         if r.get("hidden"):
             continue
-        o = res.get(str(r.get("id"))) or {}
+        rid = str(r.get("id"))
+        o = res.get(rid) or {}
         col = r.get("color") or P.COLORS[k % len(P.COLORS)]
-        label = (r.get("src") or "").strip()
+        src = (r.get("src") or "").strip()
+        label = src
         if o.get("legend"):
             label = f"{label} = {o['legend']}"                  # abgeleiteter Term in der Legende
         label = label.replace("$", r"\$")
         t = o.get("type")
+        shown = t in ("curve", "points") or (t == "implicit" and o.get("segs")) or (t in ("regression", "fit") and o.get("x")) \
+            or (t == "table" and o.get("series"))
+        if not shown:
+            continue
+        pid = _row_part(rid, used)
+        name = src or (f"Zeile {k + 1}" if lang == "de" else f"Row {k + 1}")
         if t == "curve":
-            ax.plot(P._nan(o["x"]), P._nan(o["y"]), "-", lw=1.6, color=col, label=label)
+            items.append({**P.item(pid, name, P._nan(o["x"]), P._nan(o["y"]), "-", lw=1.6, color=col, label=label), "row": rid})
             data.append({"label": label, "x": o["x"], "y": o["y"]})
-        elif t == "regression" and o.get("x"):
+        elif t == "regression":
             pt = "; ".join(f"{E.plain_name(p)} = {v if lang == 'en' else str(v).replace('.', ',')}" for p, v in (o.get("param_text") or {}).items())
             r2 = f"{o['r2']:.4f}".replace(".", "," if lang == "de" else ".")
-            ax.plot(P._nan(o["x"]), P._nan(o["y"]), "-", lw=1.4, color=col, label=f"{label}  ({pt}; R² = {r2})")
+            items.append({**P.item(pid, name, P._nan(o["x"]), P._nan(o["y"]), "-", lw=1.4, color=col, label=f"{label}  ({pt}; R² = {r2})"),
+                          "row": rid})
             data.append({"label": label, "x": o["x"], "y": o["y"]})
-        elif t == "implicit" and o.get("segs"):
+        elif t == "implicit":
             segs = [[(s[0], s[1]), (s[2], s[3])] for s in o["segs"]]
-            ax.add_collection(LineCollection(segs, colors=col, linewidths=1.6, label=label))
+            items.append({"part": pid, "name": name, "segs": segs, "kw": {"colors": col, "linewidths": 1.6, "label": label}})
         elif t == "points":
-            ax.plot(o["x"], o["y"], "o", ms=5, color=col, label=label)
+            items.append(P.item(pid, name, o["x"], o["y"], "o", ms=5, color=col, label=label))
             data.append({"label": label, "x": o["x"], "y": o["y"], "points": True})
         elif t == "table":
             for s in o.get("series") or []:
                 c2 = col if s["col"] == 1 else P.COLORS[(k + s["col"]) % len(P.COLORS)]
                 many = len(s["x"]) > 5000
+                lab = f"{o['columns'][0]}, {s['name']}"
                 if s.get("line"):
-                    ax.plot(P._nan(s["x"]), P._nan(s["y"]), "-", lw=1.1, color=c2, label=f"{o['columns'][0]}, {s['name']}",
-                            rasterized=many)
+                    items.append({**P.item(f"{pid}.{s['col']}", lab, P._nan(s["x"]), P._nan(s["y"]), "-", lw=1.1, color=c2, label=lab,
+                                           rasterized=many), "series": (rid, s["col"])})
                 else:
-                    ax.plot(P._nan(s["x"]), P._nan(s["y"]), "o", ms=2.2 if len(s["x"]) > 400 else 4.5, color=c2,
-                            label=f"{o['columns'][0]}, {s['name']}", rasterized=many)
+                    items.append({**P.item(f"{pid}.{s['col']}", lab, P._nan(s["x"]), P._nan(s["y"]), "o",
+                                           ms=2.2 if len(s["x"]) > 400 else 4.5, color=c2, label=lab, rasterized=many),
+                                  "series": (rid, s["col"])})
                 data.append({"label": s["name"], "x": s["x"], "y": s["y"], "points": not s.get("line"),
                              "columns": [o["columns"][0], s["name"]], "thinned": s.get("n", 0) > s.get("sent", 0)})
-        elif t == "fit" and o.get("x"):
+        elif t == "fit":
             r2 = f"{o['r2']:.4f}".replace(".", "," if lang == "de" else ".") if o.get("r2") is not None else "–"
-            ax.plot(P._nan(o["x"]), P._nan(o["y"]), "-", lw=1.5, color=col, label=f"{o.get('name')} ({o.get('yname')}), R² = {r2}")
+            lab = f"{o.get('name')} ({o.get('yname')}), R² = {r2}"
+            items.append({**P.item(pid, o.get("name") or name, P._nan(o["x"]), P._nan(o["y"]), "-", lw=1.5, color=col, label=lab),
+                          "row": rid})
             data.append({"label": o.get("name") or "fit", "x": o["x"], "y": o["y"]})
-    for c in curves or []:
-        ax.plot(P._nan(c["x"]), P._nan(c["y"]), "-", lw=1.6, color=c.get("color") or "#37474f", label=c.get("label"))
+    return items, data
+
+
+def has_axes(plot: dict, curves) -> bool:
+    """Ansicht des Rechners; nur reine Formelkurven skalieren selbst."""
+    return bool(any(not r.get("hidden") for r in plot.get("rows") or []) or not curves)
+
+
+def view_bounds(plot: dict) -> tuple:
+    """Der Ausschnitt des Bildes: (xmin, xmax, ymin, ymax)."""
     v = plot.get("view") or {}
-    if any(not r.get("hidden") for r in plot.get("rows") or []) or not curves:
-        ax.set_xlim(float(v.get("xmin", -10)), float(v.get("xmax", 10)))
-        ax.set_ylim(float(v.get("ymin", -6)), float(v.get("ymax", 6)))
-        ax.axhline(0, color="#90a4ae", lw=0.8, zorder=0)
-        ax.axvline(0, color="#90a4ae", lw=0.8, zorder=0)
-    ax.grid(True, color="#e0e0e0", lw=0.6)
-    ax.set_xlabel(plot.get("xlabel") or "x")
-    ax.set_ylabel(plot.get("ylabel") or "y")
-    if ax.get_legend_handles_labels()[0]:
-        ax.legend(fontsize=8, loc="best")
-    if lang == "de":
-        from matplotlib.ticker import FuncFormatter
-        fmt = FuncFormatter(lambda val, _p: f"{val:g}".replace(".", ","))
-        ax.xaxis.set_major_formatter(fmt)
-        ax.yaxis.set_major_formatter(fmt)
-    fig.tight_layout()
-    return fig, data, res
+    return float(v.get("xmin", -10)), float(v.get("xmax", 10)), float(v.get("ymin", -6)), float(v.get("ymax", 6))
+
+
+def _without_points(plot, items, points, stats, res, fns, picked, show, lang):
+    """(Reihen, besondere Punkte, Kennzahlen) mit den Anpassungen ohne die ausgelassenen Punkte. Kurve, Gleichung, R² und
+    die Punkte auf der Kurve folgen; andere Zeilen behalten die Parameter des Ausgleichs über alle Punkte."""
+    res2, fns2, failed = dict(res or {}), dict(fns or {}), set()
+    for f, out in picked:
+        try:
+            res2[f["key"]], fn = f["refit"](sorted(n - 1 for n in out))
+            if fn is not None:
+                fns2[f["key"]] = fn
+        except _EVAL_ERR:
+            failed.add(f["part"])
+            fns2.pop(f["key"], None)
+    its, _data = plan(plot, res2, lang)
+    its = [FP.blank(it, lang) if it["part"] in failed else it for it in its]
+    sts = [s for s in key_figures(plot, res2, its, lang) if s.get("parent") not in failed]
+    if points and any(str(p).startswith("poi.") for p in show or ()):
+        points = report_points(fns2, {it["row"]: it["part"] for it in its if it.get("row") in fns2}, view_bounds(plot))
+    return its, points, sts
+
+
+def painter(plot: dict, items: list, lang="de", curves=None, points=None, stats=None, res=None, fns=None, fits=None):
+    """Die Zeichenfunktion des Bildes für ``Bundle.add_figure``: ``show`` sind die Teile, die an sind (None: wie immer).
+    ``res``, ``fns`` aus ``evaluate`` und ``fits`` aus ``fit_choices`` erlauben, einzelne Punkte auszulassen."""
+    base = (items, points, stats)
+
+    def make(show=None, options=None):
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        on = (lambda p: True) if show is None else (lambda p: p in show)
+        picked = FP.chosen(fits, options)
+        items, points, stats = _without_points(plot, *base, res, fns, picked, show, lang) if picked else base
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        P.draw_items(ax, [*items, *P.curve_items(curves)], on)
+        v = plot.get("view") or {}
+        if has_axes(plot, curves):
+            ax.set_xlim(float(v.get("xmin", -10)), float(v.get("xmax", 10)))
+            ax.set_ylim(float(v.get("ymin", -6)), float(v.get("ymax", 6)))
+            P.zero_lines(ax, on)
+        P.grid(ax, on)
+        ax.set_xlabel(plot.get("xlabel") or "x")
+        ax.set_ylabel(plot.get("ylabel") or "y")
+        P.draw_layers(ax, show, points, stats, lang)
+        FP.draw_out(ax, picked, on, lang)
+        P.shown_legend(ax, fontsize=8, loc="best")
+        if lang == "de":
+            from matplotlib.ticker import FuncFormatter
+            fmt = FuncFormatter(lambda val, _p: f"{val:g}".replace(".", ","))
+            ax.xaxis.set_major_formatter(fmt)
+            ax.yaxis.set_major_formatter(fmt)
+        fig.tight_layout()
+        FP.clickable(ax, fits, on)
+        return fig
+    return make
+
+
+def figure(plot: dict, ctx_req: dict, lang="de", curves=None):
+    """Matplotlib-Bild der Ausdrucksliste plus Formelkurven; gibt (fig, Datenreihen für CSV, Ergebnisse) zurück."""
+    res, _fns = evaluate(plot, ctx_req, lang)
+    items, data = plan(plot, res, lang)
+    return painter(plot, items, lang, curves)(), data, res

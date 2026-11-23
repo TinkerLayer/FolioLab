@@ -29,6 +29,10 @@ function entry(d, allowed) {
   return e;
 }
 
+/** {part id: {hidden: bool}} with only real choices. */
+const cleanChoice = (parts) => Object.fromEntries(Object.entries(parts || {})
+  .filter(([, d]) => d && typeof d.hidden === 'boolean').map(([k, d]) => [k, { hidden: d.hidden }]));
+
 /** Turn the form state into a style spec with only what the user set. */
 export function buildSpec(st, { noCrop = false } = {}) {
   const s = {};
@@ -63,8 +67,20 @@ export function buildSpec(st, { noCrop = false } = {}) {
     if (Object.keys(e).length) grp[g] = e;
   }
   if (Object.keys(grp).length) s.groups = grp;
-  const prt = Object.fromEntries(Object.entries(st.parts || {}).filter(([, d]) => d && d.hidden).map(([k]) => [k, { hidden: true }]));
+  const prt = cleanChoice(st.parts);       // hidden: false switches on a part the module leaves off
   if (Object.keys(prt).length) s.parts = prt;
+  if (st.options && Object.keys(st.options).length) s.options = { ...st.options };
+  if (typeof st.spread === 'boolean') s.spread = st.spread;
+  if (st.combine && st.combine.figure) {
+    const c = st.combine;
+    const o = { figure: c.figure, layout: c.layout === 'stack' ? 'stack' : 'side' };
+    if (num(c.ratio) !== undefined && +c.ratio !== 1) o.ratio = +c.ratio;
+    if (c.letters === false) o.letters = false;
+    const cp = cleanChoice(c.parts);
+    if (Object.keys(cp).length) o.parts = cp;
+    if (c.options && Object.keys(c.options).length) o.options = { ...c.options };
+    s.combine = o;
+  }
   const cols = Object.fromEntries(Object.entries(st.colors || {}).filter(([, v]) => v));
   if (Object.keys(cols).length) s.colors = cols;
   if (!noCrop && st.crop && st.crop.some((v) => v > 0.0005)) s.crop = st.crop.map((v) => Math.round(v * 1e4) / 1e4);
@@ -95,12 +111,15 @@ export function stateFrom(spec = {}) {
     preset: spec.preset || 'standard', width_mm: spec.width_mm ?? '', aspect: spec.aspect ?? '', font: spec.font || '',
     font_size: spec.font_size ?? '', line_width: spec.line_width ?? '', palette: typeof spec.palette === 'string' ? spec.palette : '',
     series: {}, elements: {}, groups: {}, parts: {}, colors: { ...(spec.colors || {}) }, crop: Array.isArray(spec.crop) ? [...spec.crop] : null,
-    legend: { ...(spec.legend || {}) }, title: spec.title || '', noTitle: spec.title === '', axes: [],
+    legend: { ...(spec.legend || {}), ...(spec.legend && spec.legend.at ? { at: { ...spec.legend.at } } : {}) },
+    title: spec.title || '', noTitle: spec.title === '', axes: [], options: { ...(spec.options || {}) },
+    combine: spec.combine ? { ...spec.combine, parts: cleanChoice(spec.combine.parts), options: { ...(spec.combine.options || {}) } } : null,
   };
+  if (typeof spec.spread === 'boolean') st.spread = spec.spread;
   for (const [k, d] of Object.entries(spec.series || {})) st.series[k] = { ...d };
   for (const [k, d] of Object.entries(spec.elements || {})) st.elements[k] = { ...d };
   for (const [k, d] of Object.entries(spec.groups || {})) if (GROUP_PROPS[k]) st.groups[k] = { ...d };
-  for (const [k, d] of Object.entries(spec.parts || {})) if (d && d.hidden) st.parts[k] = { hidden: true };
+  st.parts = cleanChoice(spec.parts);
   st.axes = (spec.axes || []).map((a) => ({
     xlabel: a.xlabel || '', ylabel: a.ylabel || '', xmin: a.xlim ? a.xlim[0] ?? '' : '', xmax: a.xlim ? a.xlim[1] ?? '' : '',
     ymin: a.ylim ? a.ylim[0] ?? '' : '', ymax: a.ylim ? a.ylim[1] ?? '' : '', xlog: a.xscale === 'log', ylog: a.yscale === 'log', grid: a.grid,
@@ -117,6 +136,18 @@ export function effective(st, el) {
   const out = { ...entry(g, GROUP_PROPS[el.group]), ...(p.hidden ? { hidden: true } : {}), ...entry(d) };
   if (d.text !== undefined && d.text !== '') out.text = d.text;
   return out;
+}
+
+/** A unit option changes the y axis: a range typed by hand moves with it and stays on the same part of the curve. */
+export function rescaleRange(axis, option, from, to) {
+  const f = option && option.scale;
+  if (!f || !axis || f[from] === undefined || f[to] === undefined) return;
+  const k = f[to] / f[from];
+  if (!Number.isFinite(k) || k === 1) return;
+  for (const key of ['ymin', 'ymax']) {
+    const v = num(axis[key]);
+    if (v !== undefined) axis[key] = +(v * k).toPrecision(6);
+  }
 }
 
 /** Keys from `anchor` to `key` in list order (Shift-click), both included. */
@@ -186,19 +217,122 @@ export function partRows(item, st, describe) {
   const els = (describe && describe.elements) || [];
   return ((item && item.parts) || []).map((p) => {
     const mine = els.filter((e) => e.part === p.id);
-    const off = !!(st.parts && st.parts[p.id] && st.parts[p.id].hidden) || (mine.length > 0 && mine.every((e) => effective(st, e).hidden));
+    const off = !partOn(p, st.parts) || (mine.length > 0 && mine.every((e) => effective(st, e).hidden));
     return { id: p.id, label: p.label || p.id, cites: p.cites || [], shown: !off };
   });
 }
 
-/** Switch a part on or off in the state: off hides the part; on clears the part and the hidden flags of its elements. */
-export function setPart(st, describe, id, on) {
-  st.parts ||= {};
-  if (!on) {
-    st.parts[id] = { hidden: true };
-    return;
+/** Is a part on: the user's choice, else the module's default (a part with `off` waits to be switched on). */
+export function partOn(part, chosen) {
+  const c = chosen && chosen[part.id];
+  return c && typeof c.hidden === 'boolean' ? !c.hidden : !part.off;
+}
+
+/** Store a part's state, keeping only what differs from the module's default. */
+export function choosePart(chosen, part, on) {
+  if (on === !part.off) delete chosen[part.id];
+  else chosen[part.id] = { hidden: !on };
+}
+
+/** The parts under their headings for the checkboxes: [{name, on, total, rows: [{id, label, hint, on, child}]}]. A part
+ *  that depends on another comes right after it and is listed only while that one is on. */
+export function contentGroups(parts, chosen) {
+  const list = parts || [];
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const isOn = (p, seen = new Set()) => {
+    if (!partOn(p, chosen)) return false;
+    if (!p.parent || !byId.has(p.parent) || seen.has(p.id)) return true;
+    seen.add(p.id);
+    return isOn(byId.get(p.parent), seen);
+  };
+  const groups = new Map();
+  const add = (p, child) => {
+    const name = p.group || '';
+    if (!groups.has(name)) groups.set(name, { name, on: 0, total: 0, rows: [] });
+    const g = groups.get(name);
+    const on = isOn(p);
+    g.total++;
+    if (on) g.on++;
+    g.rows.push({ id: p.id, label: p.label || p.id, hint: p.hint || '', on, child });
+    if (!on) return;
+    for (const k of list) if (k.parent === p.id) add(k, true);
+  };
+  for (const p of list) if (!p.parent || !byId.has(p.parent)) add(p, false);
+  return [...groups.values()];
+}
+
+/** Make the parts exactly those of a preset. */
+export function applyPreset(chosen, parts, preset) {
+  for (const p of parts || []) choosePart(chosen, p, (preset.on || []).includes(p.id));
+}
+
+/** Does the state show exactly this preset? */
+export function presetActive(chosen, parts, preset) {
+  return (parts || []).every((p) => partOn(p, chosen) === (preset.on || []).includes(p.id));
+}
+
+/** A legend dragged to image shares (lx, ly of its top left corner) as axes shares for the spec's legend.at. */
+export function legendAt(box, lx, ly) {
+  const r = (v) => Math.round(Math.min(2.5, Math.max(-1.5, v)) * 1000) / 1000;
+  return [r((lx - box[0]) / (box[2] - box[0] || 1)), r((box[3] - ly) / (box[3] - box[1] || 1))];
+}
+
+/** Dropped with its middle under the bottom edge of the plot, a legend goes below the x axis (shares of the image). */
+export function legendGoesBelow(box, legend, dy) {
+  return (legend[1] + legend[3]) / 2 + dy > box[3];
+}
+
+/** Fill in the remembered choice of options marked "remember" that are still unset. True when one was filled in. */
+export function applyRemembered(options, chosen, read) {
+  let any = false;
+  for (const o of options || []) {
+    if (!o.remember || chosen[o.id] !== undefined) continue;
+    const v = read(o.id);
+    if (v !== o.default && (o.choices || []).some((c) => c[0] === v)) {
+      chosen[o.id] = v;
+      any = true;
+    }
   }
-  delete st.parts[id];
+  return any;
+}
+
+/** The points an option of kind "points" leaves out of the fit, in the order of its choices. */
+export function pointsOut(option, chosen) {
+  const madeOn = chosen ? chosen[`${option.id}:of`] : undefined;        // numbers chosen on another series do not apply
+  const stale = madeOn !== undefined && option.of && madeOn !== option.of;
+  const raw = chosen && !stale && chosen[option.id] !== undefined ? chosen[option.id] : option.default;
+  const want = new Set(String(raw || '').split(',').map((s) => s.trim()));
+  return option.choices.map((c) => c[0]).filter((v) => want.has(v));
+}
+
+/** Store which points are left out, keeping only what differs from the module's default. */
+export function setPoints(option, chosen, list) {
+  const want = new Set(list);
+  const value = option.choices.map((c) => c[0]).filter((v) => want.has(v)).join(',');
+  delete chosen[`${option.id}:of`];
+  if (value === (option.default || '')) delete chosen[option.id];
+  else {
+    chosen[option.id] = value;
+    if (option.of) chosen[`${option.id}:of`] = option.of;
+  }
+}
+
+/** Take a point out of the fit or put it back. False when too few points would remain. */
+export function flipPoint(option, chosen, id) {
+  const out = new Set(pointsOut(option, chosen));
+  if (out.has(id)) out.delete(id);
+  else if (option.choices.length - out.size - 1 < (option.min || 1)) return false;
+  else out.add(id);
+  setPoints(option, chosen, [...out]);
+  return true;
+}
+
+/** Switch a part on or off in the state; on also clears the hidden flags of its elements. */
+export function setPart(st, describe, id, on, part) {
+  st.parts ||= {};
+  const def = part || ((describe && describe.compose && describe.compose.parts) || []).find((p) => p.id === id) || { id };
+  choosePart(st.parts, def, on);
+  if (!on) return;
   for (const e of ((describe && describe.elements) || []).filter((x) => x.part === id)) {
     const d = st.elements[e.key];
     if (!d) continue;

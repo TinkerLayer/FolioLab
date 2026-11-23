@@ -5,6 +5,8 @@ import { api, fileUrl, esc, h, icon, modal, confirmBox, toast, store } from '../
 import { openCustomise } from './customise.js';
 import { figureFloat, placeFloat, floatsWith, settleFloats } from './labuses.mjs';
 import { deleteTargets } from './manager.js';
+import { equationHtml, equationTex, groupName, groupValues } from './valueview.js';
+import { plain } from './mathview.mjs';
 import { L, plural, locale } from '../i18n.js';
 
 let ctx; // { projectId, project(), editor(), insertSnippet, snipEsc, ensurePackage, ensureTexEditor, getModel, refreshFiles, reloadFromDisk, monaco() }
@@ -22,26 +24,7 @@ const KIND_LABEL = {
   get text() { return L('Textbausteine', 'Text blocks'); },
 };
 
-/** LaTeX snippet text -> readable plain text for lists and previews (display only: the stored text is never changed). */
-function plain(s) {
-  return String(s ?? '')
-    .replace(/~?\\cite\{[^}]*\}/g, '')
-    .replace(/\\_/g, '\u0001')                      // an escaped underscore is a character, not a subscript
-    .replace(/\\[,;:!]|\\ |~/g, ' ')
-    .replace(/\\([%&#$])/g, '$1')
-    .replace(/\\textdegree\{\}/g, '°')
-    .replace(/\$\\sigma\$/g, 'σ')
-    .replace(/\$\\varepsilon\$/g, 'ε')
-    .replace(/\$\\Delta\$/g, 'Δ')
-    .replace(/\$-\$/g, '−')
-    .replace(/\\(?:mathrm|mathit|mathbf|textrm|textit|textbf|texttt|text|emph|si|unit)\{/g, '{')
-    .replace(/[_^]\{([^}]*)\}/g, '$1')
-    .replace(/_([A-Za-z0-9])/g, '$1')
-    .replace(/[{}$]/g, '')
-    .replace(/\u0001/g, '_')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { plain };
 const texEsc = (s) =>
   String(s ?? '').replace(/[\\&%$#_{}~^]/g, (c) => ({ '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' })[c] || '\\' + c);
 
@@ -78,6 +61,7 @@ async function ensureWiring(need = {}) {
     added.push('\\input{lab/labdata}');
   }
   if (need.graphics) await ctx.ensurePackage('graphicx');
+  if (need.math) await ctx.ensurePackage('amsmath');
   if (need.float) await ctx.ensurePackage('float');
   if (need.tables) await ctx.ensurePackage('booktabs');
   if (need.plot) await ctx.ensurePackage('pgfplots', '\\pgfplotsset{compat=1.18}');
@@ -154,10 +138,10 @@ function pieces(b, list) {
         <button class="lab-fig" data-fig="${esc(it.id)}" title="${esc(L('Abbildung einfügen', 'Insert figure'))}">
           <img loading="lazy" src="${esc(fileUrl(ctx.projectId, `lab/${b.slug}/${it.preview || it.file}`))}&v=${encodeURIComponent(b.updated)}" alt="">
           <span class="cap">${esc(plain(it.caption))}</span>${srcHint(it, true)}</button>
-        <button class="btn xs lab-cus" data-cus="${esc(it.id)}" title="${esc(L('Zeitschriften-Layout, Grösse, Farben, Achsen, Legende: wird als Variante gespeichert, das Original bleibt', 'Journal layout, size, colours, axes, caption: saved as a variant, the original stays'))}">${L('Anpassen…', 'Customise…')}</button></div>`).join('')}</div>` : ''}
+        <button class="btn xs lab-cus" data-cus="${esc(it.id)}" data-cus-kind="${esc(it.kind)}" title="${esc(L('Zeitschriften-Layout, Grösse, Farben, Achsen, Legende: wird als Variante gespeichert, das Original bleibt', 'Journal layout, size, colours, axes, caption: saved as a variant, the original stays'))}">${L('Anpassen…', 'Customise…')}</button></div>`).join('')}</div>` : ''}
       ${tabs.length ? `<h4>${KIND_LABEL.table}</h4><div class="lab-rows">${tabs.map((it) => `
         <div class="lab-row"><span class="grow">${esc(plain(it.caption))}${srcHint(it)}</span>
-          <button class="btn sm ghost" data-cus="${esc(it.id)}" title="${esc(L('Spalten, Dezimalstellen und Legende: wird als Variante gespeichert, das Original bleibt', 'Columns, decimals and caption: saved as a variant, the original stays'))}">${L('Anpassen…', 'Customise…')}</button>
+          <button class="btn sm ghost" data-cus="${esc(it.id)}" data-cus-kind="${esc(it.kind)}" title="${esc(L('Spalten, Dezimalstellen und Legende: wird als Variante gespeichert, das Original bleibt', 'Columns, decimals and caption: saved as a variant, the original stays'))}">${L('Anpassen…', 'Customise…')}</button>
           <button class="btn sm" data-tab="${esc(it.id)}">${icon('table')}${L('Tabelle einfügen', 'Insert table')}</button></div>`).join('')}</div>` : ''}
       ${data.length ? `<h4>${KIND_LABEL.data}</h4><div class="lab-rows">${data.map((it) => {
         const cols = it.columns || [];
@@ -175,7 +159,7 @@ function pieces(b, list) {
       ${texts.length ? `<h4>${KIND_LABEL.text}</h4><div class="lab-rows">${texts.map((it) => `
         <div class="lab-row"><span class="grow">${esc(plain(it.title))}${(it.steps || []).length ? ` <span class="hint">${esc(stepInfo(it))}</span>` : ''}</span>
           ${(it.steps || []).length ? `<button class="btn sm ghost" data-steps="${esc(it.id)}" title="${esc(L('Sätze des Methodentextes wählen: Kurz, Vollständig oder eigene Auswahl; der volle Text bleibt im Ordner', 'Choose the sentences of the methods text: Short, Full or your own ticks; the full text stays in the folder'))}">${L('Sätze…', 'Steps…')}</button>` : ''}
-          <button class="btn sm ghost" data-cus="${esc(it.id)}" title="${esc(L('Text als Variante bearbeiten; deine Formulierung bleibt bei „Aktualisieren“ erhalten, das Original bleibt', 'Edit the text as a variant that keeps your wording on Refresh; the original stays'))}">${L('Anpassen…', 'Customise…')}</button>
+          <button class="btn sm ghost" data-cus="${esc(it.id)}" data-cus-kind="${esc(it.kind)}" title="${esc(L('Text als Variante bearbeiten; deine Formulierung bleibt bei „Aktualisieren“ erhalten, das Original bleibt', 'Edit the text as a variant that keeps your wording on Refresh; the original stays'))}">${L('Anpassen…', 'Customise…')}</button>
           <button class="btn sm" data-text="${esc(it.id)}" title="${esc(L('Absatz einfügen, damit du ihn bearbeiten kannst', 'Paste the paragraph so you can edit it'))}">${icon('edit')}${L('Bearbeitbar einfügen', 'Insert editable')}</button>
           <button class="btn sm ghost" data-textin="${esc(it.id)}" title="${esc(L('Datei per \\input einbinden; sie ändert sich, wenn die Ergebnisse aktualisiert werden', '\\input the file; it changes when the results are refreshed'))}">${icon('link')}${L('Verknüpft einfügen', 'Insert linked')}</button></div>
         ${(it.steps || []).length ? `<div class="lab-steps" data-stepbox="${esc(it.id)}" hidden></div>` : ''}`).join('')}</div>` : ''}`;
@@ -229,14 +213,18 @@ async function insert(raw, need) {
   return true;
 }
 
+/** A value or its equation at the cursor (Values panel). need.math: it uses \text, so amsmath is loaded. */
+export const insertValueTex = (tex, need = {}) => insert(tex, need);
+
 /** Insert the pieces just imported from a module environment at the cursor, in the order chosen: figures and
  *  tables as floats, text blocks linked, single values as \labval, then the methods paragraph (equations, assumptions)
  *  when wanted. Data series stay in the Lab dialog (they need an axis choice). Returns what was inserted. */
-export async function insertImported(b, keys, { methods = true, variants = {} } = {}) {
+export async function insertImported(b, keys, { methods = true, variants = {}, equations = [] } = {}) {
   const parts = [];
   const need = { cite: false };
   const vals = [];
-  const valueLabel = new Map(b.items.filter((i) => i.kind === 'values').flatMap((i) => i.values || []).map((v) => [v.key, v.label || v.key]));
+  const valueList = b.items.filter((i) => i.kind === 'values').flatMap((i) => i.values || []);
+  const valueLabel = new Map(valueList.map((v) => [v.key, v.label || v.key]));
   const isMethods = (it) => it.kind === 'text' && (it.methods === true || /method|methodik/i.test(`${it.id} ${it.title || ''}`));
   let data = 0;
   for (const k of keys) {
@@ -272,6 +260,13 @@ export async function insertImported(b, keys, { methods = true, variants = {} } 
   else if (vals.length) {
     parts.push(`\\begin{itemize}\n${vals.map((v) => `\t\\item ${valueLabel.get(v)}: \\labval{${b.slug}}{${v}}`).join('\n')}\n\\end{itemize}\n`);
   }
+  for (const key of equations) {                  // the equations asked for, each one live
+    const v = valueList.find((x) => x.key === key);
+    if (v && v.eq) {
+      parts.push(equationTex(b.slug, v));
+      need.math = true;
+    }
+  }
   if (methods) {
     for (const it of b.items.filter((i) => isMethods(i) && !i.hidden)) {
       parts.push(`\\input{lab/${b.slug}/${(it.shown_file || it.file).replace(/\.tex$/i, '')}}\n`);
@@ -284,8 +279,8 @@ export async function insertImported(b, keys, { methods = true, variants = {} } 
 }
 
 // ---------------------------------------------------------------- customise (editing window)
-const customise = async (slug, item) => {
-  const res = await openCustomise({ projectId: ctx.projectId, slug, item, reloadFromDisk: ctx.reloadFromDisk });
+const customise = async (slug, item, itemKind = '') => {
+  const res = await openCustomise({ projectId: ctx.projectId, slug, item, itemKind, reloadFromDisk: ctx.reloadFromDisk });
   if (res) await placeEverywhere(res).catch((e) => toast(e.message, 'error', 6000));
   return res;
 };
@@ -398,7 +393,7 @@ export async function customiseAtCursor() {
     if (!b) throw new Error(L(`Kein Ergebnis «${m[1]}» in diesem Bericht`, `No result “${m[1]}” in this report`));
     const it = itemOfPath(b, m[2]);
     if (!it) throw new Error(L(`«${m[2]}» ist keine Abbildung, Tabelle oder kein Text von «${b.title}»`, `“${m[2]}” is not a figure, table or text of “${b.title}”`));
-    const res = await customise(b.slug, it.id);
+    const res = await customise(b.slug, it.id, it.kind);
     if (!res) return;
     await ctx.refreshFiles();
     if (swapRef(model, refScope(model.getValue(), model.getOffsetAt(ed.getPosition())), b.slug, res)) toast(L('Der Text verwendet jetzt die Variante (Strg+Z stellt das Original wieder her)', 'The text now uses the variant (Ctrl+Z goes back to the original)'), 'info', 5000);
@@ -418,7 +413,7 @@ export async function customiseImported(man, keys, variants = {}, kinds = ['figu
     const slug = variants[id] ? variants[id].slug : man.slug;     // a variant made at import is edited in place
     let res;
     try {
-      res = await customise(slug, it.id);
+      res = await customise(slug, it.id, it.kind);
     } catch (err) {
       toast(err.message, 'error', 8000);
       continue;
@@ -627,7 +622,7 @@ export async function openLab(preselect) {
       box.querySelector('[data-free]').onclick = async () => {
         if (!(await saveSel(box.querySelector('[data-save]')))) return;
         const fresh = bundles.find((x) => x.slug === b.slug) || b;
-        const res = await customise(fresh.slug, it.id).catch((err) => toast(err.message, 'error', 8000));
+        const res = await customise(fresh.slug, it.id, it.kind).catch((err) => toast(err.message, 'error', 8000));
         if (res) await reload();
       };
       box.querySelectorAll('[data-m]').forEach((m) => (m.onclick = () => {
@@ -693,7 +688,11 @@ export async function openLab(preselect) {
       </div>
       ${pieces(b, b.items.filter((i) => !i.hidden))}
       ${values.length ? `<h4>${KIND_LABEL.values} <span class="hint">${L('Klicken zum Einfügen von', 'click to insert')} <code>\\labval</code>; ${L('die Zahl aktualisiert sich, wenn die Ergebnisse aktualisiert werden', 'the number updates when the results are refreshed')}</span></h4>
-        <div class="lab-vals">${values.map((v) => `<button class="lab-val" data-val="${esc(v.key)}" title="\\labval{${esc(b.slug)}}{${esc(v.key)}}"><span>${esc(plain(v.label))}</span><b>${esc(plain(v.text) || plain(v.latex))}</b></button>`).join('')}</div>` : ''}
+        ${groupValues(values).map(([g, vals], i, all) => {
+          const grid = `<div class="lab-vals">${vals.map((v) => `<span class="val-tile"><button class="lab-val" data-val="${esc(v.key)}" title="\\labval{${esc(b.slug)}}{${esc(v.key)}}"><span>${esc(plain(v.label))}</span><b>${esc(plain(v.text) || plain(v.latex))}</b></button>${v.eq ? `<button class="val-f" data-valeq="${esc(v.key)}" aria-expanded="false" title="${esc(L('Gleichung zeigen', 'Show the equation'))}">ƒ</button>` : ''}</span>`).join('')}</div>`;
+          return all.length === 1 ? grid : `<details class="val-group" ${i === 0 ? 'open' : ''}><summary>${esc(groupName(g))} <i>${vals.length}</i></summary>${grid}</details>`;
+        }).join('')}
+        <div class="val-eqbox" data-eqbox hidden></div>` : ''}
       ${hiddenN ? `<details class="lab-more"><summary>${L(`Ausserdem in diesem Ergebnis: ${hiddenN} ${hiddenN === 1 ? 'Teil' : 'Teile'}, beim Import nicht gewählt`, `Also in this result: ${hiddenN} piece${hiddenN === 1 ? '' : 's'} not chosen at import`)} <span class="hint">${L('liegen in', 'kept in')} <code>lab/${esc(b.slug)}/</code>${L(', hier einfügbar', ', insert any of them here')}</span></summary>${pieces(b, b.items.filter((i) => i.hidden))}</details>` : ''}
       ${variants.length ? `<h4>${L('Varianten', 'Variants')} <span class="hint">${L('angepasste Kopien von Teilen dieses Ergebnisses; das Original bleibt unverändert', 'customised copies of pieces of this result; the original stays as it is')}</span></h4><div class="lab-rows">${variants.map((v) => `
         <div class="lab-row"><span class="grow">${esc(v.title)} <span class="pill">${v.fork.mode === 'live' ? 'live' : 'snapshot'}</span></span>
@@ -710,6 +709,19 @@ export async function openLab(preselect) {
     detailEl.querySelectorAll('[data-fig]').forEach((el) => (el.onclick = async () => done(await insert(figureTex(b, item('figure', el.dataset.fig)), { graphics: true, cite: cites(item('figure', el.dataset.fig)) }))));
     detailEl.querySelectorAll('[data-tab]').forEach((el) => (el.onclick = async () => done(await insert(tableTex(b, item('table', el.dataset.tab)), { tables: true, cite: cites(item('table', el.dataset.tab)) }))));
     detailEl.querySelectorAll('[data-val]').forEach((el) => (el.onclick = async () => done(await insert(`\\labval{${b.slug}}{${el.dataset.val}}`, {}))));
+    const eqBox = detailEl.querySelector('[data-eqbox]');
+    detailEl.querySelectorAll('[data-valeq]').forEach((el) => (el.onclick = () => {
+      const v = values.find((x) => x.key === el.dataset.valeq);
+      const again = eqBox.dataset.key === v.key && !eqBox.hidden;
+      detailEl.querySelectorAll('[data-valeq]').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-expanded', 'false'); });
+      eqBox.hidden = again;
+      if (again) return;
+      el.classList.add('on');
+      el.setAttribute('aria-expanded', 'true');
+      eqBox.dataset.key = v.key;
+      eqBox.innerHTML = `<b>${esc(plain(v.label))}</b>${equationHtml(v)}<div class="row"><button class="btn xs" data-puteq="block">${L('Gleichung einfügen', 'Insert equation')}</button><button class="btn xs ghost" data-puteq="numbers">${L('mit Zahlen', 'with numbers')}</button><button class="btn xs ghost" data-puteq="inline">${L('im Text', 'inline')}</button></div>`;
+      eqBox.querySelectorAll('[data-puteq]').forEach((p) => (p.onclick = async () => done(await insert(equationTex(b.slug, v, p.dataset.puteq), { math: true }))));
+    }));
     detailEl.querySelectorAll('[data-cite]').forEach((el) => (el.onclick = async () => done(await insert(`\\cite{${el.dataset.cite}}`, { cite: true }))));
     // a methods text with chosen steps inserts its selection (text-…-auswahl.tex); the full text stays beside it
     const textFile = (it) => it.shown_file || it.file;
@@ -731,7 +743,7 @@ export async function openLab(preselect) {
     detailEl.querySelectorAll('[data-cus]').forEach((el) => (el.onclick = async (e) => {
       e.stopPropagation();
       try {
-        const r = await customise(b.slug, el.dataset.cus);
+        const r = await customise(b.slug, el.dataset.cus, el.dataset.cusKind);
         if (!r) return;
         await ctx.refreshFiles();
         current = r.slug;

@@ -719,6 +719,29 @@ class ServerTest(unittest.TestCase):
         code, j = self.post("/api/load?name=leer.csv", raw=b"nichts")
         self.assertEqual(code, 400)
 
+    def test_figure_view_preview_draws_only_that_figure_with_its_style(self):
+        """Lab.figureView: preview + styles gives the PNG of one figure, styled; no other figure is drawn."""
+        code, j = self.post("/api/sample", {"which": "pet"})
+        self.assertEqual(code, 200, j)
+        state = {"pipeline": [{"op": "to_abs"}], "peaks": {"params": {}},
+                 "fits": [{"lo": 1660, "hi": 1780, "shape": "gauss", "baseline": "linear", "centers": [1715]}]}
+        body = {"items": [{"id": j["spectra"][0]["id"], "state": state}], "lang": "de", "include": {}}
+        view = {"item": "spektrum", "svg": False}
+        code, plain = self.post("/api/bundle", {**body, "preview": view})
+        self.assertEqual(code, 200, plain)
+        style = {"width_mm": 60, "aspect": 1.0, "parts": {"banden": {"hidden": True}}}
+        code, out = self.post("/api/bundle", {**body, "preview": view, "styles": {"spektrum": style}})
+        self.assertEqual(code, 200, out)
+        figs = [i["id"] for i in out["items"] if i["kind"] == "figure"]
+        self.assertIn("anpassung1", figs, "the bundle still lists the other figures")
+        self.assertEqual({k for k in out["files"] if k.startswith("fig/")}, {"fig/spektrum.png"})
+        it = next(i for i in out["items"] if i["kind"] == "figure" and i["id"] == "spektrum")
+        self.assertEqual(it["style"]["width_mm"], 60)
+        png, base = (base64.b64decode(b["files"]["fig/spektrum.png"]) for b in (out, plain))
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertNotEqual(png, base)
+        self.assertLess(int.from_bytes(png[16:20], "big"), int.from_bytes(base[16:20], "big"))    # PNG width
+
     def test_reference_from_file_with_source_and_equations(self):
         from urllib.parse import quote
         cite = {"type": "article", "authors": "Muster, A.; Beispiel, B.", "title": "IR-Spektren von Polystyrol",

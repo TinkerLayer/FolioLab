@@ -161,7 +161,14 @@ def lmp_fit(sigma, T_C, t_h, C: float | None = 20.0, deg: int = 2) -> dict:
     sse, coef, P = resid(Cv)
     sst = float(((ls - ls.mean()) ** 2).sum())
     return {"C": Cv, "C_fitted": fitted, "coef": coef.tolist(), "deg": deg, "r2": 1 - sse / sst if sst > 0 else 1.0,
-            "P": P.tolist(), "lg_sigma": ls.tolist(), "n": len(s)}
+            "P": P.tolist(), "lg_sigma": ls.tolist(), "n": len(s),
+            "rows": {"s": s.tolist(), "T": np.asarray(T_C, float).tolist(), "t": t.tolist()}}
+
+
+def lmp_curve(fit: dict, n: int = 80) -> dict:
+    """Die Ausgleichskurve über den Bereich der Punkte des Ausgleichs."""
+    P = np.linspace(min(fit["P"]), max(fit["P"]), n)
+    return {"P": P.tolist(), "sigma": (10 ** np.polyval(fit["coef"], P / 1e3)).tolist()}
 
 
 def lmp_predict(fit: dict, sigma: float, T_C: float) -> dict:

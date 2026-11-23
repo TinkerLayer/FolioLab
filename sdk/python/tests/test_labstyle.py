@@ -25,7 +25,92 @@ def fig2():
     return fig
 
 
+def long_legend(ax, n=10):
+    x = np.linspace(0, 10, 20)
+    for i in range(n):
+        ax.plot(x, x + i, label=f"Eintrag {i} mit Beschriftung")
+    ax.set_xlabel("Zeit t [s]")
+    ax.set_ylabel("Kraft [N]")
+    ax.legend()
+
+
+class LegendBelowTest(unittest.TestCase):
+    def test_plot_keeps_its_size_and_the_image_grows(self):
+        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+        long_legend(ax)
+        fig.tight_layout()
+        before, tight = ax.get_position().frozen(), S.frame(fig)
+        S.apply(fig, S.clean({"legend": {"loc": "below"}}))
+        S.legends_below(fig)
+        bb = S.frame(fig)
+        r = fig._get_renderer()
+        self.assertTrue(np.allclose(ax.get_position().bounds, before.bounds))
+        lg = ax.get_legend()
+        e = lg.get_window_extent(r)
+        self.assertLess(e.y1, ax.xaxis.label.get_window_extent(r).y0)        # under the x label
+        self.assertGreater(lg._ncols, 1)                                     # the width is used
+        self.assertLessEqual(e.width, ax.get_tightbbox(r).width + 1)
+        self.assertGreater(bb.height, tight.height)
+        self.assertLess(bb.width, tight.width * 1.05)                        # the image does not get wider
+        plt.close(fig)
+
+    def test_columns_are_a_maximum(self):
+        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+        long_legend(ax, 4)
+        S.apply(fig, S.clean({"legend": {"loc": "below", "ncol": 1}}))
+        S.legends_below(fig)
+        self.assertEqual(ax.get_legend()._ncols, 1)
+        plt.close(fig)
+
+    def test_a_legend_dropped_below_the_axis(self):
+        s = S.clean({"legend": {"at": {"0": "below", "1": [0.2, 0.5], "2": "elsewhere"}}})
+        self.assertEqual(s["legend"]["at"], {"0": "below", "1": [0.2, 0.5]})
+        fig, ax = plt.subplots()
+        long_legend(ax, 3)
+        S.apply(fig, s)
+        self.assertEqual(ax.get_legend()._lab_below, 0)
+        plt.close(fig)
+
+    def test_stacked_panels_make_room(self):
+        fig = plt.figure(figsize=(6.4, 7.6), layout="constrained")
+        a, b = fig.subfigures(2, 1)
+        top, low = a.subplots(), b.subplots()
+        long_legend(top)
+        low.plot([0, 1], [0, 1])
+        low.set_title("(b)")
+        S.apply(fig, S.clean({"legend": {"loc": "below"}}))
+        fig.draw_without_rendering()
+        S.legends_below(fig)
+        fig.draw_without_rendering()
+        r = fig._get_renderer()
+        self.assertLess(top.get_legend().get_window_extent(r).y0, a.bbox.y0 + 200)
+        self.assertGreater(top.get_legend().get_window_extent(r).y0, low.get_tightbbox(r).y1)
+        self.assertGreater(top.get_window_extent(r).height, 200)             # not squeezed by its legend
+        plt.close(fig)
+
+    def test_figures_without_it_stay(self):
+        fig = fig2()
+        pos = fig.axes[0].get_position().frozen()
+        S.apply(fig, S.clean({"legend": {"loc": "upper left"}}))
+        S.legends_below(fig)
+        self.assertTrue(np.allclose(fig.axes[0].get_position().bounds, pos.bounds))
+        self.assertIsNone(getattr(fig.axes[0].get_legend(), "_lab_below", None))
+        plt.close(fig)
+
+
 class StyleTest(unittest.TestCase):
+    def test_second_y_axis_takes_the_frame_settings(self):
+        from matplotlib.colors import to_hex
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 2])
+        sec = ax.secondary_yaxis("right", functions=(lambda v: v * 3, lambda v: v / 3))
+        sec.set_ylabel("N")
+        S.apply(fig, S.clean({"font_size": 12, "colors": {"text": "#123456", "axes": "#654321"}}))
+        self.assertEqual(sec.yaxis.label.get_fontsize(), 12)
+        self.assertEqual(to_hex(sec.yaxis.label.get_color()), "#123456")
+        self.assertEqual(to_hex(sec.spines["right"].get_edgecolor()), "#654321")
+        plt.close(fig)
+
     def test_clean_rejects_bad_values(self):
         s = S.clean({"width_mm": 9999, "font": "comic;}", "series": {"x": {"color": "url(javascript:1)", "lw": 99}},
                      "legend": {"loc": "nowhere"}, "axes": [{"xlim": ["a", 3], "xscale": "sqrt"}], "preset": "nope",

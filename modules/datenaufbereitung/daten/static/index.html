@@ -406,7 +406,7 @@ const DP_T = {
     "gx.aria": "Grafik der Spalte; Punkte lassen sich anklicken. Dasselbe geht über die Zeilenliste der Markierungen.",
     // DP-08..10: Datensatz-Bereich
     "ds.check": "Prüfung", "ds.check_b": "Prüfen", "ds.steps_n": "{n} Schritte im Protokoll", "ds.export": "Exportieren", "ds.export_t": "Mit Einheiten; XLSX enthält ein Blatt „Protokoll“ (Dateien, Rezept, Schritte, Markierungen).",
-    "ds.exported": "{f} gespeichert ({b})", "ds.report": "An Bericht senden …", "ds.report_na": "Berichte gibt es nur, wenn das Modul aus Folio Lab geöffnet ist.",
+    "ds.exported": "{f} gespeichert ({b})", "ds.report": "An Bericht senden …", "ds.values": "Werte …","ds.report_na": "Berichte gibt es nur, wenn das Modul aus Folio Lab geöffnet ist.",
     "rp.figures": "Abbildung (Vorschau mit Markierungen)", "rp.tables": "Tabellen (Spalten, erste Zeilen, Markierungen)", "rp.values": "Kennwerte als \\labval (Zeilen, verwendet, ausgeschlossen, Version)",
     "rp.data": "Daten als CSV (für pgfplots)", "rp.citations": "Quellen der Verfahren (Grubbs, Dixon, …)", "rp.text": "Methodik-Text (Herkunft, Schritte, Ausschlüsse)", "rp.scope": "Datensatz „{t}“ v{v} (Aktualisieren behält diese Version)", "rp.live": "Datensatz „{t}“, neueste Version (Aktualisieren folgt neuen Versionen)",
     // DP-09: Vorlagen und Stapel
@@ -528,7 +528,7 @@ const DP_T = {
     "gx.pt": "Row {r}: {x} | {y}", "gx.none": "No numeric column to draw.", "gx.ex_pt": "excluded", "gx.fl_pt": "flagged",
     "gx.aria": "Graph of the column; points can be clicked. The flag list offers the same by row.",
     "ds.check": "Checks", "ds.check_b": "Check", "ds.steps_n": "{n} steps in the log", "ds.export": "Export", "ds.export_t": "With units; XLSX has a “Protokoll” sheet (files, recipe, steps, flags).",
-    "ds.exported": "{f} saved ({b})", "ds.report": "Send to report …", "ds.report_na": "Reports are available when the module is opened from Folio Lab.",
+    "ds.exported": "{f} saved ({b})", "ds.report": "Send to report …", "ds.values": "Values …","ds.report_na": "Reports are available when the module is opened from Folio Lab.",
     "rp.figures": "Figure (preview with flags)", "rp.tables": "Tables (columns, first rows, flags)", "rp.values": "Values as \\labval (rows, used, excluded, version)",
     "rp.data": "Data as CSV (for pgfplots)", "rp.citations": "Sources of the methods (Grubbs, Dixon, …)", "rp.text": "Methods text (origin, steps, exclusions)", "rp.scope": "Dataset “{t}” v{v} (Refresh keeps this version)", "rp.live": "Dataset “{t}”, newest version (Refresh follows new versions)",
     "tp.save": "Save as template …", "tp.name": "Template name", "tp.saved": "Template “{n}” saved", "tp.menu": "Templates and batch …", "tp.h": "Templates and batch",
@@ -1879,7 +1879,7 @@ function dsTools(id, ver) {
     <div class="row"><label class="small">${esc(tr("ds.csvp"))} <select data-csvp>${["plain", "excel_de", "excel_en"].map((p) => `<option value="${p}"${CSV_PRESET.get() === p ? " selected" : ""}>${esc(tr("ds.csv_" + { plain: "plain", excel_de: "de", excel_en: "en" }[p]))}</option>`).join("")}</select></label>
     <label class="small"><input type="checkbox" data-csvf${CSV_FLAGS.get() ? " checked" : ""}> ${esc(tr("ds.csv_flags"))}</label></div>
     <div class="row">${["csv", "xlsx", "json", "parquet"].map((x) => `<button data-ds="export" data-id="${esc(id)}" data-fmt="${x}" data-ver="${ver}">${x.toUpperCase()}</button>`).join("")}</div></details>`;
-  if (window.Lab) h += `<div class="row"><button data-ds="report" data-id="${esc(id)}" data-ver="${ver}">${esc(tr("ds.report"))}</button></div>`;
+  if (window.Lab) h += `<div class="row"><button data-ds="report" data-id="${esc(id)}" data-ver="${ver}">${esc(tr("ds.report"))}</button><button data-ds="values" data-id="${esc(id)}" data-ver="${ver}">${esc(tr("ds.values"))}</button></div>`;
   return h;
 }
 async function dsExport(id, ver, fmt) {
@@ -1890,15 +1890,16 @@ async function dsExport(id, ver, fmt) {
   download(j.filename, new Blob([u8], { type: j.mime }));
   toast(tr("ds.exported", { f: j.filename, b: j.bytes > 2048 ? nf(j.bytes / 1024, 3) + " kB" : j.bytes + " B" }));
 }
-function dsReport(id, ver) {
+function dsReport(id, ver, tool = "sendToReport") {
   if (!window.Lab) return toast(tr("ds.report_na"), true);
   const d = dsById(id), title = d ? d.title : id;
-  window.Lab.sendToReport({
+  window.Lab[tool]({
     module: "datenaufbereitung", title,
-    // pin: Refresh keeps this version; live: Refresh moves to the newest version of the dataset and says so
-    scopes: [{ id: "pin", label: tr("rp.scope", { t: title, v: ver }) }, { id: "live", label: tr("rp.live", { t: title }) }],
+    // pin: Refresh keeps this version; live: Refresh moves to the newest version of the dataset and says so.
+    // The scope id names the dataset: customised graphs are kept per scope and source file, and that file is always datensatz.json
+    scopes: [{ id: `pin:${id}`, label: tr("rp.scope", { t: title, v: ver }) }, { id: `live:${id}`, label: tr("rp.live", { t: title }) }],
     include: ["figures", "tables", "values", "data", "data_thin", "citations", "text"].map((k) => ({ id: k, label: tr("rp." + k) })),
-    build: ({ scope, lang, include, title: t }) => api("api/bundle", { share: id, version: ver, mode: scope === "live" ? "live" : "pin", lang, include, title: t, ...(window.LabUI ? LabUI.deviceBody() : {}) }).then((j) => { delete j._status; return j; }),
+    build: ({ scope, lang, include, title: t, view }) => api("api/bundle", { share: id, version: ver, mode: String(scope).startsWith("live:") ? "live" : "pin", lang, include, title: t, ...(window.LabUI ? LabUI.deviceBody() : {}), ...view }).then((j) => { delete j._status; return j; }),
   });
 }
 function dsRows(list) {
@@ -1957,6 +1958,7 @@ async function dsAct(a, id, el) {
   if (a === "conns") return OV && OV.connMenu ? OV.connMenu(el) : null;
   if (a === "export") return dsExport(id, +el.dataset.ver, el.dataset.fmt);
   if (a === "report") return dsReport(id, +el.dataset.ver);
+  if (a === "values") return dsReport(id, +el.dataset.ver, "openValues");     // same bundle, Lab.openValues lists its values
   if (a === "edit") return dsDerive(dsById(id).derive.parent, dsById(id));
   if (a === "refresh") {
     const j = await withBusy(() => api("api/ds/refresh", { share: id }));
@@ -1980,7 +1982,7 @@ function dlg(id, html) {
   closeDlg(id);
   let ctl = null;
   const p = LabDialog.open({ title: "", label: id, body: html, ok: null, cancel: null, wide: true, dirty: false, size: id, onOpen: (b, c) => { ctl = c; } });
-  const d = { querySelector: (s) => ctl.body.querySelector(s), querySelectorAll: (s) => ctl.body.querySelectorAll(s), close: () => ctl.close(null),
+  const d = { querySelector: (s) => ctl.body.querySelector(s), querySelectorAll: (s) => ctl.body.querySelectorAll(s), close: () => ctl.close(null), closed: p,
     get classList() { return ctl.dialog.classList; }, get open() { return true; } };
   DLGS[id] = d;
   p.then(() => { if (DLGS[id] === d) delete DLGS[id]; });
@@ -2106,7 +2108,7 @@ async function dsDerive(parentId, edit) {
         <label><input type="checkbox" data-gx="show" checked> ${esc(tr("gx.show"))}</label>
         <label>${esc(tr("gx.reason"))} <input type="text" data-gx="reason" class="w" value="${esc(tr("gx.reason_d"))}" spellcheck="false"></label>
       </div>
-      <div id="gxS" tabindex="0" role="img" aria-label="${esc(tr("gx.aria"))}"><canvas id="gxC"></canvas><div id="gxO"></div><div id="gxB" hidden></div></div>
+      <div id="gxW"><div id="gxS" tabindex="0" role="img" aria-label="${esc(tr("gx.aria"))}"><canvas id="gxC"></canvas><div id="gxO"></div><div id="gxB" hidden></div></div></div>
       <div class="small" id="gxR" aria-live="polite" style="min-height:1.4em"></div><div class="small" id="gxM"></div>
     </details>
     <div class="dvsec">${esc(tr("dv.mode"))}</div>
@@ -2138,22 +2140,25 @@ async function dsDerive(parentId, edit) {
     return out;
   };
   let pt = null, seq = 0;
-  const GX = { y: "", x: "", series: null, view: null, bounds: null, pts: [], mode: "select", undo: [], redo: [], V: null, ready: false, show: true };
+  // GX.rep: the report figure this graph is right now (the server says so only for the published parent with the figure's columns)
+  const GX = { y: "", x: "", series: null, view: null, bounds: null, pts: [], mode: "select", undo: [], redo: [], V: null, ready: false, show: true, rep: null, fv: null };
+  const gview = () => { if (GX.fv) Lab.viewsChanged(); };
+  const gnorep = () => { GX.rep = null; gview(); };
   const preview = () => {
     clearTimeout(pt);
     pt = setTimeout(async () => {
       const my = ++seq, box = d.querySelector("#dvPrev");
       let ops;
-      try { ops = collect(); } catch (e) { box.innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
+      try { ops = collect(); } catch (e) { gnorep(); box.innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
       const plot = GX.on() ? { plot: { x: GX.x, y: GX.y } } : {};
       if (!ops.length) {
         box.innerHTML = esc(tr("dv.empty"));
-        if (plot.plot) { const g = await api("api/ds/preview", { share: parentId, ops: [], ...plot }); if (my === seq && !g.error) GX.set(g.plot); }
+        if (plot.plot) { const g = await api("api/ds/preview", { share: parentId, ops: [], ...plot }); if (my === seq) { if (g.error) gnorep(); else GX.set(g.plot); } }
         return;
       }
       const j = await api("api/ds/preview", { share: parentId, ops, title: d.querySelector("#dvTitle").value, lang: ulang(), ...plot });
       if (my !== seq) return;
-      if (j.error) { box.innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+      if (j.error) { gnorep(); box.innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
       if (j.plot) GX.set(j.plot);
       const cols = j.header.columns, v = j.page.values, flags = j.header.flags || [];
       cols.forEach((c) => { if (!CL.cols.some((x) => x.key === c.key)) CL.cols.push(c); });   // new columns for later steps
@@ -2286,6 +2291,8 @@ async function dsDerive(parentId, edit) {
   };
   GX.set = (p) => {
     const note = gq("#gxM");
+    GX.rep = (p && p.report) || null;
+    gview();
     if (!p || p.error) { GX.series = null; note.textContent = p && p.error ? p.error : ""; return; }
     const first = !GX.series || GX.series.x !== p.x || GX.series.y !== p.y;
     GX.series = p;
@@ -2337,6 +2344,12 @@ async function dsDerive(parentId, edit) {
       plotArea: () => GX.area || { l: 58, t: 10, r: stage.clientWidth - 12, b: stage.clientHeight - 34 },
       get: () => GX.view, set: (v) => { GX.view = v; gdraw(); }, bounds: () => GX.bounds, tools: ["zoom", "pan"], axes: "xy",
     });
+    if (window.Lab) {                                             // the customised report figure, only while this graph shows the same
+      GX.fv = Lab.figureView({ host: gq("#gxW"), report: () => dsReport(parentId, GX.rep ? GX.rep.version : p.latest),
+        state: () => (GX.rep ? { share: parentId, version: GX.rep.version, x: GX.x, y: GX.y } : null),
+        figure: () => (GX.rep && GX.on() && GX.series && GX.series.x === GX.x && GX.series.y === GX.y ? GX.rep.figure : "") });
+      if (GX.fv) d.closed.then(() => { GX.fv.remove(); GX.fv = null; });
+    }
     const loc = (e) => { const r = O.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
     let drag = null;
     const info = (i) => { const s = GX.series; return tr("gx.pt", { r: s.rows[i] + 1, x: s.xv[i] === null ? "–" : nf(s.xv[i], 7), y: s.yv[i] === null ? "–" : nf(s.yv[i], 7) }) + (s.ex[i] ? " · " + tr("gx.ex_pt") : s.fl[i] ? " · " + tr("gx.fl_pt") : ""); };
@@ -2392,7 +2405,7 @@ async function dsDerive(parentId, edit) {
     const t = e.target.closest("[data-gx]");
     if (!t) return;
     const k = t.dataset.gx;
-    if (k === "y" || k === "x") { GX[k] = t.value; GX.view = null; GX.series = null; preview(); }
+    if (k === "y" || k === "x") { GX[k] = t.value; GX.view = null; GX.series = null; gnorep(); preview(); }
     else if (k === "show") { GX.show = t.checked; gdraw(); }
   });
   gq("#dvGraph").addEventListener("click", (e) => {
