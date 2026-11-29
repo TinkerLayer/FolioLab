@@ -104,7 +104,7 @@ def tafel(E_V, i, unit: str = "A", area_cm2: float = 1.0, eta_min: float = 0.05,
         f = linreg(j[near] * 1e-6, E[near])                            # Ω·cm²
         Rp = f["b"]
         B = ba * bc / (2.303 * (ba + bc)) / 1e3                        # V
-        out.update(Rp=Rp, B=B, icorr_sg=B / Rp * 1e6 if Rp > 0 else None)
+        out.update(Rp=Rp, n_Rp=int(near.sum()), B=B, icorr_sg=B / Rp * 1e6 if Rp > 0 else None)
     if bv:
         sel = np.abs(eta) <= eta_fit
         if sel.sum() >= 6:

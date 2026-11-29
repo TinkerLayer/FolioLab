@@ -529,6 +529,8 @@ def report(b, unc: dict | None, lang: str, prefix: str = "", extra: list | None 
         return None
     from labbundle import booktabs, tex_escape
     uo = UN.to_report(b, results, lang, prefix=prefix)
+    from . import valuecat as VC
+    VC.describe_unc(b, results, lang, prefix)            # Rechenweg von Wert ± U, u und U (Ergebnisoffenlegung)
     de = lang == "de"
     rows = []
     for r in results:

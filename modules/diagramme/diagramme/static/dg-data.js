@@ -71,7 +71,7 @@
     const isOpen = opened.has(x.id) || S.doc.tables.length === 1 || S.pick.table === x.id;
     const src = info.source || x.source || {};
     const card = el("details.tbl", { open: isOpen, ontoggle: (e) => { if (e.target.open) opened.add(x.id); else opened.delete(x.id); } },
-      el("summary", el("span.tname", { title: x.name }, x.name), sourceChip(x), el("span.dim", `${rows} × ${cols.length}`),
+      el("summary", el("span.tname", { title: x.name }, x.name), sourceChip(x), el("span.dim", { "data-lab-plain": true }, `${rows} × ${cols.length}`),
         DG.btn("⋯", (e) => { e.preventDefault(); e.stopPropagation(); tableMenu(e.currentTarget, x); }, "ghost", t("data.more"))),
       src.type === "dataset" && src.newer ? el("div.newer", el("span", t("data.newer", { v: src.latest })), btn(t("data.update"), () => D.updateDataset(x.id), "sm")) : null,
       el("div.cols", cols.map((c) => colRow(x, c))),
@@ -170,7 +170,7 @@
     const n = x.columns.length ? (x.columns[0].values || []).length : 0;
     const shown = x.columns.slice(0, 12);
     const fmtCell = (v) => (v === null || v === undefined ? "" : typeof v === "number" ? DG.fmt(v, 6) : String(v));
-    return el("div.tablewrap", el("div.dim", t("parse.size", { r: n, c: x.columns.length })),
+    return el("div.tablewrap", { "data-lab-plain": true }, el("div.dim", t("parse.size", { r: n, c: x.columns.length })),
       el("table.mini", el("thead", el("tr", shown.map((c) => el("th", c.name, c.unit ? ` [${c.unit}]` : "")))),
         el("tbody", Array.from({ length: Math.min(n, 6) }, (_, i) => el("tr", shown.map((c) => el("td", fmtCell(c.values[i]))))))));
   }
@@ -451,7 +451,8 @@
     const chosen = pieces.vals.filter((x) => x.on);
     for (const it of chosen) {
       const k = `${module}/${env}/${it.p.id}`;
-      const rec = { key: k, id: it.p.id, title: it.name || it.p.title, num: it.v.num, unit: it.v.unit, text: it.p.text, module, env };
+      const rec = { key: k, id: it.p.id, title: it.name || it.p.title, num: it.v.num, unit: it.v.unit, text: it.p.text, module, env,
+        ...(it.p.eq ? { eq: it.p.eq } : {}), ...(it.p.eqn ? { eqn: it.p.eqn } : {}) };
       const at = S.values.findIndex((v) => v.key === k);
       if (at >= 0) S.values[at] = rec; else S.values.push(rec);
     }
@@ -494,6 +495,8 @@
           if (!r) { lost++; continue; }
           if (r.num !== v.num) n++;
           v.num = r.num; v.unit = r.unit; v.text = p.text;
+          if (p.eq) v.eq = p.eq; else delete v.eq;           // its equation follows the value, so it never explains an old number
+          if (p.eqn) v.eqn = p.eqn; else delete v.eqn;
         }
       }
     });
@@ -569,7 +572,8 @@
     if (!all.length) return document.createTextNode("");
     const row = (v) => el("div.valrow",
       el("span.vt", { title: `${v.from || ""}: ${v.title}` }, v.title),
-      el("span.vn", DG.fmt(v.num, 5) + (v.unit ? " " + v.unit : "")),
+      el("span.vn", v.eq ? { "data-lab-label": v.title, "data-lab-eq": v.eq, "data-lab-eqn": v.eqn || undefined } : { "data-lab-plain": true },
+        DG.fmt(v.num, 5) + (v.unit ? " " + v.unit : "")),
       DG.btn("⋯", (e) => DG.menu(e.currentTarget, [
         { label: t("val.hline"), run: () => D.valueLine(v, "y") },
         { label: t("val.vline"), run: () => D.valueLine(v, "x") },

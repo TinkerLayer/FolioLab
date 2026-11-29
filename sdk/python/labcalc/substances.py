@@ -141,8 +141,41 @@ def resolve(query: str) -> str | None:
     if hits:
         # Formel mehrdeutig (Isomere): erster Eintrag der Sammlung in Gleichungsschreibweise bevorzugt
         exact = [h for h in hits if (mols[h].get("formula") or "").replace(" ", "") == q.replace(" ", "")]
-        return (exact or hits)[0]
+        return prefer_group(exact or hits, q)[0]
     return None
+
+
+def prefer_group(keys: list, text: str) -> list:
+    """Isomers share a sum formula. A condensed formula names the group ("C6H5COOH"): an isomer that has it comes first,
+    otherwise the order of the collection stays."""
+    wanted = next((w for t, w in (("COOH", {"acid"}), ("SO3H", {"sulfonic"}), ("NH2", {"amine1", "arylamine"})) if t in (text or "")), None)
+    if not wanted or len(keys) < 2:
+        return list(keys)
+    from . import molgraph as G
+
+    def has(k):
+        try:
+            return bool({g["key"] for g in G.functional_groups(G.parse(molecules()[k].get("smiles") or ""))} & wanted)
+        except Exception:  # noqa: BLE001
+            return False
+    return sorted(keys, key=lambda k: not has(k))
+
+
+def isomers_of(query: str) -> list:
+    """The substances a sum formula stands for, the one resolve() takes first; empty for a name, a CAS number or a unique formula."""
+    q = (query or "").strip()
+    by_name, by_formula, by_cas = _index()
+    if not q or q in molecules() or q in by_cas or by_name.get(norm(q)):
+        return []
+    try:
+        hill = C.hill_formula(q)
+    except C.ChemError:
+        return []
+    hits = by_formula.get(hill) or []
+    if len(hits) < 2 or hill != q.replace(" ", ""):      # a condensed formula such as CH3COOH already says which one
+        return []
+    first = resolve(q)
+    return [first] + [h for h in hits if h != first]
 
 
 def find(query: str, limit: int = 60, cls: str | None = None) -> list[dict]:

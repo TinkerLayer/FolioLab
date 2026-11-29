@@ -233,7 +233,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
     </nav>
 
     <section class="pane" data-pane="bearbeiten">
-      <div class="small" id="spInfo"></div>
+      <div class="small" id="spInfo" data-lab-plain></div>
       <div class="small" id="dsUp" hidden></div>
       <h4 class="sub" data-i18n="ft.e_step">Bearbeitungsschritt</h4>
       <select id="eOp"></select>
@@ -243,7 +243,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
       <div class="row"><button class="primary" id="eApply" data-i18n="ft.e_apply">Anwenden</button><button id="eCancel" data-i18n="ft.e_cancel">Verwerfen</button></div>
       <details class="lab-fold" data-fold="proto"><summary><span data-i18n="ft.f_proto">Protokoll</span> <span class="cnt" id="protoCnt"></span></summary>
       <div class="small" data-i18n="ft.e_proto_h">Alle Schritte werden der Reihe nach auf das Originalspektrum angewendet, in der Oberfläche, im Export und im Bericht.</div>
-      <ol class="proto" id="proto"></ol>
+      <ol class="proto" id="proto" data-lab-plain></ol>
       <div class="row">
         <button id="pUndo" data-i18n="ft.e_undo" data-i18n-title="ft.e_undo_t">Rückgängig</button><button id="pRedo" data-i18n="ft.e_redo" data-i18n-title="ft.e_redo_t">Wiederholen</button><button id="pReset" data-i18n="ft.e_orig">Original</button>
       </div>
@@ -272,8 +272,8 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
       <div class="row"><button id="pkDef" data-i18n="ft.b_def">Standard</button><button id="pkManual" data-i18n="ft.b_manual" data-i18n-title="ft.b_manual_t" title="Von Hand gesetzte und gelöschte Banden verwerfen">Handkorrekturen zurücksetzen</button></div>
       <div class="small" style="margin-top:6px" data-i18n-html="ft.b_tools">Mit den Werkzeugen <b>P</b> (setzen) und <b>D</b> (löschen) lassen sich Banden im Spektrum von Hand korrigieren. Bei Transmission werden Minima gesucht.</div>
       </details>
-      <div class="tw" id="pkWrap" data-size-h="pk" data-size-mode="max"></div>
-      <div class="detail" id="pkDetail" hidden></div>
+      <div class="tw" id="pkWrap" data-lab-plain data-size-h="pk" data-size-mode="max"></div>
+      <div class="detail" id="pkDetail" data-lab-plain hidden></div>
 
       <details class="lab-fold" data-fold="bands"><summary><span data-i18n="ft.f_bands">Bandenflächen</span> <span class="cnt" id="bdCnt"></span></summary>
       <div class="small" data-i18n-html="ft.bd_h">Bereich mit dem Werkzeug <b>R</b> im Spektrum aufziehen oder hier eingeben. Fläche über einer Geraden zwischen den Grenzen (oder über null); Transmission und Reflexion werden dafür in Absorbanz bzw. log(1/R) umgerechnet.</div>
@@ -283,7 +283,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
         <div><label for="bdName" data-i18n="ft.bd_name">Name</label><input type="text" id="bdName" data-i18n-placeholder="ft.bd_name_p" placeholder="z. B. C=O"></div>
       </div>
       <div class="row"><select id="bdBase" style="width:auto"><option value="linear" data-i18n="ft.bd_lin">Basis: Gerade</option><option value="zero" data-i18n="ft.bd_zero">Basis: null</option></select><button id="bdAdd" data-i18n="ft.bd_add">Hinzufügen</button></div>
-      <div class="tw" id="bdWrap" style="max-height:220px" data-size-h="bd" data-size-mode="max"></div>
+      <div class="tw" id="bdWrap" data-lab-plain style="max-height:220px" data-size-h="bd" data-size-mode="max"></div>
       </details>
       <details class="lab-fold" data-fold="ratios"><summary><span data-i18n="ft.f_ratios">Verhältnisse</span> <span class="cnt" id="raCnt"></span></summary>
       <div class="row3">
@@ -292,7 +292,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
         <div><label for="raKind" data-i18n="ft.ra_kind">aus</label><select id="raKind"><option value="area" data-i18n="ft.ra_area">Fläche</option><option value="height" data-i18n="ft.ra_height">Höhe</option></select></div>
       </div>
       <div class="row"><button id="raAdd" data-i18n="ft.ra_add">Verhältnis hinzufügen</button></div>
-      <div class="list" id="raList" data-size-h="ra" data-size-mode="max"></div>
+      <div class="list" id="raList" data-lab-plain data-size-h="ra" data-size-mode="max"></div>
       </details>
       <details class="lab-fold" data-fold="fit"><summary><span data-i18n="ft.f_fit">Bandenanpassung</span> <span class="cnt" id="fitCnt"></span></summary>
         <div class="small" data-i18n="ft.fit_h">Überlappende Banden als Summe von Gauss-, Lorentz- oder Pseudo-Voigt-Profilen auf linearer Basislinie anpassen (Absorbanz; Transmission und Reflexion werden umgerechnet). Bereich mit dem Werkzeug R aufziehen, dann „Bandenanpassung in diesem Bereich“ wählen. Ergebnisse mit Standardunsicherheiten gehen in den Bericht.</div>
@@ -303,7 +303,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
         </div>
         <label for="fitCen" data-i18n="ft.fit_cen">Startpositionen [cm⁻¹] (optional, mit Komma getrennt; sonst die stärksten Banden)</label><input type="text" id="fitCen" data-i18n-placeholder="ft.fit_cen_p" placeholder="1720, 1690">
         <div class="row"><select id="fitBase" style="width:auto"><option value="linear" data-i18n="ft.fit_lin">Basislinie: Gerade</option><option value="none" data-i18n="ft.fit_none">Basislinie: keine</option></select><button id="fitAdd" class="primary" data-i18n="ft.fit_run">Anpassen</button></div>
-        <div id="fitWrap"></div>
+        <div id="fitWrap" data-lab-plain></div>
       </details>
       <details class="lab-fold" data-fold="unc" id="uncFold" hidden><summary><span data-i18n="ft.f_unc">Messunsicherheit</span> <span class="cnt" id="uncCnt"></span></summary>
         <div class="small" data-i18n="ft.u_hint">Optional: Genauigkeit der Wellenzahlachse (±-Knopf) und Rauschen angeben. Ohne Angabe gelten alle Werte als exakt. Gilt für alle Spektren; Tabellen zeigen dann ± U.</div>
@@ -322,24 +322,24 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
         </div>
         <div id="uMeth" class="row"></div>
         <div class="row"><button id="uPreset" data-i18n-title="ft.u_preset_t">Ph. Eur. 2.2.24</button><button id="uOwn" data-i18n="ft.u_own">Eigene Messmittel …</button></div>
-        <div id="uNotes"></div>
-        <div class="tw" id="uRes"></div>
+        <div id="uNotes" data-lab-plain></div>
+        <div class="tw" id="uRes" data-lab-plain></div>
         <div id="uDet"></div>
         <div class="row"><label><input type="checkbox" id="uRep"> <span data-i18n="ft.u_rep">Die Spektren sind Wiederholungen derselben Probe: Mittelwert ± U</span></label></div>
-        <div class="tw" id="uRepRes"></div>
+        <div class="tw" id="uRepRes" data-lab-plain></div>
       </details>
     </section>
 
     <section class="pane" data-pane="gruppen" hidden>
       <label class="chk"><input type="checkbox" id="grOn"> <span data-i18n="ft.g_on">Funktionelle Gruppen bewerten (geht in den Bericht)</span></label>
       <div class="small" data-i18n="ft.g_h">Prüft für rund 30 Stoffklassen, ob die nötigen Banden (Lage und Mindeststärke) vorhanden sind, und welche Schlüsselbereiche leer sind. Ein Hinweis, keine Identifizierung. Eintrag anklicken zeigt die Belege, Beleg anklicken markiert den Bereich.</div>
-      <div id="grAbsent"></div>
-      <div id="grList"></div>
+      <div id="grAbsent" data-lab-plain></div>
+      <div id="grList" data-lab-plain></div>
       <label class="chk"><input type="checkbox" id="grAll"> <span data-i18n="ft.gr_all">Auch unwahrscheinliche Klassen zeigen</span></label>
       <details id="ctDetails">
         <summary data-i18n="ft.ct_sum">Korrelationstabelle (Gruppenfrequenzen)</summary>
         <input type="text" id="ctFilter" data-i18n-placeholder="ft.ct_filter" placeholder="Filtern, z. B. Ester oder 1720" style="margin-top:6px">
-        <div class="tw" id="ctWrap" style="max-height:300px" data-size-h="ct" data-size-mode="max"></div>
+        <div class="tw" id="ctWrap" data-lab-kind="literature" style="max-height:300px" data-size-h="ct" data-size-mode="max"></div>
       </details>
     </section>
 
@@ -349,7 +349,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
       <div class="row"><button class="primary" id="sRun" data-i18n="ft.s_run">Suchen (F3)</button><label class="chk" style="margin:0 0 0 auto"><input type="checkbox" id="sRep" checked> <span data-i18n="ft.in_report">In den Bericht</span></label></div>
       <details class="lab-fold" data-fold="sOpts"><summary><span data-i18n="ft.f_sopts">Bibliotheken und Optionen</span> <span class="cnt" id="sOptCnt"></span></summary>
       <label data-i18n="ft.s_libs">Bibliotheken</label>
-      <div class="list" id="sLibs" style="max-height:140px" data-size-h="slibs" data-size-mode="max"></div>
+      <div class="list" id="sLibs" data-lab-plain style="max-height:140px" data-size-h="slibs" data-size-mode="max"></div>
       <div class="row2">
         <div><label for="sAlgo" data-i18n="ft.s_algo">Verfahren</label><select id="sAlgo"></select></div>
         <div><label for="sCat" data-i18n="ft.s_cat">Kategorie</label><select id="sCat"></select></div>
@@ -361,10 +361,10 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
       <label class="chk"><input type="checkbox" id="sCO2" checked> <span data-i18n="ft.s_co2">CO₂ (2400–2280 cm⁻¹) ausblenden</span></label>
       <label class="chk" data-i18n-title="ft.s_noise_t" title="Bereiche mit stark erhöhtem Rauschen (z. B. 2300–1900 cm⁻¹ bei Diamant-ATR) zählen weder für Basislinie und Normierung noch für den Vergleich."><input type="checkbox" id="sNoise" checked> <span data-i18n="ft.s_noise">Verrauschte Bereiche ausblenden</span></label>
       <label class="chk" data-i18n-title="ft.s_group_t" title="Mitgelieferte gemessene Bibliotheken enthalten je Stoff mehrere Spektren (z. B. PE aus verschiedenen Laboren). Zusammengefasst erscheint je Stoff nur der beste Treffer, (+n) nennt die weiteren."><input type="checkbox" id="sGroup" checked> <span data-i18n="ft.s_group">Gleiche Stoffe zusammenfassen</span></label>
-      <div id="sEx" class="small"></div>
+      <div id="sEx" class="small" data-lab-plain></div>
       </details>
-      <div class="tw" id="sWrap" data-size-h="hits" data-size-mode="max"></div>
-      <div class="detail" id="sDetail" hidden></div>
+      <div class="tw" id="sWrap" data-lab-plain data-size-h="hits" data-size-mode="max"></div>
+      <div class="detail" id="sDetail" data-lab-plain hidden></div>
     </section>
 
     <section class="pane" data-pane="mischung" hidden>
@@ -375,13 +375,13 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
       </div>
       <div class="row"><button class="primary" id="mRun" data-i18n="ft.m_run">Mischung analysieren</button><label class="chk" style="margin:0 0 0 auto"><input type="checkbox" id="mRep" checked> <span data-i18n="ft.in_report">In den Bericht</span></label></div>
       <div class="note warn" id="mStale" hidden data-i18n="ft.m_stale">Das Spektrum wurde seit der Analyse geändert. Bitte neu rechnen.</div>
-      <div class="list" id="mList" style="max-height:330px" data-size-h="mix" data-size-mode="max"></div>
-      <div class="detail" id="mDetail" hidden></div>
+      <div class="list" id="mList" data-lab-plain style="max-height:330px" data-size-h="mix" data-size-mode="max"></div>
+      <div class="detail" id="mDetail" data-lab-plain hidden></div>
     </section>
 
     <section class="pane" data-pane="spektren" hidden>
       <div class="small" data-i18n="ft.c_h">Markierte Spektren werden im Diagramm überlagert (jeweils mit ihrem eigenen Protokoll). Name anklicken zum Umbenennen.</div>
-      <div class="list" id="cList" style="max-height:240px" data-size-h="cmp" data-size-mode="max"></div>
+      <div class="list" id="cList" data-lab-plain style="max-height:240px" data-size-h="cmp" data-size-mode="max"></div>
       <label data-i18n="ft.c_ov">Darstellung der Überlagerung</label>
       <div class="seg" id="ovSeg"><button data-ov="over" class="sel" data-i18n="ft.c_over">Überlagert</button><button data-ov="norm" data-i18n="ft.c_norm">Normiert</button><button data-ov="stack" data-i18n="ft.c_stack">Gestapelt</button></div>
       <details class="lab-fold" data-fold="derive"><summary data-i18n="ft.c_new">Neue Spektren berechnen</summary>
@@ -401,10 +401,10 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
     <section class="pane" data-pane="bibliotheken" hidden>
       <label for="lSel" data-i18n="ft.l_lib">Bibliothek</label>
       <select id="lSel"></select>
-      <div class="small" id="lInfo" style="margin-top:4px"></div>
+      <div class="small" id="lInfo" data-lab-plain style="margin-top:4px"></div>
       <div class="row"><button class="primary" id="lAdd" data-i18n="ft.l_add">Aktuelles Spektrum hinzufügen …</button><button id="lImp" data-i18n="ft.l_imp">Referenzen importieren …</button></div>
       <input type="text" id="lFilter" data-i18n-placeholder="ft.l_filter" placeholder="Einträge filtern" style="margin-top:10px">
-      <div class="list" id="lList" style="max-height:380px" data-size-h="libs" data-size-mode="max"></div>
+      <div class="list" id="lList" data-lab-plain style="max-height:380px" data-size-h="libs" data-size-mode="max"></div>
       <details class="lab-fold" data-fold="libMore"><summary data-i18n="ft.f_libmore">Bibliothek verwalten</summary>
       <div class="row"><button id="lNew" data-i18n="ft.l_new">Neu …</button><button id="lDel" data-i18n="ft.l_del">Löschen</button><button id="lExp" data-i18n="ft.l_exp">Als JCAMP exportieren</button></div>
       <div class="row"><button id="lRef" data-i18n="ft.l_ref" data-i18n-title="ft.l_ref_t" title="Spektrum aus einer Datei mit Quellenangabe in „Eigene Referenzen“ speichern und gleich überlagern">Referenz aus Datei einblenden …</button></div>
@@ -416,11 +416,11 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 
     <section class="pane" data-pane="gleichungen" hidden>
       <div class="small" data-i18n-html="ft.q_h">Eigene Formeln über die Auswertung des aktuellen Spektrums, z. B. Carbonylindex <code class="eq">CI = area(1650, 1850)/area(1420, 1500)</code>. Aktive Gleichungen gehen mit Wert, Formel und Quelle in den Bericht. Spätere Gleichungen dürfen frühere verwenden.</div>
-      <div class="list" id="eqList" style="max-height:220px" data-size-h="eq" data-size-mode="max"></div>
+      <div class="list" id="eqList" data-lab-plain style="max-height:220px" data-size-h="eq" data-size-mode="max"></div>
       <div class="row"><button class="primary" id="eqNew" data-i18n="ft.q_new">Neue Gleichung …</button><button id="eqImp" data-i18n="ft.q_imp">Importieren …</button><button id="eqExp" data-i18n="ft.q_exp">Exportieren</button></div>
       <div id="eqTaken" hidden></div>
       <h4 class="sub" data-i18n="ft.q_res">Ergebnisse</h4>
-      <div id="eqRes"></div>
+      <div id="eqRes" data-lab-plain></div>
       <details class="lab-fold" data-fold="eqVarsF"><summary data-i18n="ft.q_vars">Variablen und Funktionen</summary>
       <div class="small" data-i18n="ft.q_vars_h">Variablen kommen aus den Bandenflächen und Verhältnissen (Tab Banden): B1… Fläche, H1… Höhe, P1… Lage, R1… Verhältnis. Anklicken kopiert den Namen.</div>
       <div class="vars" id="eqVars"></div>
@@ -431,8 +431,8 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 </main>
 
 <footer>
-  <span id="stPos">–</span>
-  <span id="stInfo"></span>
+  <span id="stPos" data-lab-plain>–</span>
+  <span id="stInfo" data-lab-plain></span>
   <span id="envName" hidden data-i18n-title="ft.env_t" title="Projekt · Umgebung (Datei ▸ Umgebungen …)"></span>
   <span id="busy" hidden data-i18n="ft.busy">rechnet …</span>
 </footer>
@@ -605,6 +605,53 @@ const trimZ = (s) => (/[.,]/.test(s) ? s.replace(/0+$/, "").replace(/[.,]$/, "")
 const fmt = (v, nd = 3) => (v === null || v === undefined || !isFinite(v)) ? "–" : trimZ(num.fmt(v, { dec: nd }));   // höchstens nd Stellen
 const fx = (v, nd) => num.fmt(v, { dec: nd });                        // genau nd Stellen
 const pnum = num.parse;                                               // Zahl oder null, nie NaN
+// Rechenweg der Zahlen (docs/RULES.md, Regel 11). Die Behälter der Ergebnisse tragen data-lab-plain: erklärt wird dort nur,
+// was hier ausdrücklich sagt, welcher Wert es ist (data-lab-key) oder welche Gleichung es hat.
+const texN = (v, nd) => { const s = Number(v).toFixed(nd); return pageLang() === "de" ? s.replace(".", "{,}") : s; };
+const texG = (v, sig = 4) => {
+  const s = Number(v).toPrecision(sig), m = s.match(/^(-?[\d.]+)e([+-]\d+)$/);
+  const t = m ? `${m[1]}\\cdot 10^{${+m[2]}}` : s;
+  return pageLang() === "de" ? t.replace(".", "{,}") : t;
+};
+const labAttr = (a) => Object.entries(a).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => ` data-lab-${k}="${esc(v)}"`).join("");
+const lv = (html, a) => `<span${labAttr(a)}>${html}</span>`;
+const HQI_PEN = String.raw`\min(1,\,c/90)`;
+const EQ = {
+  pos: String.raw`\tilde\nu_\mathrm{p} = \tilde\nu_i + \frac{y_{i-1}-y_{i+1}}{2\,(y_{i-1}-2y_i+y_{i+1})}\cdot\frac{\tilde\nu_{i+1}-\tilde\nu_{i-1}}{2}`,
+  y: String.raw`y_\mathrm{p} = y_i - \frac{(y_{i-1}-y_{i+1})^2}{8\,(y_{i-1}-2y_i+y_{i+1})}`,
+  lambda: String.raw`\lambda = 10^4/\tilde\nu`,
+  cov: String.raw`c = 100\,\min(1,\,n_{q\cap l}/n_q)`,
+  mixHqi: String.raw`\mathrm{HQI} = 100\,R^2,\quad R^2 = 1 - \frac{\sum_i (y_i-\hat y_i)^2}{\sum_i (y_i-\bar y)^2}`,
+  mixFrac: String.raw`f_j = 100\,\frac{w_j\sum_i \max(X_{ji},0)}{\sum_k w_k\sum_i \max(X_{ki},0)}`,
+  hqi: {
+    corr: String.raw`\mathrm{HQI} = 100\,\max(r,0)^2\,${HQI_PEN},\quad r = \operatorname{corr}(q,l)`,
+    dcorr: String.raw`\mathrm{HQI} = 100\,\max(r,0)^2\,${HQI_PEN},\quad r = \operatorname{corr}(q',l')`,
+    euclid: String.raw`\mathrm{HQI} = 100\,\max(\cos\theta,0)\,${HQI_PEN},\quad \cos\theta = \frac{\sum_i q_i l_i}{\sqrt{\sum_i q_i^2\,\sum_i l_i^2}}`,
+    deuclid: String.raw`\mathrm{HQI} = 100\,\max(\cos\theta,0)\,${HQI_PEN},\quad \cos\theta = \frac{\sum_i q'_i l'_i}{\sqrt{\sum_i q'_i^2\,\sum_i l'_i^2}}`,
+    peaks: String.raw`\mathrm{HQI} = 100\sqrt{a\,b},\quad a = \frac{\sum_{q\in M} I_q}{\sum_q I_q},\quad b = \frac{\sum_{l\in M} I_l}{\sum_l I_l}`,
+  },
+};
+const eqW = (u) => {                                  // Halbwertsbreite: bei T und R auf der umgerechneten Kurve (peaks.py)
+  const y = u === "T" ? "A" : u === "R" ? String.raw`A_\mathrm{R}` : "y", yi = u === "R" ? `{${y}}_i` : `${y}_i`;
+  return String.raw`w = \tilde\nu_\mathrm{r} - \tilde\nu_\mathrm{l},\quad ${y}(\tilde\nu_\mathrm{l,r}) = ${yi} - ${u === "T" || u === "R" ? "P_A" : "P"}/2`;
+};
+const eqNoisy = () => String.raw`\tilde\nu \in N,\quad N = \{\tilde\nu: s>2\sigma_0,\ R<8s\},\quad \max_N s>${texN(3.5, 1)}\,\sigma_0`;
+const PK_L = { pos: ["Lage", "position"], y: ["Intensität", "intensity"], fwhm: ["Halbwertsbreite", "FWHM"] };
+const pkV = (i, part, html, unit) => lv(html, i >= 1 && i <= 30 ? { key: `pk${i}-${part}` }   // der Katalog führt die ersten 30 Banden
+  : { eq: part === "fwhm" ? eqW(unit) : EQ[part], label: L(`Bande ${i}: ${PK_L[part][0]}`, `Band ${i}: ${PK_L[part][1]}`) });
+function hqiV(h, o) {
+  if (o.searchRep && !o.searchStale && h.rank <= 10) return lv(fx(h.hqi, 1), { key: `hqi${h.rank}` });   // nur diese Treffer gehen in den Bericht
+  const s = o.search, a = { eq: EQ.hqi[s.algo] || EQ.hqi.corr, label: L(`HQI Treffer ${h.rank}`, `HQI of hit ${h.rank}`) };
+  if (s.algo === "peaks") a.eqn = String.raw`\mathrm{HQI} = 100\sqrt{a\,b} = ${texN(h.hqi, 1)}`;
+  else a.eqn = String.raw`\mathrm{HQI} = 100\,${s.algo === "euclid" || s.algo === "deuclid" ? String.raw`\max(\cos\theta,0)` : String.raw`\max(r,0)^2`}\,\min(1,\,${texN(100 * h.coverage, 1)}/90) = ${texN(h.hqi, 1)}`;
+  return lv(fx(h.hqi, 1), a);
+}
+const mixRep = (o, i) => i === o.mixSel && o.mixRep && !o.mixStale;       // die gewählte Kombination steht im Bericht
+const mixHqiV = (c, rep) => lv(fx(c.hqi, 1), rep ? { key: "mixhqi" } : { eq: EQ.mixHqi, label: "HQI",
+  eqn: String.raw`\mathrm{HQI} = 100\cdot ${texN(c.hqi / 100, 4)} = ${texN(c.hqi, 1)}` });
+const mixFracV = (k, j, nd, rep) => lv(fx(100 * k.frac, nd), rep ? { key: `mix${j + 1}` } : { eq: EQ.mixFrac, label: L(`Flächenanteil ${k.name}`, `Area share ${k.name}`),
+  eqn: String.raw`f_{${j + 1}} = 100\cdot ${texN(k.frac, 4)} = ${texN(100 * k.frac, 1)}` });
+const eqKey = (sym) => "eq-" + (String(sym).replace(/[^A-Za-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "x");   // wie labcalc.formulas._key
 const COLORS = LabPlot.palette(10);
 const VERD = { "wahrscheinlich": ["wahrscheinlich", "likely"], "möglich": ["möglich", "possible"], "unwahrscheinlich": ["unwahrscheinlich", "unlikely"] };
 const verd = (v) => (VERD[v] ? L(VERD[v][0], VERD[v][1]) : v);
@@ -822,12 +869,19 @@ function uncActive() {
   return !!s.nu || m === "auto" || (m === "region" && S.uncNoise.region) || (m === "manual" && !!s.noise);
 }
 function uRes(id, o = cur()) { const u = o && o.unc; return u ? (u.results || []).find(r => r.id === id) || null : null; }
+function uAttr(id, r, U, Us) {                      // ± hinter einem Wert: GUM und Gauss schreiben <id>-U, sonst die Gleichung hier
+  const m = r.res.method, shown = pageLang() === "de" ? Us.replace(".", "{,}") : Us;
+  if (m === "gum" || m === "gauss") return labAttr({ key: id + "-U" });
+  const y = texG(r.value), lo = texG(r.res.lo), hi = texG(r.res.hi);
+  if (r.res.U != null && isFinite(r.res.U)) return labAttr({ eq: String.raw`U = \max(y-y_\mathrm{lo},\,y_\mathrm{hi}-y)`, eqn: String.raw`U = \max(${y}-${lo},\,${hi}-${y}) = ${shown}`, label: r.label });
+  return labAttr({ eq: String.raw`U = (y_\mathrm{hi}-y_\mathrm{lo})/2`, eqn: String.raw`U = (${hi}-${lo})/2 = ${shown}`, label: r.label });
+}
 function pmU(id, o) {                     // kleines „± U“ hinter einem Tabellenwert (nur mit Angaben)
   const r = UNC_ON && uRes(id, o);
   const U = r && (r.res.U != null && isFinite(r.res.U) ? r.res.U : (r.res.hi != null && r.res.lo != null ? (r.res.hi - r.res.lo) / 2 : null));
   if (!(U > 0)) return "";
   const Us = LabUnc.roundPm(r.value, U)[1];
-  return ` <span class="upm" title="${esc(r.res.text || "")}">± ${esc(pageLang() === "de" ? Us.replace(".", ",") : Us)}</span>`;
+  return ` <span class="upm"${uAttr(id, r, U, Us)} title="${esc(r.res.text || "")}">± ${esc(pageLang() === "de" ? Us.replace(".", ",") : Us)}</span>`;
 }
 function uncInit() {
   if (!window.LabUnc) return;                         // älterer Modulserver ohne labunc.js: Seite ohne Unsicherheit
@@ -880,7 +934,13 @@ async function repRefresh() {
   if (j.error) { box.innerHTML = `<div class="note warn">${esc(j.error)}</div>`; return; }
   const rs = j.results || [];
   box.innerHTML = rs.length ? `<table class="res"><thead><tr><th class="l">${esc(tr("ft.u_q"))}</th><th>${esc(tr("ft.u_v"))}</th></tr></thead><tbody>` +
-    rs.map(r => `<tr><td class="l wrap">${esc(r.label)}</td><td>${esc(r.res.text || "")}</td></tr>`).join("") + `</tbody></table>` : `<div class="small">${esc(tr("ft.u_rep_none"))}</div>`;
+    rs.map(r => `<tr><td class="l wrap">${esc(r.label)}</td><td${repAttr(r)}>${esc(r.res.text || "")}</td></tr>`).join("") + `</tbody></table>` : `<div class="small">${esc(tr("ft.u_rep_none"))}</div>`;
+}
+function repAttr(r) {                                // Mittelwert ± U aus Wiederholungen
+  const xs = r.values || [], sum = xs.reduce((a, b) => a + b, 0), U = r.res.U;
+  const pm = U != null && isFinite(U) && U > 0 ? LabUnc.roundPm(r.value, U) : null, t = (x) => (pageLang() === "de" ? x.replace(".", "{,}") : x);
+  return labAttr({ label: r.label, eq: String.raw`Y = \bar x \pm U,\quad \bar x = \frac{1}{n}\sum_i x_i`,
+    eqn: !xs.length ? "" : String.raw`\bar x = \frac{${texG(sum)}}{${xs.length}} = ${texG(sum / xs.length)}` + (pm ? String.raw`:\quad Y = ${t(pm[0])} \pm ${t(pm[1])}` : "") });
 }
 function updateUnc() {
   if (!UNC_ON) return;
@@ -903,7 +963,7 @@ function updateUnc() {
   for (const g of ["peaks", "bands", "ratios"]) { const x = rs.filter(r => r.group === g); if (x.length) list.push({ head: tr("ft.u_g_" + g) }, ...x); }
   $("#uRes").innerHTML = `<table class="res"><thead><tr><th class="l">${esc(tr("ft.u_q"))}</th><th>${esc(tr("ft.u_v"))}</th></tr></thead><tbody>` +
     list.map(r => r.head ? `<tr><td class="l small" colspan="2"><b>${esc(r.head)}</b></td></tr>` :
-      `<tr data-ur="${esc(r.id)}"><td class="l wrap">${esc(r.label)}</td><td>${esc(r.res.text || "")}</td></tr>`).join("") +
+      `<tr data-ur="${esc(r.id)}"><td class="l wrap">${esc(r.label)}</td><td${labAttr({ key: r.id + "-pm" })}>${esc(r.res.text || "")}</td></tr>`).join("") +
     `</tbody></table><div class="small">${esc(tr("ft.u_click"))}</div>`;
   const paint = () => {
     $$("#uRes tr[data-ur]").forEach(row => row.classList.toggle("sel", row.dataset.ur === S.uncSel));
@@ -1057,7 +1117,24 @@ function autoY(list, unit) {
   v.y1 = mx + r * (lab && !valley ? 0.2 : 0.06);
 }
 const niceStep = (range, n) => num.niceStep(range, n);
+const peakSpots = [];                                 // Bandenbeschriftungen der letzten Zeichnung (Rechenweg, Lab.addResultSpots)
+function peakLabelSpots() {
+  const o = cur();
+  if (!o || !peakSpots.length || !cv.getClientRects().length) return [];
+  const b = cv.getBoundingClientRect(), f = frame(), sx = b.width / PW, sy = b.height / PH, out = [];
+  for (const s of peakSpots) {
+    const t0 = s.up ? s.y - s.w : s.y, t1 = s.up ? s.y : s.y + s.w;
+    if (s.x < f.x || s.x > f.x + f.w || t1 < f.y || t0 > f.y + f.h) continue;
+    const r = { l: b.left + (s.x - 6) * sx, r: b.left + (s.x + 6) * sx, t: b.top + Math.max(t0, f.y) * sy, b: b.top + Math.min(t1, f.y + f.h) * sy };
+    if (document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2) !== cv) continue;   // verdeckt
+    const i = o.peaks.indexOf(s.p) + 1;
+    out.push(i >= 1 && i <= 30 ? { ...r, text: fmt(s.p.x, 0), key: `pk${i}-pos` }
+      : { ...r, text: fmt(s.p.x, 0), eq: EQ.pos, label: L(`Bande ${i}: Lage`, `Band ${i}: position`) });
+  }
+  return out;
+}
 function draw() {
+  peakSpots.length = 0;
   if (!PW) return;
   readColors();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1229,6 +1306,7 @@ function drawPeaks(o, unit, main) {
     ctx.fillStyle = hl ? COL.accent2 : (p.manual ? COL.accent2 : COL.ink);
     ctx.textAlign = valley ? "right" : "left"; ctx.textBaseline = "middle";
     ctx.fillText(fmt(p.x, 0), 0, 0); ctx.restore();
+    peakSpots.push({ x: px, y: py + (valley ? 12 : -12), w: ctx.measureText(fmt(p.x, 0)).width, up: !valley, p });
   }
 }
 function interpAt(xa, ya, x) {
@@ -1394,8 +1472,15 @@ function status() {
   $("#stPos").textContent = t;
   if (S.tool === "cursor" && S.mode === "spec") {
     const hits = GTABLE.filter(g => x >= g.lo - 2 && x <= g.hi + 2).sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo)).slice(0, 3).map(g => g.name);
-    $("#stInfo").textContent = hits.length ? L("Möglich: ", "Possible: ") + hits.join(" · ") : spInfoText(o);
+    if (hits.length) $("#stInfo").textContent = L("Möglich: ", "Possible: ") + hits.join(" · ");
+    else setInfo($("#stInfo"), o);
   }
+}
+function setInfo(el, o) {                             // Dateiangaben sind keine Ergebnisse; berechnet ist nur das S/N
+  const t = spInfoText(o), d = o && o.data, sn = d && d.quality && d.quality.snr != null ? fmt(d.quality.snr, 0) : null;
+  const tail = sn === null ? "" : ` · S/N ≈ ${sn}`;
+  if (tail && t.endsWith(tail)) el.innerHTML = esc(t.slice(0, -tail.length)) + " · S/N ≈ " + lv(sn, { key: "snr" });
+  else el.textContent = t;
 }
 function spInfoText(o) {
   if (!o) return "";
@@ -1661,7 +1746,7 @@ function updateProto() {
     const i = +b.dataset.i; await setPipeline(o, o.pipeline.filter((_, k) => k !== i)); o.redo = []; updateProto();
   }));
   $("#pUndo").disabled = !o.pipeline.length; $("#pRedo").disabled = !o.redo.length; $("#pReset").disabled = !o.pipeline.length;
-  $("#spInfo").textContent = spInfoText(o);
+  setInfo($("#spInfo"), o);
 }
 function saveProtocol() {
   const o = cur(); if (!o) return;
@@ -1716,7 +1801,7 @@ function updatePeaks() {
   else if (!o.peaks.length) $("#pkWrap").innerHTML = `<div class="small" style="padding:10px">${esc(L("Keine Banden mit diesen Einstellungen.", "No bands with these settings."))}</div>`;
   else {
     $("#pkWrap").innerHTML = `<table class="res"><thead><tr><th>${esc(L("Nr.", "No."))}</th><th>ν̃ [cm⁻¹]</th><th>${yl}</th><th>Int.</th><th>FWHM</th><th class="l">${esc(L("Zuordnung", "Assignment"))}</th></tr></thead><tbody>` +
-      o.peaks.map((q, i) => `<tr data-x="${q.x}" class="${S.hlPeak !== null && Math.abs(S.hlPeak - q.x) < 0.01 ? "hl" : ""}"><td>${i + 1}</td><td class="${q.manual ? "man" : ""}">${fx(q.x, 1)}${pmU("peak" + (i + 1))}</td><td>${fmt(q.y, unit === "T" || unit === "R" ? 1 : 4)}</td><td>${q.strength}${q.shape ? " br" : ""}</td><td>${fmt(q.fwhm, 0)}</td><td class="wrap">${esc((q.assign || [])[0] || "–")}</td></tr>`).join("") + `</tbody></table>`;
+      o.peaks.map((q, i) => `<tr data-x="${q.x}" class="${S.hlPeak !== null && Math.abs(S.hlPeak - q.x) < 0.01 ? "hl" : ""}"><td>${i + 1}</td><td class="${q.manual ? "man" : ""}">${pkV(i + 1, "pos", fx(q.x, 1), unit)}${pmU("peak" + (i + 1))}</td><td>${pkV(i + 1, "y", fmt(q.y, unit === "T" || unit === "R" ? 1 : 4), unit)}</td><td>${q.strength}${q.shape ? " br" : ""}</td><td>${pkV(i + 1, "fwhm", fmt(q.fwhm, 0), unit)}</td><td class="wrap">${esc((q.assign || [])[0] || "–")}</td></tr>`).join("") + `</tbody></table>`;
     LabTable.enhance($("#pkWrap table"), { sort: true, tool: true, csv: `${stem(o.name)}_banden.csv` });   // sortieren, kopieren, CSV
     $$("#pkWrap tbody tr").forEach(tr => tr.addEventListener("click", () => {
       const q = o.peaks.find(z => z.x === +tr.dataset.x);
@@ -1728,7 +1813,7 @@ function updatePeaks() {
   // Flächen
   const res = o.bandRes;
   $("#bdWrap").innerHTML = o.bands.length ? `<table class="res"><thead><tr><th class="l">${esc(L("Bande", "Band"))}</th><th>${esc(L("Bereich", "Range"))}</th><th>${esc(L("Fläche", "Area"))}</th><th>${esc(L("Höhe", "Height"))}</th><th>${esc(L("Lage", "Position"))}</th><th data-noexport data-nosort></th></tr></thead><tbody>` +
-    o.bands.map((b, i) => { const r = res[i] || {}; return `<tr data-i="${i}"><td class="l">${esc(b.name)}</td><td>${fx(b.hi, 0)}–${fx(b.lo, 0)}</td><td>${fmt(r.area, 4)}${pmU(`band${i + 1}-area`)}${r.area != null ? shr("B" + (i + 1)) : ""}</td><td>${fmt(r.height, 4)}${pmU(`band${i + 1}-height`)}</td><td>${fmt(r.pos, 0)}${pmU(`band${i + 1}-pos`)}</td><td><button data-del="${i}" title="${esc(L("Entfernen", "Remove"))}" style="border:0;background:transparent;padding:0 4px">×</button></td></tr>`; }).join("") + `</tbody></table>`
+    o.bands.map((b, i) => { const r = res[i] || {}; return `<tr data-i="${i}"><td class="l">${esc(b.name)}</td><td>${lv(`${fx(b.hi, 0)}–${fx(b.lo, 0)}`, { kind: "input" })}</td><td>${lv(fmt(r.area, 4), { key: `band${i + 1}` })}${pmU(`band${i + 1}-area`)}${r.area != null ? shr("B" + (i + 1)) : ""}</td><td>${lv(fmt(r.height, 4), { key: `band${i + 1}-height` })}${pmU(`band${i + 1}-height`)}</td><td>${lv(fmt(r.pos, 0), { key: `band${i + 1}-pos` })}${pmU(`band${i + 1}-pos`)}</td><td><button data-del="${i}" title="${esc(L("Entfernen", "Remove"))}" style="border:0;background:transparent;padding:0 4px">×</button></td></tr>`; }).join("") + `</tbody></table>`
     : `<div class="small" style="padding:10px">${esc(L("Noch keine Flächen.", "No areas yet."))}</div>`;
   if (o.bands.length) LabTable.enhance($("#bdWrap table"), { sort: true, tool: true, csv: `${stem(o.name)}_flaechen.csv` });
   $$("#bdWrap tbody tr").forEach(tr => tr.addEventListener("click", async (e) => {
@@ -1744,11 +1829,11 @@ function updatePeaks() {
   if (o.bands.length > 1) $("#raDen").selectedIndex = 1;
   $("#raAdd").disabled = o.bands.length < 2;
   updateFits();
-  $("#raList").innerHTML = o.ratios.length ? o.ratios.map((r, i) => { const v = (o.ratioRes[i] || {}).value; return `<div class="it"><span class="nm">${esc(r.name)} <span class="cv">(${r.kind === "height" ? L("Höhen", "heights") : L("Flächen", "areas")})</span></span><b>${fmt(v, 4)}</b>${pmU("ratio" + (i + 1))}${v != null ? shr("R" + (i + 1)) : ""}<button data-i="${i}" title="${esc(L("Entfernen", "Remove"))}">×</button></div>`; }).join("")
+  $("#raList").innerHTML = o.ratios.length ? o.ratios.map((r, i) => { const v = (o.ratioRes[i] || {}).value; return `<div class="it"><span class="nm">${esc(r.name)} <span class="cv">(${r.kind === "height" ? L("Höhen", "heights") : L("Flächen", "areas")})</span></span><b>${lv(fmt(v, 4), { key: `ratio${i + 1}` })}</b>${pmU("ratio" + (i + 1))}${v != null ? shr("R" + (i + 1)) : ""}<button data-i="${i}" title="${esc(L("Entfernen", "Remove"))}">×</button></div>`; }).join("")
     : `<div class="empty">${esc(L("Verhältnis zweier Flächen oder Höhen, z. B. Carbonylindex C=O / CH₂.", "Ratio of two areas or heights, e.g. carbonyl index C=O / CH₂."))}</div>`;
   $$("#raList button[data-i]").forEach(b => b.addEventListener("click", async () => { o.ratios.splice(+b.dataset.i, 1); await analyse(o); updatePeaks(); }));
 }
-const pmv = (v, u, nd) => fx(v, nd) + (u > 0 ? " ± " + fx(u, nd) : "");
+const pmv = (v, u, nd, kv, ku) => lv(fx(v, nd), { key: kv }) + (u > 0 ? " ± " + lv(fx(u, nd), { key: ku }) : "");
 function updateFits() {
   viewsDirty();                                       // läuft nach jeder Auswertung (auch über updatePeaks)
   const o = cur(), el = $("#fitWrap");
@@ -1758,10 +1843,11 @@ function updateFits() {
   if (S.fitSel >= o.fits.length) S.fitSel = 0;
   el.innerHTML = o.fits.map((sp, i) => {
     const r = (o.fitRes || [])[i] || {};
-    const head = `<div class="it${i === S.fitSel ? " sel" : ""}" data-fi="${i}"><span class="nm">${fx(sp.hi, 0)}–${fx(sp.lo, 0)} cm⁻¹ · ${esc(tr("ft.fit_" + sp.shape))}${r.error ? "" : ` <span class="cv">R² ${fx(r.r2, 4)} · ${esc(L("Rest", "residual"))} ${fmt(r.rmse, 4)}${r.converged === false ? " · " + esc(L("nicht konvergiert", "not converged")) : ""}</span>`}</span><button data-fdel="${i}" title="${esc(L("Entfernen", "Remove"))}">×</button></div>`;
+    const fk = (o.fitRes || []).slice(0, i + 1).filter(x => x && !x.error).length;   // die Werte zählen nur gelungene Anpassungen
+    const head = `<div class="it${i === S.fitSel ? " sel" : ""}" data-fi="${i}"><span class="nm">${fx(sp.hi, 0)}–${fx(sp.lo, 0)} cm⁻¹ · ${esc(tr("ft.fit_" + sp.shape))}${r.error ? "" : ` <span class="cv">R² ${lv(fx(r.r2, 4), { key: `fit${fk}-r2` })} · ${esc(L("Rest", "residual"))} ${lv(fmt(r.rmse, 4), { key: `fit${fk}-rmse` })}${r.converged === false ? " · " + esc(L("nicht konvergiert", "not converged")) : ""}</span>`}</span><button data-fdel="${i}" title="${esc(L("Entfernen", "Remove"))}">×</button></div>`;
     if (r.error) return head + `<div class="note err">${esc(r.error)}</div>`;
     const rows = [...(r.bands || [])].sort((a, b) => b.center - a.center).map((b, j) =>
-      `<tr><td>${j + 1}</td><td>${pmv(b.center, b.u_center, 1)}</td><td>${pmv(b.fwhm, b.u_fwhm, 1)}</td><td>${pmv(b.height, b.u_height, 3)}</td><td>${pmv(b.area, b.u_area, 2)}${b.at_limit ? `<span title="${esc(L("Parameter an der Grenze", "parameter at its limit"))}"> *</span>` : ""}</td></tr>`).join("");
+      `<tr><td>${j + 1}</td><td>${pmv(b.center, b.u_center, 1, `fit${fk}-c${j + 1}`, `fit${fk}-uc${j + 1}`)}</td><td>${pmv(b.fwhm, b.u_fwhm, 1, `fit${fk}-w${j + 1}`, `fit${fk}-uw${j + 1}`)}</td><td>${pmv(b.height, b.u_height, 3, `fit${fk}-h${j + 1}`, `fit${fk}-uh${j + 1}`)}</td><td>${pmv(b.area, b.u_area, 2, `fit${fk}-a${j + 1}`, `fit${fk}-ua${j + 1}`)}${b.at_limit ? `<span title="${esc(L("Parameter an der Grenze", "parameter at its limit"))}"> *</span>` : ""}</td></tr>`).join("");
     return head + `<div class="tw" style="max-height:200px"><table class="res" data-fit="${i}"><thead><tr><th>${esc(L("Nr.", "No."))}</th><th>ν̃ [cm⁻¹]</th><th>FWHM [cm⁻¹]</th><th>${esc(L("Höhe", "Height"))}</th><th>${esc(L("Fläche", "Area"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join("");
   $$("#fitWrap table").forEach(t => LabTable.enhance(t, { sort: true, tool: true, csv: `${stem(o.name)}_anpassung${+t.dataset.fit + 1}.csv` }));
@@ -1788,7 +1874,8 @@ async function addFit() {
 async function showPeakDetail(q) {
   const el = $("#pkDetail");
   el.hidden = false;
-  el.innerHTML = `<b>${fx(q.x, 1)} cm⁻¹</b> · ${strT(q.strength)}${q.shape ? L(", breit", ", broad") : ""} · FWHM ${fmt(q.fwhm, 0)} cm⁻¹ · λ ${fx(1e4 / q.x, 2)} µm${q.manual ? L(" · von Hand gesetzt", " · set by hand") : ""}<div class="small">${esc(L("mögliche Zuordnungen …", "possible assignments …"))}</div>`;
+  const pi = ((cur() || {}).peaks || []).indexOf(q) + 1, pu = ((cur() || {}).data || {}).yunit;
+  el.innerHTML = `<b>${pkV(pi, "pos", fx(q.x, 1), pu)} cm⁻¹</b> · ${strT(q.strength)}${q.shape ? L(", breit", ", broad") : ""} · FWHM ${pkV(pi, "fwhm", fmt(q.fwhm, 0), pu)} cm⁻¹ · λ ${lv(fx(1e4 / q.x, 2), { eq: EQ.lambda, eqn: String.raw`\lambda = 10^4/${texN(q.x, 2)} = ${texN(1e4 / q.x, 2)}`, label: L("Wellenlänge", "Wavelength") })} µm${q.manual ? L(" · von Hand gesetzt", " · set by hand") : ""}<div class="small">${esc(L("mögliche Zuordnungen …", "possible assignments …"))}</div>`;
   const j = await api("api/assign", { x: q.x, strength: q.strength, fwhm: q.fwhm, context: (cur() || {}).assignCtx || null, lang: pageLang() });
   if (S.hlPeak !== q.x) return;
   el.innerHTML = el.innerHTML.replace(/<div class="small">.*<\/div>$/, "") +
@@ -1804,14 +1891,14 @@ function updateGroups() {
   const g = o.groups;
   if (!g) { $("#grList").innerHTML = ""; return; }
   if (g.note) { $("#grList").innerHTML = `<div class="note">${esc(g.note)}</div>`; $("#grAbsent").innerHTML = ""; return; }
-  const masked = (g.masked || []).length ? `<div class="small" style="margin-top:6px">${esc(L("Nicht bewertet (verrauscht): ", "Not rated (noisy): "))}${g.masked.map(r => `${fx(r[0], 0)}–${fx(r[1], 0)}`).join(", ")} cm⁻¹</div>` : "";
-  $("#grAbsent").innerHTML = (g.absent.length ? `<div class="note" style="margin-top:8px">${g.absent.map(a => `<div style="cursor:pointer" data-r="${a.range[0]},${a.range[1]}">${esc(a.text)}</div>`).join("")}</div>`
+  const masked = (g.masked || []).length ? `<div class="small" style="margin-top:6px">${esc(L("Nicht bewertet (verrauscht): ", "Not rated (noisy): "))}${g.masked.map(r => lv(`${fx(r[0], 0)}–${fx(r[1], 0)}`, { eq: eqNoisy(), label: L("Verrauschter Bereich", "Noisy range") })).join(", ")} cm⁻¹</div>` : "";
+  $("#grAbsent").innerHTML = (g.absent.length ? `<div class="note" style="margin-top:8px">${g.absent.map(a => `<div style="cursor:pointer" data-lab-kind="literature" data-r="${a.range[0]},${a.range[1]}">${esc(a.text)}</div>`).join("")}</div>`
     : g.absent_note ? `<div class="small" style="margin-top:8px">${esc(g.absent_note)}</div>` : "") + masked;
   $$("#grAbsent [data-r]").forEach(d => d.addEventListener("click", () => { const [a, b] = d.dataset.r.split(",").map(Number); S.hlRange = [a, b, ""]; draw(); }));
   const all = $("#grAll").checked;
   const cls = g.classes.filter(c => all || c.verdict !== "unwahrscheinlich");
-  $("#grList").innerHTML = cls.length ? cls.map((c, i) => `<div class="gr" data-i="${i}"><div class="h"><span class="badge v-${c.verdict}">${esc(verd(c.verdict))}</span><b>${esc(c.name)}</b><span class="cv">${c.found}/${c.needed}</span></div>
-      <ul hidden>${c.evidence.map(e => `<li data-r="${e.range[0]},${e.range[1]}"><span class="${e.status === "ok" ? "st-ok" : e.status === "widerspricht" ? "st-x" : "st-no"}">${e.status === "ok" ? "✓" : e.status === "widerspricht" ? "✗" : "–"}</span> ${esc(e.band)} <span class="small">(${fx(e.range[0], 0)}–${fx(e.range[1], 0)}${e.at ? `, ${L("gefunden bei ", "found at ")}${fx(e.at, 0)}` : ""}${e.kind !== "nötig" ? ", " + kindT(e.kind) : ""})</span></li>`).join("")}</ul></div>`).join("")
+  $("#grList").innerHTML = cls.length ? cls.map((c, i) => `<div class="gr" data-i="${i}"><div class="h"><span class="badge v-${c.verdict}">${esc(verd(c.verdict))}</span><b>${esc(c.name)}</b><span class="cv" data-lab-kind="count">${c.found}/${c.needed}</span></div>
+      <ul hidden>${c.evidence.map(e => `<li data-r="${e.range[0]},${e.range[1]}"><span class="${e.status === "ok" ? "st-ok" : e.status === "widerspricht" ? "st-x" : "st-no"}">${e.status === "ok" ? "✓" : e.status === "widerspricht" ? "✗" : "–"}</span> ${esc(e.band)} <span class="small">(${lv(`${fx(e.range[0], 0)}–${fx(e.range[1], 0)}`, { kind: "literature" })}${e.at ? `, ${L("gefunden bei ", "found at ")}${lv(fx(e.at, 0), { eq: EQ.pos, label: L("Bandenlage", "Band position") })}` : ""}${e.kind !== "nötig" ? ", " + kindT(e.kind) : ""})</span></li>`).join("")}</ul></div>`).join("")
     : `<div class="small" style="margin-top:10px">${esc(L("Keine Stoffklasse passt sicher.", "No substance class fits with confidence."))}</div>`;
   $$("#grList .gr .h").forEach(h => h.addEventListener("click", () => { const u = h.nextElementSibling; u.hidden = !u.hidden; }));
   $$("#grList li").forEach(li => li.addEventListener("click", () => { const [a, b] = li.dataset.r.split(",").map(Number); S.hlRange = [a, b, ""]; draw(); }));
@@ -1840,7 +1927,7 @@ function updateSearch() {
   $("#sModelNote").hidden = !S.searchLibs.has(META.model_id);
   const qn = $("#sNoise").checked && o && o.data && o.data.quality ? o.data.quality.noisy : [];
   $("#sEx").innerHTML = ((S.searchEx || []).length ? esc(L("Ausgeblendet: ", "Excluded: ")) + S.searchEx.map((r, i) => `${fx(r[0], 0)}–${fx(r[1], 0)} <button data-i="${i}" style="border:0;background:transparent;padding:0 3px">×</button>`).join(", ") : "") +
-    (qn.length ? `<div>${esc(L("Verrauscht, automatisch ausgeblendet: ", "Noisy, excluded automatically: "))}${qn.map(r => `${fx(r[0], 0)}–${fx(r[1], 0)}`).join(", ")} cm⁻¹</div>` : "");
+    (qn.length ? `<div>${esc(L("Verrauscht, automatisch ausgeblendet: ", "Noisy, excluded automatically: "))}${qn.map(r => lv(`${fx(r[0], 0)}–${fx(r[1], 0)}`, { eq: eqNoisy(), label: L("Verrauschter Bereich", "Noisy range") })).join(", ")} cm⁻¹</div>` : "");
   $$("#sEx button").forEach(b => b.addEventListener("click", () => { S.searchEx.splice(+b.dataset.i, 1); updateSearch(); draw(); }));
   $("#sRun").disabled = !o || !libIds().length; $("#mRun").disabled = !o || !libIds().length;
   if (!o) { $("#sWrap").innerHTML = ""; $("#sDetail").hidden = true; $("#sStale").hidden = true; return; }
@@ -1850,7 +1937,7 @@ function updateSearch() {
   if (!s) { $("#sWrap").innerHTML = `<div class="small" style="padding:10px">${esc(L("Noch nicht gesucht.", "Not searched yet."))}</div>`; $("#sDetail").hidden = true; return; }
   if (!s.hits.length) { $("#sWrap").innerHTML = `<div class="small" style="padding:10px">${esc(L("Keine Treffer.", "No hits."))}</div>`; $("#sDetail").hidden = true; return; }
   $("#sWrap").innerHTML = `<table class="res"><thead><tr><th>#</th><th class="l">${esc(L("Referenz", "Reference"))}</th><th>HQI</th><th class="l">${esc(L("Bibliothek", "Library"))}</th></tr></thead><tbody>` +
-    s.hits.map((h, i) => `<tr data-i="${i}" class="${i === o.hitSel ? "hl" : ""}" title="${esc(h.category || "")}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs", "more spectra of this substance")}` : ""}"><td>${h.rank}</td><td class="wrap">${esc(h.name)}${h.similar ? ` <span class="small">(+${h.similar})</span>` : ""}<div class="bar" style="width:${clamp(h.hqi, 0, 100)}%"></div></td><td class="hqi">${fx(h.hqi, 1)}</td><td class="l small" style="white-space:normal;max-width:150px;line-height:1.25" title="${esc(h.lib_name)}">${esc(h.lib_name)}</td></tr>`).join("") + `</tbody></table>`;
+    s.hits.map((h, i) => `<tr data-i="${i}" class="${i === o.hitSel ? "hl" : ""}" title="${esc(h.category || "")}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs", "more spectra of this substance")}` : ""}"><td>${h.rank}</td><td class="wrap">${esc(h.name)}${h.similar ? ` <span class="small">(+${h.similar})</span>` : ""}<div class="bar" style="width:${clamp(h.hqi, 0, 100)}%"></div></td><td class="hqi">${hqiV(h, o)}</td><td class="l small" style="white-space:normal;max-width:150px;line-height:1.25" title="${esc(h.lib_name)}">${esc(h.lib_name)}</td></tr>`).join("") + `</tbody></table>`;
   LabTable.enhance($("#sWrap table"), { sort: true, tool: true, csv: `${stem(o.name)}_treffer.csv` });
   $$("#sWrap tbody tr").forEach(tr => {
     tr.addEventListener("click", () => { o.hitSel = +tr.dataset.i; S.mode = "search"; S.view = keepX(); updateSearch(); updateMode(); draw(); });
@@ -1860,7 +1947,7 @@ function updateSearch() {
   const el = $("#sDetail");
   el.hidden = !h;
   if (h) {
-    el.innerHTML = `<b>${esc(h.name)}</b> · HQI ${fx(h.hqi, 1)} · ${L("Abdeckung", "coverage")} ${fx(100 * h.coverage, 0)} %<br>${esc(h.lib_name)}${h.category ? " · " + esc(h.category) : ""}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.comment ? " · " + esc(h.comment) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs (ohne „Zusammenfassen“ einzeln)", "more spectra of this substance (listed singly without “Merge”)")}` : ""}${h.source ? "<br><span class='small'>" + esc(h.source) + "</span>" : ""}` +
+    el.innerHTML = `<b>${esc(h.name)}</b> · HQI ${hqiV(h, o)} · ${L("Abdeckung", "coverage")} ${lv(fx(100 * h.coverage, 0), s.algo === "peaks" ? {} : { eq: EQ.cov, eqn: String.raw`c = 100\cdot ${texN(h.coverage, 3)} = ${texN(100 * h.coverage, 1)}`, label: L(`Abdeckung Treffer ${h.rank}`, `Coverage of hit ${h.rank}`) })} %<br>${esc(h.lib_name)}${h.category ? " · " + esc(h.category) : ""}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.comment ? " · " + esc(h.comment) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs (ohne „Zusammenfassen“ einzeln)", "more spectra of this substance (listed singly without “Merge”)")}` : ""}${h.source ? "<br><span class='small'>" + esc(h.source) + "</span>" : ""}` +
       `<div class="row"><button id="sOpen">${esc(L("Als Spektrum öffnen", "Open as spectrum"))}</button>${h.y ? "" : `<span class='small'>${esc(L("Für Treffer ab Rang 11 keine Überlagerung.", "No overlay for hits from rank 11."))}</span>`}</div>`;
     $("#sOpen").addEventListener("click", () => openHit(h));
   }
@@ -1946,12 +2033,12 @@ function updateMix() {
   const m = o.mix;
   if (!m) { $("#mList").innerHTML = `<div class="empty">${esc(L("Noch nicht gerechnet.", "Not calculated yet."))}</div>`; $("#mDetail").hidden = true; return; }
   if (!m.combos.length) { $("#mList").innerHTML = `<div class="empty">${esc(m.note || L("Keine Kombination gefunden.", "No combination found."))}</div>`; $("#mDetail").hidden = true; return; }
-  $("#mList").innerHTML = m.combos.map((c, i) => `<div class="combo ${i === o.mixSel ? "sel" : ""}" data-i="${i}"><div class="h"><span>${c.components.map(k => esc(k.name)).join(" + ")}</span><span class="hqi">${fx(c.hqi, 1)}</span></div><div class="c">${L("Flächenanteile", "Area shares")} ${c.components.map(k => `${fx(100 * k.frac, 0)} %`).join(" / ")} · ${c.n} ${L(c.n > 1 ? "Komponenten" : "Komponente", c.n > 1 ? "components" : "component")}</div></div>`).join("");
+  $("#mList").innerHTML = m.combos.map((c, i) => `<div class="combo ${i === o.mixSel ? "sel" : ""}" data-i="${i}"><div class="h"><span>${c.components.map(k => esc(k.name)).join(" + ")}</span><span class="hqi">${mixHqiV(c, mixRep(o, i))}</span></div><div class="c">${L("Flächenanteile", "Area shares")} ${c.components.map((k, j) => `${mixFracV(k, j, 0, mixRep(o, i))} %`).join(" / ")} · ${c.n} ${L(c.n > 1 ? "Komponenten" : "Komponente", c.n > 1 ? "components" : "component")}</div></div>`).join("");
   $$("#mList .combo").forEach(d => d.addEventListener("click", () => { o.mixSel = +d.dataset.i; S.mode = "mix"; S.view = keepX(); updateMix(); updateMode(); draw(); }));
   const c = m.combos[o.mixSel];
   $("#mDetail").hidden = false;
-  $("#mDetail").innerHTML = `<b>HQI ${fx(c.hqi, 1)}</b> ${esc(L("(Bestimmtheit der Anpassung)", "(coefficient of determination of the fit)"))}<table class="res" style="margin-top:6px"><thead><tr><th class="l">${esc(L("Komponente", "Component"))}</th><th class="l">${esc(L("Bibliothek", "Library"))}</th><th title="${esc(L("Anteil an der Fläche des angepassten Absorbanzspektrums, kein Massenanteil", "Share of the area of the fitted absorbance spectrum, not a mass fraction"))}">${esc(L("Flächenanteil", "Area share"))}</th></tr></thead><tbody>` +
-    c.components.map(k => `<tr><td class="wrap">${esc(k.name)}</td><td class="l">${esc(k.lib_name)}</td><td>${fx(100 * k.frac, 1)} %</td></tr>`).join("") + `</tbody></table>` +
+  $("#mDetail").innerHTML = `<b>HQI ${mixHqiV(c, mixRep(o, o.mixSel))}</b> ${esc(L("(Bestimmtheit der Anpassung)", "(coefficient of determination of the fit)"))}<table class="res" style="margin-top:6px"><thead><tr><th class="l">${esc(L("Komponente", "Component"))}</th><th class="l">${esc(L("Bibliothek", "Library"))}</th><th title="${esc(L("Anteil an der Fläche des angepassten Absorbanzspektrums, kein Massenanteil", "Share of the area of the fitted absorbance spectrum, not a mass fraction"))}">${esc(L("Flächenanteil", "Area share"))}</th></tr></thead><tbody>` +
+    c.components.map((k, j) => `<tr><td class="wrap">${esc(k.name)}</td><td class="l">${esc(k.lib_name)}</td><td>${mixFracV(k, j, 1, mixRep(o, o.mixSel))} %</td></tr>`).join("") + `</tbody></table>` +
     (c.warnings || []).map(w => `<div class="note warn" style="margin-top:6px">${esc(pick(w))}</div>`).join("");
 }
 function updateMode() {
@@ -2173,7 +2260,7 @@ function updateEq() {
   const res = TK ? TK.own(o && o.eqRes) : (o && o.eqRes) || [];
   if (TK) TK.render();
   $("#eqRes").innerHTML = !o ? `<div class="small">${esc(L("Kein Spektrum geladen.", "No spectrum loaded."))}</div>`
-    : res.length ? `<div class="tw" style="max-height:220px"><table class="res"><thead><tr><th class="l">${esc(L("Name", "Name"))}</th><th class="l">${esc(L("Bedeutung", "Meaning"))}</th><th>${esc(L("Wert", "Value"))}</th><th class="l">${esc(L("Einheit", "Unit"))}</th></tr></thead><tbody>${res.map(x => `<tr><td class="l"><code class="eq">${esc(x.sym)}</code></td><td class="wrap">${esc(x.label || "")}</td><td>${x.error ? `<span style="color:var(--err-ink);white-space:normal">${esc(x.error)}</span>` : `<b>${esc(x.text_pm || x.text)}</b>${shr(x.sym)}`}</td><td class="l">${esc(x.unit || "")}</td></tr>`).join("")}</tbody></table></div>`
+    : res.length ? `<div class="tw" style="max-height:220px"><table class="res"><thead><tr><th class="l">${esc(L("Name", "Name"))}</th><th class="l">${esc(L("Bedeutung", "Meaning"))}</th><th>${esc(L("Wert", "Value"))}</th><th class="l">${esc(L("Einheit", "Unit"))}</th></tr></thead><tbody>${res.map(x => `<tr><td class="l"><code class="eq">${esc(x.sym)}</code></td><td class="wrap">${esc(x.label || "")}</td><td>${x.error ? `<span style="color:var(--err-ink);white-space:normal">${esc(x.error)}</span>` : `<b>${lv(esc(x.text_pm || x.text), { key: eqKey(x.sym) + (x.text_pm ? "-pm" : "") })}</b>${shr(x.sym)}`}</td><td class="l">${esc(x.unit || "")}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="small">${esc((S.eqs || []).length ? L("Keine Gleichung aktiv.", "No equation active.") : L("Mit „Neue Gleichung …“ eine Formel anlegen.", "Create a formula with “New equation …”."))}</div>`;
   const vars = (o && o.vars) || [];
   $("#eqVars").innerHTML = vars.map(x => `<button data-v="${esc(x.name)}" title="${esc(x.label)}: ${fmt(x.value, 4)} ${esc(x.unit || "")}"${x.ext ? ' class="ext"' : ""}>${x.ext ? "← " : ""}${esc(x.name)}</button>`).join("")
@@ -2435,7 +2522,7 @@ function updateAll() {
   renderEdit(); updateProto(); updatePeaks(); updateGroups(); updateSearch(); updateMix(); updateCompare(); updateMode(); updateEq();
   renderTabs(); updateFoldCounts(); updateUnc();
   $("#lAdd").disabled = !cur() || !(S.libs.find(l => l.id === S.libSel) || {}).id || (S.libs.find(l => l.id === S.libSel) || {}).readonly;
-  $("#stInfo").textContent = spInfoText(cur());
+  setInfo($("#stInfo"), cur());
   updateQuality();
   envSave();
   if (OV && OV.changed) OV.changed();                                 // ausgehende Verbindungen nachführen
@@ -2622,7 +2709,23 @@ async function init() {
   });
   if (window.Lab) {
     $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
-    Lab.figureView({ host: "#stage", report: sendToReport, state: viewState, figure: viewFigure });
+    if (Lab.addResultSpots) Lab.addResultSpots(peakLabelSpots);
+    Lab.figureView({ host: "#stage", report: sendToReport, state: viewState, figure: viewFigure, live: {
+      el: cv,
+      toClient: (x, y) => { const b = cv.getBoundingClientRect(); return S.view ? [b.left + xToPx(x), b.top + yToPx(y)] : [NaN, NaN]; },
+      rect: () => { const b = cv.getBoundingClientRect(), f = frame(); return { l: b.left + f.x, t: b.top + f.y, r: b.left + f.x + f.w, b: b.top + f.y + f.h }; },
+      view: () => (S.view && S.view.y0 !== undefined ? { x0: S.view.x0, x1: S.view.x1, y0: S.view.y0, y1: S.view.y1 } : null),
+      setView: (v) => { S.view = { x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1, yAuto: false }; draw(); },
+      auto: () => {
+        if (!S.view || !S.view.yAuto) return false;
+        const { list } = seriesFor();
+        if (!list.length) return false;
+        const [a, b] = dataExtent(list), w = Math.abs(b - a) * 1e-6;
+        return Math.abs(S.view.x0 - a) <= w && Math.abs(S.view.x1 - b) <= w;
+      },
+      mirror: () => !!S.drag && S.tool !== "pan",
+      sources: () => S.sps.filter((o) => o !== cur() && o.data).map((o) => ({ name: o.name, x: Array.from(o.data.x), y: Array.from(o.data.y) })),
+    } });
   }
   uncInit();
   renderChips();

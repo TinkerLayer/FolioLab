@@ -79,6 +79,12 @@ def _entry_steps(lib: Library, e: dict, row: np.ndarray) -> list[dict]:
 
 
 def step_score(q_steps, r_steps, q_res=None, r_res=None, shift: float = 0.0) -> float:
+    chi2 = step_chi2(q_steps, r_steps, q_res, r_res, shift)
+    return 0.0 if chi2 is None else 100.0 * math.exp(-0.5 * chi2)
+
+
+def step_chi2(q_steps, r_steps, q_res=None, r_res=None, shift: float = 0.0) -> float | None:
+    """Mittleres χ² (je Beitrag höchstens 9) der Stufen und des Rückstands; None, wenn es nichts zu vergleichen gibt."""
     pens = []
     qs = [s for s in q_steps or [] if (s.get("loss") or 0) >= 0.5 and s.get("T_peak") is not None]
     rs = [s for s in r_steps or [] if (s.get("loss") or 0) >= 1.0]
@@ -96,9 +102,7 @@ def step_score(q_steps, r_steps, q_res=None, r_res=None, shift: float = 0.0) -> 
             pens.append(min(9.0, (q["loss"] / SIG_L) ** 2))
     if q_res is not None and r_res is not None:
         pens.append(min(9.0, ((q_res - r_res) / SIG_R) ** 2))
-    if not pens:
-        return 0.0
-    return 100.0 * math.exp(-0.5 * float(np.mean(pens)))
+    return float(np.mean(pens)) if pens else None
 
 
 def query(run, steps: list[dict], residue: float | None) -> dict:
@@ -153,7 +157,8 @@ def search(Q: dict, libs: list[Library], mode: str = "both", shift: int = 20, n:
             if best_cov[i] < 0.8:
                 warn.append(_pick(lang, f"nur {100 * best_cov[i]:.0f} % des Referenzverlustes im gemessenen Bereich", f"only {100 * best_cov[i]:.0f} % of the reference loss lies in the measured range"))
             curve = 100.0 * max(0.0, float(best[i]))
-            stp = step_score(Q.get("steps"), _entry_steps(lib, e, G[i]), Q.get("residue"), e.get("residue"), float(best_s[i]))
+            chi2 = step_chi2(Q.get("steps"), _entry_steps(lib, e, G[i]), Q.get("residue"), e.get("residue"), float(best_s[i]))
+            stp = 0.0 if chi2 is None else 100.0 * math.exp(-0.5 * chi2)
             if mode == "curve":
                 hqi = curve
             elif mode == "steps":
@@ -164,7 +169,7 @@ def search(Q: dict, libs: list[Library], mode: str = "both", shift: int = 20, n:
                 hqi *= 0.85
             hits.append({"lib": lib.id, "lib_name": lib.name, "id": e["id"], "name": e["name"],
                          "category": e.get("category", ""), "hqi": round(hqi, 2), "curve": round(curve, 2),
-                         "step": round(stp, 2), "shift": int(best_s[i]), "coverage": float(best_cov[i]),
+                         "step": round(stp, 2), "chi2": chi2, "shift": int(best_s[i]), "coverage": float(best_cov[i]),
                          "atmosphere": e.get("atmosphere", ""), "rate": e.get("rate"), "residue": e.get("residue"),
                          "warnings": warn, "source": e.get("source") or {}, "kind": e.get("kind", "model"),
                          "modelled": lib.kind == "model" or e.get("kind") in ("model", "steps"), "note": e.get("note", ""),
@@ -263,6 +268,7 @@ def mixture(Q: dict, libs: list[Library], max_components: int = 3, shift: int = 
         r[wq] = q[wq] - fit[wq]
         pres = sum(c["frac"] * (c["residue"] or 0.0) for c in comps) + 100.0 * inert
         combos.append({"hqi": round(float(hqi), 2), "n": len(S), "score": round(score(float(hqi), len(S)), 2),
+                       "ss_tot": sst, "ss_res": sst * (1.0 - float(hqi) / 100.0),   # Quadratsummen hinter dem HQI
                        "components": comps, "sum": tot, "inert": inert, "residue_pred": pres,
                        "fit": fit.astype(np.float32), "tg": tg.astype(np.float32), "residual": r.astype(np.float32)})
         if len(combos) >= top:

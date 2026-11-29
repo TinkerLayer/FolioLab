@@ -350,6 +350,7 @@ def particles(binary: np.ndarray, intensity: np.ndarray | None, calib: Calib, pa
     g = gray_of(intensity) if intensity is not None else None
     res = {"rows": [], "summary": {}, "labels": np.zeros_like(lab)}
     reg_px = int(reg.sum()) if reg is not None else H * W
+    res["region_px"] = reg_px                         # n_R der eingesetzten Gleichung (nicht in der Zusammenfassung: die geht in den Export)
     region_area = reg_px * pa
     edge_corr = bool(P["exclude_edges"])
     outer = P.get("perimeter", "outer") != "total"
@@ -471,7 +472,7 @@ def particles(binary: np.ndarray, intensity: np.ndarray | None, calib: Calib, pa
                "Solidity": min(1.0, area / hull_area) if hull_area > 0 else 1.0,
                "X": cx * calib.pw, "Y": cy * calib.ph, "BX": bx0 * calib.pw, "BY": by0 * calib.ph,
                "Width": (bx1 - bx0) * calib.pw, "Height": (by1 - by0) * calib.ph, "Pixels": int(a_px),
-               "Weight": wt, "_px": [cx, cy]}
+               "Weight": wt, "_px": [cx, cy], "_hull": hull_area}
         if g is not None:
             mean = sg[k] / a_px
             var = max(sgg[k] / a_px - mean * mean, 0.0)

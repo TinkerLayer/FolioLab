@@ -34,7 +34,7 @@ from . import fitpoints as FP
 from . import plots as P
 from . import render as R
 from . import units as U
-from .console import RESERVED
+from .console import RESERVED, values_tex
 
 DATASETS = None              # (spec) -> {title, version, latest, status, rows, producer, columns, cols{key: array}}
 MAX_PTS = 4000               # bis dahin gehen alle Punkte an die Seite
@@ -426,12 +426,16 @@ def regress(lhs, rhs, params, ctx, omit=()):
             J[:, k] = (model(q)[mask] - f0) / h
         conv = F.converged(J, f0 - y, y) if n else True
         u = [None] * n
+        jj = {}                                        # Diagonale von (JᵀJ)⁺: die Einzelwerte der Unsicherheit (result disclosure)
         if dof > 0 and n and np.all(np.isfinite(J)):
-            cov = (best_s / dof) * np.linalg.pinv(J.T @ J)
+            pinv = np.linalg.pinv(J.T @ J)
+            cov = (best_s / dof) * pinv
             u = [float(math.sqrt(cov[k, k])) if cov[k, k] >= 0 else None for k in range(n)]
+            jj = {p: float(pinv[k, k]) for k, p in enumerate(params)}
         t = F.stats.t_ppf(0.975, dof) if dof > 0 else None
         info = {"u": dict(zip(params, u)), "t": t, "dof": dof, "converged": bool(conv), "rows": np.nonzero(mask)[0].tolist(),
-                "ci": {p: (t * v if (t is not None and v is not None) else None) for p, v in zip(params, u)}}
+                "ci": {p: (t * v if (t is not None and v is not None) else None) for p, v in zip(params, u)},
+                "sse": float(best_s), "sst": sst, "jj": jj}
         return dict(zip(params, (float(v) for v in best_p))), r2, m, info
 
 
@@ -440,7 +444,7 @@ def _reg_out(vals, r2, npts, info, html) -> dict:
     o = {"type": "regression", "params": vals, "r2": r2, "n": npts, "html": html,
          "param_text": {k: E.fmt_num(v, 6) for k, v in vals.items()},
          "u": info["u"], "ci": info["ci"], "t": info["t"], "dof": info["dof"],
-         "converged": info["converged"],
+         "converged": info["converged"], "sse": info.get("sse"), "sst": info.get("sst"), "jj": info.get("jj") or {},
          "u_text": {k: (E.fmt_num(v, 2) if v is not None else None) for k, v in info["u"].items()},
          "ci_text": {k: (E.fmt_num(v, 2) if v is not None else None) for k, v in info["ci"].items()}}
     if not info["converged"]:
@@ -617,7 +621,20 @@ def _fit_drawn(res, meta, xunit, grid, yspan) -> dict:
     """Das Ergebnis einer Anpassungszeile mit ihrer Kurve über ``grid``."""
     Ys = F.predict(res["model"], [p["value"] if p["value"] is not None else math.nan for p in res["params"]], grid, xunit)
     xs_, ys_ = P._breaks(grid, np.asarray(Ys, dtype=float), yspan)
-    return {**res, "type": "fit", "x": xs_, "y": ys_, **meta}
+    return {**res, "type": "fit", "x": xs_, "y": ys_, "eq_tex": FIT_TEX.get(res.get("model"), ""), **meta}
+
+
+def _value_eq(node, ctx, lang, val, sym="") -> dict:
+    """Result disclosure of a value row: its equation (``eq_tex``) and the same with the numbers put in (``eqn_tex``)."""
+    try:
+        head = f"{sym} = " if sym else ""
+        eq = head + R.to_tex(node, None, lang)
+        put = values_tex(node, ctx, lang)
+        v = np.asarray(val)
+        res = f" = {R.num_tex(float(np.real(v)), lang, 6)}" if v.ndim == 0 and not np.iscomplexobj(v) else ""
+        return {"eq_tex": eq, "eqn_tex": (head + put + res if put else eq + res) if res else ""}
+    except (TypeError, ValueError, AttributeError, KeyError, E.CalcError):
+        return {}
 
 
 def _fit_choice(res, r, X, Y, mask, ysel, src, meta, grid, yspan, lang) -> dict:
@@ -878,7 +895,8 @@ def compute(req: dict, resolve=None, fns_out=None, fits_out=None) -> dict:
                     slider = bool(NUM.match(s[2])) and d.get("type") == "scalar"
                     out[rid] = {"type": "slider" if slider else "value", "name": E.plain_name(s[1]),
                                 "value": float(np.real(val)) if d.get("type") == "scalar" else None,
-                                "text": d.get("text"), "html": nd["html"]}
+                                "text": d.get("text"), "html": nd["html"], "sub_tex": values_tex(nd["node"], ctx, lang),
+                                **_value_eq(nd["node"], ctx, lang, val, R.sym_tex(s[1]))}
                 else:
                     params = params_of.get(rid, [])
                     a, b = nd["node"]
@@ -942,7 +960,8 @@ def compute(req: dict, resolve=None, fns_out=None, fits_out=None) -> dict:
                     val = E.evaluate(nd["node"], ctx)
                     d = E.describe(val, 8)
                     out[rid] = {"type": "value", "text": d.get("text"), "html": nd["html"],
-                                "value": float(np.real(val)) if d.get("type") == "scalar" else None}
+                                "value": float(np.real(val)) if d.get("type") == "scalar" else None,
+                                "sub_tex": values_tex(nd["node"], ctx, lang), **_value_eq(nd["node"], ctx, lang, val)}
                     continue
                 X = np.linspace(x0, x1, nfx)
                 Y = _vec(nd["node"], ctx, "x", X)
@@ -1036,7 +1055,11 @@ def poi(rid, fns, rows, a, b):
 
 
 # ----------------------------------------------------------------------------- Besondere Punkte im Bericht
-POI_CURVES = 8               # mehr Kurven: keine Punkte (das Bild wäre nicht mehr lesbar, die Paare werden teuer)
+FIT_TEX = {"lin": r"y = m\,x + b", "prop": r"y = m\,x", "poly2": r"y = a\,x^2 + b\,x + c",
+           "poly3": r"y = a\,x^3 + b\,x^2 + c\,x + d", "log": r"y = a + b\ln x", "exp": r"y = a\,\mathrm{e}^{b\,x}",
+           "pow": r"y = a\,x^{b}", "arrh": r"k = A\,\mathrm{e}^{-E_{\mathrm{a}}/(R\,T)}",
+           "mm": r"v = \frac{V_{\max}\,S}{K_{\mathrm{m}} + S}"}
+POI_CURVES = 8              # mehr Kurven: keine Punkte (das Bild wäre nicht mehr lesbar, die Paare werden teuer)
 POI_LIMIT = 40               # mehr Punkte einer Art an einer Kurve: keine (eine Auswahl davon wäre irreführend)
 _SCAN = 4000                 # Raster von plots._scan
 

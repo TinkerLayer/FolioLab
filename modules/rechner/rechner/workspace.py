@@ -710,6 +710,8 @@ def run_env(req: dict, env: dict, imports=None):
             if r.get("kind") in ("assign", "expr") and _flat(ys) and len(ys) == SWEEP_N:
                 r["sweep"] = {"var": s, "x": xs, "y": ys, "cur": info["cur"], "unit": r2.get("unit") or "",
                               "xunit": info.get("unit") or ""}
+                if r2.get("sub_rows"):                    # result disclosure: each row with its numbers put in
+                    r["sweep"]["sub_rows"] = r2["sub_rows"]
     out["lines"] = lines
     out["order"] = [str(calc[i].get("id")) for i in order]
     out["imported"] = imported

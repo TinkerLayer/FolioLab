@@ -324,10 +324,8 @@ class Handler(labserve.ModuleHandler):
                     except (C.ChemError, ValueError) as e:
                         out["unc"] = {"error": str(e)}
                 return (out)
-            if p == "/api/titration":
-                return (AB.titration(str(r.get("analyte") or ""), float(r.get("V0") or 25),
-                                               str(r.get("titrant") or ""), float(r.get("c") or 0.1),
-                                               float(r.get("Vmax") or 50), T_C=T))
+            if p == "/api/titration":                  # the same evaluation as the report (analysis.titration_call)
+                return AN.titration_call(r, r.get("lang") or "de")
             if p == "/api/buffer":
                 out = AB.buffer(str(r.get("q") or ""), float(r.get("pH") or 7), float(r.get("c") or 0.1), T_C=T)
                 if act:

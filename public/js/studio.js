@@ -18,6 +18,8 @@ const figures = () => (bundle ? (bundle.items || []).filter((i) => i.kind === 'f
 const url = () => `/api/modules/${encodeURIComponent(ctx.module)}`;
 const draw = (item, style, opt, svg = true) => api('POST', `${url()}/figure`, { source: bundle.source, item, style, svg }, opt);
 const image = (id) => `data:image/png;base64,${thumbs[id] || bundle.files[(figures().find((f) => f.id === id) || {}).preview]}`;
+/** Customised beyond its reference curves (those have their own switch and stay on Reset). */
+const styled = (style) => !!style && Object.keys(style).some((k) => k !== 'overlays');
 
 function head() {
   const scopes = (ctx.opts.scopes || []);
@@ -34,10 +36,10 @@ function paint() {
   const grid = list.length
     ? `<div class="st-grid">${list.map((f) => `<article class="st-card" data-id="${esc(f.id)}">
         <button class="st-pic" data-edit title="${esc(L('Anpassen', 'Customise'))}"><img alt="${esc(plain(f.caption).slice(0, 120))}" src="${image(f.id)}"></button>
-        <div class="st-foot"><div class="st-name">${esc(plain(f.title || f.caption).slice(0, 110))}${saved[f.id] ? `<span class="st-tag">${esc(L('angepasst', 'customised'))}</span>` : ''}</div>
+        <div class="st-foot"><div class="st-name">${esc(plain(f.title || f.caption).slice(0, 110))}${styled(saved[f.id]) ? `<span class="st-tag">${esc(L('angepasst', 'customised'))}</span>` : ''}${saved[f.id] && saved[f.id].overlays ? `<span class="st-tag">${esc(L('mit Referenz', 'with reference'))}</span>` : ''}</div>
           <button class="btn sm" data-edit>${esc(L('Anpassen', 'Customise'))}</button>
           <button class="btn sm ghost" data-file="pdf">PDF</button><button class="btn sm ghost" data-file="png">PNG</button><button class="btn sm ghost" data-file="svg">SVG</button>
-          ${saved[f.id] ? `<button class="btn sm ghost" data-reset>${esc(L('Zurücksetzen', 'Reset'))}</button>` : ''}</div></article>`).join('')}</div>`
+          ${styled(saved[f.id]) ? `<button class="btn sm ghost" data-reset>${esc(L('Zurücksetzen', 'Reset'))}</button>` : ''}</div></article>`).join('')}</div>`
     : `<div class="st-msg">${esc(L('Diese Auswahl hat noch keine Grafiken.', 'This selection has no graphs yet.'))}</div>`;
   root.innerHTML = head() + grid;
   wire();
@@ -56,9 +58,11 @@ function wire() {
     card.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => edit(id)));
     card.querySelectorAll('[data-file]').forEach((b) => (b.onclick = () => saveFile(id, b.dataset.file, b)));
     const reset = card.querySelector('[data-reset]');
-    if (reset) reset.onclick = () => {
-      store(id, null);
+    if (reset) reset.onclick = async () => {
+      const { overlays } = ctx.read(key)[id] || {};
+      store(id, overlays ? { overlays } : null);
       delete thumbs[id];
+      if (overlays) thumbs[id] = (await draw(id, { overlays }, undefined, false)).png;
       paint();
     };
   });
@@ -135,6 +139,7 @@ async function load() {
     if (!bundle.source || !bundle.source.request) throw new Error(L('Dieses Ergebnis lässt sich nicht neu zeichnen.', 'This result cannot be redrawn.'));
     key = ctx.key(scope, bundle);
     thumbs = {};
+    if (ctx.ready) await ctx.ready();                  // the figures' reference curves
     const saved = ctx.read(key);
     await Promise.all(figures().filter((f) => saved[f.id]).map(async (f) => {
       thumbs[f.id] = (await draw(f.id, saved[f.id], undefined, false)).png;

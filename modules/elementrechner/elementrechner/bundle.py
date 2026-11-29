@@ -990,16 +990,339 @@ def _indicator_text(L, lang, eqs) -> str:
     return " ".join(out) + (" " + L["ind_note"] + "." if out else "")
 
 
-def _titration_figure(L, F, lang, ti, eqs, bands, rows):
-    """Titrationskurve als Funktion (labcompose). bands: [(pH von, pH bis, Legendentext)] der Indikatoren."""
+TU_TEXT = {
+    "de": {"fit": "aus den Messwerten berechnet", "meas": "Messwerte", "g": "Unbekannte Probe", "cand": "Kandidat: {n}",
+           "fig": "Aus den Messwerten berechnete Titrationskurve{parts}.",
+           "text": "Titration von {V0}\\,mL einer unbekannten Probe mit {t} ($c = {c}$\\,mol/L). ",
+           "text_s": "Titration von {V0}\\,mL der bekannten Lösung {t} ($c = {c}$\\,mol/L) mit einer unbekannten Lösung. ",
+           "series": "Ausgewertet wurde die Messreihe {name} mit {n} Punkten; der steile Bereich um den Wendepunkt geht nicht in den Vergleich ein. ",
+           "turn": "Wendepunkt{pl}: {pts}, als Äquivalenzpunkt{pl} gewertet. ",
+           "n": "Daraus folgen {n}\\,mmol Äquivalente, also $c_\\mathrm{eq} = {ceq}$\\,mol/L in der unbekannten Lösung; bei $k$ Stufen je Formeleinheit ist $c = c_\\mathrm{eq}/k$. ",
+           "pk": "Eine frei angepasste {what} mit {pk} beschreibt die Messwerte auf $\\pm{rms}$ pH-Einheiten. ",
+           "acid": "Säure", "base": "Base",
+           "cands": "Mit denselben Bilanzgleichungen und Literatur-p$K_\\mathrm{a}$-Werten passen am besten: {names}. Das sind Vorschläge, keine Identifikation: Stoffe mit ähnlichem p$K_\\mathrm{a}$ und alle starken Säuren bzw. Basen lassen sich aus pH-Werten nicht unterscheiden.",
+           "none": "Kein Stoff der Sammlung passt zu diesen Messwerten.", "tab": "Stoffe, die zu den Messwerten der Titration passen (Vorschläge, keine Identifikation).",
+           "h": ["Rang", "Stoff", "Formel", "p$K_\\mathrm{a}$", "$k$", "$c$ in mol/L", "Abw.\\ (pH)", "Bewertung"]},
+    "en": {"fit": "calculated from the measured values", "meas": "Measured values", "g": "Unknown sample", "cand": "Candidate: {n}",
+           "fig": "Titration curve calculated from the measured values{parts}.",
+           "text": "Titration of {V0}\\,mL of an unknown sample with {t} ($c = {c}$\\,mol/L). ",
+           "text_s": "Titration of {V0}\\,mL of the known solution {t} ($c = {c}$\\,mol/L) with an unknown solution. ",
+           "series": "The measured series {name} with {n} points was evaluated; the steep region around the turning point is left out of the comparison. ",
+           "turn": "Turning point{pl}: {pts}, taken as equivalence point{pl}. ",
+           "n": "This gives {n}\\,mmol of equivalents, i.e.\\ $c_\\mathrm{eq} = {ceq}$\\,mol/L in the unknown solution; with $k$ steps per formula unit, $c = c_\\mathrm{eq}/k$. ",
+           "pk": "A freely fitted {what} with {pk} describes the measured values to within $\\pm{rms}$ pH units. ",
+           "acid": "acid", "base": "base",
+           "cands": "With the same balance equations and literature p$K_\\mathrm{a}$ values, the closest are: {names}. These are suggestions, not an identification: substances with similar p$K_\\mathrm{a}$, and all strong acids or bases, cannot be told apart from pH values.",
+           "none": "No substance in the collection fits these measured values.", "tab": "Substances that fit the measured values of the titration (suggestions, not an identification).",
+           "h": ["Rank", "Substance", "Formula", "p$K_\\mathrm{a}$", "$k$", "$c$ in mol/L", "Dev.\\ (pH)", "Rating"]},
+}
+
+
+RUN_TEXT = {
+    "de": {"g_runs": "Weitere Läufe", "g_cmp": "Vergleichskurven", "g_meas": "Messungen", "jump": "steiler Bereich (nicht verglichen)",
+           "run1": "Lauf 1", "dev_fig": "Abweichung der Messungen von der berechneten Kurve ($\\Delta\\mathrm{pH} = \\mathrm{pH}_\\mathrm{mess} - \\mathrm{pH}_\\mathrm{ber}$); grau: steiler Bereich um den Äquivalenzpunkt, farbig hinterlegt: um den Wendepunkt einer Messung; beide nicht im Vergleich.",
+           "main": "berechnet: {a}",
+           "rep": "Ausgewertet wurden {n} Läufe derselben Probe, jeder wie der erste und mit den Wendepunkten seiner eigenen Kurve. "
+                  "Als Ergebnis stehen Mittelwert, Standardabweichung $s$ und der 95-\\%-Vertrauensbereich des Mittelwerts $t\\,s/\\sqrt{n}$: {vals}.",
+           "rep_one": "Von {n} Läufen ist nur einer auswertbar; für eine Streuung braucht es mindestens zwei.",
+           "rep_bad": "Nicht ausgewertet: {names}.",
+           "cmp": "Zum Vergleich ebenso berechnet: {items}.",
+           "meas": "Mit der berechneten Kurve verglichen: {items}. Die steilen Bereiche ($\\pm{j}$\\,\\% um jeden berechneten Äquivalenzpunkt und um jeden Wendepunkt der Messung) bleiben aus dem pH-Vergleich, weil dort ein kleiner Volumenfehler einen grossen pH-Fehler gibt; der Wendepunkt einer Messung ist die grösste Steigung ihrer Kurve.",
+           "meas_item": "{name} ({n} Punkte, mittlere Abweichung ${bias}$, RMS ${rms}$ pH{dv})", "dv": "; Wendepunkt ${dv}$\\,mL ({p}\\,\\%) neben dem berechneten",
+           "t_rep": "Wiederholte Läufe der unbekannten Probe: Wendepunkte, Äquivalente, Konzentration und angepasster p$K_\\mathrm{a}$ je Lauf; darunter Mittelwert, Standardabweichung $s$, relative Standardabweichung $s_\\mathrm{r}$ und 95-\\%-Vertrauensbereich.",
+           "t_cmp": "Berechnete Vergleichskurven und ihre Äquivalenzpunkte.",
+           "t_meas": "Messungen gegen die berechnete Kurve: Abweichung des pH (ohne den steilen Bereich) und Lage der Wendepunkte.",
+           "h_run": "Lauf", "h_mean": "Mittelwert", "h_ci": "VB 95\\,\\% ($\\pm$)", "h_curve": "Kurve", "h_an": "Analyt", "h_ti": "Titrant",
+           "h_meas": "Messung", "h_n": "$n$", "h_bias": "$\\overline{\\Delta\\mathrm{pH}}$", "h_rms": "RMS", "h_max": "$\\Delta\\mathrm{pH}_{\\max}$",
+           "h_dv": "$\\Delta V$ in mL", "h_dvp": "$\\Delta V$ in \\%", "data": "Messreihe {n}"},
+    "en": {"g_runs": "Further runs", "g_cmp": "Comparison curves", "g_meas": "Measurements", "jump": "steep region (not compared)",
+           "run1": "Run 1", "dev_fig": "Deviation of the measurements from the calculated curve ($\\Delta\\mathrm{pH} = \\mathrm{pH}_\\mathrm{meas} - \\mathrm{pH}_\\mathrm{calc}$); grey: steep region around the equivalence point, tinted: around the turning point of a measurement; neither is compared.",
+           "main": "calculated: {a}",
+           "rep": "{n} runs of the same sample were evaluated, each like the first one and with the turning points of its own curve. "
+                  "The results are given as mean, standard deviation $s$ and the 95\\,\\% confidence interval of the mean $t\\,s/\\sqrt{n}$: {vals}.",
+           "rep_one": "Of {n} runs only one can be evaluated; a spread needs at least two.",
+           "rep_bad": "Not evaluated: {names}.",
+           "cmp": "Calculated the same way for comparison: {items}.",
+           "meas": "Compared with the calculated curve: {items}. The steep regions ($\\pm{j}$\\,\\% around each calculated equivalence point and around each turning point of the measurement) are left out of the pH comparison, because there a small volume error gives a large pH error; the turning point of a measurement is the steepest point of its curve.",
+           "meas_item": "{name} ({n} points, mean deviation ${bias}$, RMS ${rms}$ pH{dv})", "dv": "; turning point ${dv}$\\,mL ({p}\\,\\%) from the calculated one",
+           "t_rep": "Replicate runs of the unknown sample: turning points, equivalents, concentration and fitted p$K_\\mathrm{a}$ per run; below, mean, standard deviation $s$, relative standard deviation $s_\\mathrm{r}$ and 95\\,\\% confidence interval.",
+           "t_cmp": "Calculated comparison curves and their equivalence points.",
+           "t_meas": "Measurements against the calculated curve: pH deviation (without the steep region) and position of the turning points.",
+           "h_run": "Run", "h_mean": "Mean", "h_ci": "CI 95\\,\\% ($\\pm$)", "h_curve": "Curve", "h_an": "Analyte", "h_ti": "Titrant",
+           "h_meas": "Measurement", "h_n": "$n$", "h_bias": "$\\overline{\\Delta\\mathrm{pH}}$", "h_rms": "RMS", "h_max": "$\\Delta\\mathrm{pH}_{\\max}$",
+           "h_dv": "$\\Delta V$ in mL", "h_dvp": "$\\Delta V$ in \\%", "data": "Measured series {n}"},
+}
+_RUN_COLORS = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#882255")
+_RUN_MARKS = ("o", "s", "^", "D")
+
+
+class _Later:
+    """Records add_table / add_figure / add_data_csv calls and makes them on the bundle later, so a section can word its
+    text first and still put its tables after its figure."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return lambda *a, **k: self.calls.append((name, a, k))
+
+    def replay(self, b) -> None:
+        for name, a, k in self.calls:
+            getattr(b, name)(*a, **k)
+
+
+def _mpl(s) -> str:
+    """Text for a matplotlib label: a dollar sign would start math mode."""
+    return str(s or "").replace("$", r"\$")
+
+
+def _run_style(i: int) -> tuple[str, str]:
+    return _RUN_COLORS[i % len(_RUN_COLORS)], _RUN_MARKS[(i // len(_RUN_COLORS)) % len(_RUN_MARKS)]
+
+
+def _runs_draw(ax, ti) -> bool:
+    """Further runs in the titration figure: replicate runs, calculated comparison curves, measured runs. True if any."""
+    drawn = False
+    rep = (ti.get("replicates") or {}) if ti.get("unknown") else {}
+    for k, r in enumerate((rep.get("runs") or [])[1:], 2):
+        if r.get("error") or not r.get("series"):
+            continue
+        col, mk = _run_style(k - 2)
+        arts = ax.plot([p[0] for p in r["series"]], [p[1] for p in r["series"]], marker=mk, ls="-", lw=0.6, ms=2.4, color=col,
+                       zorder=4, label=_mpl(r["name"]))
+        arts += [ax.axvline(V, color=col, ls=":", lw=0.9) for V in r.get("V_turn") or [] if V is not None]
+        _part(arts, f"lauf.{k}")
+        drawn = True
+    for i, r in enumerate(ti.get("compare") or [], 1):
+        if r.get("error") or not r.get("points"):
+            continue
+        col, _mk = _run_style(i - 1)
+        arts = ax.plot([p[0] for p in r["points"]], [p[1] for p in r["points"]], color=col, lw=1.4, ls=("--", "-.", ":")[(i - 1) % 3],
+                       label=_mpl(r["label"]))
+        arts += ax.plot([e["V"] for e in r.get("equivalence") or []], [e["pH"] for e in r.get("equivalence") or []], "o", color=col, ms=3.5)
+        _part(arts, f"vergleich.{i}")
+        drawn = True
+    for i, r in enumerate((ti.get("measured") or {}).get("runs") or [], 1):
+        if r.get("error") or not r.get("series"):
+            continue
+        col, mk = _run_style(i + 1)
+        _part(ax.plot([p[0] for p in r["series"]], [p[1] for p in r["series"]], mk, color=col, ms=2.6, zorder=5, label=_mpl(r["name"])),
+              f"messung.{i}")
+        drawn = True
+    return drawn
+
+
+def _runs_parts(lang, ti) -> list:
+    """Figure parts of the further runs: each one can be switched off on its own."""
+    R = RUN_TEXT["en" if lang == "en" else "de"]
+    out = []
+    rep = (ti.get("replicates") or {}) if ti.get("unknown") else {}
+    for k, r in enumerate((rep.get("runs") or [])[1:], 2):
+        if not r.get("error") and r.get("series"):
+            out.append({"id": f"lauf.{k}", "label": r["name"], "group": R["g_runs"]})
+    for i, r in enumerate(ti.get("compare") or [], 1):
+        if not r.get("error") and r.get("points"):
+            out.append({"id": f"vergleich.{i}", "label": r["label"], "group": R["g_cmp"]})
+    for i, r in enumerate((ti.get("measured") or {}).get("runs") or [], 1):
+        if not r.get("error") and r.get("series"):
+            out.append({"id": f"messung.{i}", "label": r["name"], "group": R["g_meas"]})
+    return out
+
+
+def _deviation_figure(L, lang, ti):
+    """Measured minus calculated pH against the volume, one line per measured run; the steep region is shaded."""
+    m = ti["measured"]
+    R = RUN_TEXT["en" if lang == "en" else "de"]
+    from labcalc.titration_runs import JUMP
+
+    def draw(show=None, options=None):
+        labstyle.use_agg()
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(5.6, 2.8))
+        ax.axhline(0, color="#6d28d9", lw=1.2)
+        spans = [ax.axvspan(E * (1 - JUMP), E * (1 + JUMP), color="#94a3b8", alpha=0.28, lw=0, label=R["jump"] if j == 0 else None)
+                 for j, E in enumerate(m.get("eqV") or [])]
+        if spans:
+            _part(spans, "sprung")
+        top = 0.1
+        for i, r in enumerate(m.get("runs") or [], 1):
+            if r.get("error") or not r.get("dev"):
+                continue
+            col, mk = _run_style(i + 1)
+            arts = ax.plot([p[0] for p in r["dev"]], [p[1] for p in r["dev"]], marker=mk, ls="-", lw=0.6, ms=2.4, color=col,
+                           label=_mpl(r["name"]))
+            # this run's own steep part (around its turning points), also left out of its statistics
+            arts += [ax.axvspan(W * (1 - JUMP), W * (1 + JUMP), color=col, alpha=0.10, lw=0)
+                     for W in (r.get("steep") or [])[len(m.get("eqV") or []):]]
+            _part(arts, f"messung.{i}")
+            if r.get("max") is not None:
+                top = max(top, abs(r["max"]))
+        ax.set_ylim(-1.3 * top, 1.3 * top)             # the steep region would hide the rest; it lies outside the view
+        ax.set_xlabel(_fill(L["ax_V"], t=tex_escape(ti.get("titrant") or "")))
+        ax.set_ylabel(r"$\Delta$pH")
+        ax.grid(alpha=0.3)
+        if lang == "de":
+            from matplotlib.ticker import FuncFormatter
+            fmt = FuncFormatter(lambda v, _: f"{v:g}".replace(".", ","))
+            ax.xaxis.set_major_formatter(fmt)
+            ax.yaxis.set_major_formatter(fmt)
+        _rows_legend(ax)
+        fig.tight_layout()
+        return fig
+    return draw
+
+
+def _runs_section(b, L, lang, ti, cite) -> list:
+    """Tables, extra figure and data of the further runs; returns the sentences for the methods text."""
+    R = RUN_TEXT["en" if lang == "en" else "de"]
+    out = []
+    hc = cite("harris")
+    rep = ti.get("replicates") if ti.get("unknown") else None
+    if rep and rep.get("runs"):
+        rows, steps = rep["runs"], rep.get("steps") or 0
+        ok = [r for r in rows if not r.get("error")]
+        npk = max([len(r.get("pKa_fit") or []) for r in ok if r.get("matched")] or [0])
+        head = [R["h_run"]] + [f"$V_{{\\mathrm{{eq}},{j}}}$ in mL" if steps > 1 else "$V_\\mathrm{eq}$ in mL" for j in range(1, steps + 1)] + \
+            ["$n_\\mathrm{eq}$ in mmol", "$c_\\mathrm{eq}$ in mol/L"] + \
+            [f"p$K_{{\\mathrm{{a}},{j}}}$" if npk > 1 else "p$K_\\mathrm{a}$" for j in range(1, npk + 1)]
+
+        def cell(v, d):
+            return _m(_fx(v, d, lang)) if v is not None else "--"
+        body = []
+        for r in ok:
+            whole = r.get("matched")
+            body.append([tex_escape(r["name"])] + [cell(V, 3) for V in (r.get("V_turn") or [])[:steps]] +
+                        [cell(r.get("n_eq") if whole else None, 4), cell(r.get("c_eq") if whole else None, 4)] +
+                        [cell((r.get("pKa_fit") or [None] * npk)[j] if whole and j < len(r.get("pKa_fit") or []) else None, 2) for j in range(npk)])
+        st = rep.get("stats") or {}
+        cols = list(st.get("V") or []) + [st.get("n_eq"), st.get("c_eq")] + list(st.get("pKa") or [])[:npk]
+        digs = [3] * steps + [4, 4] + [2] * npk
+        if len(ok) >= 2:
+            for lab, key, d_ in ((R["h_mean"], "mean", None), ("$s$", "s", None), ("$s_\\mathrm{r}$ in \\%", "rsd", 2), (R["h_ci"], "ci", None)):
+                row = [(r"\midrule " if key == "mean" else "") + lab]
+                for x, d in zip(cols, digs):
+                    v = (x or {}).get(key)
+                    row.append(cell(v, d_ if d_ is not None else (d if key == "mean" else d + 1)))
+                body.append(row)
+        b.add_table("titration-laeufe", booktabs(head, body, "l" + "r" * (len(head) - 1), small=True, escape_header=False), R["t_rep"],
+                    cites=[hc], steps=[])
+        if len(ok) >= 2:
+            parts = []
+            for j, x in enumerate(st.get("V") or [], 1):
+                if x and x.get("ci") is not None:
+                    parts.append(f"$V_{{\\mathrm{{eq}}{',' + str(j) if steps > 1 else ''}}} = ({_fx(x['mean'], 3, lang)} \\pm {_fx(x['ci'], 3, lang)})$\\,mL "
+                                 f"($s = {_fx(x['s'], 3, lang)}$\\,mL, $s_\\mathrm{{r}} = {_fx(x['rsd'], 2, lang)}$\\,\\%)")
+            x = st.get("c_eq")
+            if x and x.get("ci") is not None:
+                parts.append(f"$c_\\mathrm{{eq}} = ({_fx(x['mean'], 4, lang)} \\pm {_fx(x['ci'], 4, lang)})$\\,mol/L "
+                             f"($s_\\mathrm{{r}} = {_fx(x['rsd'], 2, lang)}$\\,\\%)")
+            out.append(_cite_end(_fill(R["rep"], n=len(ok), vals="; ".join(parts) or "--"), hc))
+        else:
+            out.append(_fill(R["rep_one"], n=len(rows)))
+        bad = [r["name"] for r in rows if r.get("error")]
+        if bad:
+            out.append(_fill(R["rep_bad"], names=", ".join(tex_escape(x) for x in bad)))
+        for k, r in enumerate(rows[1:], 2):
+            if r.get("series"):
+                b.add_data_csv(f"titration-lauf{k}", ["V_mL", "pH"], r["series"], _fill(R["data"], n=tex_escape(r["name"])), nd=4,
+                               labels={"V_mL": "$V$ [mL]", "pH": "pH"}, plot={"x": "V_mL", "y": "pH", "style": "marks"})
+    cmp_ = [r for r in ti.get("compare") or [] if not r.get("error") and r.get("points")]
+    if cmp_:
+        neq = max(len(r.get("equivalence") or []) for r in cmp_)
+        head = [R["h_curve"], R["h_an"], R["h_ti"], "$c$ in mol/L", "$V_0$ in mL"] + \
+            [f"$V_{{\\mathrm{{eq}},{k}}}$ in mL" if neq > 1 else "$V_\\mathrm{eq}$ in mL" for k in range(1, neq + 1)]
+        body = [[tex_escape(r["label"]), tex_escape(r["analyte"]), tex_escape(r["titrant"]), _m(_fx(r["c_t"], 3, lang)), _m(_fx(r["V0"], 1, lang))] +
+                [_m(_fx(e["V"], 2, lang)) for e in r.get("equivalence") or []] + ["--"] * (neq - len(r.get("equivalence") or []))
+                for r in cmp_]
+        b.add_table("titration-vergleich", booktabs(head, body, "lll" + "r" * (len(head) - 3), small=True, escape_header=False), R["t_cmp"], steps=[])
+        items = "; ".join(tex_escape(r["label"]) + " (" + (", ".join(f"$V_\\mathrm{{eq}} = {_fx(e['V'], 2, lang)}$\\,mL" for e in r["equivalence"]) or "--") + ")"
+                          for r in cmp_)
+        out.append(_fill(R["cmp"], items=items))
+    m = ti.get("measured")
+    if m and m.get("runs"):
+        from labcalc.titration_runs import JUMP
+        ok = [r for r in m["runs"] if not r.get("error")]
+        neq = len(m.get("eqV") or [])
+        head = [R["h_meas"], R["h_n"], R["h_bias"], R["h_rms"], R["h_max"]] + \
+            sum(([f"$V_{{\\mathrm{{w}},{k}}}$ in mL" if neq > 1 else "$V_\\mathrm{w}$ in mL", R["h_dv"], R["h_dvp"]] for k in range(1, neq + 1)), [])
+
+        def c2(v, d):
+            return _m(_fx(v, d, lang)) if v is not None else "--"
+        body = []
+        for r in ok:
+            row = [tex_escape(r["name"]), str(r.get("n") or 0), c2(r.get("bias"), 3), c2(r.get("rms"), 3), c2(r.get("max"), 3)]
+            for t in r.get("turns") or []:
+                row += [c2(t.get("V_meas"), 2), c2(t.get("dV"), 2), c2(t.get("dV_pct"), 1)]
+            row += ["--"] * (len(head) - len(row))
+            body.append(row)
+        if ok:
+            b.add_table("titration-messung", booktabs(head, body, "l" + "r" * (len(head) - 1), small=True, escape_header=False), R["t_meas"], steps=[])
+            items = []
+            for r in ok:
+                t = next((t for t in r.get("turns") or [] if t.get("dV") is not None), None)
+                dv = _fill(R["dv"], dv=_fx(t["dV"], 2, lang), p=_fx(t["dV_pct"], 1, lang)) if t else ""
+                items.append(_fill(R["meas_item"], name=tex_escape(r["name"]), n=r.get("n") or 0,
+                                   bias="--" if r.get("bias") is None else _fx(r["bias"], 3, lang),
+                                   rms="--" if r.get("rms") is None else _fx(r["rms"], 3, lang), dv=dv))
+            out.append(_fill(R["meas"], items="; ".join(items), j=_fx(100 * JUMP, 0, lang)))
+            dev_parts = ([{"id": "sprung", "label": R["jump"], "group": R["g_meas"]}] if m.get("eqV") else []) + \
+                [{"id": f"messung.{i}", "label": r["name"], "group": R["g_meas"]} for i, r in enumerate(m["runs"], 1) if not r.get("error") and r.get("dev")]
+            b.add_figure(_deviation_figure(L, lang, ti), "titration-abweichung", R["dev_fig"], parts=dev_parts, steps=[])
+        for i, r in enumerate(m["runs"], 1):
+            if r.get("series"):
+                b.add_data_csv(f"titration-messung{i}", ["V_mL", "pH"], r["series"], _fill(R["data"], n=tex_escape(r["name"])), nd=4,
+                               labels={"V_mL": "$V$ [mL]", "pH": "pH"}, plot={"x": "V_mL", "y": "pH", "style": "marks"})
+        bad = [r["name"] for r in m["runs"] if r.get("error")]
+        if bad:
+            out.append(_fill(R["rep_bad"], names=", ".join(tex_escape(x) for x in bad)))
+    return out
+
+
+def _tu_shown(u: dict) -> list:
+    """The candidates whose curves are drawn: those chosen in the module, otherwise the best one that fits."""
+    rows = [r for r in u.get("candidates") or [] if r.get("curve")]
+    want = u.get("show") or []
+    if want:                                             # ["-"]: every candidate curve was switched off
+        return [r for r in rows if r["id"] in want]
+    return [r for r in rows[:1] if r["rating"] != "weak"]
+
+
+def _titration_figure(L, F, lang, ti, eqs, bands, rows, main_label=""):
+    """Titrationskurve als Funktion (labcompose). bands: [(pH von, pH bis, Legendentext)] der Indikatoren.
+    main_label: legend text of the calculated curve when further curves or runs stand beside it."""
+    u = ti.get("unknown")
+    T = TU_TEXT["en" if lang == "en" else "de"]
+    more = bool(_runs_parts(lang, ti))
+    rep = (ti.get("replicates") or {}) if u else {}
+    meas_label = _mpl((rep.get("runs") or [{}])[0].get("name") or T["meas"]) if rep.get("runs") else T["meas"]
+
     def draw(show=None, options=None):
         labstyle.use_agg()
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(figsize=(5.6, 3.4))
-        ax.plot([p[0] for p in ti["points"]], [p[1] for p in ti["points"]], color="#6d28d9", lw=1.8)
+        ax.plot([p[0] for p in ti["points"]], [p[1] for p in ti["points"]], color="#6d28d9", lw=1.8,
+                label=T["fit"] if u else (_mpl(main_label) if more and main_label else None))
         for e in eqs:
             _part(ax.axvline(e["V"], color="#0e7490", ls="--", lw=1), "aequivalenz")
             _part(ax.plot([e["V"]], [e["pH"]], "o", color="#0e7490", ms=4), "aequivalenz")
+        if u:
+            if u.get("series"):
+                mx, my = [p[0] for p in u["series"]], [p[1] for p in u["series"]]
+            else:
+                mx = ([0.0] if u.get("pH0") is not None else []) + [e["V"] for e in eqs if e.get("measured") is not None]
+                my = ([u["pH0"]] if u.get("pH0") is not None else []) + [e["measured"] for e in eqs if e.get("measured") is not None]
+                if u.get("pHf") is not None and u.get("Vf") is not None and not u.get("Vf_derived"):
+                    mx.append(u["Vf"])
+                    my.append(u["pHf"])
+            if mx:
+                _part(ax.plot(mx, my, "o" if u.get("series") else "s", color="#D55E00", ms=2.6 if u.get("series") else 5, zorder=5,
+                              label=meas_label), "messwerte")
+            for i, r in enumerate(_tu_shown(u)):
+                _part(ax.plot([p[0] for p in r["curve"]], [p[1] for p in r["curve"]], color=("#009E73", "#CC79A7", "#E69F00", "#56B4E9")[i % 4],
+                              ls="--", lw=1.3, label=_mpl(_fill(T["cand"], n=r["name"]))), f"kandidat.{i}")
+        _runs_draw(ax, ti)
         ax.set_ylim(0, 14)
         ax.set_xlabel(_fill(L["ax_V"], t=tex_escape(ti.get("titrant") or "")))
         ax.set_ylabel("pH")
@@ -1017,11 +1340,23 @@ def _titration_figure(L, F, lang, ti, eqs, bands, rows):
                 labstyle.layer(ax.annotate(f"{_fxp(e['V'], 2, lang)} mL\npH {_fxp(e['pH'], 2, lang)}", (e["V"], e["pH"]),
                                            textcoords="offset points", xytext=(6, -16), fontsize=7.5, color="#0e7490"),
                                "aequivalenz.werte")
-        if _key_rows(ax, rows, show) or extra:
+        if _key_rows(ax, rows, show) or extra or u or more:
             _rows_legend(ax)
         fig.tight_layout()
         return fig
     return draw
+
+
+def _tu_parts(lang, ti) -> list:
+    """Parts of the figure of an unknown sample: the measured points and each candidate curve can be switched."""
+    u = ti.get("unknown")
+    if not u:
+        return []
+    T = TU_TEXT["en" if lang == "en" else "de"]
+    out = [{"id": "messwerte", "label": T["meas"], "group": T["g"]}]
+    for i, r in enumerate(_tu_shown(u)):
+        out.append({"id": f"kandidat.{i}", "label": _fill(T["cand"], n=r["name"]), "group": T["g"]})
+    return out
 
 
 def _titration_parts(L, F, lang, ti, eqs, cite):
@@ -1053,26 +1388,82 @@ def _titration_parts(L, F, lang, ti, eqs, cite):
                   {"id": "indikator.fehler", "label": F["l_err"], "group": F["g_ind"], "parent": "indikator", "off": True}]
         presets.append({"id": "indikator", "label": F["p_ind"],
                         "on": ["aequivalenz", "aequivalenz.werte", "indikator", "indikator.fehler"]})
-    return parts + _key_parts(rows, F["g_keys"]), bands, rows + err, presets
+    return _tu_parts(lang, ti) + _runs_parts(lang, ti) + parts + _key_parts(rows, F["g_keys"]), bands, rows + err, presets
+
+
+def _tu_text(lang: str, ti: dict, cite) -> str:
+    """Methods text of a titration of an unknown sample: what was given, what follows, what fits."""
+    u = ti["unknown"]
+    T = TU_TEXT["en" if lang == "en" else "de"]
+    eqs = ti.get("equivalence") or []
+    many = len(eqs) > 1
+    pl = ("e" if lang == "de" else "s") if many else ""
+    pts = "; ".join(f"$V = {_fx(e['V'], 2, lang)}$\\,mL" + (f" (pH ${_fx(e['measured'], 2, lang)}$)" if e.get("measured") is not None else "") for e in eqs)
+    s = _fill(T["text_s" if u["role"] == "sample" else "text"], V0=_fx(float(ti["V0"]), 1, lang), t=tex_escape(u["known"]),
+              c=_fx(float(u["c_known"]), 3, lang))
+    if u.get("series_n"):
+        s += _fill(T["series"], name=tex_escape(u.get("series_name") or "").strip(), n=u["series_n"]).replace("  ", " ")
+    s += _fill(T["turn"], pl=pl, pts=pts) + _fill(T["n"], n=_fx(u["n_eq"], 3, lang), ceq=_fx(u["c_eq"], 4, lang))
+    if u.get("fit_rms") is not None:
+        pk = ", ".join(f"$\\mathrm{{p}}K_\\mathrm{{a}} = {_fx(x, 2, lang)}$" for x in u["pKa_fit"])
+        s += _fill(T["pk"], what=T["acid" if u["unknown_type"] == "acid" else "base"], pk=pk, rms=_fx(u["fit_rms"], 2, lang))
+    good = [r for r in u.get("candidates") or [] if r["rating"] != "weak"][:5]
+    if good:
+        keys = [k for k in dict.fromkeys(x for r in good for x in r.get("src") or []) if k in REFS]
+        names = ", ".join(tex_escape(r["name"]) + (f" ({tex_escape(r['form'])})" if r.get("form") else "") for r in good)
+        s += _fill(T["cands"], names=names)
+        if keys:
+            s = _cite_end(s, ",".join(cite(k) for k in keys))
+    elif u.get("fit_rms") is not None:
+        s += T["none"]
+    return s
+
+
+def _tu_table(b, lang: str, ti: dict, cite) -> None:
+    rows = (ti.get("unknown") or {}).get("candidates") or []
+    if not rows:
+        return
+    T = TU_TEXT["en" if lang == "en" else "de"]
+    # Long names and several pKa values wrap inside their columns, so the table stays within the text width.
+    body = [[str(r["rank"]), r"\raggedright " + tex_escape(r["name"]) + (f" ({tex_escape(r['form'])})" if r.get("form") else ""), tex_escape(r["formula"]),
+             r"\raggedright " + "; ".join(_m(_fx(x, 2, lang)) for x in r["pKa"]) if r["pKa"] else "--", str(r["k"]), _m(_fx(r["c"], 4, lang)),
+             _m(_fx(r["rms"], 2, lang)), tex_escape(r["rating_text"])] for r in rows]
+    keys = [k for k in dict.fromkeys(x for r in rows for x in r.get("src") or []) if k in REFS]
+    b.add_table("titration-kandidaten", booktabs(T["h"], body, "rp{3.5cm}lp{1.6cm}rrrl", small=True, escape_header=False), T["tab"],
+                cites=[",".join(cite(k) for k in keys)] if keys else None, steps=[])
 
 
 def _titration_section(b, L, lang, state, ti, cite, vals):
     st = state.get("titration") or {}
     eqs = ti.get("equivalence") or []
-    pts = "; ".join(f"$V = {_fx(e['V'], 2, lang)}$\\,mL (pH ${_fx(e['pH'], 2, lang)}$)" for e in eqs) or "--"
-    txt = _fill(L["ti_text"], V0=_fx(float(st.get("V0") or 25), 1, lang), mix=tex_escape(st.get("analyte") or ""),
-                              t=tex_escape(ti.get("titrant") or ""), c=_fx(float(ti.get("c_t") or 0.1), 3, lang))
-    parts = [_cite_end(txt, ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)),
-             _fill(L["ti_eq"], pl="e" if len(eqs) > 1 and lang == "de" else "s" if len(eqs) > 1 else "", pts=pts)]
+    u = ti.get("unknown")
+    if u:
+        parts = [_cite_end(_tu_text(lang, ti, cite), ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS and k not in ("srd46", "iupac_pka", "hsdb"))).replace("}~\\cite{", ",")]
+    else:
+        pts = "; ".join(f"$V = {_fx(e['V'], 2, lang)}$\\,mL (pH ${_fx(e['pH'], 2, lang)}$)" for e in eqs) or "--"
+        txt = _fill(L["ti_text"], V0=_fx(float(st.get("V0") or 25), 1, lang), mix=tex_escape(st.get("analyte") or ""),
+                                  t=tex_escape(ti.get("titrant") or ""), c=_fx(float(ti.get("c_t") or 0.1), 3, lang))
+        parts = [_cite_end(txt, ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)),
+                 _fill(L["ti_eq"], pl="e" if len(eqs) > 1 and lang == "de" else "s" if len(eqs) > 1 else "", pts=pts)]
     ind_txt = _indicator_text(L, lang, eqs)
     if ind_txt:
         parts.append(_cite_end(ind_txt, cite("harris")))
+    later = _Later()                                      # tables and data of the further runs go after the figure
+    parts += _runs_section(later, L, lang, ti, cite)
     b.add_text("titration", "\n\n".join(parts) + "\n", L["ti"], steps=[])
     F = CF["en" if lang == "en" else "de"]
     fig_parts, bands, rows, presets = _titration_parts(L, F, lang, ti, eqs, cite)
-    b.add_figure(_titration_figure(L, F, lang, ti, eqs, bands, rows), "titration", L["ti_fig"],
+    main_label = "" if u else _fill(RUN_TEXT["en" if lang == "en" else "de"]["main"], a=f"{st.get('analyte') or ''} / {ti.get('titrant') or ''}")
+    b.add_figure(_titration_figure(L, F, lang, ti, eqs, bands, rows, main_label), "titration",
+                 TU_TEXT["en" if lang == "en" else "de"]["fig"] if u else L["ti_fig"],
                  cites=[",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)],
                  parts_lead=L["ti_lead"], parts=fig_parts, presets=presets, spread=True, steps=[])
+    if u:
+        _tu_table(b, lang, ti, cite)
+        if u.get("series"):
+            b.add_data_csv("titration-messreihe", ["V_mL", "pH"], u["series"], TU_TEXT["en" if lang == "en" else "de"]["meas"], nd=4,
+                           labels={"V_mL": "$V$ [mL]", "pH": "pH"}, plot={"x": "V_mL", "y": "pH", "style": "marks"})
+    later.replay(b)
     for k, e in enumerate(eqs, 1):
         vals.append((f"V-eq{k}", _fill(L["v_Veq"], k=k), _m(_fx(e["V"], 2, lang) + r"\,\mathrm{mL}"), _fxp(e["V"], 2, lang) + " mL"))
 

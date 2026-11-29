@@ -432,8 +432,11 @@
     compareHost.replaceChildren(el("div.tablewrap", el("table.mini",
       el("thead", el("tr", ["fit.c_fit", "fit.c_layer", "R²", "R²adj", "RMSE", "AIC", "ΔAIC"].map((h) => el("th", h.startsWith("fit.") ? t(h) : h)))),
       el("tbody", list.map(({ f, r }) => el("tr", el("td", el("button.linkb", { type: "button", onclick: () => DG.select({ kind: "fit", panel: S.doc.panels.find((p) => p.fits.includes(f)).id, id: f.id }) }, fitName(f))),
-        el("td", f.layer), el("td.num", DG.fmt(r.stats.r2, 5)), el("td.num", DG.fmt(r.stats.r2_adj, 5)), el("td.num", DG.fmt(r.stats.rmse, 4)),
-        el("td.num", DG.fmt(r.stats.aic, 5)), el("td.num", r.stats.aic === null ? "" : DG.fmt(r.stats.aic - best[f.layer], 3))))))));
+        el("td", { "data-lab-plain": true }, f.layer), el("td.num", { "data-lab-key": DG.fitKey(f.id, "r2") }, DG.fmt(r.stats.r2, 5)), el("td.num", { "data-lab-key": DG.fitKey(f.id, "r2_adj") }, DG.fmt(r.stats.r2_adj, 5)), el("td.num", { "data-lab-key": DG.fitKey(f.id, "rmse") }, DG.fmt(r.stats.rmse, 4)),
+        el("td.num", { "data-lab-key": DG.fitKey(f.id, "aic") }, DG.fmt(r.stats.aic, 5)), el("td.num", r.stats.aic === null ? {} : {
+          "data-lab-label": "ΔAIC", "data-lab-eq": "\\Delta\\mathrm{AIC} = \\mathrm{AIC} - \\mathrm{AIC}_{\\min}",
+          "data-lab-eqn": `\\Delta\\mathrm{AIC} = ${DG.tex(r.stats.aic)} - ${best[f.layer] < 0 ? `(${DG.tex(best[f.layer])})` : DG.tex(best[f.layer])} = ${DG.tex(r.stats.aic - best[f.layer], 3)}`,
+        }, r.stats.aic === null ? "" : DG.fmt(r.stats.aic - best[f.layer], 3))))))));
   }
 
   // ------------------------------------------------------------------ panel
@@ -709,7 +712,7 @@
     const omit = f.omit || [];
     return el("div", el("div.grid2", mk(0, "fit.from"), mk(1, "fit.to")),
       el("p.hint", t("fit.omit_h")),
-      omit.length ? el("div.omits", el("span", t("fit.omitted", { n: omit.length })), el("code", omit.slice(0, 30).map((r) => r + 1).join(", ") + (omit.length > 30 ? " …" : "")),
+      omit.length ? el("div.omits", el("span", { "data-lab-plain": true }, t("fit.omitted", { n: omit.length })), el("code", omit.slice(0, 30).map((r) => r + 1).join(", ") + (omit.length > 30 ? " …" : "")),
         DG.btn(t("fit.omit_clear"), () => { b.set("omit", [], { struct: true, key: "" }); I.render(); }, "sm")) : null);
   }
   function fillFitResult() {
@@ -723,14 +726,14 @@
     const stats = r.stats || {};
     const params = el("table.mini.resp", el("tbody", (r.params || []).map((p) => el("tr",
       el("td", el("code", p.name)),
-      el("td.num", DG.fmt(p.value, sg)),
-      el("td.num.dim", p.u === null || p.u === undefined ? (p.fixed ? t("fit.fixed") : "") : "± " + DG.fmt(p.u, 3)),
+      el("td.num", { "data-lab-key": DG.fitKey(f.id, p.name) }, DG.fmt(p.value, sg)),
+      el("td.num.dim", { "data-lab-key": p.u === null || p.u === undefined ? undefined : DG.fitKey(f.id, p.name) + "-u" }, p.u === null || p.u === undefined ? (p.fixed ? t("fit.fixed") : "") : "± " + DG.fmt(p.u, 3)),
       el("td", p.at_bound ? el("span.tag.warn", t("fit.at_bound")) : null)))));
-    const statCell = (l, v) => el("div.st", el("span", l), el("b", v === null || v === undefined ? "–" : DG.fmt(v, 5)));
-    const grid = el("div.stats", statCell("R²", stats.r2), statCell("R²adj", stats.r2_adj), statCell("RMSE", stats.rmse), statCell("n", stats.n));
+    const statCell = (l, v, key) => el("div.st", el("span", l), el("b", { "data-lab-key": DG.fitKey(f.id, key) }, v === null || v === undefined ? "–" : DG.fmt(v, 5)));
+    const grid = el("div.stats", statCell("R²", stats.r2, "r2"), statCell("R²adj", stats.r2_adj, "r2_adj"), statCell("RMSE", stats.rmse, "rmse"), statCell("n", stats.n, "stat-n"));
     const more = el("details.fold.sub", { "data-fold": "insp.fit-stats" }, el("summary", t("fit.more_stats")),
-      el("div.stats", statCell("k", stats.k), statCell("dof", stats.dof), statCell("SSE", stats.sse), statCell("s", stats.s), statCell("χ²", stats.chi2), statCell("χ²red", stats.chi2_red), statCell("AIC", stats.aic)),
-      corrTable(r),
+      el("div.stats", statCell("k", stats.k, "stat-k"), statCell("dof", stats.dof, "stat-dof"), statCell("SSE", stats.sse, "stat-sse"), statCell("s", stats.s, "stat-s"), statCell("χ²", stats.chi2, "stat-chi2"), statCell("χ²red", stats.chi2_red, "chi2_red"), statCell("AIC", stats.aic, "aic")),
+      corrTable(r, f.id),
       el("div.btnrow", DG.btn(t("fit.copy"), () => g.LabCore.copy(JSON.stringify(r, null, 1)), "sm"), g.LabIndex && !g.LabIndex.stub ? DG.btn(t("fit.to_index"), () => toIndex(f, r), "sm") : null));
     resHost.replaceChildren(...[
       el("div.eq", { title: r.equation || "" }, r.equation || ""),
@@ -739,7 +742,7 @@
       params, grid, more].filter(Boolean));
     UI.folds("diagramme", resHost);
   }
-  function corrTable(r) {
+  function corrTable(r, fid) {
     const c = r.cov;
     if (!c || !c.params || c.params.length < 2 || !c.matrix) return document.createTextNode("");
     const n = Math.min(c.params.length, 8);
@@ -750,7 +753,8 @@
     return el("div.tablewrap", el("div.dim", t("fit.corr")), el("table.mini", el("thead", el("tr", el("th"), c.params.slice(0, n).map((p) => el("th", p)))),
       el("tbody", c.params.slice(0, n).map((p, i) => el("tr", el("th", p), c.params.slice(0, n).map((_, j) => {
         const v = cell(i, j);
-        return el("td.num" + (i !== j && v !== null && Math.abs(v) > 0.95 ? ".hot" : ""), v === null ? "" : DG.fmt(v, 3));
+        const mark = i === j ? { "data-lab-plain": true } : { "data-lab-key": DG.fitKey(fid, `corr-${DG.slug(c.params[Math.min(i, j)])}-${DG.slug(c.params[Math.max(i, j)])}`) };
+        return el("td.num" + (i !== j && v !== null && Math.abs(v) > 0.95 ? ".hot" : ""), mark, v === null ? "" : DG.fmt(v, 3));
       }))))));
   }
   function toIndex(f, r) {

@@ -230,10 +230,10 @@
     const message = DG.lang() === "en" ? r.error_en || r.error : r.error;
     output.replaceChildren(...[
       el("div.scripthead", r.ok ? el("span.tag.ok", t("script.done")) : el("span.tag.bad", r.timed_out ? t("script.timed_out") : t("script.failed")),
-        r.seconds !== undefined ? el("span.dim", `${DG.fmt(r.seconds, 3)} s`) : null),
+        r.seconds !== undefined ? el("span.dim", { "data-lab-plain": true }, `${DG.fmt(r.seconds, 3)} s`) : null),
       message ? el("div.errbox", String(message)) : null,
       vals ? el("div", el("h4", t("script.values")), el("table.mini", el("tbody", Object.entries(vals).slice(0, 200).map(([k, v]) => el("tr", el("td", el("code", k)),
-        el("td.num", typeof v === "number" ? DG.fmt(v, 7) : JSON.stringify(v).slice(0, 200))))))) : null,
+        el("td.num", typeof v === "number" ? { "data-lab-key": `script-${DG.slug(k)}`.slice(0, 60) } : { "data-lab-plain": true }, typeof v === "number" ? DG.fmt(v, 7) : JSON.stringify(v).slice(0, 200))))))) : null,
       block(t("script.stdout"), r.stdout),
       block(t("script.stderr"), r.stderr, "bad"),
       block(t("script.traceback"), r.traceback, "bad"),

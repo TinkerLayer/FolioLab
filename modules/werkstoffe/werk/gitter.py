@@ -145,15 +145,19 @@ def lattice_param(el: str, form: dict, T: float) -> dict:
             if t1 <= T <= t2:
                 a = v1 + (v2 - v1) * (T - t1) / (t2 - t1)
                 how = "interp"
+                calc = {"T1": t1, "a1": v1, "T2": t2, "a2": v2}
                 break
     else:
         t_ref, a_ref = (pts[-1] if T > pts[-1][0] else pts[0])
         a = a_ref * (1 + alpha * (T - t_ref))
         how = "alpha"
+        calc = {"T0": t_ref, "a0": a_ref}
     c = None
     if c0 is not None:
         c = c0 * a / a0 if a0 else None   # isotrope Ausdehnung angenommen
-    return {"a": a, "c": c, "alpha": alpha, "how": how, "refs": list(dict.fromkeys(refs))}
+    if c is not None:
+        calc.update(c_ref=c0, a_ref=a0)
+    return {"a": a, "c": c, "alpha": alpha, "how": how, "calc": calc, "refs": list(dict.fromkeys(refs))}
 
 
 def metal_radius(el: str) -> tuple[float, str]:
@@ -678,7 +682,7 @@ def build(req: dict, lang: str = "de") -> dict:
         misfit = (r_s - r_host) / r_host
         info = {"el": el, "c": s["c"], "einheit": s["einheit"], "x_at": x_tot, "w_tot": w_tot, "w_matrix": w_m,
                 "how": sol_info["how"], "r": r_s, "r_src": r_src, "site": hole_kind.get(el) if inter else "sub",
-                "misfit": misfit, "ratio": r_s / r_host}
+                "misfit": misfit, "ratio": r_s / r_host, "x_m": x_m, "n_sites": int(n_sites)}
         if inter:
             hs = holes.get(el)
             if hs is None or not len(hs):
@@ -825,7 +829,7 @@ def build(req: dict, lang: str = "de") -> dict:
                   "region": st["diagram"]["region"] if st.get("diagram") else None,
                   "diagram": st["diagram"], "phases": [{k: p.get(k) for k in ("name", "label", "frac", "x_wt",
                                                                                  "fluessig")} for p in phases]},
-        "lattice": {"a": a, "c": c, "how": lp["how"], "alpha": lp["alpha"], "dnn": dnn, "r_host": r_host},
+        "lattice": {"a": a, "c": c, "how": lp["how"], "alpha": lp["alpha"], "dnn": dnn, "r_host": r_host, "calc": lp["calc"]},
         "box": [float(x) for x in L], "frame": R.round(6).tolist(), "rotated": bool(rotated),
         "atoms": atoms, "kinds": kinds, "vacancies": [[round(float(v[0]), 3), round(float(v[1]), 3),
                                                        round(float(v[2]), 3)] for v in vac_pos],

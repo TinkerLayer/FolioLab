@@ -173,6 +173,13 @@ sizes are kept in proportion to the window.
 
 ## 2. Shared across modules
 
+- **built** **Result disclosure:** hovering over or clicking a calculated number opens a floating window with its
+  equation, as the general formula or with the individual values. A clicked window stays in place above everything until
+  it is closed. Measurements, inputs, literature values and counts say what they are.
+- **built** **Live customised graphs:** a customised figure stays a working surface in its module (zoom, pan, readout,
+  selection), with a Default | Customised switch.
+- **built** **Reference curves:** superimpose data from a file, a dataset or another module on a graph, with on/off
+  toggle, clear colours and unit conversion. The report names and cites only the curves that are on.
 - **built** **Library** (all modules): one window, opened over the page with the **Library** button, for own substances,
   materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Stored once in
   `bibliothek.json` in the suite folder, with export and import. Earlier personal files are read once and left untouched.
@@ -564,6 +571,9 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
 - **pH tab:** pH of any mixture from the proton balance at 0–100 °C (pKw(T) after Bandura & Lvov 2006), species
   fractions, titration curve with equivalence points and suggested indicators (titration error), indicator look-up
   (21 indicators, Harris 2016), buffer finder (common lab buffers first) with composition and buffer capacity.
+- **Titration of an unknown sample:** from the known solution, sample volume, turning point, pH₀ and pH_f, or from an
+  imported measured series. Gives the full curve, equivalents, fitted pKa and rated candidates from the substance
+  collection, which can be drawn over the curve. Candidates are suggestions, and near-equal pKa values are flagged.
 - **Ansetzen tab (lab workflows):** solution from solids (hydrate-aware, reference species, purity, balance and
   flask rounding, mixtures) and from stocks, reagents or certified standards (density with source required);
   dilution series and mixing with any one unknown; buffer recipe from the chemicals at hand (two forms, or one form

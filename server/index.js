@@ -333,6 +333,13 @@ route('POST', '/api/modules/:id/start', async (req, res, p) => {
 route('POST', '/api/modules/:id/stop', async (req, res, p) => json(res, { stopped: modules.stop(p.id) }));
 route('POST', '/api/modules/:id/figure', async (req, res, p) => json(res, await lab.previewLive(p.id, await readJson(req))));
 route('POST', '/api/modules/:id/restyle', async (req, res, p) => json(res, await lab.restyle(p.id, await readJson(req))));
+// reference curves of a graph (sdk/python/laboverlay.py), for module pages and the report's graph window alike
+route('POST', '/api/modules/:id/overlay/:action', async (req, res, p) => {
+  if (!['load', 'save', 'parse', 'datasets', 'dataset', 'factor'].includes(p.action)) throw new HttpError(404, 'Unknown action');
+  const answer = await modules.call(p.id, `/api/env/overlay_${p.action}`, await readJson(req));
+  if (answer && answer.error) throw new HttpError(400, answer.error);
+  json(res, answer);
+});
 
 // ---------------------------------------------------------------- results in reports (server/lab.js)
 route('GET', '/api/projects/:id/lab', async (req, res, p) => json(res, await lab.list(p.id)));

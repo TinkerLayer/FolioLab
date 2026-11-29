@@ -1046,6 +1046,7 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
             uo = UNC.to_report(b, a, lang, unc)
             b.needs_since(at, ["unsicherheit"])
             VC.tag_extra(b, lang)
+            VC.tag_unc(b, lang, (uo or {}).get("results", {}).values(), "unc-")
         if a.state.get("equations"):                    # eigene Gleichungen (mit fortgepflanzter Unsicherheit)
             from labcalc import formulas as Fm
             _v, eqs = UNC.evaluate_equations(a, unc, a.state["equations"], lang)
@@ -1057,7 +1058,7 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
                     if it.get("kind") == "table":
                         it["needs"] = {"steps": ["gleichungen"]}
                 b.needs_since(mark, ["gleichungen"])
-                VC.tag_extra(b, lang, eqs, eq_out.get("values"))
+                VC.tag_extra(b, lang, eqs, eq_out.get("values"), _v)
 
     if inc.get("text", True):
         _texts(b, a, lang, cites, uo, eq_text)
@@ -1372,14 +1373,15 @@ def _item_values(a: Analysis, lang: str) -> list:
         from . import uncertainty as UNC
         unc = UNC.evaluate_all(a, lang) if a.state.get("unc") else None
         if unc:
-            UNC.to_report(tmp, a, lang, unc)
+            uo = UNC.to_report(tmp, a, lang, unc)
             VC.tag_extra(tmp, lang)
+            VC.tag_unc(tmp, lang, (uo or {}).get("results", {}).values(), "unc-")
         if a.state.get("equations"):
             from labcalc import formulas as Fm
             _v, eqs = UNC.evaluate_equations(a, unc, a.state["equations"], lang)
             if eqs:
                 eq_out = Fm.to_report(tmp, eqs, lang, cite_prefix="eq")
-                VC.tag_extra(tmp, lang, eqs, eq_out.get("values"))
+                VC.tag_extra(tmp, lang, eqs, eq_out.get("values"), _v)
     return tmp.values
 
 
@@ -1495,6 +1497,7 @@ def _series_unc(b: Bundle, analyses: list[Analysis], lang: str, fac: dict | None
         return
     at = b.added_mark()
     uo = UN.to_report(b, list(ser.values()), lang, prefix="serie-")
+    VC.tag_unc(b, lang, list(ser.values()), "serie-")
     b.needs_since(at, [])
     keys = [labcite.to_bib(b, "astm-e562", UNC.SOURCES["astm-e562"])]
     de = lang == "de"

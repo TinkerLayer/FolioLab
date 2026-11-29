@@ -697,7 +697,7 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
         at = b.added_mark()
         eq_text = Fm.to_report(b, r.equations, lang, cite_prefix="eq").get("latex", "")
         _eq_needs(b, at, ["gleichungen"])
-        RV.describe_equations(b, r.equations, at[1], lang)
+        RV.describe_equations(b, r.equations, at[1], lang, r.variables)
 
     uo = None
     if r.unc and inc.get("values", True):              # Messunsicherheit: Werte ±, Budgettabellen, Methodentext
@@ -706,6 +706,7 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
         uo = UNC.to_report(b, r, lang)
         if uo:                                          # Werte ± und Budgettabellen brauchen den Unsicherheitsschritt
             RV.group_since(b, n_vals, "Messunsicherheit", "Measurement uncertainty", lang)
+            RV.describe_uncertainty(b, uo.get("results", {}).values(), lang)
             for v in b.values[n_vals:]:
                 v["needs"] = ["unsicherheit"]
             for it in b.items[n_items:]:
@@ -1654,6 +1655,7 @@ def _series_unc(b: Bundle, results: list[Result], lang: str):
     uo = UN.to_report(b, list(ser.values()), lang, prefix="serie-")
     b.needs_since(at, [])
     RV.group_since(b, at[1], "Messunsicherheit der Serie", "Measurement uncertainty of the series", lang)
+    RV.describe_uncertainty(b, ser.values(), lang, prefix="serie-")
     keys = [labcite.to_bib(b, k, UNC.source(k, lang)) for k in UNC.SOURCES]
     de = lang == "de"
     n = len([r for r in results if r.unc])

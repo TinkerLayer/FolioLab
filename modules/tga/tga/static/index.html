@@ -320,7 +320,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       <h4 class="sub" data-en="Segments">Segmente</h4>
       <div class="tw" id="segWrap" data-size-h="seg" data-size-mode="max"></div>
       <h4 class="sub" data-en="File">Datei</h4>
-      <div class="detail" id="fileInfo"></div>
+      <div class="detail" id="fileInfo" data-lab-plain></div>
       </details>
     </section>
 
@@ -388,13 +388,13 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 
     <section class="pane" data-pane="vergleich" hidden>
       <div class="small" data-en="Marked runs are overlaid in the plot (each with its own protocol). Click a name to rename.">Markierte Läufe werden im Diagramm überlagert (jeweils mit ihrem eigenen Protokoll). Name anklicken zum Umbenennen.</div>
-      <div class="list" id="cList" data-size-h="cmp" data-size-mode="max"></div>
+      <div class="list" id="cList" data-lab-plain data-size-h="cmp" data-size-mode="max"></div>
       <div class="tw" id="cTable" data-size-h="cmptab" data-size-mode="max"></div>
       <div class="row" id="cRepRow" hidden><label class="chk" style="margin:0" data-i18n-title="tg.u_rep_t"><input type="checkbox" id="cRep"> <span data-i18n="tg.u_rep">Läufe sind Wiederholungen derselben Probe</span></label></div>
       <div class="tw" id="cUnc"></div><div id="cUncDet"></div>
       <details class="lab-fold" data-fold="refs"><summary data-en="Show references">Referenzen einblenden</summary>
       <div class="small" data-en="Show curves from any library (also own ones, e.g. values from a paper) dashed. They go into the TG figure of the report with their source.">Kurven aus jeder Bibliothek (auch eigene, z. B. Werte aus einem Paper) gestrichelt einblenden. Sie gehen mit Quellenangabe in die TG-Abbildung des Berichts.</div>
-      <div class="list" id="refList" data-size-h="refs" data-size-mode="max"></div>
+      <div class="list" id="refList" data-lab-plain data-size-h="refs" data-size-mode="max"></div>
       <div class="row"><button id="refAdd" data-en="Show reference …">Referenz einblenden …</button><button id="refNew" title="Neue eigene Referenz aus Stufenwerten mit Quelle anlegen und einblenden" data-en-title="Create a new own reference from step values with a source and show it" data-en="Enter own reference …">Eigene Referenz eingeben …</button></div>
       </details>
       <details class="lab-fold" data-fold="derive"><summary data-en="Calculate new runs">Neue Läufe berechnen</summary>
@@ -409,7 +409,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
     <section class="pane" data-pane="kinetik" hidden>
       <div class="small" data-en="At least three runs of the same sample at different heating rates (ICTAC 2011); replicates at the same rate are averaged. For one step: enter the temperature range or draw it with tool <b>R</b>.">Mindestens drei Läufe derselben Probe mit verschiedenen Heizraten (ICTAC 2011); Wiederholungen derselben Heizrate werden gemittelt. Für eine Stufe: Temperaturbereich eingeben oder mit dem Werkzeug <b>R</b> aufziehen.</div>
       <label data-en="Runs">Läufe</label>
-      <div class="list" id="kRuns" data-size-h="kruns" data-size-mode="max"></div>
+      <div class="list" id="kRuns" data-lab-plain data-size-h="kruns" data-size-mode="max"></div>
       <div class="row2">
         <div><label for="kLo" data-en="Step from [°C]">Stufe von [°C]</label><input type="number" id="kLo"></div>
         <div><label for="kHi" data-en="to [°C]">bis [°C]</label><input type="number" id="kHi"></div>
@@ -467,8 +467,8 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 </main>
 
 <footer>
-  <span id="stPos">–</span>
-  <span id="stInfo"></span>
+  <span id="stPos" data-lab-plain>–</span>
+  <span id="stInfo" data-lab-plain></span>
   <span id="envName" hidden title="Projekt · Umgebung (Datei ▸ Umgebungen …)" data-en-title="Project · environment (File ▸ Environments …)"></span>
   <span id="busy" hidden data-en="calculating …">rechnet …</span>
 </footer>
@@ -613,6 +613,15 @@ let OV = null;
 // numbers: decimal comma in German, point in English (LabCore.num)
 const fmt = (v, nd = 3) => LabCore.num.fmt(v === null || v === undefined || !isFinite(v) ? null : Math.round(v * 10 ** nd) / 10 ** nd, { sig: 12 });
 const fx = (v, nd) => LabCore.num.fmt(v === null || v === undefined || !isFinite(v) ? null : v, { dec: nd });
+// Ergebnisoffenlegung (docs/RULES.md, Regel 11): welcher Wert eine Zahl ist, wo die Zuordnung sonst nicht eindeutig wäre
+const dk = (key, html) => `<span data-lab-key="${esc(key)}">${html}</span>`;
+const dkind = (kind, html) => `<span data-lab-kind="${kind}">${html}</span>`;
+const eqAttrs = (label, eq, eqn, kind) => [["label", label], ["eq", eq], ["eqn", eqn], ["kind", kind]].filter(x => x[1]).map(([k, v]) => ` data-lab-${k}="${esc(v)}"`).join("");
+const dinfo = (info, html) => (info ? `<span${eqAttrs(info.label, info.eq, info.eqn, info.kind)}>${html}</span>` : html);
+const stepKey = (s, k) => `step${s.no}-${s.x === "T" ? "" : "time"}${k}`;
+const eqKey = (sym) => "eq-" + (String(sym).replace(/[^A-Za-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "x");
+const texNum = (v, nd = 2) => { const t = (+v).toFixed(nd), p = v < 0 ? `(${t})` : t; return pageLang() === "de" ? p.replace(".", "{,}") : p; };
+const texSum = (v, nd = 2) => (v.length <= 6 ? v.map(x => texNum(x, nd)).join(" + ") : v.slice(0, 5).map(x => texNum(x, nd)).join(" + ") + " + \\dots + " + texNum(v[v.length - 1], nd));
 const pnum = LabCore.num.parse;
 const COLORS = ["#b45309", "#1d4ed8", "#15803d", "#a21caf", "#be123c", "#0e7490", "#4d7c0f", "#7c3aed", "#c2410c", "#0369a1"];
 const REFCOL = ["#6d28d9", "#0f766e", "#9f1239", "#4338ca", "#a16207", "#047857"];
@@ -815,8 +824,8 @@ function runInfoHtml(o) {
   const d = o.data ? o.data.orig : o.info, m = d.meta || {};
   const ds = m.dataset && m.dataset.share ? m.dataset : null;           // DP-13: Herkunft aus einem Datensatz
   const bits = [`<b>${esc(o.name)}</b>`, ds ? esc(tr("tg.ds_from", { t: ds.title || ds.share, v: ds.version }) + ` (${ds.share}, ${tr(ds.mode === "pin" ? "tg.ds_pin_s" : "tg.ds_live_s")})`) : esc(m.format || ""),
-    `${d.n} ${L("Punkte", "points")}`, d.m0 ? `${L("Einwaage", "Sample mass")} ${fmt(d.m0, 4)} mg${m.m0_from ? L(" (angenommen)", " (assumed)") : ""}` : L("Einwaage unbekannt (Masse in %)", "Sample mass unknown (mass in %)"),
-    m.rate ? `${fmt(m.rate, 2)} K/min` : "", m.gas ? `${L("Gas", "Gas")} ${esc(m.gases ? m.gases.join(" → ") : m.gas)}` : "", d.has_T ? `${fmt(d.Tmin, 0)}–${fmt(d.Tmax, 0)} °C` : L("ohne Temperatur", "no temperature")];
+    `${dkind("count", d.n)} ${L("Punkte", "points")}`, d.m0 ? `${L("Einwaage", "Sample mass")} ${dkind(m.m0_from ? "input" : "measured", fmt(d.m0, 4))} mg${m.m0_from ? L(" (angenommen)", " (assumed)") : ""}` : L("Einwaage unbekannt (Masse in %)", "Sample mass unknown (mass in %)"),
+    m.rate ? `${dk("rate", fmt(m.rate, 2))} K/min` : "", m.gas ? `${L("Gas", "Gas")} ${esc(m.gases ? m.gases.join(" → ") : m.gas)}` : "", d.has_T ? `${dkind("measured", fmt(d.Tmin, 0))}–${dkind("measured", fmt(d.Tmax, 0))} °C` : L("ohne Temperatur", "no temperature")];
   return bits.filter(Boolean).join(" · ");
 }
 function readNotesHtml(o) {                                              // Hinweise des Einlesens (Einheit, Massenspalte, Zeitversatz)
@@ -931,7 +940,7 @@ function updateSteps() {
   const u = d.steps.some(s => s.x === "t") ? "" : "";
   const rows = d.steps.map(s => {
     const xu = s.x === "T" ? "°C" : "min";
-    return `<tr class="click" data-no="${s.no}"><td>${s.no}</td><td>${fx(stepX(s, "onset"), 1)}${pmU(`step${s.no}-onset`)}</td><td>${fx(stepX(s, "peak"), 1)}${pmU(`step${s.no}-peak`)}</td><td>${fx(stepX(s, "endset"), 1)}${pmU(`step${s.no}-endset`)}</td><td>${fx(stepX(s, "mid"), 1)}</td><td>${xu}</td><td${s.gain ? ' title="${L("Massenzunahme", "Mass gain")}"' : ""}><b>${s.gain ? "↑ " : ""}${fx(s.loss, 2)}</b>${pmU(`step${s.no}-loss`)}${shr("L" + s.no)}</td><td>${fx(s.loss_mg, 3)}</td><td><button data-rm="${s.no}" title="${L("Stufe entfernen", "Remove step")}">×</button></td></tr>`;
+    return `<tr class="click" data-no="${s.no}"><td data-lab-plain>${s.no}</td><td>${dk(stepKey(s, "onset"), fx(stepX(s, "onset"), 1))}${pmU(`step${s.no}-onset`)}</td><td>${dk(stepKey(s, "peak"), fx(stepX(s, "peak"), 1))}${pmU(`step${s.no}-peak`)}</td><td>${dk(stepKey(s, "endset"), fx(stepX(s, "endset"), 1))}${pmU(`step${s.no}-endset`)}</td><td>${dk(stepKey(s, "mid"), fx(stepX(s, "mid"), 1))}</td><td>${xu}</td><td${s.gain ? ` title="${L("Massenzunahme", "Mass gain")}"` : ""}><b>${s.gain ? "↑ " : ""}${dk(`step${s.no}-loss`, fx(s.loss, 2))}</b>${pmU(`step${s.no}-loss`)}${shr("L" + s.no)}</td><td>${dk(`step${s.no}-lossmg`, fx(s.loss_mg, 3))}</td><td><button data-rm="${s.no}" title="${L("Stufe entfernen", "Remove step")}">×</button></td></tr>`;
   }).join("");
   $("#stWrap").innerHTML = d.steps.length ? `<table class="res"><thead><tr><th>${L("Nr", "No.")}</th><th>Onset</th><th>${L("Spitze", "Peak")}</th><th>Endset</th><th>${L("Mitte", "Mid")}</th><th></th><th>${L("Verlust %", "Loss %")}</th><th>mg</th><th></th></tr></thead><tbody>${rows}</tbody></table>` + u
     : `<div class="small" style="padding:8px">${L("Keine Stufe gefunden. Mindesthöhe oder Mindestverlust verringern, oder Grenzen mit dem Werkzeug R setzen.", "No step found. Lower the minimum height or minimum loss, or set limits with tool R.")}</div>`;
@@ -973,11 +982,12 @@ function updateDsc(o, d) {
   const r = d.dsc;
   if (!r) { $("#dscWrap").innerHTML = ""; return; }
   const kind = { endo: L("endotherm", "endothermic"), exo: L("exotherm", "exothermic") };
+  const okNo = (list, i) => list.slice(0, i + 1).filter(x => !x.error).length;       // die Werte zählen nur Bereiche ohne Fehler
   let h = "";
-  if (r.peaks.length) h += `<table class="res"><thead><tr><th>${L("Nr", "No.")}</th><th class="l">${L("Art", "Type")}</th><th>${L("Bereich", "Range")}</th><th>T<sub>on</sub></th><th>T<sub>p</sub></th><th>T<sub>end</sub></th><th>${L("Δh / Fläche", "Δh / area")}</th></tr></thead><tbody>${r.peaks.map((p, i) => p.error ? `<tr><td>${i + 1}</td><td class="l" colspan="6">${esc(p.error)}</td></tr>` :
-    `<tr><td>${i + 1}</td><td class="l">${kind[p.kind]}</td><td>${fx(p.lo, 0)}–${fx(p.hi, 0)}</td><td>${p.T_onset != null ? fx(p.T_onset, 1) : "–"}</td><td><b>${fx(p.T_peak, 1)}</b></td><td>${p.T_endset != null ? fx(p.T_endset, 1) : "–"}</td><td><b>${p.dH != null ? fx(p.dH_signed, 2) + " J/g" : fx(p.area, 2) + " " + esc(p.area_unit)}</b></td></tr>`).join("")}</tbody></table>`;
-  if (r.tg.length) h += `<table class="res" style="margin-top:6px"><thead><tr><th>${L("Nr", "No.")}</th><th>T<sub>g,on</sub></th><th>T<sub>g,mid</sub></th><th>T<sub>g,end</sub></th><th>Δc<sub>p</sub> [J/(g·K)]</th></tr></thead><tbody>${r.tg.map((g, i) => g.error ? `<tr><td>${i + 1}</td><td colspan="4" class="l">${esc(g.error)}</td></tr>` :
-    `<tr><td>${i + 1}</td><td>${g.T_onset != null ? fx(g.T_onset, 1) : "–"}</td><td><b>${fx(g.Tg_mid, 1)}</b></td><td>${g.T_endset != null ? fx(g.T_endset, 1) : "–"}</td><td>${g.dcp != null ? fx(g.dcp, 3) : "–"}</td></tr>`).join("")}</tbody></table>`;
+  if (r.peaks.length) h += `<table class="res"><thead><tr><th>${L("Nr", "No.")}</th><th class="l">${L("Art", "Type")}</th><th>${L("Bereich", "Range")}</th><th>T<sub>on</sub></th><th>T<sub>p</sub></th><th>T<sub>end</sub></th><th>${L("Δh / Fläche", "Δh / area")}</th></tr></thead><tbody>${r.peaks.map((p, i) => p.error ? `<tr><td data-lab-plain>${i + 1}</td><td class="l" colspan="6">${esc(p.error)}</td></tr>` :
+    `<tr><td data-lab-plain>${i + 1}</td><td class="l">${kind[p.kind]}</td><td>${dk(`dsc${okNo(r.peaks, i)}-lo`, fx(p.lo, 0))}–${dk(`dsc${okNo(r.peaks, i)}-hi`, fx(p.hi, 0))}</td><td>${p.T_onset != null ? dk(`dsc${okNo(r.peaks, i)}-onset`, fx(p.T_onset, 1)) : "–"}</td><td><b>${dk(`dsc${okNo(r.peaks, i)}-tp`, fx(p.T_peak, 1))}</b></td><td>${p.T_endset != null ? dk(`dsc${okNo(r.peaks, i)}-endset`, fx(p.T_endset, 1)) : "–"}</td><td><b>${p.dH != null ? dk(`dsc${okNo(r.peaks, i)}-dh`, fx(p.dH_signed, 2)) + " J/g" : dk(`dsc${okNo(r.peaks, i)}-area`, fx(p.area, 2)) + " " + esc(p.area_unit)}</b></td></tr>`).join("")}</tbody></table>`;
+  if (r.tg.length) h += `<table class="res" style="margin-top:6px"><thead><tr><th>${L("Nr", "No.")}</th><th>T<sub>g,on</sub></th><th>T<sub>g,mid</sub></th><th>T<sub>g,end</sub></th><th>Δc<sub>p</sub> [J/(g·K)]</th></tr></thead><tbody>${r.tg.map((g, i) => g.error ? `<tr><td data-lab-plain>${i + 1}</td><td colspan="4" class="l">${esc(g.error)}</td></tr>` :
+    `<tr><td data-lab-plain>${i + 1}</td><td>${g.T_onset != null ? dk(`tg${okNo(r.tg, i)}-onset`, fx(g.T_onset, 1)) : "–"}</td><td><b>${dk(`tg${okNo(r.tg, i)}`, fx(g.Tg_mid, 1))}</b></td><td>${g.T_endset != null ? dk(`tg${okNo(r.tg, i)}-endset`, fx(g.T_endset, 1)) : "–"}</td><td>${g.dcp != null ? dk(`tg${okNo(r.tg, i)}-dcp`, fx(g.dcp, 3)) : "–"}</td></tr>`).join("")}</tbody></table>`;
   const notes = [...new Set(r.peaks.map(p => p.note).filter(Boolean))];
   $("#dscWrap").innerHTML = h + notes.map(n => `<div class="small">${esc(n)}</div>`).join("");
 }
@@ -998,7 +1008,7 @@ function egsSvg(xs, ys, xl, yl, opt = {}) {
   const px = v => L + (v - x0) / (x1 - x0) * (W - L - R), py = v => H - Bm - (v - y0) / (y1 - y0) * (H - T - Bm);
   let d = ""; for (let i = 0; i < xs.length; i++) if (isFinite(ys[i])) d += (d ? "L" : "M") + px(xs[i]).toFixed(1) + " " + py(ys[i]).toFixed(1);
   const ticks = n => Array.from({ length: n + 1 }, (_, i) => x0 + (x1 - x0) * i / n);
-  return `<svg class="egsplot" viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;cursor:${opt.click ? "crosshair" : "default"}" data-x0="${x0}" data-x1="${x1}" data-l="${L}" data-w="${W - L - R}">
+  return `<svg class="egsplot" data-lab-plain viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;cursor:${opt.click ? "crosshair" : "default"}" data-x0="${x0}" data-x1="${x1}" data-l="${L}" data-w="${W - L - R}">
     <line x1="${L}" y1="${H - Bm}" x2="${W - R}" y2="${H - Bm}" stroke="currentColor" stroke-opacity=".4"/><line x1="${L}" y1="${T}" x2="${L}" y2="${H - Bm}" stroke="currentColor" stroke-opacity=".4"/>
     ${ticks(5).map(v => `<text x="${px(v)}" y="${H - Bm + 14}" font-size="10" text-anchor="middle" fill="currentColor">${fx(v, Math.abs(x1 - x0) < 20 ? 1 : 0)}</text>`).join("")}
     <text x="${(L + W - R) / 2}" y="${H - 2}" font-size="10" text-anchor="middle" fill="currentColor">${xl}</text>
@@ -1008,7 +1018,7 @@ function egsSvg(xs, ys, xl, yl, opt = {}) {
 }
 function egsRender() {
   const s = EGS.s; if (!s) { $("#egsOut").innerHTML = ""; return; }
-  let h = `<div class="small" style="margin-top:6px"><b>${esc(s.name)}</b>: ${s.n} ${L("Spektren", "spectra")}, ${fx(s.t[0], 1)}–${fx(s.t[s.t.length - 1], 1)} min, ${fx(s.x[0], 0)}–${fx(s.x[1], 0)} cm⁻¹ (${esc(s.meta.format || "")})</div>`;
+  let h = `<div class="small" style="margin-top:6px" data-lab-plain><b>${esc(s.name)}</b>: ${s.n} ${L("Spektren", "spectra")}, ${fx(s.t[0], 1)}–${fx(s.t[s.t.length - 1], 1)} min, ${fx(s.x[0], 0)}–${fx(s.x[1], 0)} cm⁻¹ (${esc(s.meta.format || "")})</div>`;
   h += `<div class="row2"><div><label for="egsK">${L("Hintergrund: erste k Spektren", "Background: first k spectra")}</label><input type="number" id="egsK" min="1" max="50" value="${s.k}"></div><div><label for="egsT">${L("Zeit [min]", "Time [min]")}</label><input type="number" id="egsT" step="0.1" value="${EGS.t != null ? fx(EGS.t, 2).replace(",", ".") : ""}"></div></div>`;
   h += `<div id="egsGs">${egsSvg(s.t, s.gs, "t [min]", "Gram-Schmidt", { click: true, mark: EGS.t })}</div>`;
   if (EGS.sp) h += `<h4 class="sub">${L("Spektrum bei", "Spectrum at")} ${fx(EGS.sp.t, 2)} min ${L("(Hintergrund abgezogen)", "(background subtracted)")}</h4>${egsSvg(EGS.sp.x, EGS.sp.y, L("Wellenzahl [cm⁻¹]", "Wavenumber [cm⁻¹]"), "A", { rev: true })}
@@ -1051,16 +1061,16 @@ async function egsLoad(file) {
 function updateValues() {
   const o = cur(), d = o && o.data;
   if (!d) { ["#ltWrap", "#resWrap", "#segWrap", "#fileInfo"].forEach(s => $(s).innerHTML = ""); updateUnc(); return; }
-  $("#ltWrap").innerHTML = `<table class="res"><thead><tr><th class="l">${L("Verlust", "Loss")}</th><th>T [°C]</th><th>t [min]</th></tr></thead><tbody>${Object.entries(d.loss_T).map(([k, v]) => `<tr><td class="l">${k} %</td><td>${v ? fx(v.T, 1) + pmU("t" + k) + shr("T" + k) : "–"}</td><td>${v ? fx(v.t, 2) : "–"}</td></tr>`).join("")}</tbody></table>`;
+  $("#ltWrap").innerHTML = `<table class="res"><thead><tr><th class="l">${L("Verlust", "Loss")}</th><th>T [°C]</th><th>t [min]</th></tr></thead><tbody>${Object.entries(d.loss_T).map(([k, v]) => `<tr><td class="l" data-lab-kind="input">${k} %</td><td>${v ? dk("t" + k, fx(v.T, 1)) + pmU("t" + k) + shr("T" + k) : "–"}</td><td>${v ? dk(`t${k}-time`, fx(v.t, 2)) : "–"}</td></tr>`).join("")}</tbody></table>`;
   $("#resT").value = o.stepOpts.residue_T ?? ""; $("#isoAfter").value = o.stepOpts.iso_after ?? "";
   const r = d.residue || {};
-  let h = `<table class="res"><tbody><tr><td class="l">${L("Rückstand am Ende", "Residue at the end")}${r.T_end != null ? ` (${fx(r.T_end, 0)} °C)` : ""}</td><td><b>${fx(r.end, 2)} %</b>${pmU("residue")}${shr("res")}</td><td>${r.end_mg != null ? fx(r.end_mg, 3) + " mg" : ""}</td></tr>`;
-  if (r.at) h += `<tr><td class="l">${L("Masse bei", "Mass at")} ${fx(r.at.T, 0)} °C</td><td><b>${fx(r.at.m, 2)} %</b></td><td>${r.at.mg != null ? fx(r.at.mg, 3) + " mg" : ""}</td></tr>`;
+  let h = `<table class="res"><tbody><tr><td class="l">${L("Rückstand am Ende", "Residue at the end")}${r.T_end != null ? ` (${dk("residue-T", fx(r.T_end, 0))} °C)` : ""}</td><td><b>${dk("residue", fx(r.end, 2))} %</b>${pmU("residue")}${shr("res")}</td><td>${r.end_mg != null ? dk("residue-mg", fx(r.end_mg, 3)) + " mg" : ""}</td></tr>`;
+  if (r.at) h += `<tr><td class="l">${L("Masse bei", "Mass at")} ${dk("residue-at-T", fx(r.at.T, 0))} °C</td><td><b>${dk("residue-at", fx(r.at.m, 2))} %</b></td><td>${r.at.mg != null ? dk("residue-at-mg", fx(r.at.mg, 3)) + " mg" : ""}</td></tr>`;
   h += `</tbody></table>`;
-  if (d.iso && d.iso.length) h += `<table class="res" style="margin-top:6px"><thead><tr><th>${L("Segment", "Segment")}</th><th>T [°C]</th><th>${L("Dauer [min]", "Duration [min]")}</th><th>${L("Verlust [%]", "Loss [%]")}</th><th>${L("nach t", "after t")}</th></tr></thead><tbody>${d.iso.map(i => `<tr><td>${i.no}</td><td>${fx(i.T, 1)}</td><td>${fx(i.duration, 1)}</td><td>${fx(i.loss, 3)}</td><td>${i.loss_after != null ? fx(i.loss_after, 3) + " % (" + fx(i.after, 0) + " min)" : "–"}</td></tr>`).join("")}</tbody></table>`;
+  if (d.iso && d.iso.length) h += `<table class="res" style="margin-top:6px"><thead><tr><th>${L("Segment", "Segment")}</th><th>T [°C]</th><th>${L("Dauer [min]", "Duration [min]")}</th><th>${L("Verlust [%]", "Loss [%]")}</th><th>${L("nach t", "after t")}</th></tr></thead><tbody>${d.iso.map((i, ii) => `<tr><td data-lab-plain>${i.no}</td><td>${dk(`iso${ii + 1}-T`, fx(i.T, 1))}</td><td>${dk(`iso${ii + 1}-dur`, fx(i.duration, 1))}</td><td>${dk(`iso${ii + 1}-loss`, fx(i.loss, 3))}</td><td>${i.loss_after != null ? dk(`iso${ii + 1}-lossafter`, fx(i.loss_after, 3)) + " % (" + dkind("input", fx(i.after, 0)) + " min)" : "–"}</td></tr>`).join("")}</tbody></table>`;
   $("#resWrap").innerHTML = h;
   updateDsc(o, d);
-  $("#segWrap").innerHTML = `<table class="res"><thead><tr><th>${L("Nr", "No.")}</th><th class="l">${L("Art", "Type")}</th><th>${L("von", "from")}</th><th>${L("bis", "to")}</th><th class="l">Gas</th></tr></thead><tbody>${(d.segments || []).map(s => `<tr><td>${s.no}</td><td class="l">${esc(s.label)}</td><td>${fx(s.T0, 0)} °C</td><td>${fx(s.T1, 0)} °C</td><td class="l">${esc(s.gas || "")}</td></tr>`).join("")}</tbody></table>`;
+  $("#segWrap").innerHTML = `<table class="res"><thead><tr><th>${L("Nr", "No.")}</th><th class="l">${L("Art", "Type")}</th><th>${L("von", "from")}</th><th>${L("bis", "to")}</th><th class="l">Gas</th></tr></thead><tbody>${(d.segments || []).map(s => `<tr><td data-lab-plain>${s.no}</td><td class="l">${esc(s.label)}</td><td>${dkind("measured", fx(s.T0, 0))} °C</td><td>${dkind("measured", fx(s.T1, 0))} °C</td><td class="l">${esc(s.gas || "")}</td></tr>`).join("")}</tbody></table>`;
   const m = d.orig.meta || {};
   const cols = (m.columns || []).map(c => `${esc(c.name || "?")}${c.unit ? " [" + esc(c.unit) + "]" : ""} → ${esc(META.roles[c.role] || "–")}`).join("<br>");
   $("#fileInfo").innerHTML = `${runInfoHtml(o)}<br>${m.crucible ? L("Tiegel: ", "Crucible: ") + esc(m.crucible) + "<br>" : ""}${m.instrument ? L("Gerät: ", "Instrument: ") + esc(m.instrument) + "<br>" : ""}${m.date ? L("Datum: ", "Date: ") + esc(m.date) + "<br>" : ""}<div style="margin-top:6px">${cols}</div>${m.m_column ? `<div class="small">${L("Massenspalte", "Mass column")}: ${esc(m.m_column)}</div>` : ""}${readNotesHtml(o)}<div class="row"><button id="fiMap">${L("Spalten zuordnen …", "Assign columns …")}</button></div>`;
@@ -1085,12 +1095,12 @@ function pmU(id, o) {                     // kleines „± U“ hinter einem Tab
   const r = UNC_ON && uRes(id, o), U = r && uU(r.res);
   if (!(U > 0)) return "";
   const Us = LabUnc.roundPm(r.value, U)[1];
-  return ` <span class="upm" title="${esc(r.res.text || "")}">± ${esc(pageLang() === "de" ? Us.replace(".", ",") : Us)}</span>`;
+  return ` <span class="upm"${o ? "" : ` data-lab-key="${esc(id)}-pm"`} title="${esc(r.res.text || "")}">± ${esc(pageLang() === "de" ? Us.replace(".", ",") : Us)}</span>`;
 }
 function uncTable(res, selId, attr = "data-ur") {
   return `<table class="res"><thead><tr><th class="l">${esc(tr("tg.u_q"))}</th><th>${esc(tr("tg.u_v"))}</th></tr></thead><tbody>` +
     res.map(r => r.head ? `<tr><td class="l small" colspan="2"><b>${esc(r.head)}</b></td></tr>` :
-      `<tr ${attr}="${esc(r.id)}"${selId === r.id ? ' class="sel"' : ""}><td class="l wrap">${esc(r.label)}</td><td>${esc(r.res.error ? "⚠ " + r.res.error : r.res.text || "")}</td></tr>`).join("") +
+      `<tr ${attr}="${esc(r.id)}"${selId === r.id ? ' class="sel"' : ""}><td class="l wrap">${esc(r.label)}</td><td data-lab-key="${esc(r.id)}-pm">${esc(r.res.error ? "⚠ " + r.res.error : r.res.text || "")}</td></tr>`).join("") +
     `</tbody></table><div class="small">${esc(tr("tg.u_click"))}</div>`;
 }
 function wireUncTable(box, det, list, getSel, setSel) {
@@ -1191,7 +1201,7 @@ function updateComp() {
   $("#cpParams").innerHTML = def ? Object.entries(params).map(([k, v]) => `<div><label>${k === "T1" ? L("Grenze 1 [°C]", "Limit 1 [°C]") : k === "T2" ? L("Grenze 2 [°C]", "Limit 2 [°C]") : L("Grenzen [°C], Komma", "Limits [°C], comma")}</label><input data-cp="${k}" value="${Array.isArray(v) ? v.join("; ") : v}"></div>`).join("") : "";
   const c = d && d.comp;
   $("#cpOut").innerHTML = !c ? "" : c.error ? `<div class="note err">${esc(c.error)}</div>` :
-    `<div class="tw" data-size-h="cp" data-size-mode="max"><table class="res"><thead><tr><th class="l">${L("Anteil", "Fraction")}</th><th class="l">${L("Bereich", "Range")}</th><th>%</th>${c.basis ? `<th>${L("% trocken", "% dry")}</th>` : ""}</tr></thead><tbody>${c.rows.map((r, ri) => `<tr><td class="l">${esc(r.name)}</td><td class="l small">${esc([r.from, r.to].filter(x => x !== "" && x != null).map(x => typeof x === "number" ? fmt(x, 0) + " °C" : x).join(" – "))}</td><td><b>${fx(r.pct, 2)}</b>${pmU("comp" + (ri + 1))}</td>${c.basis ? `<td>${r.dry != null ? fx(r.dry, 2) : "–"}</td>` : ""}</tr>`).join("")}</tbody></table></div>` +
+    `<div class="tw" data-size-h="cp" data-size-mode="max"><table class="res"><thead><tr><th class="l">${L("Anteil", "Fraction")}</th><th class="l">${L("Bereich", "Range")}</th><th>%</th>${c.basis ? `<th>${L("% trocken", "% dry")}</th>` : ""}</tr></thead><tbody>${c.rows.map((r, ri) => `<tr><td class="l">${esc(r.name)}</td><td class="l small" data-lab-plain>${esc([r.from, r.to].filter(x => x !== "" && x != null).map(x => typeof x === "number" ? fmt(x, 0) + " °C" : x).join(" – "))}</td><td><b>${dk(`comp${ri + 1}`, fx(r.pct, 2))}</b>${pmU("comp" + (ri + 1))}</td>${c.basis ? `<td>${r.dry != null ? dk(`comp${ri + 1}-dry`, fx(r.dry, 2)) : "–"}</td>` : ""}</tr>`).join("")}</tbody></table></div>` +
     (c.basis ? `<div class="small">${esc(c.basis[LabCore.lang()] || c.basis.de)}</div>` : "") +
     (c.warnings || []).map(w => `<div class="note warn">${esc(w)}</div>`).join("") + (c.ref ? `<div class="small">${L("Verfahren", "Method")}: ${esc(META.refs[c.ref] ? META.refs[c.ref].text : c.ref)}</div>` : "");
   if (window.LabUI && LabUI.sizes) LabUI.sizes("tga", $("#cpOut"));   // UR: neu erzeugte Tabelle bekommt ihren Ziehgriff
@@ -1200,15 +1210,15 @@ function updateComp() {
   const rx = (d && d.reactions) || [];
   $("#rxWrap").innerHTML = (o && o.reactions.length) ? `<table class="res"><thead><tr><th>${L("Stufe", "Step")}</th><th class="l">${L("Zersetzung", "Decomposition")}</th><th>${L("theor. %", "theor. %")}</th><th>${L("Gehalt %", "Content %")}</th><th></th></tr></thead><tbody>${o.reactions.map((r, i) => {
     const x = rx.find(y => y.step === r.step && y.key === r.key);
-    return `<tr><td>${r.step}</td><td class="l wrap">${esc(x ? lab(x) : r.key)}</td><td>${x ? fx(x.theory, 2) : "–"}</td><td><b>${x ? fx(x.content, 1) : "–"}</b>${x ? pmU("content" + (rx.indexOf(x) + 1)) : ""}</td><td><button data-rx="${i}">×</button></td></tr>`;
+    return `<tr><td data-lab-plain>${r.step}</td><td class="l wrap">${esc(x ? lab(x) : r.key)}</td><td>${x ? dk(`content${rx.indexOf(x) + 1}-theory`, fx(x.theory, 2)) : "–"}</td><td><b>${x ? dk(`content${rx.indexOf(x) + 1}`, fx(x.content, 1)) : "–"}</b>${x ? pmU("content" + (rx.indexOf(x) + 1)) : ""}</td><td><button data-rx="${i}">×</button></td></tr>`;
   }).join("")}</tbody></table>` : "";
   $$("#rxWrap [data-rx]").forEach(b => b.addEventListener("click", async () => { cur().reactions.splice(+b.dataset.rx, 1); await refreshCur(); }));
   $("#rxAdd").disabled = !d || !d.steps.length;
   // Kalibrierung
   $("#calOx").checked = !!(o && o.calib);
   const cal = d && d.calib;
-  $("#calOut").innerHTML = !cal ? "" : `<div class="note ${cal.ok ? "ok" : "warn"}">${cal.ok ? L("Bestanden", "Passed") : cal.complete ? L("Nicht bestanden", "Failed") : L("Weniger als drei Stufen gefunden", "Fewer than three steps found")} (${L("Toleranz", "tolerance")} ± ${fx(cal.tol, 1)} %)</div>` +
-    `<table class="res"><thead><tr><th class="l">Gas</th><th>${L("theor.", "theor.")}</th><th>${L("gemessen", "measured")}</th><th>Δ</th><th>${L("Spitze °C", "Peak °C")}</th></tr></thead><tbody>${cal.rows.map(r => `<tr><td class="l">${esc(r.gas)}</td><td>${fx(r.theory, 2)}</td><td>${fx(r.measured, 2)}</td><td style="color:${r.ok ? "var(--ok-ink)" : "var(--err-ink)"}">${fx(r.delta, 2)}</td><td>${fx(r.T_peak, 0)}</td></tr>`).join("")}</tbody></table>`;
+  $("#calOut").innerHTML = !cal ? "" : `<div class="note ${cal.ok ? "ok" : "warn"}">${cal.ok ? L("Bestanden", "Passed") : cal.complete ? L("Nicht bestanden", "Failed") : L("Weniger als drei Stufen gefunden", "Fewer than three steps found")} (${L("Toleranz", "tolerance")} ± ${dkind("input", fx(cal.tol, 1))} %)</div>` +
+    `<table class="res"><thead><tr><th class="l">Gas</th><th>${L("theor.", "theor.")}</th><th>${L("gemessen", "measured")}</th><th>Δ</th><th>${L("Spitze °C", "Peak °C")}</th></tr></thead><tbody>${cal.rows.map((r, ci) => `<tr><td class="l">${esc(r.gas)}</td><td>${dk(`cal${ci + 1}-theory`, fx(r.theory, 2))}</td><td>${dk(`cal${ci + 1}-measured`, fx(r.measured, 2))}</td><td style="color:${r.ok ? "var(--ok-ink)" : "var(--err-ink)"}">${dk(`cal${ci + 1}-delta`, fx(r.delta, 2))}</td><td>${dk(`step${(d.steps.find(s => s.T_peak === r.T_peak) || {}).no}-peak`, fx(r.T_peak, 0))}</td></tr>`).join("")}</tbody></table>`;
   renderIts();
 }
 async function runComp() {
@@ -1237,7 +1247,7 @@ function libsForSearch() {
 }
 function updateSearch() {
   const sl = libsForSearch();
-  $("#sLibs").innerHTML = S.libs.map(l => `<label class="it"><input type="checkbox" data-lib="${esc(l.id)}"${sl.includes(l.id) ? " checked" : ""}><span class="nm">${esc(l.name)}</span><span class="cv">${l.count}${l.kind === "model" ? L(" · modelliert", " · modelled") : ""}</span></label>`).join("") || `<div class="empty">${L("Keine Bibliothek.", "No library.")}</div>`;
+  $("#sLibs").innerHTML = S.libs.map(l => `<label class="it"><input type="checkbox" data-lib="${esc(l.id)}"${sl.includes(l.id) ? " checked" : ""}><span class="nm">${esc(l.name)}</span><span class="cv" data-lab-plain>${l.count}${l.kind === "model" ? L(" · modelliert", " · modelled") : ""}</span></label>`).join("") || `<div class="empty">${L("Keine Bibliothek.", "No library.")}</div>`;
   $$("#sLibs [data-lib]").forEach(c => c.addEventListener("change", () => { S.searchLibs = $$("#sLibs [data-lib]").filter(x => x.checked).map(x => x.dataset.lib); store.set("searchLibs", S.searchLibs); updateFoldCounts(); }));
   const cats = [...new Set(S.libs.flatMap(l => l.categories || []))].sort();
   const cv = $("#sCat").value;
@@ -1247,15 +1257,15 @@ function updateSearch() {
   $("#sStale").hidden = !(o && o.search && o.searchStale);
   $("#sRep").checked = !o || o.searchRep;
   if (!o || !o.search) { $("#sWrap").innerHTML = ""; $("#sDetail").hidden = true; return; }
-  const hits = o.search.hits;
+  const hits = o.search.hits, SD = o.search.disclosure || {};
   $("#sWrap").innerHTML = hits.length ? `<table class="res"><thead><tr><th>#</th><th class="l">${L("Referenz", "Reference")}</th><th>HQI</th><th>${L("Kurve", "Curve")}</th><th>${L("Stufen", "Steps")}</th><th>ΔT</th><th class="l">${L("Atm.", "Atm.")}</th></tr></thead><tbody>${hits.map((h, i) =>
-    `<tr class="click${i === o.hitSel ? " hl" : ""}" data-i="${i}"><td>${i + 1}</td><td class="l wrap">${esc(h.name)} ${h.modelled ? `<span class="badge model">${L("Modell", "Model")}</span>` : `<span class="badge own">${L("gemessen", "measured")}</span>`}${h.warnings && h.warnings.length ? " ⚠" : ""}<div class="small">${esc(srcShort(h.source))}</div></td><td><b>${fx(h.hqi, 1)}</b></td><td>${fx(h.curve, 0)}</td><td>${fx(h.step, 0)}</td><td>${h.shift ? (h.shift > 0 ? "+" : "") + h.shift : "0"}</td><td class="l">${esc(h.atmosphere || "")}</td></tr>`).join("")}</tbody></table>`
+    `<tr class="click${i === o.hitSel ? " hl" : ""}" data-i="${i}"><td data-lab-plain>${i + 1}</td><td class="l wrap">${esc(h.name)} ${h.modelled ? `<span class="badge model">${L("Modell", "Model")}</span>` : `<span class="badge own">${L("gemessen", "measured")}</span>`}${h.warnings && h.warnings.length ? " ⚠" : ""}<div class="small">${esc(srcShort(h.source))}</div></td><td><b>${dinfo(SD[`hqi${i + 1}`], fx(h.hqi, 1))}</b></td><td>${dinfo(SD[`hit${i + 1}-curve`], fx(h.curve, 0))}</td><td>${dinfo(SD[`hit${i + 1}-steps`], fx(h.step, 0))}</td><td>${dinfo(SD[`hit${i + 1}-shift`], h.shift ? (h.shift > 0 ? "+" : "") + h.shift : "0")}</td><td class="l">${esc(h.atmosphere || "")}</td></tr>`).join("")}</tbody></table>`
     : `<div class="small" style="padding:8px">${L("Keine Treffer.", "No hits.")}</div>`;
   $$("#sWrap tr[data-i]").forEach(tr => tr.addEventListener("click", () => { o.hitSel = +tr.dataset.i; S.mode = "search"; updateMode(); updateSearch(); draw(); if (window.ENVS) ENVS.save(); }));
   const h = hits[o.hitSel];
   $("#sDetail").hidden = !h;
   if (h) {
-    $("#sDetail").innerHTML = `<b>${esc(h.name)}</b> · ${esc(h.lib_name)}${h.category ? " · " + esc(h.category) : ""}<br>${h.rate ? L("Heizrate ", "Heating rate ") + fmt(h.rate, 1) + " K/min · " : ""}${h.residue != null ? L("Rückstand ", "Residue ") + fx(h.residue, 1) + " % · " : ""}${L("Abdeckung", "Coverage")} ${fx(100 * h.coverage, 0)} %` +
+    $("#sDetail").innerHTML = `<b>${esc(h.name)}</b> · ${esc(h.lib_name)}${h.category ? " · " + esc(h.category) : ""}<br>${h.rate ? L("Heizrate ", "Heating rate ") + dkind(h.modelled ? "literature" : "measured", fmt(h.rate, 1)) + " K/min · " : ""}${h.residue != null ? L("Rückstand ", "Residue ") + dkind(h.modelled ? "literature" : "measured", fx(h.residue, 1)) + " % · " : ""}${L("Abdeckung", "Coverage")} ${dinfo(SD[`hit${o.hitSel + 1}-cov`], fx(100 * h.coverage, 0))} %` +
       (h.warnings || []).map(w => `<div class="note warn">${esc(w)}</div>`).join("") +
       `<div style="margin-top:6px">${esc(srcText(h.source))}</div>${h.note ? `<div class="small" style="margin-top:4px">${esc(h.note)}</div>` : ""}` +
       `<div class="row"><button id="sOverlay">${L("Im Lauf einblenden", "Show in the run")}</button></div>`;
@@ -1287,12 +1297,12 @@ function updateMix() {
   $("#mStale").hidden = !(o && o.mix && o.mixStale);
   $("#mRep").checked = !o || o.mixRep;
   if (!o || !o.mix) { $("#mList").innerHTML = `<div class="empty">${L("Noch nicht gerechnet.", "Not calculated yet.")}</div>`; $("#mDetail").hidden = true; return; }
-  const cs = o.mix.combos;
-  $("#mList").innerHTML = cs.length ? cs.map((c, i) => `<div class="combo${i === o.mixSel ? " sel" : ""}" data-i="${i}"><div class="h"><b>${c.components.map(x => esc(x.name)).join(" + ")}</b><span class="hqi">${fx(c.hqi, 1)}</span></div><div class="c">${c.components.map(x => `${esc(x.name)} ${fx(100 * x.frac, 1)} %`).join(" · ")}${c.inert > 0.005 ? ` · ${L("inert", "inert")} ${fx(100 * c.inert, 1)} %` : ""}</div></div>`).join("") : `<div class="empty">${esc(o.mix.note || L("Keine Kombination gefunden.", "No combination found."))}</div>`;
+  const cs = o.mix.combos, MD = o.mix.disclosure || [];
+  $("#mList").innerHTML = cs.length ? cs.map((c, i) => `<div class="combo${i === o.mixSel ? " sel" : ""}" data-i="${i}"><div class="h"><b>${c.components.map(x => esc(x.name)).join(" + ")}</b><span class="hqi">${dinfo((MD[i] || {})["mix-hqi"], fx(c.hqi, 1))}</span></div><div class="c">${c.components.map((x, xi) => `${esc(x.name)} ${dinfo((MD[i] || {})[`mix${xi + 1}`], fx(100 * x.frac, 1))} %`).join(" · ")}${c.inert > 0.005 ? ` · ${L("inert", "inert")} ${dinfo((MD[i] || {})["mix-inert"], fx(100 * c.inert, 1))} %` : ""}</div></div>`).join("") : `<div class="empty">${esc(o.mix.note || L("Keine Kombination gefunden.", "No combination found."))}</div>`;
   $$("#mList .combo").forEach(el => el.addEventListener("click", () => { o.mixSel = +el.dataset.i; S.mode = "mix"; updateMode(); updateMix(); draw(); if (window.ENVS) ENVS.save(); }));
   const c = cs[o.mixSel];
   $("#mDetail").hidden = !c;
-  if (c) $("#mDetail").innerHTML = `${o.mix.note ? `<div class="note warn">${esc(o.mix.note)}</div>` : ""}${L("Vorhergesagter Rückstand", "Predicted residue")} ${fx(c.residue_pred, 1)} %${o.data && o.data.residue ? `, ${L("gemessen", "measured")} ${fx(o.data.residue.end, 1)} %` : ""}<ol>${c.components.map(x => `<li>${esc(x.name)} (${esc(x.lib_name)}${x.modelled ? L(", modelliert", ", modelled") : ""}): ${fx(100 * x.frac, 1)} %${x.shift ? `, ${x.shift > 0 ? "+" : ""}${x.shift} K` : ""}<div class="small">${esc(srcText(x.source))}</div></li>`).join("")}</ol>`;
+  if (c) $("#mDetail").innerHTML = `${o.mix.note ? `<div class="note warn">${esc(o.mix.note)}</div>` : ""}${L("Vorhergesagter Rückstand", "Predicted residue")} ${dinfo((MD[o.mixSel] || {})["mix-residue"], fx(c.residue_pred, 1))} %${o.data && o.data.residue ? `, ${L("gemessen", "measured")} ${dk("residue", fx(o.data.residue.end, 1))} %` : ""}<ol>${c.components.map((x, xi) => `<li>${esc(x.name)} (${esc(x.lib_name)}${x.modelled ? L(", modelliert", ", modelled") : ""}): ${dinfo((MD[o.mixSel] || {})[`mix${xi + 1}`], fx(100 * x.frac, 1))} %${x.shift ? `, ${dinfo((MD[o.mixSel] || {})[`mix${xi + 1}-shift`], (x.shift > 0 ? "+" : "") + x.shift)} K` : ""}<div class="small">${esc(srcText(x.source))}</div></li>`).join("")}</ol>`;
 }
 
 // ---------------------------------------------------------------- Vergleich und eingeblendete Referenzen
@@ -1307,8 +1317,9 @@ function updateCompare() {
   if (shown.length > 1) {
     const n = Math.max(...shown.map(o => o.data.steps.length));
     let h = `<table class="res"><thead><tr><th class="l">${L("Lauf", "Run")}</th>${Array.from({ length: n }, (_, k) => `<th>${L("Stufe", "Step")} ${k + 1}<br>${L("Spitze", "Peak")} / %</th>`).join("")}<th>T5</th><th>${L("Rückstand", "Residue")}</th></tr></thead><tbody>`;
-    for (const o of shown) h += `<tr><td class="l"><span class="sw" style="display:inline-block;background:${o.color}"></span> ${esc(o.name)}</td>${Array.from({ length: n }, (_, k) => { const s = o.data.steps[k]; return `<td>${s ? fx(stepX(s, "peak"), 0) + " / " + fx(s.loss, 2) : "–"}</td>`; }).join("")}<td>${o.data.loss_T["5"] ? fx(o.data.loss_T["5"].T, 1) : "–"}</td><td>${fx(o.data.residue.end, 2)}</td></tr>`;
-    const ms = (vals) => { const v = vals.filter(x => x != null && isFinite(x)); if (v.length < 2) return "–"; const m = v.reduce((a, b) => a + b, 0) / v.length; const s = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1)); return fx(m, 2) + " ± " + fx(s, 2); };
+    for (const o of shown) h += `<tr><td class="l"><span class="sw" style="display:inline-block;background:${o.color}"></span> ${esc(o.name)}</td>${Array.from({ length: n }, (_, k) => { const s = o.data.steps[k]; const RD = o.data.disclosure || {}; return `<td>${s ? dinfo(RD[stepKey(s, "peak")], fx(stepX(s, "peak"), 0)) + " / " + dinfo(RD[`step${s.no}-loss`], fx(s.loss, 2)) : "–"}</td>`; }).join("")}<td>${o.data.loss_T["5"] ? dinfo((o.data.disclosure || {}).t5, fx(o.data.loss_T["5"].T, 1)) : "–"}</td><td>${dinfo((o.data.disclosure || {}).residue, fx(o.data.residue.end, 2))}</td></tr>`;
+    const ms = (vals) => { const v = vals.filter(x => x != null && isFinite(x)); if (v.length < 2) return "–"; const m = v.reduce((a, b) => a + b, 0) / v.length; const q = v.reduce((a, b) => a + (b - m) ** 2, 0), s = Math.sqrt(q / (v.length - 1));
+      return `<span${eqAttrs(L("Mittelwert der Läufe", "Mean of the runs"), "\\bar x = \\frac{1}{n}\\sum_{i=1}^{n} x_i", `\\bar x = \\frac{${texSum(v, 3)}}{${v.length}} = ${texNum(m, 2)}`)}>${fx(m, 2)}</span> ± <span${eqAttrs(L("Standardabweichung der Läufe", "Standard deviation of the runs"), "s = \\sqrt{\\frac{1}{n-1}\\sum_{i=1}^{n} (x_i-\\bar x)^2}", `s = \\sqrt{\\frac{${texNum(q, 4)}}{${v.length - 1}}} = ${texNum(s, 2)}`)}>${fx(s, 2)}</span>`; };
     h += `<tr><td class="l"><b>Mittel ± s</b></td>${Array.from({ length: n }, (_, k) => `<td>${ms(shown.map(o => o.data.steps[k] && o.data.steps[k].loss))}</td>`).join("")}<td>${ms(shown.map(o => o.data.loss_T["5"] && o.data.loss_T["5"].T))}</td><td>${ms(shown.map(o => o.data.residue.end))}</td></tr></tbody></table>`;
     $("#cTable").innerHTML = h;
   } else $("#cTable").innerHTML = "";
@@ -1375,15 +1386,16 @@ function updateKin() {
   const k = S.kin && S.kin.res;
   if (!k) { $("#kOut").innerHTML = ""; return; }
   const names = { friedman: "Friedman", ofw: k.iso.ofw === "doyle" ? L("Ozawa-Flynn-Wall (Doyle 1,052, unkorrigiert)", "Ozawa-Flynn-Wall (Doyle 1.052, uncorrected)") : L("Ozawa-Flynn-Wall (iteriert wie ASTM E1641)", "Ozawa-Flynn-Wall (iterated as in ASTM E1641)"), kas: "Kissinger-Akahira-Sunose", starink: "Starink", vyazovkin: L("Vyazovkin (1997, Integral ab 0)", "Vyazovkin (1997, integral from 0)") };
+  const KD = k.disclosure || {}, kd = (key, html) => dinfo(KD[key], html);
   let h = (k.iso.warnings || []).map(w => `<div class="note warn">${esc(w)}</div>`).join("");
-  h += `<table class="res" style="margin-top:6px"><thead><tr><th class="l">${L("Verfahren", "Method")}</th><th>Eₐ [kJ/mol]</th><th>min–max</th></tr></thead><tbody>${Object.entries(k.iso.summary).map(([m, s]) => `<tr><td class="l">${names[m] || m}</td><td><b>${fx(s.mean, 1)}</b> ± ${fx(s.sd, 1)}</td><td>${fx(s.min, 0)}–${fx(s.max, 0)}</td></tr>`).join("")}` +
-    (k.kissinger && !k.kissinger.error ? `<tr><td class="l">Kissinger</td><td><b>${fx(k.kissinger.E, 1)}</b>${k.kissinger.ci != null ? " ± " + fx(k.kissinger.ci, 1) : ""}</td><td>ln A ${fx(k.kissinger.lnA, 1)}</td></tr>` : "") + `</tbody></table>`;
-  h += `<div class="small" style="margin-top:4px">${L("Mittel über α = 0,1…0,9; ± Standardabweichung über α (Kissinger: 95-%-Vertrauensbereich).", "Mean over α = 0.1…0.9; ± standard deviation over α (Kissinger: 95 % confidence interval).")}</div>`;
+  h += `<table class="res" style="margin-top:6px"><thead><tr><th class="l">${L("Verfahren", "Method")}</th><th>Eₐ [kJ/mol]</th><th>min–max</th></tr></thead><tbody>${Object.entries(k.iso.summary).map(([m, s]) => `<tr><td class="l">${names[m] || m}</td><td><b>${kd(`ea-${m}`, fx(s.mean, 1))}</b> ± ${kd(`ea-${m}-sd`, fx(s.sd, 1))}</td><td>${kd(`ea-${m}-min`, fx(s.min, 0))}–${kd(`ea-${m}-max`, fx(s.max, 0))}</td></tr>`).join("")}` +
+    (k.kissinger && !k.kissinger.error ? `<tr><td class="l">Kissinger</td><td><b>${kd("ea-kissinger", fx(k.kissinger.E, 1))}</b>${k.kissinger.ci != null ? " ± " + kd("ea-kissinger-ci", fx(k.kissinger.ci, 1)) : ""}</td><td>ln A ${kd("ea-kissinger-lna", fx(k.kissinger.lnA, 1))}</td></tr>` : "") + `</tbody></table>`;
+  h += `<div class="small" style="margin-top:4px" data-lab-plain>${L("Mittel über α = 0,1…0,9; ± Standardabweichung über α (Kissinger: 95-%-Vertrauensbereich).", "Mean over α = 0.1…0.9; ± standard deviation over α (Kissinger: 95 % confidence interval).")}</div>`;
   const ku = UNC_ON ? (k.unc || []) : [];
   if (ku.length) h += `<details class="lab-fold" data-fold="kinUnc"><summary>${esc(tr("tg.u_kin"))}</summary><div class="small">${esc(tr("tg.u_kin_n"))}</div><div class="tw" id="kUnc">${uncTable(ku, S.kinUncSel)}</div><div id="kUncDet"></div></details>`;
-  if (k.master) h += `<h4 class="sub">${L("Reaktionsmodell", "Reaction model")}</h4><div class="small">${L("Masterplot (beste zuerst)", "Master plot (best first)")}: ${k.master.ranking.slice(0, 4).map(r => `${esc(r.model)} (${fx(r.rms, 3)})`).join(", ")}. ${L("Gewählt", "Chosen")}: <b>${esc(k.model)}</b>.</div>`;
-  if (k.coats_redfern) h += `<details><summary>Coats-Redfern (${esc(k.coats_redfern.run)})</summary><table class="res"><thead><tr><th class="l">${L("Modell", "Model")}</th><th>Eₐ</th><th>ln A</th><th>R²</th></tr></thead><tbody>${k.coats_redfern.models.slice(0, 14).map(m => `<tr><td class="l">${esc(m.model)} <span class="small">${esc(isEn() && META.models_en && META.models_en[m.model] ? META.models_en[m.model] : m.label)}</span></td><td>${fx(m.E, 1)}</td><td>${fx(m.lnA, 1)}</td><td>${fx(m.r2, 4)}</td></tr>`).join("")}</tbody></table><div class="small">${L("Einzelheizraten-Verfahren geben oft scheinbar gute Geraden mit falschem Eₐ (ICTAC 2011); nur zur Modellwahl verwenden.", "Single-heating-rate methods often give seemingly good straight lines with a wrong Eₐ (ICTAC 2011); use them only to choose the model.")}</div></details>`;
-  if (k.lifetime) h += `<h4 class="sub">${L("Lebensdauer", "Lifetime")} (${k.lifetime.method === "model" ? L("Arrhenius mit Modell ", "Arrhenius with model ") + esc(k.lifetime.model || "") : L("Toop-Beziehung, Grundlage von ASTM E1877", "Toop relation, basis of ASTM E1877")})</h4><div class="note warn">${L("Nicht gegen den Text von ASTM E1877 geprüft.", "Not checked against the text of ASTM E1877.")} ${k.lifetime.method === "model" ? "" : L(`Eₐ = ${fx(k.lifetime.E, 1)} kJ/mol (OFW bei α = ${fx(k.lifetime.alpha_f, 2)}, iteriert); kein Reaktionsmodell nötig.`, `Eₐ = ${fx(k.lifetime.E, 1)} kJ/mol (OFW at α = ${fx(k.lifetime.alpha_f, 2)}, iterated); no reaction model needed.`)}</div><table class="res"><thead><tr><th>T [°C]</th><th>${L("Zeit bis", "Time to")} α = ${fx(k.lifetime.alpha_f, 2)}</th></tr></thead><tbody>${k.lifetime.rows.map(r => `<tr><td>${fx(r.T, 0)}</td><td>${r.t_h > 87600 ? fx(r.t_h / 8760, 1) + L(" Jahre", " years") : fx(r.t_h, 1) + " h"}</td></tr>`).join("")}</tbody></table>${k.lifetime.T_index != null ? `<div class="small">${L("Temperaturindex für", "Temperature index for")} ${fmt(k.lifetime.t_target_h, 0)} h: <b>${fx(k.lifetime.T_index, 1)} °C</b></div>` : ""}<div class="small">${L("Extrapolation weit unter den Messtemperaturen ist unsicher; Eₐ und Modell gelten nur, wenn der Mechanismus gleich bleibt.", "Extrapolation far below the measured temperatures is uncertain; Eₐ and the model only hold if the mechanism stays the same.")}</div>`;
+  if (k.master) h += `<h4 class="sub">${L("Reaktionsmodell", "Reaction model")}</h4><div class="small">${L("Masterplot (beste zuerst)", "Master plot (best first)")}: ${k.master.ranking.slice(0, 4).map(r => `${esc(r.model)} (${kd(`master-${r.model}-rms`, fx(r.rms, 3))})`).join(", ")}. ${L("Gewählt", "Chosen")}: <b>${esc(k.model)}</b>.</div>`;
+  if (k.coats_redfern) h += `<details><summary>Coats-Redfern (${esc(k.coats_redfern.run)})</summary><table class="res"><thead><tr><th class="l">${L("Modell", "Model")}</th><th>Eₐ</th><th>ln A</th><th>R²</th></tr></thead><tbody>${k.coats_redfern.models.slice(0, 14).map(m => `<tr><td class="l">${esc(m.model)} <span class="small">${esc(isEn() && META.models_en && META.models_en[m.model] ? META.models_en[m.model] : m.label)}</span></td><td>${kd(`cr-${m.model}-E`, fx(m.E, 1))}</td><td>${kd(`cr-${m.model}-lna`, fx(m.lnA, 1))}</td><td>${kd(`cr-${m.model}-r2`, fx(m.r2, 4))}</td></tr>`).join("")}</tbody></table><div class="small" data-lab-plain>${L("Einzelheizraten-Verfahren geben oft scheinbar gute Geraden mit falschem Eₐ (ICTAC 2011); nur zur Modellwahl verwenden.", "Single-heating-rate methods often give seemingly good straight lines with a wrong Eₐ (ICTAC 2011); use them only to choose the model.")}</div></details>`;
+  if (k.lifetime) h += `<h4 class="sub">${L("Lebensdauer", "Lifetime")} (${k.lifetime.method === "model" ? L("Arrhenius mit Modell ", "Arrhenius with model ") + esc(k.lifetime.model || "") : L("Toop-Beziehung, Grundlage von ASTM E1877", "Toop relation, basis of ASTM E1877")})</h4><div class="note warn">${L("Nicht gegen den Text von ASTM E1877 geprüft.", "Not checked against the text of ASTM E1877.")} ${k.lifetime.method === "model" ? "" : L(`Eₐ = ${kd("life-E", fx(k.lifetime.E, 1))} kJ/mol (OFW bei α = ${kd("life-alpha", fx(k.lifetime.alpha_f, 2))}, iteriert); kein Reaktionsmodell nötig.`, `Eₐ = ${kd("life-E", fx(k.lifetime.E, 1))} kJ/mol (OFW at α = ${kd("life-alpha", fx(k.lifetime.alpha_f, 2))}, iterated); no reaction model needed.`)}</div><table class="res"><thead><tr><th>T [°C]</th><th>${L("Zeit bis", "Time to")} α = ${fx(k.lifetime.alpha_f, 2)}</th></tr></thead><tbody>${k.lifetime.rows.map((r, ri) => `<tr><td>${kd(`life${ri + 1}-T`, fx(r.T, 0))}</td><td>${kd(`life${ri + 1}-h`, r.t_h > 87600 ? fx(r.t_h / 8760, 1) + L(" Jahre", " years") : fx(r.t_h, 1) + " h")}</td></tr>`).join("")}</tbody></table>${k.lifetime.T_index != null ? `<div class="small">${L("Temperaturindex für", "Temperature index for")} ${dkind("input", fmt(k.lifetime.t_target_h, 0))} h: <b>${kd("life-Tindex", fx(k.lifetime.T_index, 1))} °C</b></div>` : ""}<div class="small">${L("Extrapolation weit unter den Messtemperaturen ist unsicher; Eₐ und Modell gelten nur, wenn der Mechanismus gleich bleibt.", "Extrapolation far below the measured temperatures is uncertain; Eₐ and the model only hold if the mechanism stays the same.")}</div>`;
   $("#kOut").innerHTML = h;
   if (ku.length) wireUncTable($("#kUnc"), $("#kUncDet"), ku, () => S.kinUncSel, (v) => { S.kinUncSel = v; });
 }
@@ -1415,7 +1427,7 @@ function updateDeconv() {
   $$("#dcPeaks [data-pkrm]").forEach(b => b.addEventListener("click", () => { o.dcPeaks.splice(+b.dataset.pkrm, 1); updateDeconv(); }));
   const r = o.data && o.data.deconv;
   $("#dcOut").innerHTML = !r ? "" : r.error ? `<div class="note err">${esc(r.error)}</div>` :
-    `<div class="small" style="margin-top:6px">R² = ${fx(r.r2, 4)}; ${L("Gesamtfläche", "total area")} ${fx(r.total, 2)} %</div><table class="res"><thead><tr><th class="l">${L("Spitze", "Peak")}</th><th>${L("Lage °C", "Position °C")}</th><th>${L("Fläche %", "Area %")}</th><th>${L("HW l/r", "HW l/r")}</th></tr></thead><tbody>${r.peaks.map(p => `<tr><td class="l">${esc(p.name)}</td><td>${fx(p.x0, 1)}</td><td><b>${fx(p.area, 2)}</b></td><td>${fx(p.hwl, 1)} / ${fx(p.hwr, 1)}</td></tr>`).join("")}</tbody></table>`;
+    `<div class="small" style="margin-top:6px">R² = ${dk("dc-r2", fx(r.r2, 4))}; ${L("Gesamtfläche", "total area")} ${dk("dc-total", fx(r.total, 2))} %</div><table class="res"><thead><tr><th class="l">${L("Spitze", "Peak")}</th><th>${L("Lage °C", "Position °C")}</th><th>${L("Fläche %", "Area %")}</th><th>${L("HW l/r", "HW l/r")}</th></tr></thead><tbody>${r.peaks.map((p, pi) => `<tr><td class="l">${esc(p.name)}</td><td>${dk(`dc${pi + 1}-x0`, fx(p.x0, 1))}</td><td><b>${dk(`dc${pi + 1}-area`, fx(p.area, 2))}</b></td><td>${dk(`dc${pi + 1}-hwl`, fx(p.hwl, 1))} / ${dk(`dc${pi + 1}-hwr`, fx(p.hwr, 1))}</td></tr>`).join("")}</tbody></table>`;
 }
 async function dcGuess() {
   const o = cur(); if (!o) return;
@@ -1618,7 +1630,7 @@ function updateEqs() {
   const o = cur(), d = o && o.data;
   const res = TK ? TK.own(d && d.equations) : (d && d.equations) || [];
   if (TK) TK.render();
-  $("#eqRes").innerHTML = res.length ? `<table class="res"><thead><tr><th class="l">${L("Name", "Name")}</th><th class="l">${L("Bedeutung", "Meaning")}</th><th>${L("Wert", "Value")}</th><th class="l">${L("Einheit", "Unit")}</th></tr></thead><tbody>${res.map(r => `<tr><td class="l"><code>${esc(r.sym)}</code></td><td class="l wrap">${esc(r.label || "")}</td><td>${r.error ? `<span style="color:var(--err-ink)">${esc(r.error)}</span>` : `<b>${esc(r.text_pm || r.text)}</b>${shr(r.sym)}`}</td><td class="l">${esc(r.unit || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="small" style="padding:8px">${L("Keine aktive Gleichung.", "No active equation.")}</div>`;
+  $("#eqRes").innerHTML = res.length ? `<table class="res"><thead><tr><th class="l">${L("Name", "Name")}</th><th class="l">${L("Bedeutung", "Meaning")}</th><th>${L("Wert", "Value")}</th><th class="l">${L("Einheit", "Unit")}</th></tr></thead><tbody>${res.map(r => `<tr><td class="l"><code>${esc(r.sym)}</code></td><td class="l wrap">${esc(r.label || "")}</td><td>${r.error ? `<span style="color:var(--err-ink)">${esc(r.error)}</span>` : `<b data-lab-key="${esc(eqKey(r.sym))}"${eqAttrs(r.label || r.sym, r.tex)}>${esc(r.text_pm || r.text)}</b>${shr(r.sym)}`}</td><td class="l">${esc(r.unit || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="small" style="padding:8px">${L("Keine aktive Gleichung.", "No active equation.")}</div>`;
   $("#eqVars").innerHTML = ((d && d.variables) || []).map(v => `<button title="${esc(v.label)}: ${fmt(v.value, 4)} ${esc(v.unit || "")}" data-v="${esc(v.name)}"${v.ext ? ' class="ext"' : ""}>${v.ext ? "← " : ""}${esc(v.name)}</button>`).join("") + ["m(T)", "dtg(T)", "loss(T1, T2)"].map(f => `<button data-v="${f}" title="${L("Funktion", "Function")}">${f}</button>`).join("");
   $$("#eqVars [data-v]").forEach(b => b.addEventListener("click", async () => { if (await LabCore.copy(b.dataset.v, { toast: false })) toast(L(`„${b.dataset.v}“ kopiert.`, `“${b.dataset.v}” copied.`)); }));
 }
@@ -1673,7 +1685,7 @@ function scene() {
     const k = S.kin.res;
     if (S.kinView === "a") {
       sc.xl = L("Temperatur [°C]", "Temperature [°C]"); sc.y1 = L("Umsatz α", "Conversion α");
-      k.curves.forEach((c, i) => { const o2 = S.runs.find(r => r.name === c.name); sc.s1.push({ x: c.T, y: c.a, color: o2 ? o2.color : COLORS[i % COLORS.length], w: 1.4, name: `${fmt(c.beta, 1)} K/min` }); });
+      k.curves.forEach((c, i) => { const o2 = S.runs.find(r => r.name === c.name); sc.s1.push({ x: c.T, y: c.a, color: o2 ? o2.color : COLORS[i % COLORS.length], w: 1.4, name: `${fmt(c.beta, 1)} K/min`, num: fmt(c.beta, 1), spot: { kind: "measured", label: L("Heizrate", "Heating rate") } }); });
     } else if (S.kinView === "m" && k.master) {
       sc.xl = "Umsatz α"; sc.y1 = "y(α) / y(0,5)";
       const m = k.master;
@@ -1690,8 +1702,8 @@ function scene() {
     const r = o.data.deconv;
     sc.xl = L("Temperatur [°C]", "Temperature [°C]"); sc.y1 = "DTG, −dm/dT [%/°C]";
     sc.s1.push({ x: r.x, y: r.y, color: css("--ink"), w: 1.6, name: o.name });
-    sc.s1.push({ x: r.x, y: r.fit, color: css("--accent"), w: 1.4, dash: [6, 3], name: `${L("Anpassung", "Fit")} (R² ${fx(r.r2, 4)})` });
-    r.peaks.forEach((p, i) => sc.s1.push({ x: r.x, y: p.y, color: COLORS[(i + 1) % COLORS.length], w: 1, fill: true, name: `${p.name}: ${fx(p.area, 1)} %` }));
+    sc.s1.push({ x: r.x, y: r.fit, color: css("--accent"), w: 1.4, dash: [6, 3], name: `${L("Anpassung", "Fit")} (R² ${fx(r.r2, 4)})`, num: fx(r.r2, 4), spot: { key: "dc-r2" } });
+    r.peaks.forEach((p, i) => sc.s1.push({ x: r.x, y: p.y, color: COLORS[(i + 1) % COLORS.length], w: 1, fill: true, name: `${p.name}: ${fx(p.area, 1)} %`, num: fx(p.area, 1), spot: { key: `dc${i + 1}-area` } }));
     return sc;
   }
   if (S.mode === "search" && o.search && o.search.hits.length) {
@@ -1701,7 +1713,7 @@ function scene() {
     if (h && h.tg) sc.s1.push({ x: g, y: h.tg, color: css("--accent2"), w: 1.2, dash: [6, 3], name: h.name });
     const q = o.search.query, mq = normMax(q);
     sc.s2.push({ x: g, y: Array.from(q, v => v === null ? null : v / mq), color: css("--ink"), w: 1.2, fill: true, alpha: .08 });
-    if (h && h.y) { const mh = normMax(h.y); sc.s2.push({ x: g, y: Array.from(h.y, v => v / mh), color: css("--accent2"), w: 1.2, name: `${h.name} (HQI ${fx(h.hqi, 1)}${h.shift ? ", " + (h.shift > 0 ? "+" : "") + h.shift + " K" : ""})` }); }
+    if (h && h.y) { const mh = normMax(h.y); sc.s2.push({ x: g, y: Array.from(h.y, v => v / mh), color: css("--accent2"), w: 1.2, name: `${h.name} (HQI ${fx(h.hqi, 1)}${h.shift ? ", " + (h.shift > 0 ? "+" : "") + h.shift + " K" : ""})`, num: fx(h.hqi, 1), spot: { key: `hqi${o.hitSel + 1}`, ...((o.search.disclosure || {})[`hqi${o.hitSel + 1}`] || {}) } }); }
     if (h) sc.labels.push(`${L("Referenz", "Reference")}: ${h.lib_name}${h.modelled && !/modell/i.test(h.lib_name) ? L(" (modelliert aus Literaturwerten)", " (modelled from literature values)") : ""}${srcShort(h.source) ? L(", Quelle ", ", source ") + srcShort(h.source) : ""}`);
     return sc;
   }
@@ -1712,7 +1724,7 @@ function scene() {
     sc.s1.push({ x: g, y: c.tg, color: css("--accent"), w: 1.2, dash: [6, 3], name: L("Mischung (TG)", "Mixture (TG)") });
     sc.s2.push({ x: g, y: o.mix.query, color: css("--ink"), w: 1.1 });
     sc.s2.push({ x: g, y: c.fit, color: css("--accent"), w: 1.2, dash: [6, 3] });
-    c.components.forEach((x, i) => sc.s2.push({ x: g, y: x.y, color: COLORS[(i + 1) % COLORS.length], w: 1, fill: true, alpha: .15, name: `${x.name}: ${fx(100 * x.frac, 1)} %` }));
+    c.components.forEach((x, i) => sc.s2.push({ x: g, y: x.y, color: COLORS[(i + 1) % COLORS.length], w: 1, fill: true, alpha: .15, name: `${x.name}: ${fx(100 * x.frac, 1)} %`, num: fx(100 * x.frac, 1), spot: { key: `mix${i + 1}`, ...(((o.mix.disclosure || [])[o.mixSel] || {})[`mix${i + 1}`] || {}) } }));
     return sc;
   }
   // Lauf
@@ -1734,7 +1746,7 @@ function scene() {
   if (!multi) {
     for (const s of o.data.steps) {
       if ((s.x === "T") !== xT) continue;
-      sc.bands.push({ a: stepX(s, "start"), b: stepX(s, "end"), label: `−${fx(s.loss, 2)} %`, y: (s.m_start + s.m_end) / 2 });
+      sc.bands.push({ a: stepX(s, "start"), b: stepX(s, "end"), label: `−${fx(s.loss, 2)} %`, y: (s.m_start + s.m_end) / 2, spot: { key: `step${s.no}-loss` } });
       for (const k of ["onset", "endset"]) { const v = stepX(s, k); if (v != null) sc.marks.push({ x: v, kind: k }); }
       if (s.tangent) sc.marks.push({ kind: "tan", s });
     }
@@ -1766,6 +1778,24 @@ function xExtent(sc) {
   return isFinite(lo) ? [lo, hi] : [0, 1];
 }
 let SC = null;
+const RESULT_SPOTS = [];                           // Zahlen, die draw() auf die Leinwand schreibt (in Leinwand-Koordinaten)
+function addSpot(x, y, full, part, spot, f) {
+  const i = part ? full.indexOf(part) : 0;
+  if (i < 0) return;
+  const piece = part || full, l = x + (i ? ctx.measureText(full.slice(0, i)).width : 0), w = ctx.measureText(piece).width;
+  if (l < f.L || l + w > f.L + f.w || y < f.T || y > f.T + f.h) return;
+  RESULT_SPOTS.push({ ...spot, l, t: y - 8, r: l + w, b: y + 8, text: piece });
+}
+function resultSpots() {
+  const b = cv.getBoundingClientRect();
+  if (!b.width || !b.height) return [];
+  const out = [];
+  for (const s of RESULT_SPOTS) {
+    const q = { ...s, l: b.left + s.l, t: b.top + s.t, r: b.left + s.r, b: b.top + s.b };
+    if (document.elementFromPoint((q.l + q.r) / 2, (q.t + q.b) / 2) === cv) out.push(q);    // Leinwand verdeckt oder ausgeblendet: nichts
+  }
+  return out;
+}
 let enhanceQueued = false;
 function enhanceTables() {                         // Sortieren, Kopieren (TSV) und CSV für jede Ergebnistabelle (LabTable)
   enhanceQueued = false;
@@ -1776,6 +1806,7 @@ function draw() {
   const d = devicePixelRatio || 1, f = frame();
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.fillStyle = css("--plot"); ctx.fillRect(0, 0, f.W, f.H);
+  RESULT_SPOTS.length = 0;
   $("#empty").hidden = S.runs.length > 0;
   const sc = SC = scene();
   if (!sc.s1.length && !sc.s2.length) return;
@@ -1807,7 +1838,7 @@ function draw() {
     ctx.fillStyle = b.kin ? "rgba(29,78,216,.08)" : css("--accent-soft");
     ctx.globalAlpha = b.kin || bi % 2 === 0 ? 1 : 0.45;
     ctx.fillRect(xa, f.T, xb - xa, f.h); ctx.globalAlpha = 1;
-    if (b.y !== undefined) { ctx.fillStyle = css("--ink"); ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = "11.5px system-ui, sans-serif"; ctx.fillText(b.label, Math.min(xb + 4, f.L + f.w - 50), Y1(b.y)); }
+    if (b.y !== undefined) { ctx.fillStyle = css("--ink"); ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = "11.5px system-ui, sans-serif"; const bx = Math.min(xb + 4, f.L + f.w - 50); ctx.fillText(b.label, bx, Y1(b.y)); if (b.spot) addSpot(bx, Y1(b.y), b.label, "", b.spot, f); }
     else { ctx.fillStyle = css("--accent2"); ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(b.label, xa + 4, f.T + 4); }
   });
   const line = (s, Y) => {
@@ -1847,7 +1878,7 @@ function draw() {
   if (lw) { ctx.fillStyle = css("--plot"); ctx.globalAlpha = .88; ctx.fillRect(lx - 6, f.T + 3, lw + 12, 16 * (lshow.length + sc.labels.length) + 2); ctx.globalAlpha = 1; }
   for (const s of lshow) {
     ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.setLineDash(s.dash || []); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 18, ly); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = css("--ink"); ctx.fillText(nm(s), lx + 24, ly); ly += 16;
+    ctx.fillStyle = css("--ink"); ctx.fillText(nm(s), lx + 24, ly); if (s.num && s.spot) addSpot(lx + 24, ly, nm(s), s.num, s.spot, f); ly += 16;
   }
   for (const t of sc.labels) { ctx.fillStyle = css("--muted"); ctx.fillText(t, lx, ly); ly += 16; }
   // Fadenkreuz
@@ -2336,9 +2367,24 @@ async function init() {
   await loadEqs();
   applyStaticLang(); buildMenus(); buildTools(); bind(); renderParams(); uncInit();
   updateAll(); sizeCanvas();
+  if (window.Lab && Lab.addResultSpots) Lab.addResultSpots(resultSpots);
   if (window.Lab) {
     $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
-    Lab.figureView({ host: "#stage", report: sendToReport, state: viewState, figure: viewFigure });
+    Lab.figureView({ host: "#stage", report: sendToReport, state: viewState, figure: viewFigure, live: {
+      el: cv, yfit: true,             // the plot fits both y axes to the visible x
+      toClient: (x, y, ax) => { const b = cv.getBoundingClientRect(), t = S.tx; return t ? [b.left + t.X(x), b.top + (ax === 1 ? t.Y2 : t.Y1)(y)] : [NaN, NaN]; },
+      rect: () => { const b = cv.getBoundingClientRect(), f = frame(); return { l: b.left + f.L, t: b.top + f.T, r: b.left + f.L + f.w, b: b.top + f.T + f.h }; },
+      view: () => (S.view ? { x0: S.view.x0, x1: S.view.x1 } : null),
+      setView: (v) => { S.view = { ...S.view, x0: v.x0, x1: v.x1 }; draw(); },
+      auto: () => {
+        if (!S.view || !SC) return false;
+        const [a, b] = xExtent(SC), w = Math.abs(b - a) * 1e-6;
+        return Math.abs(S.view.x0 - a) <= w && Math.abs(S.view.x1 - b) <= w;
+      },
+      units: (ax) => ({ xunit: S.x === "T" ? "°C" : "min", yunit: ax === 1 ? (S.x === "T" ? "%/°C" : "%/min") : "%" }),
+      mirror: () => !!S.drag && S.drag.kind !== "pan",
+      sources: () => S.runs.filter((o) => o !== S.runs[S.sel] && o.data).map((o) => ({ name: o.name, xunit: S.x === "T" ? "°C" : "min", yunit: "%", ax: 0, x: Array.from(runX(o)), y: Array.from(o.data.m) })),
+    } });
   }
   // A2: Läufe und Arbeitsstand der Umgebung wiederherstellen
   window.ENVS = LabEnv.create({

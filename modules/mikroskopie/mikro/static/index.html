@@ -223,10 +223,10 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 <main>
   <div id="tools" role="toolbar" aria-label="Werkzeuge"></div>
   <div class="viewer">
-    <div id="opts"><span class="hint" id="optHint"></span><span id="optExtra"></span><span class="selinfo" id="selInfo"></span></div>
+    <div id="opts"><span class="hint" id="optHint"></span><span id="optExtra"></span><span class="selinfo" id="selInfo" data-lab-plain></span></div>
     <div id="stage">
       <canvas id="view"></canvas>
-      <div id="empty">
+      <div id="empty" data-lab-plain>
         <div class="box">
           <b>Bild hierher ziehen</b>
           TIFF (8/16/32-bit, Stapel, mit Kalibrierung), PNG, JPEG, BMP, GIF<br>
@@ -234,7 +234,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
         </div>
       </div>
     </div>
-    <div id="sliceBar" hidden><span>Ebene</span><input type="range" id="slice" min="0" max="0" step="1" style="flex:1"><span id="sliceV"></span></div>
+    <div id="sliceBar" hidden><span>Ebene</span><input type="range" id="slice" min="0" max="0" step="1" style="flex:1"><span id="sliceV" data-lab-plain></span></div>
   </div>
   <aside data-size-col="side">
     <!-- UI-07: Aufgaben (Arbeitsablauf mit Stand) und Anzeige immer; der gerade offene Tab dazu; der Rest unter „Mehr“ -->
@@ -253,11 +253,11 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 
     <section class="pane" data-pane="aufgaben">
       <div class="small" id="taskHead"></div>
-      <ol class="mtasks" id="taskList"></ol>
+      <ol class="mtasks" id="taskList" data-lab-plain></ol>
     </section>
 
     <section class="pane" data-pane="anzeige" hidden>
-      <div class="small" id="imgInfo">Kein Bild geladen.</div>
+      <div class="small" id="imgInfo" data-lab-plain>Kein Bild geladen.</div>
       <details class="lab-fold" data-fold="hist" id="histFold"><summary data-i18n="mk.f_hist">Histogramm</summary>
       <div id="histDWrap" data-size-h="histD"><canvas class="hist" id="histD"></canvas></div>
       <canvas class="ramp" id="ramp"></canvas>
@@ -278,7 +278,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
     </section>
 
     <section class="pane" data-pane="massstab" hidden>
-      <div class="note" id="calNote">Kein Bild geladen.</div>
+      <div class="note" id="calNote" data-lab-plain>Kein Bild geladen.</div>
 
       <h4 class="sub">Kalibrieren</h4>
       <div class="seg" id="calMode"><button data-m="line" class="sel">Aus Linie</button><button data-m="px">Pixelgrösse eingeben</button></div>
@@ -298,7 +298,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       </div>
       <label for="cUnit">Einheit</label>
       <select id="cUnit"><option>nm</option><option selected>µm</option><option>mm</option><option>cm</option><option>m</option></select>
-      <div class="small" id="cOut" style="margin-top:6px"></div>
+      <div class="small" id="cOut" data-lab-plain style="margin-top:6px"></div>
       <div class="row">
         <button class="primary" id="cApply">Übernehmen</button>
         <button id="cFile" title="Kalibrierung aus der Bilddatei (TIFF) wiederherstellen">Aus Datei</button>
@@ -306,7 +306,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       </div>
 
       <details class="lab-fold" data-fold="calCopy"><summary data-i18n="mk.f_calcopy">Auf andere Bilder übertragen</summary>
-      <div class="list" id="calTargets" data-size-h="calt" data-size-mode="max"></div>
+      <div class="list" id="calTargets" data-lab-plain data-size-h="calt" data-size-mode="max"></div>
       <div class="row">
         <button class="primary" id="cCopy">Massstab übertragen</button>
         <button id="cSelAll">Alle</button><button id="cSelNone">Keine</button>
@@ -339,7 +339,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       </div>
       <label class="chk"><input type="checkbox" id="bLabel" checked> Beschriftung</label>
       <label class="chk"><input type="checkbox" id="bBox"> Hinterlegen (Kasten)</label>
-      <div class="small" id="bInfo"></div>
+      <div class="small" id="bInfo" data-lab-plain></div>
       <div class="row">
         <button id="bAll" title="Länge, Lage und Aussehen des Balkens für alle geöffneten Bilder übernehmen">Stil auf alle Bilder</button>
         <button id="bPng" title="Bild in voller Auflösung mit eingebranntem Balken als PNG speichern">Bild mit Balken speichern</button>
@@ -356,13 +356,13 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
       <label class="chk" id="thrStackRow" hidden><input type="checkbox" id="thrStack"> Histogramm des ganzen Stapels</label>
       <label>Untere Grenze <b id="tLoV"></b></label><input type="range" id="tLo">
       <label>Obere Grenze <b id="tHiV"></b></label><input type="range" id="tHi">
-      <div class="small" id="thrInfo"></div>
+      <div class="small" id="thrInfo" data-lab-plain></div>
       <div class="row">
         <button id="thrAuto">Automatisch</button>
         <button id="thrAll">Alle Methoden vergleichen</button>
         <button class="primary" id="thrApply">Anwenden</button>
       </div>
-      <div class="mlist" id="thrAllList"></div>
+      <div class="mlist" id="thrAllList" data-lab-plain></div>
     </section>
 
     <section class="pane" data-pane="partikel" hidden>
@@ -458,7 +458,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
         <button id="rDel">Löschen</button>
         <button id="rClear">Liste leeren</button>
       </div>
-      <div class="list" id="roiList" data-size-h="roi" data-size-mode="max"></div>
+      <div class="list" id="roiList" data-lab-plain data-size-h="roi" data-size-mode="max"></div>
       <label class="chk"><input type="checkbox" id="rShow" checked> Alle Auswahlen der Liste anzeigen</label>
     </section>
 
@@ -472,7 +472,7 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 
     <section class="pane" data-pane="protokoll" hidden>
       <div class="small">Jeder Bearbeitungsschritt wird hier aufgezeichnet und beim Messen, Exportieren und im Bericht neu auf das Originalbild angewendet. So bleibt die Auswertung nachvollziehbar.</div>
-      <ol class="proto" id="proto"></ol>
+      <ol class="proto" id="proto" data-lab-plain></ol>
       <div class="row">
         <button id="pUndo" title="Strg+Z">Rückgängig</button>
         <button id="pRedo" title="Strg+Y">Wiederholen</button>
@@ -488,12 +488,12 @@ dialog .foot .left { margin-right: auto; display: flex; gap: 8px; align-items: c
 </main>
 
 <footer>
-  <span id="stPos">–</span>
-  <span id="stInfo"></span>
+  <span id="stPos" data-lab-plain>–</span>
+  <span id="stInfo" data-lab-plain></span>
   <span id="envName" hidden title="Projekt · Umgebung (Datei ▸ Umgebungen …)"></span>
   <button id="stScale" type="button" hidden></button>
   <span id="busy" hidden>rechnet …</span>
-  <span id="stZoom"></span>
+  <span id="stZoom" data-lab-plain></span>
 </footer>
 
 <div id="toasts" aria-live="polite"></div>
@@ -952,6 +952,185 @@ function fmt(v, nd = 3) {
   NF[k] = NF[k] || new Intl.NumberFormat(loc, { maximumFractionDigits: d, useGrouping: false });
   return NF[k].format(v);
 }
+// ---------------------------------------------------------------- Ergebnisfenster (Regel 11, public/lab/disclose.mjs)
+// Zahlen aus dem Wertekatalog tragen dessen Schlüssel; was nur der Browser rechnet, trägt hier seine Gleichung. Statuszeilen werden
+// als ganzer Satz übersetzt und bleiben darum ein Textknoten: ihre Zahlen stehen der Reihe nach in el._labNums (siehe labSpots).
+const LL = (de, en) => LabCore.L(de, en);
+const texN = (v, nd = 3) => fmt(v, nd).replace(/,/g, "{,}");
+const texP = (v, nd = 3) => (v < 0 ? `(${texN(v, nd)})` : texN(v, nd));
+const labInput = (de, en) => ({ kind: "input", label: LL(de, en) });
+const labCount = (de, en) => ({ kind: "count", label: LL(de, en) });
+function labNum(text, o = {}) {
+  const at = ["key", "eq", "eqn", "label", "kind"].filter(k => o[k] !== undefined && o[k] !== null && o[k] !== "")
+    .map(k => ` data-lab-${k}="${esc(o[k])}"`).join("");
+  return `<span${at}>${text}</span>`;
+}
+const NUM_RX = /[-−]?\d+(?:[.,]\d+)?/g;
+const TEXT_NUMS = ["selInfo", "thrInfo", "bInfo", "cOut", "calNote", "profInfo"];
+let viewSpots = [];                                  // Zahlen auf dem Bild, in Zeichenkoordinaten; drawNow füllt die Liste neu
+function labSpots() {
+  const out = [], modal = document.querySelector("dialog[open]");
+  for (const id of TEXT_NUMS) {
+    const el = document.getElementById(id), list = el && el._labNums;
+    if (!list || !list.length || !el.getClientRects().length || (modal && !modal.contains(el))) continue;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let i = 0;
+    for (let n = w.nextNode(); n && i < list.length; n = w.nextNode()) {
+      NUM_RX.lastIndex = 0;
+      for (let m; i < list.length && (m = NUM_RX.exec(n.data)); i++) {
+        if (!list[i]) continue;
+        const q = document.createRange();
+        q.setStart(n, m.index); q.setEnd(n, m.index + m[0].length);
+        const b = q.getBoundingClientRect();
+        if (b.width) out.push({ l: b.left, t: b.top, r: b.right, b: b.bottom, text: m[0], ...list[i] });
+      }
+    }
+  }
+  if (modal) return out;
+  const vb = view.getBoundingClientRect(), fx = vb.width / ((view.width / dpr) || 1), fy = vb.height / ((view.height / dpr) || 1);
+  for (const v of viewSpots) {
+    const l = vb.left + v.l * fx, t = vb.top + v.t * fy, r = vb.left + v.r * fx, b = vb.top + v.b * fy;
+    if (r > vb.left && l < vb.right && b > vb.top && t < vb.bottom) out.push({ ...v, l, t, r, b });
+  }
+  const cv = document.getElementById("cmpCv");
+  if (cv && cv._labSpots && cv.getClientRects().length) {
+    const cb = cv.getBoundingClientRect();
+    for (const v of cv._labSpots) out.push({ ...v, l: cb.left + v.l, t: cb.top + v.t, r: cb.left + v.r, b: cb.top + v.b });
+  }
+  return out;
+}
+// Gleichungen der automatischen Schwelle, wie threshold.auto_range rechnet (dieselbe Form wie valuecat._thr_eqs)
+function thrEqs(v, dark) {
+  const t = v.value, b = v.hist_bw, eight = v.bitdepth === 8, m = String(v.method || "").replace(/[^a-z]/g, "");
+  const out = { T: { eq: `T = I_0 + (k + 1)\\,b,\\quad k = k_{\\mathrm{${m}}}(h)`,
+    eqn: `T = ${texP(v.hist_lo, 5)} + (${v.level} + 1) \\cdot ${texN(b, 5)} = ${texN(t, 5)}` } };
+  let lo, hi;
+  if (dark) {
+    lo = ["T", texN(v.lo, 5)];
+    hi = eight ? ["\\max(I_{\\max},\\,255)", `\\max(${texN(v.img_max, 5)},\\,255) = ${texN(v.hi, 5)}`] : ["I_{\\max}", texN(v.hi, 5)];
+  } else {
+    lo = eight ? ["\\min(I_{\\min},\\,0)", `\\min(${texN(v.img_min, 5)},\\,0) = ${texN(v.lo, 5)}`] : ["I_{\\min}", texN(v.lo, 5)];
+    hi = eight ? ["T - 1", `${texN(t, 5)} - 1 = ${texN(v.hi, 5)}`] : ["T - 10^{-6}\\,b", `${texN(t, 5)} - 10^{-6} \\cdot ${texN(b, 5)} = ${texN(v.hi, 5)}`];
+  }
+  out.lo = { eq: `T_u = ${lo[0]}`, eqn: `T_u = ${lo[1]}` };
+  out.hi = { eq: `T_o = ${hi[0]}`, eqn: `T_o = ${hi[1]}` };
+  return out;
+}
+function thrMark(t) {
+  const q = t && !t.manual && t.src && t.src.hist_bw != null ? thrEqs(t.src, t.dark) : null;
+  for (const [id, w, de, en] of [["#tLoV", "lo", "Untere Schwelle", "Lower threshold"], ["#tHiV", "hi", "Obere Schwelle", "Upper threshold"]]) {
+    const d = $(id).dataset;
+    d.labLabel = LL(de, en);
+    if (q) { d.labEq = q[w].eq; d.labEqn = q[w].eqn; delete d.labKind; }
+    else { d.labKind = "input"; delete d.labEq; delete d.labEqn; }
+  }
+}
+const fgEq = (img, f) => ({ eq: "f = 100\\,\\% \\cdot \\frac{n_T}{n}", label: LL("Objektanteil der Pixel", "Object fraction of the pixels"),
+  eqn: `f = 100\\,\\% \\cdot \\frac{${Math.round(f / 100 * img.px.data.length)}}{${img.px.data.length}} = ${texN(f, 2)}\\,\\%` });
+// Pixelgrösse: aus einer Linie über eine bekannte Länge gerechnet, sonst eingegeben oder aus der Datei
+function pxEq(img, c) {
+  const s = img.calSrc, label = LL("Pixelgrösse", "Pixel size");
+  if (s && s.mode === "line" && s.L > 0 && s.N > 0 && Math.abs(s.L / s.N - c.pw) <= 1e-6 * c.pw)
+    return { eq: "p = \\frac{L}{N}", eqn: `p = \\frac{${texN(s.L)}}{${texN(s.N)}} = ${texN(c.pw, 5)}`, label };
+  return { kind: "input", label };
+}
+const invEq = (pw) => ({ eq: "\\frac{1}{p}", eqn: `\\frac{1}{${texN(pw, 5)}} = ${texN(1 / pw, 4)}`, label: LL("Pixel je Längeneinheit", "Pixels per unit of length") });
+const sizeEq = (sym, n, ps, p0, de, en) => ({ eq: `${sym} = n_${ps}\\,p_${ps}`, eqn: `${sym} = ${n} \\cdot ${texN(p0, 5)} = ${texN(n * p0, 4)}`, label: LL(de, en) });
+function selNums(a, c) {
+  const cal = c.unit !== "px";
+  if (a.type === "rect" || a.type === "oval") {
+    const list = [labInput("Breite der Auswahl in Pixeln", "Selection width in pixels"), labInput("Höhe der Auswahl in Pixeln", "Selection height in pixels")];
+    if (cal) list.push({ eq: "b = w\\,p_x", eqn: `b = ${texN(a.w)} \\cdot ${texN(c.pw, 5)} = ${texN(a.w * c.pw)}`, label: LL("Breite der Auswahl", "Selection width") },
+      { eq: "h_p = h\\,p_y", eqn: `h_p = ${texN(a.h)} \\cdot ${texN(c.ph, 5)} = ${texN(a.h * c.ph)}`, label: LL("Höhe der Auswahl", "Selection height") });
+    list.push(labInput("Linke Kante in Pixeln", "Left edge in pixels"), labInput("Obere Kante in Pixeln", "Top edge in pixels"));
+    return list;
+  }
+  if (a.type === "line") {
+    const dx = a.x2 - a.x1, dy = a.y2 - a.y1, Lp = Math.hypot(dx, dy), Lc = Math.hypot(dx * c.pw, dy * c.ph);
+    const ang = Math.atan2(-dy, dx) * 180 / Math.PI + 0;
+    const list = [{ eq: "L_{\\mathrm{px}} = \\sqrt{\\Delta x^2 + \\Delta y^2}", eqn: `L_{\\mathrm{px}} = \\sqrt{${texP(dx, 2)}^2 + ${texP(dy, 2)}^2} = ${texN(Lp, 1)}`,
+      label: LL("Länge der Linie in Pixeln", "Line length in pixels") }];
+    if (cal) list.push({ eq: "L = \\sqrt{(\\Delta x\\,p_x)^2 + (\\Delta y\\,p_y)^2}",
+      eqn: `L = \\sqrt{(${texN(dx, 2)} \\cdot ${texN(c.pw, 5)})^2 + (${texN(dy, 2)} \\cdot ${texN(c.ph, 5)})^2} = ${texN(Lc)}`, label: LL("Länge der Linie", "Line length") });
+    list.push({ eq: "\\alpha = \\frac{180}{\\pi}\\,\\operatorname{atan2}(-\\Delta y,\\,\\Delta x)",
+      eqn: `\\alpha = \\frac{180}{\\pi}\\,\\operatorname{atan2}(${texN(-dy + 0, 2)},\\,${texN(dx, 2)}) = ${texN(ang, 1)}`, label: LL("Winkel der Linie", "Line angle") });
+    return list;
+  }
+  return [a.type === "point" ? labCount("Zahl der Punkte", "Number of points") : labCount("Zahl der Ecken", "Number of corners")];
+}
+// Zellen der Ergebnistabelle: erst beim Überfahren auszeichnen, die Tabelle kann 3000 Zeilen haben
+function partEq(col, r) {
+  const img = cur(), p = img && img.part;
+  if (!p) return null;
+  const c = p.unit === "px" ? { pw: 1, ph: 1 } : calOf(img), i = r["#"], ix = `_{${i}}`, A = r.Area, U = r["Perim."];
+  const lb = (de, en) => `${LL("Partikel", "Particle")} ${i}: ${LL(de, en)}`;
+  const circ = `\\min\\left(1,\\,\\frac{4\\pi A${ix}}{U${ix}^2}\\right)`, sol = `\\min\\left(1,\\,\\frac{A${ix}}{A_{H,${i}}}\\right)`;
+  switch (col) {
+    case "#": return labCount("Nummer des Partikels", "Particle number");
+    case "Area": return { eq: `A${ix} = n${ix}\\,p_x p_y`, eqn: `A${ix} = ${r.Pixels} \\cdot ${texN(c.pw, 5)} \\cdot ${texN(c.ph, 5)} = ${texN(A)}`, label: lb("Fläche", "area") };
+    case "Perim.": return { eq: `U${ix} = \\sum_c \\ell_c`, eqn: `U${ix} = \\sum_c \\ell_c = ${texN(U)}`, label: lb("Umfang", "perimeter") };
+    case "Circ.": return { eq: `C${ix} = ${circ}`, eqn: `C${ix} = \\min\\left(1,\\,\\frac{4\\pi \\cdot ${texN(A)}}{${texN(U)}^2}\\right) = ${texN(r["Circ."])}`, label: lb("Zirkularität", "circularity") };
+    case "ECD": return { eq: `d${ix} = 2\\sqrt{A${ix}/\\pi}`, eqn: `d${ix} = 2\\sqrt{${texN(A)}/\\pi} = ${texN(r.ECD)}`, label: lb("Äquivalentdurchmesser", "equivalent diameter") };
+    case "Feret": return { eq: `{d_F}${ix} = \\max_{P,Q \\in H${ix}} |PQ|`, eqn: `{d_F}${ix} = \\max_{P,Q \\in H${ix}} |PQ| = ${texN(r.Feret)}`, label: lb("Feret-Durchmesser", "Feret diameter") };
+    case "MinFeret": return { eq: `{d_{F,\\min}}${ix} = \\min_e\\,b_e(H${ix})`, eqn: `{d_{F,\\min}}${ix} = \\min_e\\,b_e(H${ix}) = ${texN(r.MinFeret)}`, label: lb("Minimaler Feret-Durchmesser", "minimum Feret diameter") };
+    case "AR": return { eq: `\\mathrm{AR}${ix} = a${ix}/b${ix}`, eqn: `\\mathrm{AR}${ix} = ${texN(r.Major)}/${texN(r.Minor)} = ${texN(r.AR)}`, label: lb("Seitenverhältnis", "aspect ratio") };
+    case "Round": return { eq: `R${ix} = \\frac{4 A${ix}}{\\pi a${ix}^2}`, eqn: `R${ix} = \\frac{4 \\cdot ${texN(A)}}{\\pi \\cdot ${texN(r.Major)}^2} = ${texN(r.Round)}`, label: lb("Rundheit", "roundness") };
+    case "Solidity": return { eq: `S${ix} = ${sol}`, eqn: r._hull != null ? `S${ix} = \\min\\left(1,\\,\\frac{${texN(A)}}{${texN(r._hull)}}\\right) = ${texN(r.Solidity)}` : "", label: lb("Solidität", "solidity") };
+    case "X": return { eq: `X${ix} = \\bar{x}${ix}\\,p_x`, eqn: `X${ix} = ${texN(r._px[0])} \\cdot ${texN(c.pw, 5)} = ${texN(r.X)}`, label: lb("Schwerpunkt x", "centroid x") };
+    case "Y": return { eq: `Y${ix} = \\bar{y}${ix}\\,p_y`, eqn: `Y${ix} = ${texN(r._px[1])} \\cdot ${texN(c.ph, 5)} = ${texN(r.Y)}`, label: lb("Schwerpunkt y", "centroid y") };
+    case "Weight": {
+      const edge = p.summary.EdgeCorrection === "miles-lantuejoul";
+      return edge ? { eq: `w${ix} = \\frac{|R|}{N_{\\mathrm{pos},${i}}}`, eqn: `w${ix} = \\frac{|R|}{N_{\\mathrm{pos},${i}}} = ${texN(r.Weight)}`, label: lb("Gewicht der Randkorrektur", "edge-correction weight") }
+        : { eq: `w${ix} = 1`, eqn: `w${ix} = 1`, label: lb("Gewicht", "weight") };
+    }
+    case "Mean": return { eq: `\\bar{I}${ix} = \\frac{1}{n${ix}}\\sum_j I_j`, eqn: `\\bar{I}${ix} = \\frac{1}{${r.Pixels}}\\sum_j I_j = ${texN(r.Mean)}`, label: lb("mittlerer Grauwert", "mean grey value") };
+    default: return null;
+  }
+}
+function measEq(col, r) {
+  const n = r.Pixels, nn = n != null ? n : "n", pw = r._pw, ph = r._ph, g = r._roi || {}, A = r.Area, U = r["Perim."], V = r[col];
+  const has = pw != null && ph != null, lb = (de, en) => `${r.Label}: ${LL(de, en)}`;
+  const line = g.type === "line" && has;
+  const dx = line ? g.x2 - g.x1 : 0, dy = line ? g.y2 - g.y1 : 0;
+  switch (col) {
+    case "Area": return { eq: "A = n\\,p_x p_y", eqn: has && n != null ? `A = ${n} \\cdot ${texN(pw, 5)} \\cdot ${texN(ph, 5)} = ${texN(A)}` : "", label: lb("Fläche", "area") };
+    case "Mean": return { eq: "\\bar{I} = \\frac{1}{n}\\sum_j I_j", eqn: `\\bar{I} = \\frac{1}{${nn}}\\sum_j I_j = ${texN(V)}`, label: lb("Mittelwert", "mean") };
+    case "StdDev": return { eq: "s_I = \\sqrt{\\frac{1}{n-1}\\sum_j (I_j - \\bar{I})^2}", eqn: `s_I = \\sqrt{\\frac{1}{${n != null ? n - 1 : "n-1"}}\\sum_j (I_j - ${texP(r.Mean)})^2} = ${texN(V)}`, label: lb("Standardabweichung", "standard deviation") };
+    case "Min": return { eq: "I_{\\min} = \\min_j I_j", eqn: `I_{\\min} = \\min_{j \\le ${nn}} I_j = ${texN(V)}`, label: lb("Minimum", "minimum") };
+    case "Max": return { eq: "I_{\\max} = \\max_j I_j", eqn: `I_{\\max} = \\max_{j \\le ${nn}} I_j = ${texN(V)}`, label: lb("Maximum", "maximum") };
+    case "Median": return { eq: "\\tilde{I} = \\mathrm{median}_j\\,I_j", eqn: `\\tilde{I} = \\mathrm{median}_{j \\le ${nn}}\\,I_j = ${texN(V)}`, label: lb("Median", "median") };
+    case "Value": return { kind: "measured", label: lb("Grauwert am Punkt", "grey value at the point") };
+    case "X": case "Y": {
+      const xy = col === "X", s = xy ? "x" : "y", q = xy ? pw : ph, S2 = col;
+      if (r.Type === "line") return { eq: `${S2} = \\frac{${s}_1 + ${s}_2}{2}\\,p_${s}`, eqn: line ? `${S2} = \\frac{${texN(xy ? g.x1 : g.y1, 2)} + ${texN(xy ? g.x2 : g.y2, 2)}}{2} \\cdot ${texN(q, 5)} = ${texN(V)}` : "", label: lb("Mitte der Linie", "line midpoint") };
+      if (r.Type === "point") return { eq: `${S2} = (${s} + \\tfrac{1}{2})\\,p_${s}`, eqn: has ? `${S2} = (${Math.round(V / q - 0.5)} + \\tfrac{1}{2}) \\cdot ${texN(q, 5)} = ${texN(V)}` : "", label: lb("Lage des Punkts", "point position") };
+      return { eq: `${S2} = (\\bar{${s}} + \\tfrac{1}{2})\\,p_${s}`, eqn: has ? `${S2} = (\\bar{${s}} + \\tfrac{1}{2}) \\cdot ${texN(q, 5)} = ${texN(V)}` : "", label: lb("Schwerpunkt", "centroid") };
+    }
+    case "Perim.": {
+      const label = lb("Umfang", "perimeter");
+      if (!has) return { eq: "U = \\sum_k \\ell_k", eqn: "", label };
+      if (r.Type === "image") return { eq: "U = 2\\,(n_x p_x + n_y p_y)", eqn: `U = 2 (${r._W} \\cdot ${texN(pw, 5)} + ${r._H} \\cdot ${texN(ph, 5)}) = ${texN(U)}`, label };
+      if (g.type === "rect") return { eq: "U = 2\\,(w\\,p_x + h\\,p_y)", eqn: `U = 2 (${texN(Math.abs(g.w))} \\cdot ${texN(pw, 5)} + ${texN(Math.abs(g.h))} \\cdot ${texN(ph, 5)}) = ${texN(U)}`, label };
+      if (g.type === "oval") return { eq: "U = \\pi (a + b) \\left(1 + \\frac{3q}{10 + \\sqrt{4 - 3q}}\\right),\\quad q = \\frac{(a - b)^2}{(a + b)^2}",
+        eqn: `U(a = ${texN(Math.abs(g.w) * pw / 2)},\\ b = ${texN(Math.abs(g.h) * ph / 2)}) = ${texN(U)}`, label };
+      return { eq: "U = \\sum_k \\sqrt{(\\Delta x_k\\,p_x)^2 + (\\Delta y_k\\,p_y)^2}", eqn: `U = \\sum_{k=1}^{${(g.pts || []).length}} \\ell_k = ${texN(U)}`, label };
+    }
+    case "Circ.": return { eq: "C = \\min\\left(1,\\,\\frac{4\\pi A}{U^2}\\right)", eqn: `C = \\min\\left(1,\\,\\frac{4\\pi \\cdot ${texN(A)}}{${texN(U)}^2}\\right) = ${texN(V)}`, label: lb("Zirkularität", "circularity") };
+    case "Length": return { eq: "L = \\sqrt{(\\Delta x\\,p_x)^2 + (\\Delta y\\,p_y)^2}", eqn: line ? `L = \\sqrt{(${texN(dx, 2)} \\cdot ${texN(pw, 5)})^2 + (${texN(dy, 2)} \\cdot ${texN(ph, 5)})^2} = ${texN(V)}` : "", label: lb("Länge", "length") };
+    case "Angle": return { eq: "\\alpha = \\frac{180}{\\pi}\\,\\operatorname{atan2}(-\\Delta y,\\,\\Delta x)", eqn: line ? `\\alpha = \\frac{180}{\\pi}\\,\\operatorname{atan2}(${texN(-dy + 0, 2)},\\,${texN(dx, 2)}) = ${texN(V)}` : "", label: lb("Winkel", "angle") };
+    case "IntDen": return { eq: "\\mathrm{IntDen} = A\\,\\bar{I}", eqn: `\\mathrm{IntDen} = ${texN(A)} \\cdot ${texN(r.Mean)} = ${texN(V)}`, label: lb("Integrierte Dichte", "integrated density") };
+    default: return null;
+  }
+}
+function resMark(e) {
+  const td = e.target.closest && e.target.closest("tbody td");
+  if (!td || td.dataset.labDone) return;
+  td.dataset.labDone = "1";
+  const tr = td.parentElement, { cols, rows } = resTable(), c = cols[td.cellIndex], r = rows[+tr.dataset.i];
+  const q = c && r && typeof r[c[0]] === "number" ? (S.resView === "part" ? partEq(c[0], r) : measEq(c[0], r)) : null;
+  if (!q) { td.dataset.labPlain = ""; return; }
+  for (const k of ["eq", "eqn", "label", "kind"]) if (q[k]) td.dataset["lab" + k[0].toUpperCase() + k.slice(1)] = q[k];
+}
 const r2 = (v) => Math.round(v * 100) / 100;
 const AREA = new Set(["rect", "oval", "polygon", "freehand", "traced"]);
 const TYPE_DE = { rect: "Rechteck", oval: "Ellipse", polygon: "Polygon", freehand: "Freihand", traced: "Zauberstab", line: "Linie", point: "Punkt", image: "Ganzes Bild" };
@@ -1226,6 +1405,7 @@ function drawNow() {
   vctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--stage") || "#1b1a1f";
   vctx.fillRect(0, 0, W, H);
   const img = cur();
+  viewSpots = [];
   $("#stZoom").textContent = img ? Math.round(img.view.z * 100) + " %" : "";
   if (!img || !img.px) return;
   const v = img.view;
@@ -1311,9 +1491,12 @@ function drawNumbers(img) {
   if (img.view.z < 0.25) return;
   c.save(); c.font = "bold 11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
   c.lineWidth = 3; c.strokeStyle = "rgba(0,0,0,.7)"; c.fillStyle = "#ffeb3b";
+  const nl = labCount("Nummer des Partikels", "Particle number");
   for (const r of img.part.rows) {
     const [x, y] = toScreen(img, r._px[0], r._px[1]);
     c.strokeText(r["#"], x, y); c.fillText(r["#"], x, y);
+    const t = String(r["#"]), hw = t.length * 3.3;
+    viewSpots.push({ l: x - hw, t: y - 7, r: x + hw, b: y + 7, text: t, ...nl });
   }
   c.restore();
 }
@@ -1364,6 +1547,10 @@ function drawScaleBar(img) {
   if (cal.unit === "px") return;
   const g = sbGeom(img.px.w, img.px.h, cal, img.sb);
   paintScaleBar(vctx, g, img.sb, (x, y) => toScreen(img, x, y), img.view.z);
+  if (img.sb.label) {
+    const [tx, ty] = toScreen(img, g.tx, g.ty), hw = textW(g.text, g.fpx) * img.view.z / 2, hh = g.fpx * img.view.z / 2;
+    viewSpots.push({ l: tx - hw, t: ty - hh, r: tx + hw, b: ty + hh, text: g.text, ...labInput("Länge des Massstabsbalkens", "Length of the scale bar") });
+  }
 }
 // Bild in voller Auflösung mit eingebranntem Balken (Anzeigebereich und Farbtabelle wie auf dem Schirm)
 function saveBarPng() {
@@ -1617,6 +1804,7 @@ function traceOutline(mask, w, h, sx, sy) {
 function changedSel() { showSelInfo(); draw(); }
 function showSelInfo() {
   const img = cur(), a = img && img.active, el = $("#selInfo");
+  el._labNums = a ? selNums(a, calOf(img)) : [];
   if (!a) { el.textContent = ""; return; }
   const c = calOf(img), u = c.unit;
   if (a.type === "rect" || a.type === "oval") el.textContent = `${TYPE_DE[a.type]} ${a.w}×${a.h} px` + (u !== "px" ? ` · ${fmt(a.w * c.pw)}×${fmt(a.h * c.ph)} ${u}` : "") + ` · bei ${a.x}, ${a.y}`;
@@ -1910,6 +2098,9 @@ function calPreview() {
   const W = img.px ? img.px.w : 0;
   out.innerHTML = `Ergibt <b>${fmt(cal.pw, 5)} ${esc(cal.unit)}/px</b> · ${fmt(1 / cal.pw, 4)} px/${esc(cal.unit)}` +
     (W ? ` · Bildbreite ${fmt(W * cal.pw, 4)} ${esc(cal.unit)}` : "") + " · quadratische Pixel angenommen (Höhe = Breite)";
+  const cl = S.calMode === "line" ? { eq: "p = \\frac{L}{N}", eqn: `p = \\frac{${texN(+$("#cLen").value)}}{${texN(+$("#cPx").value)}} = ${texN(cal.pw, 5)}`, label: LL("Pixelgrösse", "Pixel size") }
+    : labInput("Pixelgrösse", "Pixel size");
+  out._labNums = [cl, invEq(cal.pw), ...(W ? [sizeEq("W", W, "x", cal.pw, "Bildbreite", "Image width")] : [])];
 }
 function updateScalePane() {
   const img = cur(), c = img ? calOf(img) : null, ok = !!(img && img.px);
@@ -1928,6 +2119,8 @@ function updateScalePane() {
   if (!ok) { $("#calNote").textContent = "Kein Bild geladen."; $("#calTargets").innerHTML = ""; renderPresets(null); return; }
   const note = $("#calNote");
   note.classList.toggle("err", c.unit === "px");
+  note._labNums = c.unit === "px" ? [] : [pxEq(img, c), invEq(c.pw), ...(Math.abs(c.ph - c.pw) > 1e-12 * c.pw ? [labInput("Pixelhöhe", "Pixel height")] : []),
+    sizeEq("W", img.px.w, "x", c.pw, "Bildbreite", "Image width"), sizeEq("H", img.px.h, "y", c.ph, "Bildhöhe", "Image height")];
   note.innerHTML = c.unit !== "px"
     ? `<b>${fmt(c.pw, 5)} ${esc(c.unit)}/px</b> · ${fmt(1 / c.pw, 4)} px/${esc(c.unit)}${Math.abs(c.ph - c.pw) > 1e-12 * c.pw ? ` · Pixelhöhe ${fmt(c.ph, 5)} ${esc(c.unit)}` : ""}<br>
        <span class="small">Bild ${fmt(img.px.w * c.pw, 4)} × ${fmt(img.px.h * c.ph, 4)} ${esc(c.unit)} · Quelle: ${esc(calSource(img))}</span>`
@@ -1968,9 +2161,12 @@ function updateScalePane() {
   $("#bLabel").checked = o.label; $("#bBox").checked = o.box;
   $("#bU").textContent = c.unit !== "px" ? `(${c.unit})` : "";
   let info = "";
+  $("#bInfo")._labNums = [];
   if (c.unit === "px") info = "Der Balken erscheint, sobald das Bild einen Massstab hat.";
   else {
     const g = sbGeom(img.px.w, img.px.h, c, o);
+    $("#bInfo")._labNums = [labInput("Länge des Massstabsbalkens", "Length of the scale bar"),
+      { eq: "n = \\frac{L}{p}", eqn: `n = \\frac{${texN(g.L)}}{${texN(c.pw, 5)}} = ${texN(g.px, 1)}`, label: LL("Länge des Balkens in Pixeln", "Bar length in pixels") }];
     info = `Balken: ${fmt(g.L)} ${c.unit} = ${fmt(g.px, 1)} px` + (o.len > 0 ? "" : " (automatisch, etwa ein Fünftel der Bildbreite)");
     if (g.px > img.px.w * 0.9) info += " – länger als das Bild, bitte kürzer wählen.";
   }
@@ -2067,8 +2263,9 @@ async function measure(all) {
   } else rois = [img.active ? { ...img.active, name: img.active.name || "Auswahl" } : { type: "image", name: "Ganzes Bild" }];
   const j = await withBusy(() => api("api/measure", { id: img.id, pipeline: img.pipeline, slice: img.slice, rois, calib: img.calib }));
   if (j.error) return toast(j.error, true);
-  for (const row of j.rows) {
-    const b = { Bild: img.name, _unit: j.unit };
+  const mc = calOf(img);
+  for (const [k, row] of j.rows.entries()) {
+    const b = { Bild: img.name, _unit: j.unit, _pw: mc.pw, _ph: mc.ph, _roi: rois[k], _W: img.proc && img.proc.w, _H: img.proc && img.proc.h };   // für die Gleichungen der Tabelle
     if (row.Points) row.Points.forEach((p, i) => S.results.push({ ...b, Label: `${row.Label} ${i + 1}`, Type: "point", ...p }));
     else S.results.push({ ...b, ...row });
   }
@@ -2084,7 +2281,7 @@ async function profile() {
   let figView = null;
   const v = await LabDialog.open({
     title: L("Linienprofil", "Line profile"), wide: true, dirty: false, ok: null, cancel: null,
-    body: `<div id="profWrap" data-size-h="prof"><canvas id="profCanvas"></canvas></div><div class="small" id="profInfo"></div>`,
+    body: `<div id="profWrap" data-size-h="prof"><canvas id="profCanvas"></canvas></div><div class="small" id="profInfo" data-lab-plain></div>`,
     buttons: [{ label: L("CSV speichern", "Save CSV"), value: "csv", check: false }, { label: L("Linie zur Liste", "Add line to list"), value: "add", check: false },
       { label: L("Schliessen", "Close"), value: "cancel", primary: true, cancel: true, check: false }],
     onOpen: (body) => {
@@ -2095,6 +2292,12 @@ async function profile() {
       const mn = Math.min(...j.v), mx = Math.max(...j.v), mean = j.v.reduce((a, b) => a + b, 0) / j.v.length;
       $("#profInfo").textContent = L(`${j.v.length} Punkte · Länge ${fmt(j.d[j.d.length - 1])} ${j.unit} · Min ${fmt(mn)} · Max ${fmt(mx)} · Mittel ${fmt(mean)}`,
         `${j.v.length} points · length ${fmt(j.d[j.d.length - 1])} ${j.unit} · min ${fmt(mn)} · max ${fmt(mx)} · mean ${fmt(mean)}`);
+      const nv = j.v.length;
+      $("#profInfo")._labNums = [labCount("Punkte des Profils", "Profile points"),
+        { eq: "L = d_N", eqn: `L = d_{${nv}} = ${texN(j.d[nv - 1])}`, label: LL("Länge des Profils", "Profile length") },
+        { eq: "I_{\\min} = \\min_j I_j", eqn: `I_{\\min} = \\min_{j \\le ${nv}} I_j = ${texN(mn)}`, label: LL("Kleinster Grauwert", "Smallest grey value") },
+        { eq: "I_{\\max} = \\max_j I_j", eqn: `I_{\\max} = \\max_{j \\le ${nv}} I_j = ${texN(mx)}`, label: LL("Grösster Grauwert", "Largest grey value") },
+        { eq: "\\bar{I} = \\frac{1}{N}\\sum_j I_j", eqn: `\\bar{I} = \\frac{${texN(mean * nv, 4)}}{${nv}} = ${texN(mean)}`, label: LL("Mittlerer Grauwert", "Mean grey value") }];
       if (window.Lab) {
         figView = Lab.figureView({ host: "#profWrap", report: sendToReport, state: figState, figure: () => (cur() === img ? profileFig(img, r) : "") });
       }
@@ -2175,22 +2378,23 @@ function updatePartPane() {
   $("#pClear").disabled = !p;
   if (!p) { el.innerHTML = ""; renderCmp(); return; }
   const s = p.summary, U = p.unit;
-  const pm = (m, sd, nd = 3) => fmt(m, nd) + (sd !== null && sd !== undefined ? " ± " + fmt(sd, nd) : "");
+  const pm = (m, sd, nd, km, ks) => labNum(fmt(m, nd), { key: km }) + (sd !== null && sd !== undefined ? " ± " + labNum(fmt(sd, nd), { key: ks }) : "");
+  const kv = (v, key, nd) => labNum(fmt(v, nd), { key });
   const corr = s.EdgeCorrection === "miles-lantuejoul";
   el.innerHTML = `<dl class="kv">
-    <dt>Anzahl${corr ? " (vermessen)" : ""}</dt><dd><b>${s.Count}</b>${shr("n")}</dd>
-    ${corr && s.CountCorrected != null ? `<dt title="Summe der Gewichte nach Miles-Lantuéjoul">Anzahl randkorrigiert</dt><dd>${fmt(s.CountCorrected, 1)}</dd>` : ""}
-    <dt title="Alle Partikel, die die Filter passieren, auch die am Rand">Flächenanteil</dt><dd>${fmt(s.AreaFraction, 2)} %${shr("phi")}</dd>
-    <dt>Gesamtfläche (vermessen)</dt><dd>${fmt(s.TotalArea)} ${U}²</dd>
-    <dt>Mittlere Fläche</dt><dd>${pm(s.AverageSize, s.SDSize)} ${U}²${s.AverageSize != null ? shr("Amean") : ""}</dd>
-    <dt>Äquivalentdurchmesser</dt><dd>${pm(s.MeanECD, s.SDECD)} ${U}${s.MeanECD != null ? shr("ECD") : ""}</dd>
-    ${s.D50 !== null && s.D50 !== undefined ? `<dt title="Nach Anzahl gewichtet (Q0)">D10 / D50 / D90 (Q0)</dt><dd>${fmt(s.D10)} / ${fmt(s.D50)} / ${fmt(s.D90)} ${U}${shr("D50")}</dd>` : ""}
-    ${s.Dv50 !== null && s.Dv50 !== undefined ? `<dt title="Nach Volumen gewichtet (Q3, ECD³, Kugeln angenommen) – so geben Laserbeugungsgeräte D-Werte meist an">Dv10 / Dv50 / Dv90 (Q3)</dt><dd>${fmt(s.Dv10)} / ${fmt(s.Dv50)} / ${fmt(s.Dv90)} ${U}</dd>` : ""}
-    <dt>Zirkularität</dt><dd>${pm(s.MeanCirc, s.SDCirc, 3)}</dd>
-    <dt>Feret-Durchmesser</dt><dd>${pm(s.MeanFeret, s.SDFeret)} ${U}</dd>
-    <dt>Seitenverhältnis</dt><dd>${pm(s.MeanAR, s.SDAR, 2)}</dd>
-    <dt>Solidität</dt><dd>${pm(s.MeanSolidity, s.SDSolidity, 3)}</dd>
-    ${s.Mean !== null && s.Mean !== undefined ? `<dt>Mittlerer Grauwert</dt><dd>${fmt(s.Mean)}</dd>` : ""}
+    <dt>Anzahl${corr ? " (vermessen)" : ""}</dt><dd><b data-lab-key="n">${s.Count}</b>${shr("n")}</dd>
+    ${corr && s.CountCorrected != null ? `<dt title="Summe der Gewichte nach Miles-Lantuéjoul">Anzahl randkorrigiert</dt><dd>${kv(s.CountCorrected, "nCorr", 1)}</dd>` : ""}
+    <dt title="Alle Partikel, die die Filter passieren, auch die am Rand">Flächenanteil</dt><dd>${kv(s.AreaFraction, "areaFrac", 2)} %${shr("phi")}</dd>
+    <dt>Gesamtfläche (vermessen)</dt><dd>${kv(s.TotalArea, "totalArea")} ${U}²</dd>
+    <dt>Mittlere Fläche</dt><dd>${pm(s.AverageSize, s.SDSize, 3, "meanArea", "sdArea")} ${U}²${s.AverageSize != null ? shr("Amean") : ""}</dd>
+    <dt>Äquivalentdurchmesser</dt><dd>${pm(s.MeanECD, s.SDECD, 3, "meanECD", "sdECD")} ${U}${s.MeanECD != null ? shr("ECD") : ""}</dd>
+    ${s.D50 !== null && s.D50 !== undefined ? `<dt title="Nach Anzahl gewichtet (Q0)">D10 / D50 / D90 (Q0)</dt><dd>${kv(s.D10, "D10")} / ${kv(s.D50, "D50")} / ${kv(s.D90, "D90")} ${U}${shr("D50")}</dd>` : ""}
+    ${s.Dv50 !== null && s.Dv50 !== undefined ? `<dt title="Nach Volumen gewichtet (Q3, ECD³, Kugeln angenommen) – so geben Laserbeugungsgeräte D-Werte meist an">Dv10 / Dv50 / Dv90 (Q3)</dt><dd>${kv(s.Dv10, "Dv10")} / ${kv(s.Dv50, "Dv50")} / ${kv(s.Dv90, "Dv90")} ${U}</dd>` : ""}
+    <dt>Zirkularität</dt><dd>${pm(s.MeanCirc, s.SDCirc, 3, "meanCirc", "sdCirc")}</dd>
+    <dt>Feret-Durchmesser</dt><dd>${pm(s.MeanFeret, s.SDFeret, 3, "meanFeret", "sdFeret")} ${U}</dd>
+    <dt>Seitenverhältnis</dt><dd>${pm(s.MeanAR, s.SDAR, 2, "meanAR", "sdAR")}</dd>
+    <dt>Solidität</dt><dd>${pm(s.MeanSolidity, s.SDSolidity, 3, "meanSolidity", "sdSolidity")}</dd>
+    ${s.MeanMean !== null && s.MeanMean !== undefined ? `<dt>Mittlerer Grauwert</dt><dd>${pm(s.MeanMean, s.SDMean, 1, "meanGrey", "sdGrey")}</dd>` : ""}
   </dl>
   <p class="small">${corr ? "Mittelwerte und D-Werte randkorrigiert (Miles-Lantuéjoul). " : ""}Umfang: ${s.Perimeter === "total" ? "mit Lochrändern" : "äussere Kontur"}. Geht mit diesen Einstellungen in Export und Bericht. Ein neuer Bearbeitungsschritt verwirft das Ergebnis.</p>`;
   syncPartView();
@@ -2265,21 +2469,21 @@ function renderKorn() {
   else {
     const it = g.intercept, pl = g.planimetric, u = esc(g.unit);
     el.innerHTML = `<dl class="kv">` +
-      (it ? `<dt>${esc(tr("mk.gr_P"))}</dt><dd>${it.P}</dd><dt>${esc(tr("mk.gr_L"))}</dt><dd>${fmt(it.L)} ${u}</dd>` +
-        (it.lbar != null ? `<dt>${esc(tr("mk.gr_lbar"))}</dt><dd>${fmt(it.lbar)} ${u}</dd>` : "") +
-        (it.G != null ? `<dt>${esc(tr("mk.gr_G_int"))}</dt><dd><b>${fmt(it.G, 2)}</b></dd>` : "") : "") +
-      (pl ? `<dt>${esc(tr("mk.gr_N"))}</dt><dd>${pl.N_in} / ${pl.N_int}</dd>` +
-        (pl.NA != null ? `<dt>${esc(tr("mk.gr_NA"))}</dt><dd>${pl.NA_mm2 != null ? fmt(pl.NA_mm2, 1) + " mm⁻²" : fmt(pl.NA, 4) + " px⁻²"}</dd>` : "") +
-        (pl.G != null ? `<dt>${esc(tr("mk.gr_G_pl"))}</dt><dd><b>${fmt(pl.G, 2)}</b></dd>` : "") : "") +
+      (it ? `<dt>${esc(tr("mk.gr_P"))}</dt><dd>${labNum(it.P, { key: "grainP" })}</dd><dt>${esc(tr("mk.gr_L"))}</dt><dd>${labNum(fmt(it.L), { key: "grainL" })} ${u}</dd>` +
+        (it.lbar != null ? `<dt>${esc(tr("mk.gr_lbar"))}</dt><dd>${labNum(fmt(it.lbar), { key: "grainLbar" })} ${u}</dd>` : "") +
+        (it.G != null ? `<dt>${esc(tr("mk.gr_G_int"))}</dt><dd><b>${labNum(fmt(it.G, 2), { key: "grainG" })}</b></dd>` : "") : "") +
+      (pl ? `<dt>${esc(tr("mk.gr_N"))}</dt><dd>${labNum(pl.N_in, { key: "grainNin" })} / ${labNum(pl.N_int, { key: "grainNint" })}</dd>` +
+        (pl.NA != null ? `<dt>${esc(tr("mk.gr_NA"))}</dt><dd>${pl.NA_mm2 != null ? labNum(fmt(pl.NA_mm2, 1), { key: "grainNA" }) + " mm⁻²" : labNum(fmt(pl.NA, 4), { key: "grainNA" }) + " px⁻²"}</dd>` : "") +
+        (pl.G != null ? `<dt>${esc(tr("mk.gr_G_pl"))}</dt><dd><b>${labNum(fmt(pl.G, 2), { key: "grainGpl" })}</b></dd>` : "") : "") +
       `</dl>` + (g.unit === "px" ? `<p class="small">${esc(tr("mk.gr_noscale"))}</p>` : "") + `<p class="small">${esc(tr("mk.gr_foot"))}</p>`;
   }
   const ph = img.phasesRes, pe = $("#phOut");
   if (!ph) pe.innerHTML = "";
   else {
     const pts = !!ph.grid;
-    const row = (name, r) => `<dt>${esc(name)}</dt><dd>${fmt(r.fraction, 2)} %${pts && r.points ? ` · ${fmt(r.points.fraction, 1)} ± ${fmt(r.points.se, 1)} %` : ""}</dd>`;
-    pe.innerHTML = `<dl class="kv">${ph.rows.map(r => row(r.name, r)).join("")}${row(tr("mk.ph_rest"), ph.rest)}</dl>` +
-      `<p class="small">${esc(tr("mk.ph_area"))}${pts ? " · " + esc(tr("mk.ph_points")) + ` (${ph.grid_points})` : ""}. ${esc(tr("mk.ph_foot"))}</p>`;
+    const row = (name, r, kf, kp, ks) => `<dt data-lab-plain>${esc(name)}</dt><dd>${labNum(fmt(r.fraction, 2), { key: kf })} %${pts && r.points ? ` · ${labNum(fmt(r.points.fraction, 1), { key: kp })} ± ${labNum(fmt(r.points.se, 1), { key: ks })} %` : ""}</dd>`;
+    pe.innerHTML = `<dl class="kv">${ph.rows.map((r, i) => row(r.name, r, `phase${i + 1}Frac`, `phase${i + 1}Points`, `phase${i + 1}PointSE`)).join("")}${row(tr("mk.ph_rest"), ph.rest, "phaseRest", "phaseRestPoints", "phaseRestPointSE")}</dl>` +
+      `<p class="small" data-lab-plain>${esc(tr("mk.ph_area"))}${pts ? " · " + esc(tr("mk.ph_points")) + ` (${labNum(ph.grid_points, { key: "phaseGridPoints" })})` : ""}. ${esc(tr("mk.ph_foot"))}</p>`;
   }
 }
 function bindKorn() {
@@ -2391,14 +2595,15 @@ function renderCmp() {
     const s = p && p.summary;
     const si = s ? { n: s.Count, D10: s.D10, D50: s.D50, D90: s.D90, Dv10: s.Dv10, Dv50: s.Dv50, Dv90: s.Dv90, mean: s.MeanECD } : {};
     const cell = (v, nd) => (v === null || v === undefined ? "–" : fmt(v, nd));
-    const row = (lab, k, nd) => `<tr><td>${lab}</td><td>${cell(si[k], nd)}</td><td>${cell(sd[k], nd)}</td></tr>`;
+    const keyI = (k) => (k === "mean" ? "meanECD" : k), keyV = (k) => (k === "n" ? "cmpN" : k === "mean" ? "cmpMean" : "cmp" + k);
+    const row = (lab, k, nd) => `<tr><td>${lab}</td><td>${labNum(cell(si[k], nd), { key: keyI(k) })}</td><td>${labNum(cell(sd[k], nd), { key: keyV(k) })}</td></tr>`;
     const ratio = si.D50 && sd.D50 ? si.D50 / sd.D50 : null;
     const qrows = ["D10", "D50", "D90"].map(k => row(`${k} (Q0) [${esc(u)}]`, k)).join("") + ["Dv10", "Dv50", "Dv90"].map(k => row(`${k} (Q3) [${esc(u)}]`, k)).join("");
     body = (p ? `<div class="leg"><span><i style="background:#1a73e8;opacity:.6"></i>${esc(tr("mk.cmp_img"))}</span><span><i style="background:#e37400"></i>${esc(c.name)}</span></div><canvas id="cmpCv" data-size-h="cmp"></canvas>`
                 : `<div class="note">${esc(tr("mk.cmp_nopart"))}</div>`)
       + `<table><thead><tr><th></th><th>${esc(tr("mk.cmp_img"))}</th><th>${esc(c.name)}</th></tr></thead><tbody>`
       + row("n", "n", 0) + qrows + row(`${esc(tr("mk.cmp_mean"))} (Q0) [${esc(u)}]`, "mean")
-      + `</tbody></table>` + (ratio ? `<div class="small">${esc(tr("mk.cmp_ratio", { r: fmt(ratio, 3) }))}</div>` : "")
+      + `</tbody></table>` + (ratio ? `<div class="small">${esc(tr("mk.cmp_ratio", { r: "\u0001" })).replace("\u0001", labNum(fmt(ratio, 3), { key: "cmpRatio" }))}</div>` : "")
       + `<div class="small">${esc(tr("mk.cmp_basis"))}</div>`
       + (p && p.truncated ? `<div class="small">${esc(tr("mk.cmp_trunc", { n: p.rows.length }))}</div>` : "");
     setTimeout(() => {
@@ -2408,7 +2613,7 @@ function renderCmp() {
       if (window.LabUI && LabUI.onResize) LabUI.onResize(cv, cv._redraw);   // UR: neu zeichnen, wenn Höhe gezogen oder Seitenleiste breiter
     }, 0);
   }
-  el.innerHTML = `<details open><summary>${esc(tr("mk.cmp_h"))}</summary><div class="small">${head}</div>${body}${foot}</details>`;
+  el.innerHTML = `<details open data-lab-plain><summary>${esc(tr("mk.cmp_h"))}</summary><div class="small">${head}</div>${body}${foot}</details>`;
   if (window.LabUI && LabUI.sizes) LabUI.sizes("mikroskopie", el);   // UR: Ziehgriff für die neu erzeugte Zeichenfläche
   $("#cmpRm").addEventListener("click", () => { img.cmp = null; renderCmp(); if (window.ENVS) ENVS.save(); });
   const up = $("#cmpUpd");
@@ -2423,6 +2628,7 @@ function drawCmp(cv, a, b, d50a, d50b, wa) {
   const W = cv.clientWidth || 300, H = cv.clientHeight || 140, r = window.devicePixelRatio || 1;
   cv.width = W * r; cv.height = H * r;
   const c = cv.getContext("2d");
+  cv._labSpots = [];
   c.setTransform(r, 0, 0, r, 0, 0);
   c.clearRect(0, 0, W, H);
   wa = wa && wa.length === a.length ? wa : a.map(() => 1);              // Gewichte der Randkorrektur (Partikel)
@@ -2431,6 +2637,7 @@ function drawCmp(cv, a, b, d50a, d50b, wa) {
   if (!a.length || !b.length) return;
   let lo = Infinity, hi = -Infinity;
   for (const v of a.concat(b)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const flat = hi <= lo;
   if (hi <= lo) hi = lo + 1;
   const nb = Math.max(6, Math.min(40, Math.floor(Math.sqrt(Math.min(a.length, b.length))) * 2)), w = (hi - lo) / nb;
   const hist = (v, wt) => { const h = new Array(nb).fill(0), tot = wt.reduce((s, x) => s + x, 0); v.forEach((x, i) => { h[Math.min(nb - 1, Math.floor((x - lo) / w))] += 100 * wt[i] / tot; }); return h; };
@@ -2452,6 +2659,14 @@ function drawCmp(cv, a, b, d50a, d50b, wa) {
   c.textBaseline = "bottom";
   c.textAlign = "left"; c.fillText(fmt(lo, 3), 2, H - 2);
   c.textAlign = "right"; c.fillText(fmt(hi, 3), W - 2, H - 2);
+  const nAll = a.length + b.length, tl = fmt(lo, 3), th = fmt(hi, 3), wl = c.measureText(tl).width, wh = c.measureText(th).width;
+  cv._labSpots = [
+    { l: 2, t: H - 14, r: 2 + wl, b: H - 2, text: tl, eq: "x_{\\min} = \\min_j x_j", eqn: `x_{\\min} = \\min_{j \\le ${nAll}} x_j = ${texN(lo)}`,
+      label: LL("Linkes Ende der Achse: kleinster Wert beider Verteilungen", "Left end of the axis: smallest value of both distributions") },
+    flat ? { l: W - 2 - wh, t: H - 14, r: W - 2, b: H - 2, text: th, eq: "x_{\\mathrm{r}} = x_{\\min} + 1", eqn: `x_{\\mathrm{r}} = ${texN(lo)} + 1 = ${texN(hi)}`,
+      label: LL("Rechtes Ende der Achse", "Right end of the axis") }
+      : { l: W - 2 - wh, t: H - 14, r: W - 2, b: H - 2, text: th, eq: "x_{\\max} = \\max_j x_j", eqn: `x_{\\max} = \\max_{j \\le ${nAll}} x_j = ${texN(hi)}`,
+        label: LL("Rechtes Ende der Achse: grösster Wert beider Verteilungen", "Right end of the axis: largest value of both distributions") }];
 }
 
 // ---------------------------------------------------------------- Ergebnisse
@@ -2545,7 +2760,7 @@ function taskDefs() {
       act: (b) => opsPicker(b, opsOf(3)) },
     { id: "part", label: tr("mk.t_part"), hint: tr("mk.t_part_h"), st: img && img.part ? done(trn("mk.s_parts", img.part.summary.Count)) : img && k !== "binary" ? chip("warn", tr("mk.s_need_bin")) : "",
       act: () => switchTab("partikel") },
-    { id: "korn", label: tr("mk.t_korn"), hint: tr("mk.t_korn_h"), st: img && img.grainRes && (img.grainRes.intercept || img.grainRes.planimetric) ? done(tr("mk.s_korn", { g: fmt(((img.grainRes.intercept || {}).G ?? (img.grainRes.planimetric || {}).G), 1) })) : img && img.phasesRes ? done(tr("mk.s_phases", { n: img.phasesRes.rows.length })) : "",
+    { id: "korn", label: tr("mk.t_korn"), hint: tr("mk.t_korn_h"), st: img && img.grainRes && (img.grainRes.intercept || img.grainRes.planimetric) ? labNum(done(tr("mk.s_korn", { g: fmt(((img.grainRes.intercept || {}).G ?? (img.grainRes.planimetric || {}).G), 1) })), { key: (img.grainRes.intercept || {}).G != null ? "grainG" : "grainGpl" }) : img && img.phasesRes ? done(tr("mk.s_phases", { n: img.phasesRes.rows.length })) : "",
       act: () => switchTab("korn") },
     { id: "meas", label: tr("mk.t_meas"), hint: tr("mk.t_meas_h"), st: S.results.length ? done(trn("mk.s_meas", S.results.length)) : "", act: () => measure(false) },
     { id: "res", label: tr("mk.t_res"), hint: tr("mk.t_res_h"), always: true, st: "", act: () => switchTab("ergebnisse") },
@@ -2628,7 +2843,7 @@ function renderExt() {
   const el = $("#mkExt"); if (!el) return;
   const L = S.ext || [];
   el.hidden = !L.length;
-  el.innerHTML = L.length ? `<div class="small" style="margin-top:8px"><b>${esc(tr("mk.ext_h"))}</b></div><dl class="kv">${L.map(x => `<dt title="${esc(x.label || "")}">← <code>${esc(x.key)}</code></dt><dd>${esc(fmt(+x.value))} ${esc(x.unit || "")} <span class="small">(${esc(x.from_name || "")})</span></dd>`).join("")}</dl>` : "";
+  el.innerHTML = L.length ? `<div class="small" style="margin-top:8px"><b>${esc(tr("mk.ext_h"))}</b></div><dl class="kv" data-lab-plain>${L.map(x => `<dt title="${esc(x.label || "")}">← <code>${esc(x.key)}</code></dt><dd>${labNum(esc(fmt(+x.value)), { kind: "input", label: x.label || x.key })} ${esc(x.unit || "")} <span class="small">(${esc(x.from_name || "")})</span></dd>`).join("")}</dl>` : "";
 }
 function applyExt(rows) {
   const r = LabOverview.extValues(S.ext, rows);
@@ -2673,13 +2888,18 @@ function updateDisplayPane() {
     el.min = Math.min(rg.min, img.display.min, img.display.max); el.max = Math.max(rg.max, img.display.max, img.display.min); el.step = rg.step; el.value = img.display[k];
   }
   $("#dMinV").textContent = fmt(img.display.min); $("#dMaxV").textContent = fmt(img.display.max);
+  Object.assign($("#dMinV").dataset, { labKind: "input", labLabel: LL("Anzeigebereich: Minimum", "Display range: minimum") });
+  Object.assign($("#dMaxV").dataset, { labKind: "input", labLabel: LL("Anzeigebereich: Maximum", "Display range: maximum") });
   $("#lut").value = img.display.lut || "grays";
   drawHist($("#histD"), s, { lines: [[img.display.min, "var"]], range: [img.display.min, img.display.max] });
   drawRamp(img);
   const c = calOf(img);
-  $("#dStats").innerHTML = `<dt>Pixel</dt><dd>${s.n}</dd><dt>Minimum</dt><dd>${fmt(s.min)}</dd><dt>Maximum</dt><dd>${fmt(s.max)}</dd>
-    <dt>Mittelwert</dt><dd>${fmt(s.mean)}</dd><dt>Std.-Abw.</dt><dd>${fmt(s.sd)}</dd>
-    <dt>Pixelgrösse</dt><dd>${c.unit !== "px" ? fmt(c.pw, 5) + " " + esc(c.unit) : "nicht kalibriert"}</dd>`;
+  $("#dStats").innerHTML = `<dt>Pixel</dt><dd>${labNum(s.n, labCount("Pixel im Bild", "Pixels in the image"))}</dd>
+    <dt>Minimum</dt><dd>${labNum(fmt(s.min), { eq: "I_{\\min} = \\min_j I_j", eqn: `I_{\\min} = \\min_{j \\le ${s.n}} I_j = ${texN(s.min)}`, label: LL("Kleinster Grauwert des Bilds", "Smallest grey value of the image") })}</dd>
+    <dt>Maximum</dt><dd>${labNum(fmt(s.max), { eq: "I_{\\max} = \\max_j I_j", eqn: `I_{\\max} = \\max_{j \\le ${s.n}} I_j = ${texN(s.max)}`, label: LL("Grösster Grauwert des Bilds", "Largest grey value of the image") })}</dd>
+    <dt>Mittelwert</dt><dd>${labNum(fmt(s.mean), { eq: "\\bar{I} = \\frac{1}{n}\\sum_j I_j", eqn: `\\bar{I} = \\frac{1}{${s.n}}\\sum_j I_j = ${texN(s.mean)}`, label: LL("Mittlerer Grauwert des Bilds", "Mean grey value of the image") })}</dd>
+    <dt>Std.-Abw.</dt><dd>${labNum(fmt(s.sd), { eq: "s = \\sqrt{\\frac{1}{n}\\sum_j I_j^2 - \\bar{I}^2}", eqn: `s = \\sqrt{\\frac{1}{${s.n}}\\sum_j I_j^2 - ${texP(s.mean)}^2} = ${texN(s.sd)}`, label: LL("Standardabweichung der Grauwerte (über alle Pixel)", "Standard deviation of the grey values (over all pixels)") })}</dd>
+    <dt>Pixelgrösse</dt><dd>${c.unit !== "px" ? labNum(fmt(c.pw, 5), pxEq(img, c)) + " " + esc(c.unit) : "nicht kalibriert"}</dd>`;
 }
 function drawHist(cv, s, opt = {}) {
   cv._hist = [s, opt];                  // UR: für das Neuzeichnen nach Grössenänderung (hookSizes)
@@ -2742,7 +2962,7 @@ async function thrAuto() {
   const method = $("#thrMethod").value, dark = $("#thrDark").checked;
   const j = await withBusy(() => api("api/threshold", { id: img.id, pipeline: img.pipeline, slice: img.slice, method, dark, stack: $("#thrStack").checked }));
   if (j.error) return toast(j.error, true);
-  S.thr = { lo: j.lo, hi: j.hi, method, dark, manual: false, value: j.value, trimmed: !!j.range_trimmed };
+  S.thr = { lo: j.lo, hi: j.hi, method, dark, manual: false, value: j.value, trimmed: !!j.range_trimmed, src: j };
   thrShow();
 }
 function thrShow() {
@@ -2768,12 +2988,18 @@ function updateThrPane() {
   const rg = sliderRange(img), t = S.thr;
   for (const [id, k] of [["#tLo", "lo"], ["#tHi", "hi"]]) { const el = $(id); el.min = rg.min; el.max = rg.max; el.step = rg.step; if (t) el.value = t[k]; }
   $("#tLoV").textContent = t ? fmt(t.lo) : ""; $("#tHiV").textContent = t ? fmt(t.hi) : "";
+  thrMark(t);
   drawHist($("#histT"), img.px.stat, t ? { thr: [t.lo, t.hi] } : {});
-  $("#thrInfo").textContent = t ? `${t.manual ? "Von Hand" : META.methods[t.method]}: ${fmt(fgFraction(img, t.lo, t.hi), 2)} % der Pixel werden zu Objekten.${t.trimmed ? " " + tr("mk.trimmed") : ""}` : "";
+  const fr = t ? fgFraction(img, t.lo, t.hi) : 0, thrName = t ? (t.manual ? "Von Hand" : META.methods[t.method]) : "";
+  $("#thrInfo").textContent = t ? `${thrName}: ${fmt(fr, 2)} % der Pixel werden zu Objekten.${t.trimmed ? " " + tr("mk.trimmed") : ""}` : "";
+  $("#thrInfo")._labNums = t ? [...(String(thrName).match(NUM_RX) || []).map(() => null), fgEq(img, fr)] : [];
   if (S.thrAll) {
     $("#thrAllList").innerHTML = `<div class="small" style="margin-bottom:4px">Klick übernimmt eine Methode. Spalten: Schwelle, Objektanteil.</div>` +
-      Object.entries(S.thrAll).map(([k, v]) => `<div class="m ${t && !t.manual && t.method === k ? "sel" : ""}" data-m="${k}"><span>${esc(META.methods[k])}</span><span>${fmt(v.value)}</span><span>${fmt(fgFraction(img, v.lo, v.hi), 1)} %</span></div>`).join("");
-    $$("#thrAllList .m").forEach(m => m.addEventListener("click", () => { $("#thrMethod").value = m.dataset.m; const v = S.thrAll[m.dataset.m]; S.thr = { lo: v.lo, hi: v.hi, method: m.dataset.m, dark: $("#thrDark").checked, manual: false }; thrShow(); }));
+      Object.entries(S.thrAll).map(([k, v]) => {
+        const fa = fgFraction(img, v.lo, v.hi), nm = META.methods[k], qt = v.hist_bw != null ? thrEqs(v, $("#thrDark").checked).T : { kind: "input" };
+        return `<div class="m ${t && !t.manual && t.method === k ? "sel" : ""}" data-m="${k}"><span>${esc(nm)}</span><span>${labNum(fmt(v.value), { ...qt, label: `${LT(nm)}: ${LL("Schwelle", "threshold")}` })}</span><span>${labNum(fmt(fa, 1), { ...fgEq(img, fa), label: `${LT(nm)}: ${LL("Objektanteil", "object fraction")}` })} %</span></div>`;
+      }).join("");
+    $$("#thrAllList .m").forEach(m => m.addEventListener("click", () => { $("#thrMethod").value = m.dataset.m; const v = S.thrAll[m.dataset.m]; S.thr = { lo: v.lo, hi: v.hi, method: m.dataset.m, dark: $("#thrDark").checked, manual: false, src: v }; thrShow(); }));
   } else $("#thrAllList").innerHTML = "";
 }
 async function thrAll() {
@@ -2972,7 +3198,8 @@ function renderEqs() {
   if (!S.eqs.length) { el.innerHTML = `<p class="small">${esc(tr("mk.eq_none"))}</p>`; return; }
   el.innerHTML = `<dl class="kv">${S.eqs.map((e, i) => {
     const r = res.find(x => x.sym === e.sym);
-    const v = r ? (r.error ? `<span class="small">${esc(r.error)}</span>` : esc(r.text_pm || r.text || fmt(r.value))) : e.anywhere ? `<span class="small">–</span>` : `<span class="small">${esc(tr("mk.eq_run"))}</span>`;
+    const v = r ? (r.error ? `<span class="small" data-lab-plain>${esc(r.error)}</span>` : labNum(esc(r.text_pm || r.text || fmt(r.value)),
+      { key: "eq-" + (String(r.sym).replace(/[^A-Za-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "x"), eq: r.tex })) : e.anywhere ? `<span class="small">–</span>` : `<span class="small">${esc(tr("mk.eq_run"))}</span>`;
     return `<dt title="${esc(e.label || "")}"><code>${esc(e.sym)} = ${esc(e.expr)}</code></dt><dd>${v} <button type="button" class="link" data-eqe="${i}">✎</button> <button type="button" class="link" data-eqd="${i}" title="${esc(tr("mk.eq_del"))}">×</button></dd>`;
   }).join("")}</dl>`;
   $$("[data-eqe]", el).forEach(b => b.addEventListener("click", () => eqDialog(S.eqs[+b.dataset.eqe])));
@@ -3192,6 +3419,7 @@ function bind() {
 
   // Ergebnisse
   $$("[data-res]").forEach(b => b.addEventListener("click", () => { S.resView = b.dataset.res; updateResults(); }));
+  $("#resWrap").addEventListener("pointerover", resMark);
   $("#resClear").addEventListener("click", () => { if (S.resView === "part") $("#pClear").click(); else { S.results = []; updateResults(); } });
 
   // Protokoll
@@ -3250,9 +3478,37 @@ async function init() {
   $("#pEdges").checked = pd.exclude_edges; $("#pHoles").checked = pd.include_holes; $("#pPerimTot").checked = pd.perimeter === "total";
   if (window.Lab) {
     $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
-    Lab.figureView({ host: "#stage", report: sendToReport, state: figState, figure: viewFig });
+    Lab.figureView({ host: "#stage", report: sendToReport, state: figState, figure: viewFig, refs: false, live: {   // x and y are image pixels
+      el: view, localWheel: true, keepDblclick: () => !!S.poly,
+      localTool: (e) => (e.button === 1 || S.tool === "hand" ? "pan" : S.tool === "zoom" ? "box" : false),   // zoom and pan act on the figure
+      marks: () => {                                    // the selection being worked on stays visible on the figure
+        const o = cur(), out = [];
+        if (!o) return out;
+        const a = o.active;
+        if (a && a.type === "rect") out.push({ x: [a.x, a.x + a.w, a.x + a.w, a.x], y: [a.y, a.y, a.y + a.h, a.y + a.h], close: true });
+        else if (a && a.type === "oval") {
+          const t = Array.from({ length: 48 }, (_, k) => k / 48 * 2 * Math.PI);
+          out.push({ x: t.map(q => a.x + a.w / 2 * (1 + Math.cos(q))), y: t.map(q => a.y + a.h / 2 * (1 + Math.sin(q))), close: true });
+        } else if (a && a.type === "line") out.push({ x: [a.x1, a.x2], y: [a.y1, a.y2] });
+        else if (a && a.type === "point") out.push({ x: a.pts.map(p => p[0]), y: a.pts.map(p => p[1]), points: true });
+        else if (a && a.pts) out.push({ x: a.pts.map(p => p[0]), y: a.pts.map(p => p[1]), close: true });
+        if (S.poly) {
+          const q = S.mouse ? [...S.poly.pts, S.mouse] : S.poly.pts;
+          out.push({ x: q.map(p => p[0]), y: q.map(p => p[1]) });
+        }
+        return out;
+      },
+      toClient: (x, y) => {
+        const o = cur(), b = view.getBoundingClientRect();
+        if (!o || !o.view) return [NaN, NaN];
+        const [sx, sy] = toScreen(o, x, y);
+        return [b.left + sx * b.width / (view.width / dpr), b.top + sy * b.height / (view.height / dpr)];
+      },
+      rect: () => { const b = view.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; },
+    } });
     Lab.figureView({ host: "#histDWrap", report: sendToReport, state: figState, figure: histFig });
   }
+  if (window.Lab && Lab.addResultSpots) Lab.addResultSpots(labSpots);
   renderChips();
   sizeView();
   updateAll();

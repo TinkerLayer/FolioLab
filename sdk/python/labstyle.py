@@ -340,6 +340,11 @@ def clean(spec) -> dict:
         if o3:
             e["options"] = o3
         out["combine"] = e
+    if isinstance(spec.get("overlays"), list):       # reference curves (laboverlay)
+        import laboverlay
+        curves = laboverlay.clean(spec["overlays"])
+        if curves:
+            out["overlays"] = curves
     cols = spec.get("colors")
     if isinstance(cols, dict):
         c2 = {k: cols[k] for k in COLOR_KEYS if isinstance(cols.get(k), str) and _COLOR.match(cols[k])}
@@ -606,6 +611,44 @@ def use_agg() -> None:
             matplotlib.use("Agg")
     except Exception:                                    # noqa: BLE001 - an unusable backend name must not stop a report
         pass
+    guard_mathtext()
+
+
+_MT_LOCK = None
+
+
+def guard_mathtext() -> None:
+    """One mathtext parse at a time in this process. The module servers answer requests in threads, and a page asks for
+    several figures at once (a send, the live views of its plots); matplotlib's mathtext parser (pyparsing with a shared
+    packrat cache, built lazily on first use) is not made for that, and a label such as ``$V$(NaOH) in mL`` was seen to
+    fail with a ParseException when two figures were drawn together right after a module started. The parser is built
+    here once and every parse holds a process-wide lock; cached parses stay cheap. Safe to call any number of times."""
+    global _MT_LOCK
+    try:
+        import threading
+
+        from matplotlib import mathtext
+    except Exception:                                    # noqa: BLE001 - without matplotlib there is nothing to guard
+        return
+    P = mathtext.MathTextParser
+    if getattr(P.parse, "_lab_guarded", False):
+        return
+    if _MT_LOCK is None:
+        _MT_LOCK = threading.RLock()
+    lock, orig = _MT_LOCK, P.parse
+
+    def parse(self, *args, **kwargs):
+        with lock:
+            return orig(self, *args, **kwargs)
+    parse._lab_guarded = True
+    parse.__doc__ = orig.__doc__
+    with lock:
+        P.parse = parse
+        try:                                             # build the shared grammar now, in one thread
+            from matplotlib.font_manager import FontProperties
+            mathtext.MathTextParser("agg").parse("$x$", 72, FontProperties())
+        except Exception:                                # noqa: BLE001 - a warm-up failure only skips the warm-up
+            pass
 
 
 def theme(ax, *, lang: str = "de", grid: bool = True, label_size: float = 8.5) -> None:
@@ -838,9 +881,10 @@ def _refit(fig, shown_before: set) -> None:
                 leg.set_loc("best")
 
 
-def apply(fig, spec) -> dict:
+def apply(fig, spec, lang: str = "de") -> dict:
     """Apply a style spec to a matplotlib figure in place. Returns the resolved spec that was applied (with
-    ``notes`` when something could not be done as asked, e.g. a missing font)."""
+    ``notes`` when something could not be done as asked, e.g. a missing font, and ``overlays_drawn`` for the reference
+    curves that are on; ``lang`` is the language of their legend entries)."""
     s = resolved(spec)
     if not s:
         return s
@@ -949,6 +993,14 @@ def apply(fig, spec) -> dict:
                 if id(a) not in listed and (prt.get(getattr(a, PART_ATTR, None)) or {}).get("hidden"):
                     a.set_visible(False)
     _refit(fig, shown_before)                    # before the axes below, so limits set by hand still win
+    # reference curves: on top of what the module drew, after its range is settled, and listed in the legend
+    drawn, ref_axes = [], set()
+    if s.get("overlays"):
+        import laboverlay
+        drawn, ref_notes = laboverlay.draw(fig, s["overlays"], lang)
+        notes.extend(ref_notes)
+        ref_axes = {d["ax"] for d in drawn}
+        relabel = relabel or bool(drawn)
     # colours of the frame
     cols = s.get("colors") or {}
     if cols.get("background"):
@@ -974,12 +1026,13 @@ def apply(fig, spec) -> dict:
     lg = s.get("legend") or {}
     for ax_i, ax in enumerate(fig.axes):
         old = ax.get_legend()
-        want = lg.get("show", old is not None)
+        has_ref = ax_i in ref_axes                   # a reference curve needs a legend entry, also on a plot without one
+        want = lg.get("show", old is not None or has_ref)
         if not want:
             if old is not None:
                 old.remove()
             continue
-        if old is None and not lg.get("show"):
+        if old is None and not lg.get("show") and not has_ref:
             continue
         if old is not None and not relabel and not lg and not (pal or series or els or grp or cols.get("text")):
             continue
@@ -1081,6 +1134,9 @@ def apply(fig, spec) -> dict:
     _style_second_axes(fig, fam, fs, cols, grp, mtext)
     if notes:
         s["notes"] = notes
+    s.pop("overlays", None)                      # the data stays in the request, not in every description of the figure
+    if drawn:
+        s["overlays_drawn"] = drawn
     return s
 
 
@@ -1462,6 +1518,111 @@ def boxes(fig, bb) -> list:
                     "xlim": [float(v) for v in ax.get_xlim()], "ylim": [float(v) for v in ax.get_ylim()],
                     "xscale": ax.get_xscale(), "yscale": ax.get_yscale()})
     return out
+
+
+def live_info(fig, bb, max_points: int = 1200, max_series: int = 14) -> dict:
+    """What a module's plot needs to stay interactive on a drawn figure: per axes its place, limits, labels and units; the
+    drawn curves (thinned) for the readout under the cursor; where the legends are."""
+    import numpy as np
+    import laboverlay
+    axes = boxes(fig, bb)
+    series = []
+    for i, ax in enumerate(fig.axes):
+        if axes[i] is None and ax.get_visible():     # an image without a frame is still a surface to work on
+            e, d = ax.get_window_extent(), fig.dpi
+            axes[i] = {"box": [round(float((e.x0 / d - bb.x0) / bb.width), 5), round(float((bb.y1 - e.y1 / d) / bb.height), 5),
+                               round(float((e.x1 / d - bb.x0) / bb.width), 5), round(float((bb.y1 - e.y0 / d) / bb.height), 5)],
+                       "xlim": [float(v) for v in ax.get_xlim()], "ylim": [float(v) for v in ax.get_ylim()],
+                       "xscale": ax.get_xscale(), "yscale": ax.get_yscale()}
+        if axes[i] is None:
+            continue
+        axes[i].update({"xlabel": _plain(ax.get_xlabel(), 120), "ylabel": _plain(ax.get_ylabel(), 120),
+                        "xunit": laboverlay.axis_unit(laboverlay._label_of(fig, ax, "x")),
+                        "yunit": laboverlay.axis_unit(ax.get_ylabel())})
+        found = [(ln.get_label() or "", ln.get_color(), ln.get_xydata()) for ln in ax.get_lines()
+                 if ln.get_visible() and ln.get_transform().contains_branch(ax.transData)]
+        for c in ax.collections:
+            if not c.get_visible() or not hasattr(c, "get_offsets") or not c.get_offset_transform().contains_branch(ax.transData):
+                continue
+            pts = np.asarray(c.get_offsets(), float)
+            if pts.ndim == 2 and len(pts) and pts.shape[1] == 2:
+                fc = c.get_facecolor()
+                found.append((c.get_label() or "", tuple(fc[0]) if len(fc) else "#333333", pts))
+        for label, color, xy in found:
+            named = bool(label) and not label.startswith("_")
+            xy = np.asarray(xy, float)
+            if xy.ndim != 2 or len(xy) < (1 if named else 8) or len(series) >= max_series:
+                continue
+            xy = xy[np.isfinite(xy).all(axis=1)]
+            if not len(xy):
+                continue
+            if len(xy) > max_points:
+                xs, ys = laboverlay.thin(xy[:, 0].tolist(), xy[:, 1].tolist(), max_points)
+            else:
+                xs, ys = xy[:, 0].tolist(), xy[:, 1].tolist()
+            try:
+                import matplotlib.colors as mc
+                hexc = mc.to_hex(color)
+            except ValueError:
+                hexc = "#333333"
+            series.append({"ax": i, "label": _plain(label, 60) if named else "", "color": hexc,
+                           "x": [float(f"{v:.7g}") for v in xs], "y": [float(f"{v:.7g}") for v in ys]})
+    return {"axes": axes, "series": series, "legends": legend_boxes(fig, bb), "texts": value_texts(fig, bb)}
+
+
+_EXPLAIN_FIELDS = ("key", "eq", "eqn", "label", "kind")
+
+
+def explain(owner, text: str, **info) -> None:
+    """Says which value a label or legend entry of a chart shows, so that its result disclosure needs no guessing:
+    ``key`` (a value of the module's catalogue) or ``eq``/``eqn``/``label`` (a number the chart calculated itself).
+    ``owner`` is the figure or one of its axes; ``text`` is the label text, or one line of a multi-line label."""
+    fig = getattr(owner, "figure", owner)
+    fig = getattr(fig, "figure", fig)                         # a subfigure: its root figure
+    book = fig.__dict__.setdefault("_lab_explain", {})
+    new = {k: v for k, v in info.items() if k in _EXPLAIN_FIELDS and v not in (None, "")}
+    book[text] = new if book.get(text, new) == new else {}    # the same text for two values: the window matches instead
+
+
+def value_texts(fig, bb, limit: int = 80) -> list:
+    """Labels and legend entries that hold a number, where they sit in an image saved with region ``bb`` (shares from top
+    left), so that the number can open its result disclosure. Axis ticks are a scale, not results, and are left out.
+    A label of several lines gives one box per line; what ``explain`` registered for a text goes with its box."""
+    book = getattr(fig, "_lab_explain", None) or {}
+    out = []
+    legends = list(getattr(fig, "legends", []) or [])
+    for i, ax in enumerate(fig.axes):
+        if not ax.get_visible():
+            continue
+        items = list(ax.texts)
+        if ax.get_legend() is not None:
+            items += list(ax.get_legend().get_texts())
+        out.extend((i, t) for t in items)
+    out.extend((0, t) for lg in legends for t in lg.get_texts())
+    boxes_ = []
+    for i, t in out:
+        if not t.get_visible() or len(boxes_) >= limit:
+            continue
+        raw = t.get_text()
+        if not any(c.isdigit() for c in raw):
+            continue
+        try:
+            e = t.get_window_extent()
+        except (RuntimeError, ValueError):
+            continue
+        d = fig.dpi
+        x0, x1 = (e.x0 / d - bb.x0) / bb.width, (e.x1 / d - bb.x0) / bb.width
+        top, bottom = (bb.y1 - e.y1 / d) / bb.height, (bb.y1 - e.y0 / d) / bb.height
+        lines = raw.split("\n")
+        h = (bottom - top) / len(lines)
+        for j, line in enumerate(lines):
+            text = _plain(line, 140)
+            if not any(c.isdigit() for c in text) or len(boxes_) >= limit:
+                continue
+            box = {"ax": i, "text": text, "box": [round(float(x0), 5), round(float(top + j * h), 5), round(float(x1), 5), round(float(top + (j + 1) * h), 5)]}
+            box.update(book.get(line) or book.get(raw) or {})
+            boxes_.append(box)
+    return boxes_
 
 
 def point_boxes(fig, bb) -> list:

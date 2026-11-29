@@ -312,6 +312,47 @@ async function swapIn(target, stage, aside) {
   }
 }
 
+/** Files of the current revision that the report's own .tex files still name by path (a data series in a pgfplots
+ *  chart, a figure placed with \includegraphics) but the new bundle no longer has. Without them the document would
+ *  compile to an empty chart or a missing figure; they are copied into the new revision unchanged and listed as
+ *  `kept_files`, so the result says what it keeps and where it is used. Kept files stay kept while a text uses them. */
+async function keepUsedFiles(id, slug, target, stage, newFiles) {
+  if (!(await exists(target))) return [];
+  const have = new Set(newFiles.map((f) => f.replace(/\\/g, '/')));
+  const re = new RegExp(`lab/${slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^\\s{}%,;\\]\\[]+)`, 'g');
+  const used = new Map();                              // file inside the result -> .tex files that name it
+  const walk = async (d, rel, depth) => {
+    for (const e of await fsp.readdir(d, { withFileTypes: true }).catch(() => [])) {
+      if (e.name.startsWith('.') || (!rel && e.name === 'lab') || e.name === 'node_modules') continue;
+      const abs = path.join(d, e.name);
+      if (e.isDirectory()) {
+        if (depth < 6) await walk(abs, `${rel}${e.name}/`, depth + 1);
+      } else if (/\.tex$/i.test(e.name)) {
+        const t = await fsp.readFile(abs, 'utf8').catch(() => '');
+        for (const m of t.matchAll(re)) {
+          const name = m[1].replace(/[.)]+$/, '');
+          if (name.startsWith(`${HIST}/`) || name.includes('..')) continue;
+          if (!used.has(name)) used.set(name, new Set());
+          used.get(name).add(`${rel}${e.name}`);
+        }
+      }
+    }
+  };
+  await walk(P.filesDir(id), '', 0);
+  const kept = [];
+  for (const [name, texs] of used) {
+    // \includegraphics may leave out the extension: the file LaTeX would pick (pdf first, as in the result)
+    const cands = /\.[a-z0-9]{2,4}$/i.test(name) ? [name] : ['pdf', 'png', 'jpg', 'jpeg', 'eps'].map((x) => `${name}.${x}`);
+    if (cands.some((c) => have.has(c))) continue;
+    const file = (await Promise.all(cands.map(async (c) => ((await exists(path.join(target, c))) ? c : null)))).find(Boolean);
+    if (!file || file === 'bundle.json') continue;
+    await fsp.mkdir(path.dirname(path.join(stage, file)), { recursive: true });
+    await fsp.copyFile(path.join(target, file), path.join(stage, file));
+    kept.push({ file, used_in: [...texs].sort() });
+  }
+  return kept.sort((a, b) => a.file.localeCompare(b.file));
+}
+
 /** Where the current files of `target` go when a new revision (or a restored one) takes over. */
 async function asideFor(id, slug, target, rev) {
   if (rev == null) return path.join(labDir(id), UNREADABLE, `${slug}-${stampNow()}`);
@@ -442,6 +483,15 @@ async function saveLocked(id, bundle, mode, info, fileData, srcData) {
     // pieces deleted in the import manager stay deleted when the module rebuilds the result
     const deleted = strip.cleanDeleted(bundle.deleted || (prev && prev.deleted));
     if (deleted) await strip.applyDeleted(stage, manifest, deleted, composeMethods);
+    // files the report's text still uses that the new revision does not bring: kept, and said so
+    if (prev) {
+      const kept = await keepUsedFiles(id, slug, target, stage, Object.keys(files));
+      if (kept.length) {
+        manifest.kept_files = kept;
+        manifest.bundle_warnings = cleanBundleWarnings([...(manifest.bundle_warnings || []), ...kept.map((k) => ({
+          msg: `${k.file}: no longer in the new result, but ${k.used_in.join(', ')} still uses it; the previous file was kept`, where: 'kept file' }))]);
+      }
+    }
     await fsp.writeFile(path.join(stage, 'bundle.json'), JSON.stringify(manifest, null, 2));
 
     // commit: the old files go to history/<rev>/ (or lab/_unreadable/ when the folder had no readable manifest)
@@ -506,10 +556,18 @@ async function refresh(id, slug, opts = {}) {
 // ---------------------------------------------------------------- forks: styled or edited variants of one piece
 const FORK_KINDS = ['figure', 'table', 'text'];
 const MAX_SPEC = 20000;
+const MAX_OVERLAYS = 4 * 1024 * 1024;   // reference curves carry their data; 8 curves of 3000 points fit easily
+/** Throw when a style is too large. Its reference curves have their own limit. Returns the style as JSON. */
+function checkSpec(style) {
+  const { overlays, ...rest } = style || {};
+  if (JSON.stringify(rest).length > MAX_SPEC) throw new HttpError(400, 'Style too large');
+  if (overlays && JSON.stringify(overlays).length > MAX_OVERLAYS) throw new HttpError(400, 'Reference curves too large');
+  return JSON.stringify(style || {});
+}
 
 function forkSpec(body = {}) {
   const style = body.style && typeof body.style === 'object' ? body.style : {};
-  if (JSON.stringify(style).length > MAX_SPEC) throw new HttpError(400, 'Style too large');
+  checkSpec(style);
   const str = (v, n) => (v === undefined || v === null ? undefined : String(v).slice(0, n));
   const table = body.table && typeof body.table === 'object' ? {
     hide: Array.isArray(body.table.hide) ? body.table.hide.map((x) => +x).filter((x) => Number.isInteger(x) && x >= 0 && x < 60) : [],
@@ -722,8 +780,7 @@ async function preview(id, slug, body = {}) {
   const src = man.fork && man.fork.mode === 'live' ? await readManifest(id, man.fork.of) : man;
   const item = String(body.item || (man.fork && man.fork.item) || '');
   const style = body.style && typeof body.style === 'object' ? body.style : {};
-  const spec = JSON.stringify(style);
-  if (spec.length > MAX_SPEC) throw new HttpError(400, 'Style too large');
+  const spec = checkSpec(style);
   const key = JSON.stringify([id, src.slug, src.updated || src.created || '', src.revision || 1, item, spec, body.svg !== false]);
   if (PREVIEW_CACHE.has(key)) {
     const hit = PREVIEW_CACHE.get(key);
@@ -764,7 +821,7 @@ async function redrawLive(moduleId, source, extra) {
 async function previewLive(moduleId, body = {}) {
   const item = String(body.item || '');
   const style = body.style && typeof body.style === 'object' ? body.style : {};
-  if (JSON.stringify(style).length > MAX_SPEC) throw new HttpError(400, 'Style too large');
+  checkSpec(style);
   const fresh = await redrawLive(moduleId, liveSource(body), {
     styles: Object.keys(style).length ? { [item]: style } : {}, describe_figures: true,
     preview: { item, svg: body.svg !== false } });
@@ -777,7 +834,9 @@ async function previewLive(moduleId, body = {}) {
 /** The whole result with the figure styles chosen in the module; Refresh in the report keeps them. */
 async function restyle(moduleId, body = {}) {
   const styles = body.styles && typeof body.styles === 'object' ? body.styles : {};
-  if (JSON.stringify(styles).length > MAX_SPEC * 10) throw new HttpError(400, 'Styles too large');
+  const plain = Object.values(styles).map((s) => { const { overlays: _o, ...rest } = s || {}; return rest; });
+  if (JSON.stringify(plain).length > MAX_SPEC * 10) throw new HttpError(400, 'Styles too large');
+  Object.values(styles).forEach(checkSpec);
   const fresh = await redrawLive(moduleId, liveSource(body), { styles });
   if (fresh.source && fresh.source.request) fresh.source.request = { ...fresh.source.request, styles };
   return fresh;

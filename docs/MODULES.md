@@ -256,6 +256,43 @@ b.describe_values({"mean_drop": {"sym": r"\bar{\Delta}", "eq": r"\bar{\Delta} = 
   `derived.json`). `server/labvalues.js` recalculates them at every rebuild of the references. Operations: `drop`, `change`,
   `diff`, `ratio`, `sum`, `mean`. A value can use only values made before it.
 
+### Result disclosure
+
+Every calculated number on a page opens a floating window with its equation (`docs/RULES.md`, rule 11). `/lab/sdk.js`
+starts it on every module page, and `public/lab/disclose.mjs` holds the window and the matching. A page does not wrap its
+numbers: the number under the cursor is matched to the module's values by number, unit and the words around it.
+
+- **What a value needs:** `eq` and `eqn`. A value that is not calculated gets `kind`: `measured`, `input`, `literature`,
+  `count` or `script` (the result of an approved user script). `labbundle.disclosure_gaps(values)` lists what is missing, and each module's `tests/test_disclosure.py` asserts
+  that it is empty.
+- **When a number has no safe match, nothing opens.** A wrong equation is worse than none. Short numbers need a name
+  nearby. A distinctive number with a unit that fits up to five values opens a window that names them, and the user picks.
+- **A page can be exact** with attributes on the element:
+
+  | Attribute | Meaning |
+  |---|---|
+  | `data-lab-key` | This element shows that value |
+  | `data-lab-eq`, `data-lab-eqn` | Its equation, general and with numbers (LaTeX) |
+  | `data-lab-label` | What it is |
+  | `data-lab-kind` | `measured`, `input`, `literature` or `count` |
+  | `data-lab-unit` | Unit of a form field that shows a calculated value |
+  | `data-lab-plain` | Nothing in here is a result |
+
+- **Form fields** take part only with one of these attributes. A click into an editable field stays a click for typing.
+  A number on a button opens on hover; the click stays the button's.
+- **Text, not results:** worked solutions ("Rechenweg"), source lists, server notes on conditions and limits, help texts
+  and names carry `data-lab-plain`. A bound element inside such a container still counts. Labels, headings and table
+  headers are never read. The engine also leaves alone dates, clock times, formula indices (H2O), locants of chemical names
+  (2,4-Dinitrophenol), designations (Fm-3m, Ti-6Al-4V), Miller indices ((1 1 1)), standard numbers (EN 1011-2) and the year
+  of a citation (Andrews 1965).
+- **Graphs:** labels of a customised figure come from `labstyle.value_texts`. When a module draws a label whose value is
+  not in its catalogue, or two values could print the same text, it names the value with
+  `labstyle.explain(ax, text, key=… | eq=…, eqn=…, label=…, kind=…)`. A multi-line label becomes one box per line. A page's own canvas registers its labels
+  with `Lab.addResultSpots(fn)`, where `fn` returns `[{l, t, r, b, text, key?, eq?, eqn?, kind?, label?, words?}]` in
+  client coordinates.
+- **Checking a page:** `await Lab.disclosure.audit()` in the browser console lists every visible number without an
+  explanation.
+
 ### Composed figures
 
 A figure can declare everything it is able to show. The report's Customise window then lists it as checkboxes, so a
@@ -315,9 +352,15 @@ lists the figures of `build()`. Previews go through `POST /api/modules/<id>/figu
 `POST /api/modules/<id>/restyle {source, styles}` redraws them, so the report figure and its `source.request.styles`
 carry the choice. Choices are kept in the browser per module, scope and source files (without files, the default title).
 
-**In the module's own plot.** `Lab.figureView({host, report, figure, state, scope})` lays the customised figure over a
-plot and adds Customise, Interactive and Reset.
+**In the module's own plot.** `Lab.figureView({host, report, figure, state, scope, live, refs})` lays the customised
+figure over a plot and adds a Default | Customised switch, "+ Reference", Customise and Reset. The customised figure stays
+a working surface: zoom, pan, readout and selection go on working on it.
 
+- `live`: the adapter that keeps it live. `el`, `toClient(x, y, ax)`, `view()`, `rect()`, and optionally `setView(v)`,
+  `auto()`, `axis`, `units(ax)`, `link(a)`, `yfit`, `band()`, `mirror()`, `canvas()`, `sources()`, `keepDblclick()`,
+  `localTool(e)`, `localWheel` and `marks()`. `link(a)` maps the figure's axes to the plot (figure value = plot value × k).
+  It returns `null` when the figure shows another quantity, and the figure then zooms by itself.
+- `refs`: `false` hides "+ Reference".
 - `host`: the element around the plot.
 - `report`: the page's function that calls `Lab.sendToReport`. It is called in capture mode, so nothing opens.
 - `figure()`: the id of the report figure that shows the same as the plot right now, or `""`. Return `""` whenever the
@@ -330,6 +373,13 @@ plot and adds Customise, Interactive and Reset.
 the source file names without their contents. A view exists only for a figure with a saved choice, so a module without
 one makes no extra requests. `figureView` returns an object with `remove()` for plots in dialogs. A points option stores
 `"<id>:of"` beside its value, so a choice made on one series is ignored on another (set `of` in `points_option`).
+
+**Reference curves.** `sdk/python/laboverlay.py` holds them. A curve is plain data in the figure's style
+(`"overlays": [...]`), so it travels into reports, Refresh and variants, and `labstyle.apply` draws it in the units of the
+axis. A curve whose unit cannot be converted is not drawn. The curves of an environment are stored per figure in its
+`overlays.json` and served by `POST /api/modules/<id>/overlay/{load,save,parse,datasets,dataset,factor}`. The caption names
+and cites the curves that are on, and their data becomes a piece of the result. A curve that is off leaves no trace in
+the report.
 
 ## 4. What the hub does with it
 

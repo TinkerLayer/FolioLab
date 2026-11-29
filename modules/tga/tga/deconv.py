@@ -86,7 +86,8 @@ def fit(x: np.ndarray, y: np.ndarray, peaks: list[dict], fix_pos: bool = False, 
         out.append({"name": pk.get("name") or f"Spitze {k + 1}", "x0": float(x0), "area": float(area), "hwl": float(hwl),
                     "hwr": float(hwr), "y": fs_peak(x, x0, area, hwl, hwr).astype(np.float32)})
     return {"x": x.astype(np.float32), "y": y.astype(np.float32), "fit": fitted.astype(np.float32),
-            "residual": (y - fitted).astype(np.float32), "peaks": out, "r2": 1 - cost / sst, "total": tot}
+            "residual": (y - fitted).astype(np.float32), "peaks": out, "r2": 1 - cost / sst, "total": tot,
+            "ss_res": float(cost), "ss_tot": float(sst)}
 
 
 def guess(x: np.ndarray, y: np.ndarray, n: int | None = None) -> list[dict]:

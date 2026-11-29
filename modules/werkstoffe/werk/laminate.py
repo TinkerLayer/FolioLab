@@ -210,7 +210,7 @@ def _reserve(s, S, F12_star) -> dict:
     F12 = F12_star * math.sqrt(F11 * F22)
     qa = F11 * s1 ** 2 + F22 * s2 ** 2 + F66 * t12 ** 2 + 2 * F12 * s1 * s2
     qb = F1 * s1 + F2 * s2
-    out["tsaiwu"] = {"R": _quad_R(qa, qb), "mode": None}
+    out["tsaiwu"] = {"R": _quad_R(qa, qb), "mode": None, "a": qa, "b": qb}
     modes = []
     if s1 >= 0:
         aa = (s1 / S["Xt"]) ** 2 + (t12 / S["S12"]) ** 2

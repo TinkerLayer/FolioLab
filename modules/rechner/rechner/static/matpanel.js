@@ -38,7 +38,7 @@
       ex: "Beispiel:", take: "Als Matrix speichern", stored: "Gespeichert als {n}.", ops_all: "Alle Operationen ({n})", ops_search: "Operation suchen …", decomp: "Zerlegungen",
       nosympy: "Zum Lösen nach Variablen fehlt das Paket SymPy (pip install sympy).", inv: { rank: "Rang", nullity: "Defekt", det: "det", trace: "Spur", cond: "Kondition", index: "Index", inertia: "Trägheit" },
       alone: "Einzeln erreichbar:", name: "Name", none_found: "Nichts gefunden.", refs: "Quellen:", unchecked: "nicht am Original geprüft",
-      stale: "Eingabe geändert: Das Ergebnis darunter ist veraltet. Bitte erneut lösen." },
+      stale: "Eingabe geändert: Das Ergebnis darunter ist veraltet. Bitte erneut lösen.", sol_eq: "gewählte Eigenschaften von" },
     en: { vars: "Variables", none_true: "No special property detected.", all: "All properties ({y} of {n} apply)", show_no: "also those that do not apply",
       search: "Search properties …", goal: "Solve for variables", goal_hint: "Choose which properties the matrix should have.", real: "real values", cplx: "complex values",
       solve: "Solve", solving: "calculating …", chosen: "Selected:", no_goal: "Please choose at least one property.", s_always: "Holds for all values of the variables.",
@@ -46,7 +46,7 @@
       ex: "Example:", take: "Store as matrix", stored: "Stored as {n}.", ops_all: "All operations ({n})", ops_search: "Search operations …", decomp: "Decompositions",
       nosympy: "Solving for variables needs the SymPy package (pip install sympy).", inv: { rank: "Rank", nullity: "Nullity", det: "det", trace: "Trace", cond: "Condition", index: "Index", inertia: "Inertia" },
       alone: "Reachable alone:", name: "Name", none_found: "Nothing found.", refs: "Sources:", unchecked: "not checked against the original",
-      stale: "Input changed: the result below is out of date. Please solve again." },
+      stale: "Input changed: the result below is out of date. Please solve again.", sol_eq: "chosen properties of" },
   };
 
   function create(o) {
@@ -67,16 +67,38 @@
       : Array.isArray(x) ? x.join(", ") : String(x));
 
     // ------------------------------------------------------------ Eigenschaften
-    function invHtml(inv) {
+    // Result disclosure (docs/RULES.md, rule 11): the invariants and factors as labcalc.matprops and matops calculate them
+    const symTex = o.symTex || String, texLoc = o.texLoc || String;
+    const texCell = (x) => (typeof x === "number" && o.texNum ? o.texNum(x) : String(fmt(x)).replace(/,/g, "{,}"));
+    const eqMark = (eq, eqn, label) => ` data-lab-eq="${esc(texLoc(eq))}"${eqn ? ` data-lab-eqn="${esc(texLoc(eqn))}"` : ""} data-lab-label="${esc(label)}"`;
+    const INV_EQ = { rank: "\\mathrm{rank}(A)", nullity: "\\mathrm{null}(A) = n - \\mathrm{rank}(A)", det: "\\det(A)", trace: "\\mathrm{tr}(A) = \\sum_i a_{ii}",
+      cond: "\\kappa(A) = \\frac{\\sigma_{\\max}}{\\sigma_{\\min}}", index: "\\mathrm{ind}(A) = \\min\\left\\{k \\ge 0 : \\mathrm{rank}\\left(A^{k}\\right) = \\mathrm{rank}\\left(A^{k+1}\\right)\\right\\}",
+      inertia: "\\mathrm{In}(A) = \\left(n_{+},\\ n_{-},\\ n_{0}\\right)" };
+    const invPut = (k, v) => (Array.isArray(v) ? `\\left(${v.map(texCell).join(",\\ ")}\\right)` : texCell(v));
+    const DEC_EQ = { lu: "A = P L U", chol: "A = L L^{\\mathsf{H}}", ldl: "A = P L D L^{\\mathsf{H}} P^{\\mathsf{T}}", qr: "A = Q R", svd: "A = U S V^{\\mathsf{H}}",
+      schur: "A = U T U^{\\mathsf{H}}", rschur: "A = Q T Q^{\\mathsf{T}}", hess: "A = Q H Q^{\\mathsf{H}}", polar: "A = U P = H U", eig: "A V = V D", jordan: "A = P J P^{-1}",
+      smith: "S = U A V", hermite: "H = U A", frobenius: "A = P C P^{-1}", rankfact: "A = C F" };
+    // The values view carries the matrix itself; a very large one would not fit the window, so it stays named
+    const MAX_SHOWN = 6;
+    const mxTex = (cells) => (cells && cells.length <= MAX_SHOWN && cells[0].length <= MAX_SHOWN
+      ? `\\begin{pmatrix}${cells.map(r => r.map(texCell).join(" & ")).join(" \\\\ ")}\\end{pmatrix}` : "");
+    const signed = (x, i) => { const s = texCell(x); return i && s.startsWith("-") ? `\\left(${s}\\right)` : s; };
+    function invEqn(k, v, cells) {
+      const head = INV_EQ[k].split(" = ")[0], put = invPut(k, v), mx = mxTex(cells);
+      if (!mx) return `${head} = ${put}`;
+      if (k === "trace") return `${head} = ${cells.map((r, i) => signed(r[i], i)).join(" + ")} = ${put}`;
+      return `${head.replace("(A)", mx)} = ${put}`;
+    }
+    function invHtml(inv, cells) {
       const names = T[lang()].inv;
       return Object.keys(names).filter(k => inv && inv[k] !== undefined && inv[k] !== null)
-        .map(k => `${esc(names[k])} <b>${esc(fmt(inv[k]))}</b>`).join(" · ");
+        .map(k => `<span data-lab-plain>${esc(names[k])}</span> <b${eqMark(INV_EQ[k], invEqn(k, inv[k], cells), names[k])}>${esc(fmt(inv[k]))}</b>`).join(" · ");
     }
     function rowHtml(p, def) {
       const icon = p.state === "yes" ? `<span class="y">✓</span>` : p.state === "no" ? `<span class="n">✕</span>` : p.state === "na" ? `<span class="n">–</span>` : `<span class="u">?</span>`;
       const det = loc(p, "detail_");
       const open = ui.defs[p.id];
-      return `<div class="mp-row${p.state === "yes" ? "" : " off"}" data-pdef="${esc(p.id)}" title="${esc(def ? loc(def, "def_") : "")}">${icon}<span>${esc(loc(p))}${det ? ` <span class="small">${esc(det)}</span>` : ""}</span>
+      return `<div class="mp-row${p.state === "yes" ? "" : " off"}" data-lab-plain data-pdef="${esc(p.id)}" title="${esc(def ? loc(def, "def_") : "")}">${icon}<span>${esc(loc(p))}${det ? ` <span class="small">${esc(det)}</span>` : ""}</span>
         ${open && def ? `<div class="mp-def">${esc(loc(def, "def_"))}${refText(def.refs)}</div>` : ""}</div>`;
     }
     function refText(keys) {
@@ -93,14 +115,14 @@
       }
       return html || `<div class="small">${esc(t("none_found"))}</div>`;
     }
-    function showAnalysis(box, a) {
+    function showAnalysis(box, a, cells) {
       last = a;
       const by = {}; a.groups.forEach(gr => gr.props.forEach(p => { by[p.id] = p; }));
       const heads = (a.headline || []).filter(id => by[id]).map(id => `<span class="mp-chip" title="${esc(loc(by[id], "detail_"))}">${esc(loc(by[id]))}</span>`).join("");
       const all = a.groups.flatMap(gr => gr.props), yes = all.filter(p => p.state === "yes").length;
-      box.innerHTML = `<div class="mp-chips">${heads || `<span class="small">${esc(t("none_true"))}</span>`}</div>
-        <div class="mp-inv">${invHtml(a.invariants)}</div>
-        <details class="mp" id="mpAll"${ui.open ? " open" : ""}><summary>${esc(t("all", { y: yes, n: all.length }))}</summary>
+      box.innerHTML = `<div class="mp-chips" data-lab-plain>${heads || `<span class="small">${esc(t("none_true"))}</span>`}</div>
+        <div class="mp-inv">${invHtml(a.invariants, cells)}</div>
+        <details class="mp" id="mpAll"${ui.open ? " open" : ""}><summary data-lab-plain>${esc(t("all", { y: yes, n: all.length }))}</summary>
           <div class="mp-body"><div class="mp-tools"><input type="search" id="mpQ" placeholder="${esc(t("search"))}" value="${esc(ui.q)}">
             <label class="small"><input type="checkbox" id="mpNo"${ui.no ? " checked" : ""}> ${esc(t("show_no"))}</label></div>
             <div id="mpList">${ui.open ? allHtml(a) : ""}</div></div></details>`;
@@ -130,20 +152,21 @@
     }
     function solHtml(r, name, stale) {
       const cls = { always: "ok", solved: "ok", example: "ok", impossible: "warn", undetermined: "warn" }[r.status] || "warn";
-      let html = `<div class="note ${cls}"><b>${esc(t("s_" + r.status))}</b>${r.reason ? " " + esc(loc(r.reason)) : ""}</div>`;
-      for (const n of r.notes || []) html += `<div class="small">${esc(loc(n))}</div>`;
+      let html = `<div class="note ${cls}" data-lab-plain><b>${esc(t("s_" + r.status))}</b>${r.reason ? " " + esc(loc(r.reason)) : ""}</div>`;
+      for (const n of r.notes || []) html += `<div class="small" data-lab-plain>${esc(loc(n))}</div>`;
       if (r.alone) {
         const tab = propTab();
-        html += `<div class="small">${esc(t("alone"))} ${Object.entries(r.alone).filter(([, v]) => ["always", "solved", "example"].includes(v)).map(([k]) => esc(tab[k] ? loc(tab[k]) : k)).join(", ") || "–"}</div>`;
+        html += `<div class="small" data-lab-plain>${esc(t("alone"))} ${Object.entries(r.alone).filter(([, v]) => ["always", "solved", "example"].includes(v)).map(([k]) => esc(tab[k] ? loc(tab[k]) : k)).join(", ") || "–"}</div>`;
       }
       (r.solutions || []).forEach((s, i) => {
-        const vals = Object.entries(s.values || {}).map(([k, v]) => `<i>${esc(k)}</i> = ${esc(v.text)}`).join(", ");
+        const goalEq = (k) => `\\mbox{${t("sol_eq")} } ${symTex(name)} \\;\\Rightarrow\\; ${symTex(k)}`;      // solved so that the matrix has the chosen properties
+        const vals = Object.entries(s.values || {}).map(([k, v]) => `<i data-lab-plain>${esc(k)}</i> = <span${eqMark(goalEq(k), `${goalEq(k)} = ${String(v.text).replace(/[\\{}]/g, "").replace(/,/g, "{,}")}`, k)}>${esc(v.text)}</span>`).join(", ");
         const conds = (s.conditions || []).map(c => esc(c.text)).join("; ");
         const free = (s.free || []).map(esc).join(", ");
         const ex = s.example && (s.free || []).length ? Object.entries(s.example).map(([k, v]) => `${esc(k)} = ${esc(fmt(v))}`).join(", ") : "";
         html += `<div class="mp-sol"><div>${vals || (free ? "" : "–")}</div>
-          ${free ? `<div class="c">${esc(t("free"))} ${free}</div>` : ""}${conds ? `<div class="c">${esc(t("cond"))} ${conds}</div>` : ""}
-          ${ex ? `<div class="c">${esc(t("ex"))} ${ex}</div>` : ""}
+          ${free ? `<div class="c" data-lab-plain>${esc(t("free"))} ${free}</div>` : ""}${conds ? `<div class="c" data-lab-plain>${esc(t("cond"))} ${conds}</div>` : ""}
+          ${ex ? `<div class="c" data-lab-kind="input">${esc(t("ex"))} ${ex}</div>` : ""}
           ${s.matrix && !stale ? `<button class="ghost" data-take="${i}">${esc(t("take"))}</button>` : ""}</div>`;
       });
       return html;
@@ -152,14 +175,14 @@
       const names = o.formVars(form);
       if (!cat) { box.innerHTML = ""; loadCat().then(() => { if (cat) showGoals(box, name, form); }); return; }
       const sel = goalsOf(name), tab = propTab();
-      box.innerHTML = `<div class="mp-inv">${esc(t("vars"))}: <b>${names.map(esc).join(", ")}</b></div>
+      box.innerHTML = `<div class="mp-inv" data-lab-plain>${esc(t("vars"))}: <b>${names.map(esc).join(", ")}</b></div>
         <details class="mp" id="mpGoal" open><summary>${esc(t("goal"))}</summary><div class="mp-body">
           ${cat.sympy ? "" : `<div class="note warn">${esc(t("nosympy"))}</div>`}
           <div class="small" id="mpChosen">${sel.length ? `${esc(t("chosen"))} ${sel.map(id => esc(tab[id] ? loc(tab[id]) : id)).join(", ")}` : esc(t("goal_hint"))}</div>
           <div class="mp-tools" style="margin-top:6px"><input type="search" id="mpGq" placeholder="${esc(t("search"))}" value="${esc(ui.gq)}">
             <select id="mpDom"><option value="real"${ui.domain === "real" ? " selected" : ""}>${esc(t("real"))}</option><option value="complex"${ui.domain === "complex" ? " selected" : ""}>${esc(t("cplx"))}</option></select>
             <button class="primary" id="mpSolve"${cat.sympy ? "" : " disabled"}>${esc(t("solve"))}</button></div>
-          <details class="mp" id="mpPicks"${ui.gq ? " open" : ""}><summary>${esc(cat.props.reduce((a, x) => a + x.props.length, 0))} ${esc(lang() === "en" ? "properties" : "Eigenschaften")}</summary><div id="mpPickList">${pickHtml(name)}</div></details>
+          <details class="mp" id="mpPicks"${ui.gq ? " open" : ""}><summary data-lab-plain>${esc(cat.props.reduce((a, x) => a + x.props.length, 0))} ${esc(lang() === "en" ? "properties" : "Eigenschaften")}</summary><div id="mpPickList">${pickHtml(name)}</div></details>
           <div id="mpRes">${resHtml(name, form)}</div></div></details>`;
     }
     async function solve(name, form) {
@@ -204,7 +227,7 @@
       if (!host || !cat) return;
       const n = cat.ops.reduce((x, gr) => x + gr.items.length, 0);
       const was = host.querySelector("details")?.open;
-      host.innerHTML = `<details class="mp"${was ? " open" : ""}><summary>${esc(t("ops_all", { n }))}</summary><div class="mp-body">
+      host.innerHTML = `<details class="mp"${was ? " open" : ""}><summary data-lab-plain>${esc(t("ops_all", { n }))}</summary><div class="mp-body">
         <div class="mp-tools"><input type="search" id="mpOpQ" placeholder="${esc(t("ops_search"))}" value="${esc(ui.opQ)}"></div><div id="mpOpList">${opsHtml()}</div></div></details>
         <details class="mp" id="mpDec"><summary>${esc(t("decomp"))}</summary><div class="mp-body"><div class="mp-ops">${cat.decomp.map(k => `<button type="button" data-dec="${esc(k)}">${esc(k)}</button>`).join("")}</div><div id="mpDecRes"></div></div></details>`;
     }
@@ -218,7 +241,12 @@
       if (!cells) { if (box) box.innerHTML = `<div class="note warn">${esc(lang() === "en" ? "Only for matrices without variables." : "Nur für Matrizen ohne Variablen.")}</div>`; return; }
       const r = await api("api/matrix/decompose", { cells, id });
       if (r.error) { box.innerHTML = `<div class="note warn">${esc(r.error)}</div>`; return; }
-      box.innerHTML = Object.entries(r.factors).map(([k, v]) => `<div class="mp-fac"><b>${esc(k)}</b> ${Array.isArray(v) ? `<button class="ghost" data-facstore="${esc(k)}">${esc(t("take"))}</button>` : ""}${facTable(v)}</div>`).join("");
+      const facMark = (k, v) => {
+        const M = Array.isArray(v) ? (Array.isArray(v[0]) ? v : [v]) : [[v]], key = k === "LH" ? "L^{\\mathsf{H}}" : symTex(k);
+        const put = M.length <= 4 && M[0].length <= 4 ? `${DEC_EQ[id]},\\quad ${key} = \\left(${M.map(row => row.map(texCell).join(",\\ ")).join(";\\ ")}\\right)` : "";
+        return DEC_EQ[id] ? eqMark(DEC_EQ[id], put, `${id}: ${k}`) : "";
+      };
+      box.innerHTML = Object.entries(r.factors).map(([k, v]) => `<div class="mp-fac"><b data-lab-plain>${esc(k)}</b> ${Array.isArray(v) ? `<button class="ghost" data-facstore="${esc(k)}">${esc(t("take"))}</button>` : ""}<div${facMark(k, v)}>${facTable(v)}</div></div>`).join("");
       box._factors = r.factors; box._id = id;
     }
 
@@ -290,7 +318,7 @@
       const r = await api("api/matrix/analyze", { cells });
       if (my !== seq || !document.getElementById("matInfo")) return;
       if (r.error) { box.innerHTML = `<div class="small">${esc(r.error)}</div>`; return; }
-      showAnalysis(box, r);
+      showAnalysis(box, r, cells);
     }
     let timer = 0;
     const refreshSoon = () => { clearTimeout(timer); timer = setTimeout(refresh, 260); };

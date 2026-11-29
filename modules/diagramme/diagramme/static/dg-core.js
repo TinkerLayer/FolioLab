@@ -77,6 +77,17 @@
     return DG.lang() === "en" ? s : s.replace(".", ",");
   };
 
+  // ------------------------------------------------------------------ result disclosure (docs/RULES.md, rule 11)
+  /** The value key of a fit result, as `bundle._add_fit` writes it. */
+  DG.slug = (s) => String(s).replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "x";
+  DG.fitKey = (id, name) => `fit-${DG.slug(id)}-${DG.slug(name)}`;
+  const SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+  /** A number for an equation with the numbers put in, printed as the page prints it. */
+  DG.tex = (v, sig) => String(DG.fmt(v, sig || 5)).replace(/−/g, "-")
+    .replace(/·10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (m, e) => `\\cdot 10^{${[...e].map((x) => (x === "⁻" ? "-" : SUPS.indexOf(x))).join("")}}`).replace(/,/g, "{,}");
+  /** Words or a formula as text inside \mathrm: nothing LaTeX would read as a command. */
+  DG.texWords = (s) => String(s).replace(/[\\{}$~\s]+/g, " ").trim().replace(/\^+$/, "").replace(/([%&#_])/g, "\\$1");
+
   // ------------------------------------------------------------------ state
   const S = (DG.S = {
     meta: null, doc: null, sel: { kind: "figure" }, undo: [], redo: [], undoKey: "", undoT: 0,

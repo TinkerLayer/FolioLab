@@ -180,7 +180,9 @@ class Handler(labserve.ModuleHandler):
                 raise labserve.HttpError(404, "Eintrag nicht gefunden" if lang == "de" else "Entry not found")
             return {"item": LE.for_form(x)}
         if p == "/api/assist":
-            return A.assist(str(r.get("type") or ""), r.get("values") or {}, r.get("text") or {})
+            ltype, text = str(r.get("type") or ""), r.get("text") or {}
+            res = A.assist(ltype, r.get("values") or {}, text)
+            return {**res, "disclosure": A.disclosure(ltype, res, text, lang)}
         if p == "/api/check_equation":
             return A.check_equation(str(r.get("expr") or ""), str(r.get("sym") or ""), str(r.get("unit") or ""), lang)
         if p == "/api/lookup":

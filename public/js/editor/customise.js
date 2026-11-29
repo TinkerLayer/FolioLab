@@ -724,6 +724,19 @@ export async function openCustomise({ projectId, slug, item, itemKind = '', relo
       <button class="btn sm ghost" data-act="legreset" ${dragged.length ? '' : 'hidden'}>${L('Legende zurücksetzen', 'Reset legend')}</button>
       <label class="cus-check"><input type="checkbox" data-spread ${(st.spread ?? !!compose().spread) ? 'checked' : ''}> ${L('Überlappende Nummern entzerren', 'Spread overlapping numbers')}</label></details>`;
   }
+  /** Reference curves on this figure: on or off, colour, name; more are added in the shared window. */
+  function refsBlock() {
+    const list = st.overlays || [];
+    const on = list.filter((c) => c.on !== false).length;
+    const rows = list.map((c, i) => `<div class="cus-ref" data-ref="${i}" style="display:flex;align-items:center;gap:6px;margin:3px 0">
+        <input type="checkbox" data-rf="on" ${c.on !== false ? 'checked' : ''} aria-label="${esc(L('Einblenden', 'Show'))}: ${esc(c.name)}">
+        <input type="color" data-rf="color" value="${esc(c.color)}" aria-label="${esc(L('Farbe', 'Colour'))}: ${esc(c.name)}">
+        <input class="input sm" style="flex:1;min-width:0" data-rf="name" value="${esc(c.name)}" aria-label="${esc(L('Name', 'Name'))}">
+        <select class="input sm" style="width:auto" data-rf="ls" aria-label="${esc(L('Linie', 'Line'))}">${opt([['--', '- -'], ['-.', '- ·'], [':', '···'], ['-', '—']], c.ls)}</select>
+        <button class="btn sm ghost" data-rfdel title="${esc(L('Entfernen', 'Remove'))}" aria-label="${esc(L('Entfernen', 'Remove'))}: ${esc(c.name)}">×</button></div>`).join('');
+    return `<details data-sec="refs" ${list.length ? 'open' : ''}><summary>${L('Referenzen', 'References')} ${list.length ? `<span class="hint">${on} ${L('von', 'of')} ${list.length}</span>` : ''}</summary>
+      ${rows}<button class="btn sm" data-rfadd ${list.length >= 8 ? 'disabled' : ''}>${L('+ Referenz', '+ Reference')}</button></details>`;
+  }
   function elementRows() {
     const els = (describe && describe.elements) || [];
     if (!els.length) return `<div class="hint">${describe ? L('Nichts gezeichnet, das einzeln gestaltet werden kann.', 'Nothing drawn that can be styled one by one.') : L('Die Elemente erscheinen nach der ersten Vorschau.', 'The elements appear after the first preview.')}</div>`;
@@ -789,7 +802,7 @@ export async function openCustomise({ projectId, slug, item, itemKind = '', relo
     let parts = '';
     let first = '';     // what the figure shows comes before its wording and layout
     if (kind === 'figure') {
-      if (canStyle) first = `${contentBlock()}${secondBlock()}${legendBlock()}`;
+      if (canStyle) first = `${contentBlock()}${secondBlock()}${refsBlock()}${legendBlock()}`;
       parts = canStyle ? `
         <label>${L('Zeitschrift oder Layout', 'Journal or layout')} <select class="input sm" data-st="preset">${opt(PRESETS, st.preset)}</select></label>
         <details data-sec="size"><summary>${L('Grösse und Schrift', 'Size and font')}</summary><div class="cus-grid">
@@ -840,6 +853,39 @@ export async function openCustomise({ projectId, slug, item, itemKind = '', relo
       schedule();
     };
     const c = compose();
+    form.querySelectorAll('[data-ref]').forEach((row) => {
+      const cv = st.overlays[+row.dataset.ref];
+      row.querySelectorAll('[data-rf]').forEach((el) => (el.onchange = () => {
+        const k = el.dataset.rf;
+        cv[k] = k === 'on' ? el.checked : k === 'name' ? el.value.trim() || cv.name : el.value;
+        redo();
+      }));
+      row.querySelector('[data-rfdel]').onclick = (e) => {
+        e.preventDefault();
+        st.overlays.splice(+row.dataset.ref, 1);
+        redo();
+      };
+    });
+    const addRef = form.querySelector('[data-rfadd]');
+    if (addRef) addRef.onclick = async (e) => {
+      e.preventDefault();
+      try {
+        const mod = local ? local.man.module : man.module;
+        const { openOverlayAdd } = await import('/lab/overlay.mjs');
+        const unitIn = (s) => (/[[(]([^[\]()]+)[\])]\s*$/.exec(plain(s || '')) || [])[1] || '';
+        const axes = ((describe && describe.axes) || []).map((a) => (a && Object.keys(a).length ? { ...a, xunit: unitIn(a.xlabel), yunit: unitIn(a.ylabel) } : null));
+        openOverlayAdd({
+          module: mod, lang: locale().startsWith('en') ? 'en' : 'de', used: st.overlays, axes, own: [],
+          api: (method, url, body) => api(method, url, body),
+          onAdd: (curves) => {
+            st.overlays.push(...curves);
+            redo();
+          },
+        });
+      } catch (err) {
+        toast(err.message, 'error', 8000);
+      }
+    };
     form.querySelectorAll('details.cus-cgrp, details.cus-content').forEach((d) => {
       d.ontoggle = () => (d.open ? closedSecs.delete(d.dataset.sec) : closedSecs.add(d.dataset.sec));
     });

@@ -560,7 +560,7 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         if vals:
             b.add_values(vals, needs={v[0]: _value_steps(v[0][len(k):]) for v in vals if _value_steps(v[0][len(k):])})
         VC.add_catalogue(b, a, s, hits, mix, lang, prefix)   # alles Weitere aus Abbildungen und Tabellen, mit Gleichungen
-    VC.describe_rest(b, lang, prefix, VC.run_name(a), a.equations)
+    VC.describe_rest(b, lang, prefix, VC.run_name(a), a.equations, a.variables)
     if inc.get("data", True):
         r = a.run
         step = max(1, len(r.m) // 3000)

@@ -178,7 +178,7 @@ def _reg(x, y):
     ss_tot = float(np.sum((y - y.mean()) ** 2)) or 1e-30
     r2 = 1 - float(res @ res) / ss_tot
     se = math.sqrt(float(res @ res) / (n - 2) / sxx) if n > 2 else float("nan")
-    return {"k": float(k), "d": float(d), "se": se, "r2": r2, "n": n}
+    return {"k": float(k), "d": float(d), "se": se, "r2": r2, "n": n, "ss_res": float(res @ res), "ss_tot": ss_tot}
 
 
 def _sy_q(x):
@@ -220,7 +220,8 @@ def ofw_energy(T: np.ndarray, betas: np.ndarray, iterate: bool = True) -> dict |
             E = E_new
             if done:
                 break
-    return {"E": E, "se": o["se"] * R / b, "r2": o["r2"], "d": o["d"], "b": b, "iterations": it}
+    return {"E": E, "se": o["se"] * R / b, "r2": o["r2"], "d": o["d"], "b": b, "iterations": it, "k": o["k"], "n": o["n"],
+            "ss_res": o["ss_res"], "ss_tot": o["ss_tot"]}
 
 
 def _I(E, T):
@@ -277,20 +278,27 @@ def isoconversional(convs: list[dict], alphas=ALPHAS, ofw: str = "e1641", lang: 
         x = 1 / T
         rows = {}
         f = _reg(x, np.log(RR[:, k]))
+        fits = {}                                  # die Zahlen der Regression für die Gleichung mit eingesetzten Werten
         if f:
             rows["friedman"] = (-f["k"] * R, f["se"] * R, f["r2"], f["d"])
+            fits["friedman"] = f
         o = ofw_energy(T, betas, iterate=(ofw != "doyle"))
         if o:
             rows["ofw"] = (o["E"], o["se"], o["r2"], o["d"], o["b"])
+            fits["ofw"] = o
         ka = _reg(x, np.log(betas / T ** 2))
         if ka:
             rows["kas"] = (-ka["k"] * R, ka["se"] * R, ka["r2"], ka["d"])
+            fits["kas"] = ka
         st = _reg(x, np.log(betas / T ** 1.92))
         if st:
             rows["starink"] = (-st["k"] * R / 1.0008, st["se"] * R / 1.0008, st["r2"], st["d"])
+            fits["starink"] = st
         for mname, v in rows.items():
             out[mname].append({"alpha": float(al), "E": v[0] / 1000, "ci": t95 * v[1] / 1000 if math.isfinite(v[1]) else None,
-                               "r2": v[2], "intercept": v[3], "T": [float(x_) for x_ in T]})
+                               "r2": v[2], "intercept": v[3], "T": [float(x_) for x_ in T], "slope": fits[mname]["k"],
+                               "n": fits[mname]["n"], "ss_res": fits[mname]["ss_res"], "ss_tot": fits[mname]["ss_tot"],
+                               "se": v[1] / 1000 if math.isfinite(v[1]) else None})
             if mname == "ofw":
                 out[mname][-1]["b"] = v[4]
         E0 = rows.get("kas", (150e3,))[0]
@@ -340,7 +348,8 @@ def kissinger(convs: list[dict]) -> dict:
     E = -r["k"] * R
     A = E / R * math.exp(r["d"])            # ln(β/Tp²) = ln(A R/E) − E/(R Tp), β in K/min -> A in 1/min
     return {"E": E / 1000, "ci": _t95(len(b) - 2) * r["se"] * R / 1000 if math.isfinite(r["se"]) else None,
-            "A": A / 60.0, "lnA": math.log(A / 60.0), "r2": r["r2"], "Tp": (Tp - 273.15).tolist(), "betas": b.tolist()}
+            "A": A / 60.0, "lnA": math.log(A / 60.0), "r2": r["r2"], "Tp": (Tp - 273.15).tolist(), "betas": b.tolist(),
+            "slope": r["k"], "d": r["d"], "se": r["se"], "t95": _t95(len(b) - 2), "n": r["n"], "ss_res": r["ss_res"], "ss_tot": r["ss_tot"]}
 
 
 def coats_redfern(c: dict, a_lo: float = 0.1, a_hi: float = 0.9) -> list[dict]:
@@ -359,7 +368,8 @@ def coats_redfern(c: dict, a_lo: float = 0.1, a_hi: float = 0.9) -> list[dict]:
         if E <= 0:
             continue
         A = c["beta"] * E / R * math.exp(r["d"])          # 1/min
-        out.append({"model": key, "label": label, "E": E / 1000, "lnA": math.log(A / 60.0), "r2": r["r2"]})
+        out.append({"model": key, "label": label, "E": E / 1000, "lnA": math.log(A / 60.0), "r2": r["r2"], "slope": r["k"], "d": r["d"],
+                    "n": r["n"], "ss_res": r["ss_res"], "ss_tot": r["ss_tot"]})
     out.sort(key=lambda x: -x["r2"])
     return out
 
@@ -396,7 +406,7 @@ def preexp(iso: dict, convs: list[dict], model: str = "F1", method: str = "fried
         with np.errstate(all="ignore"):
             fa = float(f(np.array([r["alpha"]]))[0])
         if fa > 0 and math.isfinite(fa):
-            out.append({"alpha": r["alpha"], "lnA": r["intercept"] - math.log(fa)})
+            out.append({"alpha": r["alpha"], "lnA": r["intercept"] - math.log(fa), "intercept": r["intercept"], "ln_f": math.log(fa)})
     return out
 
 
@@ -406,7 +416,7 @@ def compensation(cr: list[dict]) -> dict | None:
     if len(pts) < 3:
         return None
     r = _reg([p[0] for p in pts], [p[1] for p in pts])
-    return {"a": r["k"], "b": r["d"], "r2": r["r2"]}
+    return {"a": r["k"], "b": r["d"], "r2": r["r2"], "n": r["n"], "ss_res": r["ss_res"], "ss_tot": r["ss_tot"]}
 
 
 def lifetime(E_kJ: float, lnA: float, alpha_f: float = 0.05, model: str = "F1", T_use=None, t_target_h: float | None = None) -> dict:
@@ -420,7 +430,7 @@ def lifetime(E_kJ: float, lnA: float, alpha_f: float = 0.05, model: str = "F1", 
     for Tc in T_use or [50, 100, 150, 200]:
         k = A * math.exp(-E / (R * (Tc + 273.15)))
         rows.append({"T": float(Tc), "t_h": ga / k / 3600.0})
-    out = {"alpha_f": alpha_f, "model": model, "rows": rows, "method": "model"}
+    out = {"alpha_f": alpha_f, "model": model, "rows": rows, "method": "model", "g_f": ga}
     if t_target_h:
         k = ga / (t_target_h * 3600.0)
         out["T_index"] = E / (R * (math.log(A) - math.log(k))) - 273.15
@@ -454,7 +464,7 @@ def lifetime_toop(convs: list[dict], alpha_f: float = 0.05, T_use=None, t_target
         rows.append({"T": float(Tu), "t_h": math.exp(lc + E / (R * (Tu + 273.15))) / 60.0})
     out = {"alpha_f": float(alpha_f), "method": "toop", "rows": rows, "E": E / 1000, "lnC_min": lc,
            "lnC_spread": float(np.ptp(lnC)), "Tc": [float(x) - 273.15 for x in T[ok]], "betas": b[ok].tolist(),
-           "model": None, "checked_against_standard": False}
+           "model": None, "checked_against_standard": False, "b": o["b"], "slope": o["k"]}
     if t_target_h:
         out["T_index"] = E / (R * (math.log(t_target_h * 60.0) - lc)) - 273.15
         out["t_target_h"] = t_target_h

@@ -120,6 +120,7 @@ def series(results: list[dict]) -> dict | None:
         a = np.asarray(vals, float)
         n = len(a)
         sd = float(a.std(ddof=1))
+        t = float(t_ppf(0.975, n - 1))
         out.append({"name": nm, "n": n, "mean": float(a.mean()), "sd": sd,
-                    "ci95": float(t_ppf(0.975, n - 1) * sd / math.sqrt(n))})
+                    "ci95": float(t * sd / math.sqrt(n)), "t": t, "values": [float(x) for x in vals]})
     return {"rows": out} if out else None

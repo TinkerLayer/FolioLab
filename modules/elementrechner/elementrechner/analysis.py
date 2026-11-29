@@ -517,6 +517,39 @@ def nuclear_call(kind: str, r: dict) -> dict:
 _ERR = (ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError)
 
 
+def _runs(v) -> list[dict]:
+    """Further titration runs from the page state: [{"name", "points"}], entries without points left out."""
+    return [{"name": str(r.get("name") or ""), "points": r["points"]} for r in (v if isinstance(v, list) else [])
+            if isinstance(r, dict) and isinstance(r.get("points"), list) and r["points"]]
+
+
+def titration_call(ti: dict, lang: str = "de") -> dict:
+    """The titration of the page and of the report (one implementation for both).
+    Known solution: the calculated curve, plus calculated comparison curves ("compare") and measured runs against it
+    ("measured"). Unknown sample (mode "unknown"): the evaluation of the first run, plus further replicate runs ("runs")."""
+    from labcalc import acidbase as AB, titration_runs as TR
+    T = float(ti.get("T") or 25)
+    if ti.get("mode") == "unknown":
+        from labcalc import titration_unknown as TU
+        out = TU.analyse(ti.get("known"), ti.get("c"), ti.get("V0"), ti.get("Veq"), ti.get("pH0"), ti.get("pHeq"),
+                         ti.get("pHf"), ti.get("Vf"), role=ti.get("role") or "titrant", T_C=T, lang=lang,
+                         points=ti.get("points"), series_name=ti.get("series_name") or "")
+        out["unknown"]["show"] = [str(x) for x in (ti.get("show") or [])][:4]
+        if _runs(ti.get("runs")):
+            out["replicates"] = TR.replicates(out, _runs(ti.get("runs")), known=ti.get("known"), c=ti.get("c"), V0=ti.get("V0"),
+                                              role=ti.get("role") or "titrant", T_C=T, lang=lang)
+        return out
+    out = AB.titration(str(ti.get("analyte") or ""), float(ti.get("V0") or 25), str(ti.get("titrant") or ""),
+                       float(ti.get("c") or 0.1), float(ti.get("Vmax") or 50), T_C=T)
+    cmp_ = [x for x in (ti.get("compare") if isinstance(ti.get("compare"), list) else []) if isinstance(x, dict)]
+    if cmp_:
+        out["compare"] = TR.compare_curves(cmp_, V0_default=float(ti.get("V0") or 25), c_default=float(ti.get("c") or 0.1),
+                                           Vmax=float(ti.get("Vmax") or 50), T_C=T, lang=lang)
+    if _runs(ti.get("measured")):
+        out["measured"] = TR.versus_calculated(out, _runs(ti.get("measured")), lang=lang)
+    return out
+
+
 def run(state: dict) -> dict:
     out = {"errors": []}
     eqs = (state.get("equation") or "").strip()
@@ -547,12 +580,9 @@ def run(state: dict) -> dict:
         except _ERR as e:
             out["errors"].append({"where": "ph", "error": str(e)})
     ti = state.get("titration") or {}
-    if (ti.get("analyte") or "").strip() and (ti.get("titrant") or "").strip():
-        from labcalc import acidbase as AB
+    if ti.get("mode") == "unknown" or ((ti.get("analyte") or "").strip() and (ti.get("titrant") or "").strip()):
         try:
-            out["titration"] = AB.titration(ti["analyte"], float(ti.get("V0") or 25), ti["titrant"],
-                                            float(ti.get("c") or 0.1), float(ti.get("Vmax") or 50),
-                                            T_C=float(ti.get("T") or 25))
+            out["titration"] = titration_call(ti, state.get("lang") or ti.get("lang") or "de")
         except _ERR as e:
             out["errors"].append({"where": "titration", "error": str(e)})
     teq = state.get("equilibrium") or {}

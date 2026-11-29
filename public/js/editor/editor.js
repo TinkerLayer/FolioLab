@@ -3,7 +3,7 @@ import { api, fileUrl, esc, h, icon, modal, prompt, confirmBox, toast, contextMe
 import { registerLatex, languageFor, outline } from './latex-lang.js';
 import { PdfViewer } from './pdfviewer.js';
 import { FileTree, IMAGE_RE, BINARY_RE } from './filetree.js';
-import { initLab, openLab, customiseAtCursor, removeResult } from './lab.js';
+import { initLab, openLab, customiseAtCursor, removeResult, texEsc } from './lab.js';
 import { initValues, showValues, toggleValues, valueSuggestions, valueHover } from './values.js';
 import { floatPlan, preambleInputs } from './labuses.mjs';
 import { initImport, openImport } from './import.js';
@@ -1495,12 +1495,62 @@ async function tableDialog() {
   if (insertSnippet(snip) && bt) ensurePackage('booktabs');
 }
 
-async function plotDialog() {
-  const dataFiles = files.filter((f) => f.type === 'file' && /\.(csv|dat|txt|tsv)$/i.test(f.path));
-  let mode = 'function';
+/* The one pgfplots dialog of the editor: the toolbar opens it empty, a Lab data series ("Daten → Diagramm") opens it
+   filled in (file, columns, axis labels, caption). Several y columns, the style, axis ranges and scales, size and legend
+   can be chosen; a preview draws the data as they will appear. A semicolon file with decimal commas is read as such. */
+const PD_COLORS = ['#1f4e9e', '#c0392b', '#2e8b57', '#8e44ad', '#d35400', '#0e7490'];
+const PD_LEGEND = [['', L('automatisch', 'automatic')], ['north east', L('oben rechts', 'top right')], ['north west', L('oben links', 'top left')],
+  ['south east', L('unten rechts', 'bottom right')], ['south west', L('unten links', 'bottom left')], ['outer north east', L('rechts daneben', 'outside right')]];
+/** Columns and numbers of a delimited text file (first non-comment line = names). */
+function pdParse(text) {
+  const lines = String(text).split(/\r?\n/).filter((l) => l.trim() && !/^\s*[#%]/.test(l));
+  const first = lines[0] || '';
+  const sep = first.includes('\t') ? 'tab' : first.includes(';') ? 'semicolon' : first.includes(',') ? 'comma' : 'space';
+  const split = (l) => l.split(sep === 'tab' ? '\t' : sep === 'semicolon' ? ';' : sep === 'comma' ? ',' : /\s+/).map((s) => s.trim());
+  const cols = split(first).filter(Boolean);
+  const rows = lines.slice(1).map(split);
+  const comma = sep !== 'comma' && rows.some((r) => r.some((c) => /^[-+]?\d*,\d+(?:[eE][-+]?\d+)?$/.test(c)));
+  const num = (c) => { const v = parseFloat(comma ? String(c).replace(',', '.') : c); return Number.isFinite(v) ? v : NaN; };
+  const values = Object.fromEntries(cols.map((c, i) => [c, rows.map((r) => num(r[i]))]));
+  return { cols, sep, comma, values, rows: rows.length };
+}
+/** A small SVG of the chosen series, with the same scales and limits as the chart. */
+function pdPreview(data, o) {
+  const W = 420, H = 230, Lm = 44, R = 10, T = 10, B = 28;
+  if (!data || !o.ys.length || !data.values[o.x]) return `<div class="hint">${esc(L('Keine Daten zum Anzeigen.', 'No data to show.'))}</div>`;
+  const tx = (v) => (o.logx ? (v > 0 ? Math.log10(v) : NaN) : v), ty = (v) => (o.logy ? (v > 0 ? Math.log10(v) : NaN) : v);
+  const series = o.ys.map((y) => data.values[o.x].map((x, i) => [tx(x), ty((data.values[y] || [])[i])]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b)));
+  const all = series.flat();
+  if (!all.length) return `<div class="hint">${esc(L('Diese Spalten enthalten keine Zahlen.', 'These columns hold no numbers.'))}</div>`;
+  const lim = (k, lo, hi) => { const vs = all.map((p) => p[k]); let a = lo !== '' && Number.isFinite(+lo) ? (k ? ty(+lo) : tx(+lo)) : Math.min(...vs), b = hi !== '' && Number.isFinite(+hi) ? (k ? ty(+hi) : tx(+hi)) : Math.max(...vs); if (!(b > a)) { a -= 0.5; b += 0.5; } return [a, b]; };
+  const [x0, x1] = lim(0, o.xmin, o.xmax), [y0, y1] = lim(1, o.ymin, o.ymax);
+  const X = (v) => Lm + ((v - x0) / (x1 - x0)) * (W - Lm - R), Y = (v) => T + ((y1 - v) / (y1 - y0)) * (H - T - B);
+  const f = (v) => v.toFixed(1), lab = (v, log) => { const n = log ? 10 ** v : v; return Math.abs(n) >= 1e4 || (Math.abs(n) < 1e-2 && n !== 0) ? n.toExponential(1) : String(+n.toPrecision(3)); };
+  let g = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;background:#fff;border:1px solid var(--border, #e5e7eb);border-radius:6px" role="img" aria-label="${esc(L('Vorschau des Diagramms', 'Preview of the plot'))}"><defs><clipPath id="pdclip"><rect x="${Lm}" y="${T}" width="${W - Lm - R}" height="${H - T - B}"/></clipPath></defs>`;
+  for (let k = 0; k <= 4; k++) {
+    const yv = y0 + ((y1 - y0) * k) / 4, xv = x0 + ((x1 - x0) * k) / 4;
+    if (o.grid) g += `<line x1="${Lm}" x2="${W - R}" y1="${f(Y(yv))}" y2="${f(Y(yv))}" stroke="#e5e7eb"/><line y1="${T}" y2="${H - B}" x1="${f(X(xv))}" x2="${f(X(xv))}" stroke="#e5e7eb"/>`;
+    g += `<text x="${Lm - 4}" y="${f(Y(yv) + 3)}" text-anchor="end" font-size="9" fill="#6b7280">${esc(lab(yv, o.logy))}</text><text x="${f(X(xv))}" y="${H - B + 12}" text-anchor="middle" font-size="9" fill="#6b7280">${esc(lab(xv, o.logx))}</text>`;
+  }
+  g += `<g clip-path="url(#pdclip)">`;
+  series.forEach((pts, i) => {
+    const c = PD_COLORS[i % PD_COLORS.length];
+    if (o.style !== 'marks' && pts.length > 1) g += `<path d="${pts.map((p, k) => `${k ? 'L' : 'M'}${f(X(p[0]))},${f(Y(p[1]))}`).join('')}" fill="none" stroke="${c}" stroke-width="1.6"/>`;
+    if (o.style !== 'line') g += pts.map((p) => `<circle cx="${f(X(p[0]))}" cy="${f(Y(p[1]))}" r="1.8" fill="${c}"/>`).join('');
+  });
+  g += `</g><rect x="${Lm}" y="${T}" width="${W - Lm - R}" height="${H - T - B}" fill="none" stroke="#9ca3af"/>`;
+  if (o.ys.length > 1 || o.legs.some(Boolean)) g += o.ys.map((y, i) => `<text x="${W - R - 4}" y="${T + 12 + i * 11}" text-anchor="end" font-size="9" fill="${PD_COLORS[i % PD_COLORS.length]}">${esc(o.legs[i] || y)}</text>`).join('');
+  return g + '</svg>';
+}
+async function plotDialog(preset) {
+  // old revisions and removed results are kept by Folio Lab, not data for a new chart (GENERATED_TEX names them)
+  const dataFiles = files.filter((f) => f.type === 'file' && /\.(csv|dat|txt|tsv)$/i.test(f.path) && !GENERATED_TEX.test(f.path)).map((f) => f.path);
+  if (preset && preset.file && !dataFiles.includes(preset.file)) dataFiles.unshift(preset.file);
+  let mode = preset ? 'data' : 'function';
+  const num = (id, ph = '') => `<input class="input" id="${id}" inputmode="decimal" placeholder="${esc(ph)}">`;
   const body = h(`<div>
-    <div class="seg"><button data-m="function" class="on">${esc(L('Funktion', 'Function'))}</button><button data-m="data">${esc(L('Datendatei (CSV)', 'Data file (CSV)'))}</button></div>
-    <div id="pd-fn">
+    <div class="seg"${preset ? ' hidden' : ''}><button data-m="function" class="${mode === 'function' ? 'on' : ''}">${esc(L('Funktion', 'Function'))}</button><button data-m="data" class="${mode === 'data' ? 'on' : ''}">${esc(L('Datendatei (CSV)', 'Data file (CSV)'))}</button></div>
+    <div id="pd-fn" class="${mode === 'function' ? '' : 'hidden'}">
       <label class="field"><span>${esc(L('Ausdruck in x', 'Expression in x'))}</span><input class="input mono" id="pd-expr" value="x^2"></label>
       <div class="hint" style="margin:-6px 0 12px">${L('pgfplots rechnet trigonometrische Funktionen in Grad: für Bogenmass <code>sin(deg(x))</code> schreiben.', 'pgfplots uses degrees for trig functions: write <code>sin(deg(x))</code> for radians.')}</div>
       <div class="grid2">
@@ -1508,66 +1558,117 @@ async function plotDialog() {
         <label class="field"><span>${esc(L('x bis', 'x to'))}</span><input class="input" id="pd-to" value="3"></label>
       </div>
     </div>
-    <div id="pd-data" class="hidden">
-      ${dataFiles.length ? `<label class="field"><span>${esc(L('Datendatei', 'Data file'))}</span><select class="input" id="pd-file">${dataFiles.map((f) => `<option>${esc(f.path)}</option>`).join('')}</select></label>
+    <div id="pd-data" class="${mode === 'data' ? '' : 'hidden'}">
+      ${dataFiles.length ? `<label class="field"><span>${esc(L('Datendatei', 'Data file'))}</span><select class="input" id="pd-file">${dataFiles.map((p) => `<option ${preset && p === preset.file ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       <div class="grid2"><label class="field"><span>${esc(L('x-Spalte', 'x column'))}</span><select class="input" id="pd-x"></select></label>
-      <label class="field"><span>${esc(L('y-Spalte', 'y column'))}</span><select class="input" id="pd-y"></select></label></div>` : `<p class="hint">${esc(L('Keine .csv/.dat-Dateien im Projekt. Lade zuerst eine hoch (erste Zeile = Spaltennamen).', 'No .csv/.dat files in the project. Upload one first (first row = column names).'))}</p>`}
+      <div class="field"><span>${esc(L('y-Spalten', 'y columns'))}</span><div id="pd-ys" class="pd-ys" style="display:flex;flex-wrap:wrap;gap:4px 12px"></div></div></div>
+      <div id="pd-prev" style="margin:4px 0 10px"></div>` : `<p class="hint">${esc(L('Keine .csv/.dat-Dateien im Projekt. Lade zuerst eine hoch (erste Zeile = Spaltennamen).', 'No .csv/.dat files in the project. Upload one first (first row = column names).'))}</p>`}
     </div>
     <div class="grid2">
       <label class="field"><span>${esc(L('x-Achsenbeschriftung', 'x-axis label'))}</span><input class="input" id="pd-xl" value="$x$"></label>
       <label class="field"><span>${esc(L('y-Achsenbeschriftung', 'y-axis label'))}</span><input class="input" id="pd-yl" value="$y$"></label>
       <label class="field"><span>${esc(L('Beschriftung', 'Caption'))}</span><input class="input" id="pd-cap" placeholder="${esc(L('Optional — setzt das Diagramm in eine Abbildung', 'Optional — wraps the plot in a figure'))}"></label>
-      <label class="field"><span>${esc(L('Legendeneintrag', 'Legend entry'))}</span><input class="input" id="pd-leg" placeholder="${esc(L('Optional', 'Optional'))}"></label>
+      <label class="field"><span>${esc(L('Darstellung', 'Style'))}</span><select class="input" id="pd-style"><option value="line">${esc(L('Linie', 'Line'))}</option><option value="marks">${esc(L('Punkte', 'Points'))}</option><option value="both">${esc(L('Linie mit Punkten', 'Line with points'))}</option></select></label>
     </div>
-    <label class="check"><input type="checkbox" id="pd-marks"><span>${esc(L('Marker anzeigen', 'Show markers'))}</span></label></div>`);
+    <details class="pd-more"><summary>${esc(L('Mehr: Legende, Achsen, Grösse', 'More: legend, axes, size'))}</summary>
+      <div id="pd-legs" class="grid2" style="margin-top:8px"></div>
+      <div class="grid2">
+        <label class="field"><span>${esc(L('Legende', 'Legend'))}</span><select class="input" id="pd-lpos">${PD_LEGEND.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}<option value="none">${esc(L('keine', 'none'))}</option></select></label>
+        <label class="field"><span>${esc(L('Gitter', 'Grid'))}</span><select class="input" id="pd-grid"><option value="major">${esc(L('Hauptlinien', 'major'))}</option><option value="both">${esc(L('Haupt- und Nebenlinien', 'major and minor'))}</option><option value="none">${esc(L('kein', 'none'))}</option></select></label>
+        <label class="field"><span>x min</span>${num('pd-xmin', L('auto', 'auto'))}</label><label class="field"><span>x max</span>${num('pd-xmax', L('auto', 'auto'))}</label>
+        <label class="field"><span>y min</span>${num('pd-ymin', L('auto', 'auto'))}</label><label class="field"><span>y max</span>${num('pd-ymax', L('auto', 'auto'))}</label>
+        <label class="field"><span>${esc(L('Breite (Anteil der Zeilenbreite)', 'Width (share of the line width)'))}</span>${num('pd-w', '0.85')}</label>
+        <label class="field"><span>${esc(L('Höhe in cm', 'Height in cm'))}</span>${num('pd-h', '6.5')}</label>
+      </div>
+      <label class="check"><input type="checkbox" id="pd-logx"><span>${esc(L('x logarithmisch', 'log x'))}</span></label>
+      <label class="check"><input type="checkbox" id="pd-logy"><span>${esc(L('y logarithmisch', 'log y'))}</span></label>
+    </details></div>`);
+  const $b = (s) => body.querySelector(s);
   const seg = body.querySelectorAll('.seg button');
   seg.forEach((b) => {
     b.onclick = () => {
       mode = b.dataset.m;
       seg.forEach((x) => x.classList.toggle('on', x === b));
-      body.querySelector('#pd-fn').classList.toggle('hidden', mode !== 'function');
-      body.querySelector('#pd-data').classList.toggle('hidden', mode !== 'data');
-      if (mode === 'data') body.querySelector('#pd-marks').checked = true;
+      $b('#pd-fn').classList.toggle('hidden', mode !== 'function');
+      $b('#pd-data').classList.toggle('hidden', mode !== 'data');
+      if (mode === 'data' && $b('#pd-style').value === 'line') $b('#pd-style').value = 'marks';
+      redraw();
     };
   });
-  let sep = 'comma';
-  const loadCols = async () => {
-    const sel = body.querySelector('#pd-file');
-    if (!sel) return;
-    const text = await api('GET', fileUrl(projectId, sel.value));
-    const first = String(text).split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('%')) || '';
-    sep = first.includes(',') ? 'comma' : first.includes(';') ? 'semicolon' : first.includes('\t') ? 'tab' : 'space';
-    const cols = first.split(/[,;\t ]+/).filter(Boolean);
-    const opts = cols.map((c) => `<option>${esc(c)}</option>`).join('');
-    body.querySelector('#pd-x').innerHTML = opts;
-    body.querySelector('#pd-y').innerHTML = opts;
-    if (cols[1]) body.querySelector('#pd-y').value = cols[1];
+  if (preset) {
+    if (preset.xl) $b('#pd-xl').value = preset.xl;
+    if (preset.yl) $b('#pd-yl').value = preset.yl;
+    if (preset.caption) $b('#pd-cap').value = preset.caption;
+    $b('#pd-style').value = preset.style || 'marks';
+  }
+  let data = null;
+  const ysOn = () => [...body.querySelectorAll('#pd-ys input:checked')].map((i) => i.value);
+  const opts = () => ({
+    x: $b('#pd-x') ? $b('#pd-x').value : '', ys: ysOn(), style: $b('#pd-style').value, grid: $b('#pd-grid').value !== 'none',
+    logx: $b('#pd-logx').checked, logy: $b('#pd-logy').checked, legs: ysOn().map((y) => ($b(`[data-leg="${CSS.escape(y)}"]`) || {}).value || ''),
+    xmin: $b('#pd-xmin').value.trim().replace(',', '.'), xmax: $b('#pd-xmax').value.trim().replace(',', '.'),
+    ymin: $b('#pd-ymin').value.trim().replace(',', '.'), ymax: $b('#pd-ymax').value.trim().replace(',', '.'),
+  });
+  const legFields = () => {
+    const keep = Object.fromEntries([...body.querySelectorAll('[data-leg]')].map((i) => [i.dataset.leg, i.value]));
+    const ys = mode === 'data' ? ysOn() : ['f'];
+    $b('#pd-legs').innerHTML = ys.map((y) => `<label class="field"><span>${esc(L('Legendeneintrag', 'Legend entry'))}${ys.length > 1 ? ` ${esc(y)}` : ''}</span><input class="input" data-leg="${esc(y)}" placeholder="${esc(ys.length > 1 ? y : L('Optional', 'Optional'))}"></label>`).join('');
+    for (const i of body.querySelectorAll('[data-leg]')) if (keep[i.dataset.leg] != null) i.value = keep[i.dataset.leg];
   };
-  body.querySelector('#pd-file')?.addEventListener('change', loadCols);
-  loadCols().catch(() => {});
+  const redraw = () => { if ($b('#pd-prev')) $b('#pd-prev').innerHTML = mode === 'data' ? pdPreview(data, opts()) : ''; };
+  const loadCols = async () => {
+    const sel = $b('#pd-file');
+    if (!sel) return;
+    data = pdParse(await api('GET', fileUrl(projectId, sel.value)));
+    const want = preset && sel.value === preset.file ? preset : null;
+    $b('#pd-x').innerHTML = data.cols.map((c) => `<option ${want && c === want.x ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    const ys = want && want.ys && want.ys.length ? want.ys : data.cols.slice(1, 2);
+    $b('#pd-ys').innerHTML = data.cols.map((c) => `<label class="check" style="margin:0"><input type="checkbox" value="${esc(c)}" ${ys.includes(c) ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('');
+    legFields();
+    redraw();
+  };
+  $b('#pd-file')?.addEventListener('change', loadCols);
+  body.addEventListener('change', (e) => { if (e.target.closest('#pd-ys')) legFields(); if (e.target.id !== 'pd-file') redraw(); });
+  body.addEventListener('input', (e) => { if (e.target.matches('input')) redraw(); });
+  legFields();
+  loadCols().catch((e) => { if ($b('#pd-prev')) $b('#pd-prev').innerHTML = `<div class="hint">${esc(L('Datei nicht lesbar: ', 'File not readable: ') + e.message)}</div>`; });
 
   const res = await modal({ title: L('Diagramm einfügen', 'Insert plot'), body, wide: true, buttons: [{ label: L('Abbrechen', 'Cancel'), value: null }, { label: L('Einfügen', 'Insert'), value: 'ok', cls: 'primary' }] });
-  if (!res) return;
+  if (!res) return null;
   const v = (id) => body.querySelector(id)?.value.trim() || '';
-  const marks = body.querySelector('#pd-marks').checked;
-  const style = `thick, blue${marks ? ', mark=*' : ', no markers'}`;
-  let addplot;
+  const o = opts();
+  const style = { line: 'thick, no markers', marks: 'only marks, mark size=1.2pt', both: 'thick, mark size=1.2pt' }[o.style];
+  const plots = [];
   if (mode === 'data') {
-    if (!v('#pd-file')) return toast(L('Keine Datendatei gewählt', 'No data file selected'), 'error');
-    addplot = `\\addplot[${style}] table[x=${v('#pd-x')}, y=${v('#pd-y')}, col sep=${sep}] {${v('#pd-file')}};`;
+    if (!v('#pd-file')) { toast(L('Keine Datendatei gewählt', 'No data file selected'), 'error'); return null; }
+    if (!o.ys.length) { toast(L('Keine y-Spalte gewählt', 'No y column selected'), 'error'); return null; }
+    const tab = [`col sep=${data ? data.sep : 'comma'}`, ...(data && data.comma ? ['/pgf/number format/read comma as period'] : [])].join(', ');
+    o.ys.forEach((y, i) => plots.push([`\\addplot+[${style}] table[x=${o.x}, y=${y}, ${tab}] {${v('#pd-file')}};`, o.legs[i] || (o.ys.length > 1 ? texEsc(y.replace(/_/g, ' ')) : '')]));
   } else {
-    addplot = `\\addplot[${style}, domain=${v('#pd-from') || -3}:${v('#pd-to') || 3}, samples=100] {${v('#pd-expr') || 'x^2'}};`;
+    plots.push([`\\addplot+[${style}, domain=${v('#pd-from') || -3}:${v('#pd-to') || 3}, samples=100] {${v('#pd-expr') || 'x^2'}};`, o.legs[0] || '']);
   }
-  const leg = v('#pd-leg') ? `\n\t\t\\addlegendentry{${v('#pd-leg')}}` : '';
-  const axis = `\\begin{tikzpicture}\n\t\\begin{axis}[xlabel={${v('#pd-xl')}}, ylabel={${v('#pd-yl')}}, grid=major, width=0.8\\linewidth, height=6cm]\n\t\t${addplot}${leg}\n\t\\end{axis}\n\\end{tikzpicture}`;
+  const n = (s) => s.replace(/[^0-9eE+\-.]/g, '');
+  const ax = [`xlabel={${v('#pd-xl')}}`, `ylabel={${v('#pd-yl')}}`,
+    ...(o.grid ? [`grid=${$b('#pd-grid').value === 'both' ? 'both' : 'major'}`] : []),
+    `width=${n(v('#pd-w').replace(',', '.')) || '0.85'}\\linewidth`, `height=${n(v('#pd-h').replace(',', '.')) || '6.5'}cm`,
+    ...(o.xmin ? [`xmin=${n(o.xmin)}`] : []), ...(o.xmax ? [`xmax=${n(o.xmax)}`] : []), ...(o.ymin ? [`ymin=${n(o.ymin)}`] : []), ...(o.ymax ? [`ymax=${n(o.ymax)}`] : []),
+    ...(o.logx ? ['xmode=log'] : []), ...(o.logy ? ['ymode=log'] : []),
+    ...($b('#pd-lpos').value && $b('#pd-lpos').value !== 'none' ? [`legend pos=${$b('#pd-lpos').value}`] : [])];
+  const legOn = $b('#pd-lpos').value !== 'none';
+  const lines = plots.map(([p, leg]) => `\t\t${p}${legOn && leg ? `\n\t\t\\addlegendentry{${leg}}` : ''}`).join('\n');
+  const axis = `\\begin{tikzpicture}\n\t\\begin{axis}[${ax.join(', ')}]\n${lines}\n\t\\end{axis}\n\\end{tikzpicture}`;
   const cap = v('#pd-cap');
+  if (preset) {        // a Lab data series: the Lab panel inserts it (floats, packages and the cursor as for its other pieces)
+    return `\\begin{figure}[H]\n\t\\centering\n${axis.replace(/^/gm, '\t')}\n\t\\caption{${cap || 'Data'}}\n\t\\label{${preset.label}}\n\\end{figure}\n`;
+  }
   const keep = !!cap && (await figurePlan()).keep;
   const raw = cap
     ? `\\begin{figure}[${keep ? 'H' : 'htbp'}]\n\t\\centering\n${axis.replace(/^/gm, '\t')}\n\t\\caption{${cap}}\n\t\\label{fig:${slug(cap)}}\n\\end{figure}\n`
     : axis + '\n';
-  if (!insertSnippet(snipEsc(raw) + '$0')) return;
+  if (!insertSnippet(snipEsc(raw) + '$0')) return null;
   await ensurePackage('pgfplots', '\\pgfplotsset{compat=1.18}');
   if (keep) await ensurePackage('float');
+  return raw;
 }
 
 async function citeDialog() {
@@ -1720,6 +1821,7 @@ const labContext = {
   snipEsc,
   ensurePackage,
   figurePlan,
+  plotDialog,
   ensureTexEditor,
   getModel,
   refreshFiles,

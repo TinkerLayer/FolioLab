@@ -82,8 +82,9 @@ def mask_of(x: np.ndarray, ranges) -> np.ndarray:
     return m
 
 
-def assess(x: np.ndarray, y: np.ndarray, yunit: str = "A") -> dict:
-    """Rauschen und Hinweise. Für Ableitungen nur das Rauschen, ohne Bereiche und Hinweise."""
+def assess(x: np.ndarray, y: np.ndarray, yunit: str = "A", trace: dict | None = None) -> dict:
+    """Rauschen und Hinweise. Für Ableitungen nur das Rauschen, ohne Bereiche und Hinweise.
+    trace: bekommt die Zwischenwerte für den Rechenweg der Werte (median_r, signal_x, signal_y, signal_base)."""
     x = np.asarray(x, float)
     y = np.asarray(y, float)
     ok = np.isfinite(y)
@@ -102,9 +103,12 @@ def assess(x: np.ndarray, y: np.ndarray, yunit: str = "A") -> dict:
         r = y - savgol(y, 7, 3)
         sel = loc <= 2.0 * s0
         if sel.sum() >= 30:
-            s1 = 1.4826 * float(np.median(np.abs(r[sel]))) / np.sqrt(1 - H0)
+            med = float(np.median(np.abs(r[sel])))
+            s1 = 1.4826 * med / np.sqrt(1 - H0)
             if s1 > 0:
                 s0 = s1
+                if trace is not None:
+                    trace["median_r"] = med
     out = {"sigma": s0, "noisy": [], "snr": None, "warnings": []}
     if s0 <= 0 or s0 <= 1e-5 * float(np.ptp(y)) or yunit in ("D1", "D2"):     # no noise at all (synthetic or smoothed): no S/N
         return out
@@ -140,7 +144,11 @@ def assess(x: np.ndarray, y: np.ndarray, yunit: str = "A") -> dict:
     xb, yb = x[quiet], ys[quiet]
     order = np.argsort(xb)
     xb, yb = xb[order], yb[order]
-    sig = float(np.max(yb - rubberband(xb, yb)))
+    rb = rubberband(xb, yb)
+    sig = float(np.max(yb - rb))
+    if trace is not None:
+        top = int(np.argmax(yb - rb))
+        trace.update(signal_x=float(xb[top]), signal_y=float(yb[top]), signal_base=float(rb[top]))
     snr = sig / s0
     out["signal"] = sig
     out["snr"] = round(snr, 1)

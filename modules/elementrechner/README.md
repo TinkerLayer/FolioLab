@@ -107,7 +107,12 @@ You get:
 
 * the pH from the full proton balance, between 0 and 100 °C;
 * species fractions, and the pKa values used, with their sources;
-* a titration curve with equivalence points and suitable indicators;
+* a titration curve with equivalence points and suitable indicators. Under **Further curves and measurements**, add
+  calculated comparison curves (another solution, concentration or titrant) and imported measurements. Each measurement
+  is compared with the calculated curve: pH deviation outside the steep region, and the shift of its turning point;
+* the evaluation of an unknown sample, from a few key values or a measured series. Under **Further runs of the same
+  sample**, import replicate runs. Each is evaluated like the first one. The table gives mean, s, relative s and the
+  95 % confidence interval of the mean (t·s/√n), and all runs are drawn in one graph;
 * a buffer finder;
 * activity corrections (Davies or extended Debye–Hückel), shown next to the ideal result;
 * metal–ligand speciation and the saturation index.

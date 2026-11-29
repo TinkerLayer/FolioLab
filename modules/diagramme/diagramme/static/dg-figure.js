@@ -64,9 +64,9 @@
     ov = el("canvas", { id: "overlay", tabindex: "-1", "aria-label": t("fig.alt") });
     ctx = ov.getContext("2d");
     wrap = el("div", { id: "plotWrap" }, img, ov);
-    startBox = el("div", { id: "start" });
+    startBox = el("div", { id: "start", "data-lab-plain": true });
     statusBox = el("div.figstatus", { role: "status" });
-    readout = el("div", { id: "readout" });       // floats over the stage: a changing text never moves the picture
+    readout = el("div", { id: "readout", "data-lab-plain": true });       // floats over the stage: a changing text never moves the picture
     stage.replaceChildren(wrap, startBox, statusBox, readout);
     img.addEventListener("load", fitImage);
     UI.onResize(stage, () => { fitImage(); });
@@ -78,7 +78,18 @@
     ov.addEventListener("dblclick", (e) => { const p = panelAt(pointer(e).x, pointer(e).y); if (p) F.resetZoom(p.id); });
     buildTools();
     showStart();
+    if (g.Lab && g.Lab.addResultSpots) g.Lab.addResultSpots(resultSpots);
   };
+  /** The numbers of the fit result blocks drawn in the figure, in client coordinates (result disclosure). */
+  function resultSpots() {
+    if (!S.hit || !S.hitOk || !ov || !ov.clientWidth || document.querySelector("dialog[open]")) return [];
+    const r = ov.getBoundingClientRect(), k = imgScale(), out = [];
+    for (const p of S.hit.panels || []) for (const f of p.fits || []) for (const q of f.result || []) {
+      out.push({ l: r.left + q.box[0] * k, t: r.top + q.box[1] * k, r: r.left + q.box[2] * k, b: r.top + q.box[3] * k, text: q.text,
+        key: DG.fitKey(f.id, q.name) + (q.part === "u" ? "-u" : "") });
+    }
+    return out;
+  }
   function fitImage() {
     if (!img.naturalWidth) return;
     const r = stage.getBoundingClientRect(), pad = 10;
@@ -672,24 +683,35 @@
     const x = DG.table(id);
     const editable = x && x.source.type !== "dataset";
     const cols = j.columns || [];
+    /** A cell of a formula column says how it was calculated (with the numbers of its row); any other cell is a reading. */
+    const cellMark = (c, i) => {
+      const src = c.formula || ((x && x.derived) || []).filter((d) => d.key === c.key).map((d) => d.formula)[0], v = (j.values[c.key] || [])[i];
+      if (!src || typeof v !== "number") return { "data-lab-plain": true };
+      const words = new Set(String(src).match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
+      const inputs = cols.filter((q) => q.key !== c.key && (words.has(q.key) || words.has(q.name)) && typeof (j.values[q.key] || [])[i] === "number")
+        .map((q) => `\\mathrm{${DG.texWords(words.has(q.key) ? q.key : q.name)}} = ${DG.tex(j.values[q.key][i])}`);
+      const name = `\\mathrm{${DG.texWords(c.name)}}`, ex = `\\mathrm{${DG.texWords(src)}}`;
+      return { "data-lab-label": c.name + (c.unit ? ` [${c.unit}]` : ""), "data-lab-eq": `${name} = ${ex}`,
+        "data-lab-eqn": `${name} = ${ex}${inputs.length ? `\\;(${inputs.join(",\\;")})` : ""} = ${DG.tex(v)}` };
+    };
     const head = el("tr", el("th.rown", "#"), cols.map((c) => el("th", { title: c.formula || "" }, c.name, c.unit ? el("span.dim", ` [${c.unit}]`) : null)));
     const n = Math.max(0, Math.min(j.rows, j.r1) - j.r0);
     const body = [];
     for (let i = 0; i < n; i++) {
       const row = j.r0 + i;
-      body.push(el("tr" + (excluded.has(row) ? ".excl" : ""), el("td.rown", row + 1), cols.map((c) => {
+      body.push(el("tr" + (excluded.has(row) ? ".excl" : ""), el("td.rown", { "data-lab-plain": true }, row + 1), cols.map((c) => {
         const v = (j.values[c.key] || [])[i];
-        const td = el("td" + (typeof v === "number" ? ".num" : ""), v === null || v === undefined ? "" : typeof v === "number" ? DG.fmt(v, 8) : String(v));
+        const td = el("td" + (typeof v === "number" ? ".num" : ""), cellMark(c, i), v === null || v === undefined ? "" : typeof v === "number" ? DG.fmt(v, 8) : String(v));
         if (editable && !c.derived) { td.title = t("lower.edit"); td.addEventListener("dblclick", () => editCell(td, id, c, row, v)); }
         return td;
       })));
     }
     const bar = el("div.lowerbar",
       DG.sel(tabs.map((q) => [q.id, q.name]), id, (v) => { S.view.tableId = v; S.view.r0 = 0; F.renderLower(); }, { "aria-label": t("lower.table") }),
-      el("span.dim", t("lower.rows", { a: j.rows ? j.r0 + 1 : 0, b: Math.min(j.r1, j.rows), n: j.rows })),
+      el("span.dim", { "data-lab-plain": true }, t("lower.rows", { a: j.rows ? j.r0 + 1 : 0, b: Math.min(j.r1, j.rows), n: j.rows })),
       DG.btn("‹", () => { S.view.r0 = Math.max(0, r0 - VIEW.rows); F.renderLower(); }, "mini", t("lower.prev")),
       DG.btn("›", () => { if (r0 + VIEW.rows < j.rows) { S.view.r0 = r0 + VIEW.rows; F.renderLower(); } }, "mini", t("lower.next")),
-      excluded.size ? el("span.tag.warn", t("lower.excluded", { n: excluded.size })) : null);
+      excluded.size ? el("span.tag.warn", { "data-lab-plain": true }, t("lower.excluded", { n: excluded.size })) : null);
     lowerBody.replaceChildren(bar, el("div.lowerscroll", el("table.grid", el("thead", head), el("tbody", body))));
   };
   /** A cell of an inline table. The values list is copied, so undo keeps the old one. */

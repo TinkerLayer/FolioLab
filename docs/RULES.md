@@ -33,6 +33,15 @@ A feature that breaks one of these rules is not finished.
 9. **Saved work keeps working.** Older projects, reports, workspaces and bundles open and refresh. A number in a report
    changes only for a proven bug, and the changelog says which.
 10. **A shared file is data.** Opening someone's file never runs code, whatever it contains.
+11. **Result disclosure.** Every calculated number the user can see, in every module, tells how it was obtained. This is
+    one of the program's universal constants:
+    - Hovering over or clicking the number opens a small floating window with the equation.
+    - The window shows the general formula by default and can be switched to the formula with the individual values.
+    - Opened by hovering, it disappears when the cursor moves away.
+    - Opened by clicking, it stays, superimposed over everything else. It moves nothing on the page, does not scroll with
+      the page, and stays where it appeared until it is closed.
+    - A number that is not calculated (a measurement, an input, a literature value) says what it is instead of showing a
+      made-up equation. A new number is not finished until it has its disclosure.
 
 ## 2. Completeness: build the whole tool
 
@@ -54,6 +63,7 @@ A feature that breaks one of these rules is not finished.
 ## 3. Before a feature is done
 
 - [ ] What does it calculate, and is every number reachable as a value?
+- [ ] Does every number it shows open its result disclosure, with the general formula and the individual values?
 - [ ] Where else does this apply? Check all modules, the report editor, the import dialogs, the Values panel, the graph
       window and Datenaufbereitung.
 - [ ] Can its result be used as the input of something else?
@@ -76,11 +86,28 @@ Open items against these rules. Close them when working in that area, and remove
 - Not yet values: literature values in Zugversuch comparison tables, phase boundaries, FTIR group verdicts and scores.
 - Also not yet values: Rechner statistics of thinned datasets, non-converged fits and non-numeric console results. The
   Elementrechner gives summaries of titration, simulation and speciation curves, not every point.
-- Uncertainty values have groups but no equations, because the method varies per value. Table lookups and
-  group-contribution estimates have no equation either.
+- Uncertainty values have groups but no equations, because the method varies per value. Table lookups have no equation
+  either. Increment estimates (Elementrechner log P, log S, TPSA) show the general sum, not their terms, because
+  OpenChemLib computes them in the browser.
+- Result disclosure:
+  - Numbers in toasts and in pages opened without the hub have no window.
+  - Some values show only the result in the "Values" view, for example a mean over many points or a group-contribution sum.
+  - The R² of a Zugversuch chart legend comes from the fit drawn in that figure, not from a stored value. Its window
+    names the drawn peaks and the sums, without the single points.
+  - The window that names two or more candidates is covered by tests but has not been seen in a real page, because no
+    module currently shows such a pair.
 - Diagramme excludes fit points by click only (no box or lasso), sets 3D views through angle fields (no drag), and its
   script editor has no syntax highlighting.
-- The Elementrechner's results hold no data tables, so its curves cannot be drawn in Diagramme through "from another
-  module". Its values can be used.
+- The Elementrechner's results hold no data tables apart from imported titration series (runs and measurements), so
+  its calculated curves cannot be drawn in Diagramme through "from another module". Its values can be used.
+- Live customised graphs: a 3D Werkstoffe view does not pass its rotation to a customised figure. The customised Weibull
+  figure (ln σ) zooms by itself without the native σ plot following. Datenaufbereitung shows the native plot while an
+  unsaved draft differs from the customised figure. The Zugversuch `wahr` tab has no figure to customise.
+- Titration of an unknown: mixtures of unknowns are not resolved. The turning point of a series is refined only when
+  there is a single automatically found one.
+- Titration runs: replicate runs have no outlier test (Grubbs and Dixon live in the Datenaufbereitung, not in the SDK).
+  The turning point of a measurement against a calculated curve is the steepest point of its own curve, without the
+  refinement the unknown-sample evaluation applies. Calculated comparison curves are drawn in the figure but, like the
+  main calculated curve, are not written as data tables.
 - Long lists are capped as single values: Mikroskopie and Werkstoffe items at 30, Werkstoffe search hits at 8 and ranking
   places at 20. The full lists stay in their tables and data files.

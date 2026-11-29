@@ -82,5 +82,42 @@ class MarkTest(unittest.TestCase):
         plt.close(fig)
 
 
+class GuardMathtextTest(unittest.TestCase):
+    def test_wrapped_once(self):
+        from matplotlib import mathtext
+        LS.guard_mathtext()
+        first = mathtext.MathTextParser.parse
+        self.assertTrue(getattr(first, "_lab_guarded", False))
+        LS.guard_mathtext()
+        self.assertIs(mathtext.MathTextParser.parse, first)        # a second call does not wrap again
+
+    def test_threads_draw_math_labels(self):
+        """Many figures with math labels at once, as a module server draws them: none may fail."""
+        import io
+        import threading
+
+        from matplotlib.figure import Figure
+        LS.guard_mathtext()
+        errors = []
+
+        def work(k):
+            for i in range(6):
+                try:
+                    fig = Figure(figsize=(3, 2))
+                    ax = fig.subplots()
+                    ax.plot([0, 1], [1, 2], label=f"$c_{{eq}}$ {k}.{i}")
+                    ax.set_xlabel(f"$V$(NaOH) in mL {i}")
+                    ax.legend()
+                    fig.savefig(io.BytesIO(), format="png", dpi=40)
+                except Exception as e:                       # noqa: BLE001
+                    errors.append(repr(e))
+        ts = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

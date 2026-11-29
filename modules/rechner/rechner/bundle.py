@@ -522,7 +522,8 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             if kn.name != kn.sym:                              # eigener Name, z. B. "Geschwindigkeit_Auto" als v
                 own = E.plain_name(kn.name).replace("_", " ")
                 label = own if fold_eq(own, label) else f"{own} ({label})"
-            add_row(kn.sym, label, kn.si, kn.unit, kn.kind, src, key_hint=kn.name, u=var_u.get(vid), info={"group": g_given})
+            add_row(kn.sym, label, kn.si, kn.unit, kn.kind, src, key_hint=kn.name, u=var_u.get(vid),
+                    info={"group": g_given, "kind": "input"})
     for env, n, sh, out, ok in runs:
         card_no = {id(c): k for k, c in enumerate(W.env_cards(env), 1)}    # "K1" im UI, sprachunabhängig
         where = f" ({env_name[str(env.get('id'))]})" if multi else ""
@@ -539,12 +540,13 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
             for v in o["vars"]:
                 if v.get("src") == "manual":
                     add_row(v["sym"], v["de"] if lang == "de" else v["en"], v["si"], v["unit"], v["kind"], L_["given"] + where,
-                            key_hint=f"{pre}k{card_no[id(c)]}-{v['sym']}", info={"group": g_card + where})
+                            key_hint=f"{pre}k{card_no[id(c)]}-{v['sym']}", info={"group": g_card + where, "kind": "input"})
         if env.get("derive", True) is not False and request.get("include_derived"):
             for kn in sh.derived.values():
                 add_row(kn.sym, kn.label, kn.si, kn.unit, kn.kind, L_["der"].format(kn.prov["name"]) + where,
                         key_hint=pre + kn.sym if multi else None,
-                        info={"group": g_der + where, "eq": CT.one_line(L.eq_by_id(kn.prov["eq"]).to_dict(lang).get("tex"))})
+                        info={"group": g_der + where, "eq": CT.one_line(L.eq_by_id(kn.prov["eq"]).to_dict(lang).get("tex")),
+                              "eqn": CT.one_line(kn.prov.get("sub_tex"))})
     if inc["table"] and rows:
         b.add_table("groessen", booktabs([L_["h_sym"], L_["h_name"], L_["h_val"], L_["h_src"]], rows, "llrl"), L_["tab_cap"], steps=["daten", "unsicherheit"])
         any_content = True

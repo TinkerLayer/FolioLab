@@ -41,6 +41,7 @@ class Analysis:
     unc: dict | None = None                             # Messunsicherheit (uncert.evaluate), nur mit Angaben
     unc_ctx: object = None                              # Linearformen für eigene Gleichungen (nicht ausgegeben)
     fits: list = field(default_factory=list)            # Bandenanpassungen (fit.fit_bands) je Eintrag von state["fits"]
+    peak_trace: dict = field(default_factory=dict)      # Lage -> (Index, Fusspunkte) für den Rechenweg (nicht ausgegeben)
 
     @property
     def sp(self) -> Spectrum:
@@ -59,7 +60,7 @@ def run(sp: Spectrum, state: dict | None, lang: str = "de") -> Analysis:
         grp = GR.analyse(s.x, s.y, s.yunit, lang)
         a.assign_context = GR.context_of(grp)
     if pk is not None:
-        a.peaks = PK.find(s.x, s.y, s.yunit, pk.get("params"), pk.get("add"), pk.get("remove"))
+        a.peaks = PK.find(s.x, s.y, s.yunit, pk.get("params"), pk.get("add"), pk.get("remove"), trace=a.peak_trace)
         for p in a.peaks:
             p["assign"] = GR.assign(p["x"], p["strength"], lang, fwhm=p.get("fwhm"), context=a.assign_context)
     if state.get("groups"):

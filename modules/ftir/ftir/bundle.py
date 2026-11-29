@@ -686,7 +686,7 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         b.needs_since(at, ["unsicherheit"])
     if inc.get("values", True):                        # nach den bestehenden Werten: ein vorhandener Schlüssel gewinnt
         VC.add_catalogue(b, a, s, hits, mix, lang, prefix)   # alles Weitere aus Abbildungen und Tabellen, mit Gleichungen
-    VC.describe_rest(b, lang, prefix, VC.run_name(a), a.equations)
+    VC.describe_rest(b, lang, prefix, VC.run_name(a), a.equations, a)
     if inc.get("data", True):
         step = max(1, len(sp.x) // 4000)
         yname = {"A": "A", "T": "T_pct", "R": "R_pct", "KM": "KM"}.get(sp.yunit, "y")
@@ -1193,6 +1193,7 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
             if rep["results"] and (inc.get("tables", True) or inc.get("values", True)):
                 at = b.added_mark()
                 uo = UC.report(b, None, lang, extra=rep["results"], table="unsicherheit-wiederholungen")
+                VC.describe_unc(b, lang, [dict(r["res"], name=r["id"]) for r in rep["results"]])
                 b.needs_since(at, ["unsicherheit"])
                 rep_t = step_tag("unsicherheit") + " " + UC.replicates_text(rep, uo, lambda ks: cite(ks) if ks else "", lang) + "\n"
         if inc.get("text", True):

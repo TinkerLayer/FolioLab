@@ -253,6 +253,8 @@ def add_single(b, r, lang: str) -> None:
               r"W_B = \frac{1}{1000}\int_0^{L_B} F\,\mathrm{d}L")
     if C.has_peaks(r):
         _add_peaks(a, r)
+    from . import disclosure
+    disclosure.describe(b, r, lang)              # the equations with the numbers put in; what is not calculated says so
 
 
 def _add_linear(a: _Adder, r) -> None:
@@ -603,11 +605,20 @@ def group_since(b, start: int, de: str, en: str, lang: str) -> None:
     b.describe_values({v["key"]: {"group": name} for v in b.values[start:] if not v.get("group")})
 
 
-def describe_equations(b, results: list, start: int, lang: str) -> None:
+def describe_uncertainty(b, results, lang: str, prefix: str = "") -> None:
+    """The values <name>-pm, -U and -u of the measurement uncertainty: equation and numbers."""
+    from . import disclosure
+    disclosure.describe_unc(b, list(results), lang, prefix)
+
+
+def describe_equations(b, results: list, start: int, lang: str, variables: dict | None = None) -> None:
     """Own equations of the user: their formula as written, in the group of own equations."""
     from labcalc import formulas as Fm
+
+    from . import disclosure
     b.describe_values({f"eq-{Fm._key(x['sym'])}": {"eq": x.get("tex"), "num": x.get("value"), "unit": x.get("unit") or ""}
                        for x in results if x.get("value") is not None})
+    disclosure.describe_equations(b, results, variables or {}, lang)
     group_since(b, start, "Eigene Gleichungen", "Own equations", lang)
 
 
@@ -666,6 +677,8 @@ def add_series(b, results: list, keys: list, rows: list, lang: str) -> None:
               r"x_{\max} = \max_j x_j", needs=need)
         a.add(f"{kk}-ci", f"{x['label']} 95-Prozent-Bereich", f"{x['label']} 95 percent range", x.get("ci"), nd + 1, unit, grp,
               r"U_{95}", _t(r"U_{95} = t_{@q@,\,n-1}\,\frac{s}{\sqrt{n}}", q=q975), needs=need)
+    from . import disclosure
+    disclosure.describe_series(b, rows, lang)
 
 
 def add_catalogues(b, results: list, keys: list, catalogues: list) -> None:
@@ -675,12 +688,23 @@ def add_catalogues(b, results: list, keys: list, catalogues: list) -> None:
     The methods steps are left out on purpose: a value that names a step makes the hub drop that step whenever the value
     is not chosen, and the comparison's methods text would lose general steps such as the linear section."""
     have = {v["key"] for v in b.values}
+    by_key = {v["key"]: v for v in b.values}
     for name, k, values in zip(distinct_names([r.name for r in results]), keys, catalogues):
+        own = {v["key"]: v for v in values}
+        # the specimen values of add_series under their own short keys: their numbers come from this measurement's list
+        for short, full in (("max", "Rm" if "Rm" in own else "Fmax"), ("n", "nhard"), ("r", "rval")):
+            there, src = by_key.get(f"{k}-{short}"), own.get(full)
+            if there is not None and src is not None and not there.get("eqn"):
+                b.describe_values({there["key"]: {f: src[f] for f in ("eq", "eqn", "kind") if f in src}})
         for v in values:
             key = f"{k}-{v['key']}"
-            if key in have or key.endswith(("-eq", "-eqn")):
+            if key.endswith(("-eq", "-eqn")):
+                continue
+            if key in have:                              # already there: only what explains it is added
+                if key in by_key and not by_key[key].get("eqn"):
+                    b.describe_values({key: {f: v[f] for f in ("eq", "eqn", "kind") if f in v}})
                 continue
             have.add(key)
             b.add_values([(key, f"{name}: {v['label']}", v["latex"], v.get("text", ""))])
             group = f"{name}: {v['group']}" if v.get("group") else name
-            b.describe_values({key: {"group": group, **{f: v[f] for f in ("sym", "eq", "eqn", "num", "unit") if f in v}}})
+            b.describe_values({key: {"group": group, **{f: v[f] for f in ("sym", "eq", "eqn", "kind", "num", "unit") if f in v}}})

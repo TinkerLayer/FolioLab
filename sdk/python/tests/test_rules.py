@@ -45,6 +45,11 @@ class EveryModule(unittest.TestCase):
             self.assertTrue(bundle.get("build") and bundle.get("rebuild"), f"{m['id']}: bundle endpoints")
             self.assertIn("/lab/sdk.js", page_of(folder), f"{m['id']}: the page does not load the shared tools")
 
+    def test_its_numbers_can_show_how_they_were_calculated(self):
+        for m, folder in ready_modules():
+            page = page_of(folder)
+            self.assertTrue("/lab/sdk.js" in page or "/lab/disclose.mjs" in page, f"{m['id']}: no result disclosure on the page")
+
     def test_its_values_and_graphs_can_be_reached_from_the_module(self):
         for m, folder in self.reporting():
             page = page_of(folder)

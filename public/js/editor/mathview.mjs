@@ -8,6 +8,7 @@ const LIMITS = new Set(['max', 'min', 'lim', 'sup', 'inf', 'argmax', 'argmin']);
 const SPACES = { ',': '0.167em', ':': '0.222em', '>': '0.222em', ';': '0.278em', '!': '-0.167em', ' ': '0.333em', quad: '1em', qquad: '2em' };
 const ACCENTS = { bar: '¯', overline: '¯', hat: '^', widehat: '^', tilde: '~', widetilde: '~', dot: '˙', ddot: '¨', vec: '→', overrightarrow: '→' };
 const STRETCH = new Set(['overline', 'widehat', 'widetilde', 'overrightarrow']);
+const FENCES = { pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''] };
 const FONTS = { mathrm: 'normal', textrm: 'normal', operatorname: 'normal', mathsf: 'normal', mathbf: 'bold', textbf: 'bold', boldsymbol: 'bold', mathit: 'italic', textit: 'italic' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -66,6 +67,7 @@ class Parser {
       this.ws();
       const c = this.s[this.i];
       if (c === undefined || c === '}' || (c === '\\' && this.name() === 'right')) return out;
+      if (this.table && (c === '&' || (c === '\\' && (this.name() === '\\' || this.name() === 'end')))) return out;
       out += this.scripted();
     }
   }
@@ -153,12 +155,44 @@ class Parser {
       }
       return { ml: `<mrow>${open ? mo(open) : ''}${body}${close ? mo(close) : ''}</mrow>` };
     }
+    if (n === 'begin') return { ml: this.environment() };
+    if (n === 'hline') return { ml: '' };
     if (FUNCS.has(n)) return { ml: `<mi>${n}</mi><mo>&#x2061;</mo>` };
     if (LIMITS.has(n)) return { ml: `<mo movablelimits="false">${n}</mo>`, limits: true };
     if (n in SYMBOLS) return { ml: mo(SYMBOLS[n]) };
     if (n === 'textsuperscript') return { ml: `<msup><mrow/>${this.textual(this.raw())}</msup>` };
     if (n === 'displaystyle' || n === 'textstyle' || n === 'limits' || n === 'nolimits' || n === 'big' || n === 'Big' || n === 'bigg' || n === 'Bigg' || n === 'bigl' || n === 'bigr' || n === 'Bigl' || n === 'Bigr') return { ml: '' };
     return { ml: mtext(`\\${n}`) };
+  }
+
+  /** \begin{pmatrix} a & b \\ c & d \end{pmatrix} and its relatives. */
+  environment() {
+    const env = this.raw();
+    if (env === 'array') this.raw();                 // the column format
+    const outer = this.table;
+    this.table = true;
+    const rows = [];
+    let cells = [];
+    for (;;) {
+      cells.push(`<mtd>${this.row()}</mtd>`);
+      const c = this.s[this.i];
+      if (c === '&') {
+        this.i++;
+        continue;
+      }
+      rows.push(`<mtr>${cells.join('')}</mtr>`);
+      cells = [];
+      if (c !== '\\' || this.name() !== '\\') break;
+      this.i += 2;
+      this.ws();
+      if (this.s.startsWith('\\end', this.i)) break;  // a last \\ before \end is no empty row
+    }
+    this.table = outer;
+    if (!this.s.startsWith('\\end', this.i)) throw new Error('unbalanced');
+    this.i += 4;
+    this.raw();
+    const [open, close] = FENCES[env] || ['', ''];
+    return `<mrow>${open ? mo(open) : ''}<mtable>${rows.join('')}</mtable>${close ? mo(close) : ''}</mrow>`;
   }
 
   atom() {

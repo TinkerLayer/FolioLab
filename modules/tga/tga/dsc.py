@@ -65,6 +65,7 @@ def peak(T, t, hf, lo, hi, unit="mW", sign="exo_up", m0=None) -> dict:
         j = max(rng, key=lambda q: abs(g[q]) * (1 if np.sign(d[q]) == np.sign(d[i]) else 0))
         Tc = float(x[j] - d[j] / g[j])
         out[side] = Tc if x[0] - 1 <= Tc <= x[-1] + 1 else None
+        out[side + "_tan"] = [float(x[j]), float(d[j]), float(g[j])]      # T_j, d_j, (dd/dT)_j: die Zahlen der Gleichung
     if unit == "mW":
         if m0:
             out["dH"] = abs(area) / float(m0)            # mJ/mg = J/g
@@ -110,7 +111,8 @@ def glass(T, t, hf, lo, hi, unit="mW", m0=None, rate=None) -> dict:
     T_end = (tan_b - b2) / (a2 - g[j]) if g[j] != a2 else None
     out = {"lo": float(x[0]), "hi": float(x[-1]), "Tg_mid": Tg, "T_onset": None if T_on is None else float(T_on),
            "T_endset": None if T_end is None else float(T_end), "step": abs(step),
-           "step_unit": {"mW": "mW", "W/g": "W/g", "uV": "µV"}[unit]}
+           "step_unit": {"mW": "mW", "W/g": "W/g", "uV": "µV"}[unit],
+           "lines": {"a1": a1, "b1": b1, "a2": a2, "b2": b2, "kW": float(g[j]), "cW": float(tan_b)}}   # die Zahlen der Gleichungen
     beta = float(rate) / 60.0 if rate else None                   # K/s
     if beta:
         if unit == "mW" and m0:

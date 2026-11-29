@@ -267,7 +267,7 @@ def refine_cell(system: str, hkl: list, d: list[float], tth: list[float] | None 
     res = q - X @ beta
     dof = len(q) - X.shape[1]
     cov = (res @ res / dof) * np.linalg.inv(X.T @ X) if dof > 0 else np.zeros((X.shape[1],) * 2)
-    out = {"system": s, "n": len(q)}
+    out = {"system": s, "n": len(q), "coef": {}, "s_coef": {}}       # A = 1/a² usw. und ihre Standardfehler
     for i, nm in enumerate(names):
         v = beta[i]
         if v <= 0:
@@ -276,6 +276,8 @@ def refine_cell(system: str, hkl: list, d: list[float], tth: list[float] | None 
         sL = 0.5 * L / v * math.sqrt(max(cov[i, i], 0)) if dof > 0 else None
         out[{"A": "a", "B": "b", "C": "c"}[nm]] = L
         out["s_" + {"A": "a", "B": "b", "C": "c"}[nm]] = sL
+        out["coef"][{"A": "a", "B": "b", "C": "c"}[nm]] = float(v)
+        out["s_coef"][{"A": "a", "B": "b", "C": "c"}[nm]] = math.sqrt(max(cov[i, i], 0)) if dof > 0 else None
     if s == "cubic" and tth is not None and len(tth) >= 3:
         a_i = np.asarray(d, float) * np.sqrt((H ** 2).sum(1))
         out["nr"] = {**nelson_riley_fit(tth, a_i), "hkl": ["".join(str(int(v)) for v in h) for h in H]}
@@ -355,7 +357,8 @@ def match_phase(peaks: list[dict], lines: list[dict], tth_range: tuple, tol: flo
     expl = float(sum(oI[j] for _, j, _ in pairs) / oI.sum()) if oI.sum() > 0 else 0.0
     return {"score": float(score), "coverage": float(cov), "explained": expl, "shift": s,
             "pairs": [{"hkl": L["hkl"], "tth_ref": L["tth"], "I_ref": L["Irel"], "peak": j, "dtth": e}
-                      for L, j, e in pairs], "n_ref": len(ref)}
+                      for L, j, e in pairs], "n_ref": len(ref), "sum_ref": float(sum(L["Irel"] for L in ref)),
+            "sum_obs": float(oI.sum()), "sum_obs_match": float(sum(oI[j] for _, j, _ in pairs))}
 
 
 def search(peaks: list[dict], phases: list[dict], lam: float, tth_range: tuple, tol: float = 0.2,

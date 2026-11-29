@@ -19,6 +19,7 @@ import numpy as np  # noqa: E402
 from matplotlib import patches  # noqa: E402
 from matplotlib.figure import SubFigure  # noqa: E402
 from matplotlib.layout_engine import PlaceHolderLayoutEngine  # noqa: E402
+from matplotlib.text import Text  # noqa: E402
 
 from . import fits as FT  # noqa: E402
 from . import layers as L  # noqa: E402
@@ -401,9 +402,11 @@ def _draw_fit(S: Scene, P: Panel, spec: dict, layer: dict, res) -> None:
     drawn = L.Drawn(arts, [(line[0], label)])
     if spec["show_eq"]:
         tx, ty, ha, va = _free_corner(ax, res.x, res.y)
-        arts.append(rec.call(ax, "text", tx, ty, FT.result_text(res, S.lang), transform=Sym(_name(rec, ax) + ".transAxes", ax.transAxes),
-                             ha=ha, va=va, fontsize=ctx.font_pt * 0.85, color=color, zorder=7,
-                             bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.75, "pad": 1.5}))
+        drawn.result_text = rec.call(ax, "text", tx, ty, FT.result_text(res, S.lang), transform=Sym(_name(rec, ax) + ".transAxes", ax.transAxes),
+                                     ha=ha, va=va, fontsize=ctx.font_pt * 0.85, color=color, zorder=7,
+                                     bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.75, "pad": 1.5})
+        drawn.result_names = [*res.model.params, "r2"]       # the lines of `result_text`, in order
+        arts.append(drawn.result_text)
     if spec["residuals"] and P.res is not None:
         arts.append(rec.call(P.res, "scatter", res.x, res.residuals(), s=(ctx.ms * 0.7) ** 2, color=color, linewidths=0))
         arts.append(rec.call(P.res, "axhline", 0.0, color=MUTED, linewidth=0.7))
@@ -1153,6 +1156,46 @@ def _panel_axes(P: Panel, ax) -> dict:
     return out
 
 
+def _result_spots(d, fig, rend, H: float) -> list:
+    """Where the numbers of a fit's result block stand, in image pixels, so the page can explain them (result disclosure):
+    [{name, part: "value" | "u", text, box}]. A block that cannot be measured gives none."""
+    a = getattr(d, "result_text", None)
+    if a is None or not a.get_visible():
+        return []
+
+    def width(s: str) -> float:
+        t = Text(0, 0, s, fontproperties=a.get_fontproperties())
+        t.set_figure(fig)
+        return float(t.get_window_extent(rend).width)
+
+    def before(s: str) -> float:                    # what stands before a number, with its trailing space
+        return max(width(s + "x") - width("x"), 0.0) if s else 0.0
+
+    out = []
+    try:
+        box = a.get_window_extent(rend)
+        lines = a.get_text().split("\n")
+        step = box.height / max(len(lines), 1)
+        for i, (line, name) in enumerate(zip(lines, d.result_names)):
+            at = line.find("$ = ")
+            if at < 0:
+                continue
+            head, rest = line[:at + 4], line[at + 4:]
+            full = width(line)
+            x0 = box.x0 if a.get_ha() == "left" else box.x1 - full if a.get_ha() == "right" else (box.x0 + box.x1 - full) / 2
+            top, bottom = H - (box.y1 - i * step), H - (box.y1 - (i + 1) * step)
+            value, _, unc = rest.partition(" ± ")
+            for part, seg, lead in (("value", value, head), ("u", unc, head + value + " ± ")):
+                if not seg:
+                    continue
+                left = x0 + before(lead)
+                out.append({"name": name, "part": part, "text": seg.strip("()").split(")")[0],
+                            "box": [round(left, 1), round(top, 1), round(left + width(seg), 1), round(bottom, 1)]})
+    except (ValueError, TypeError, AttributeError, RuntimeError):
+        return []
+    return out
+
+
 def hitmap(S: Scene) -> dict:
     """Where everything is, in pixels of the image from its top left corner, for selecting objects and reading coordinates."""
     fig = S.fig
@@ -1190,7 +1233,8 @@ def hitmap(S: Scene) -> dict:
         for ft in P.spec["fits"]:
             d = P.fit_drawn.get(ft["id"])
             if d is not None:
-                rec["fits"].append({"id": ft["id"], "layer": ft["layer"], **_item_hit(d.artists, rend, H, box, True)})
+                rec["fits"].append({"id": ft["id"], "layer": ft["layer"], **_item_hit(d.artists, rend, H, box, True),
+                                    "result": _result_spots(d, fig, rend, H)})
         for nt in P.spec["notes"]:
             arts = P.note_drawn.get(nt["id"])
             if arts is not None:

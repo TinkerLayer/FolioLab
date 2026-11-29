@@ -516,6 +516,7 @@ def build_run(data, cols, roles, meta, name, texts=None, unit_over=None) -> Run:
         r = heating_rate(run)
         if r:
             run.meta["rate"] = r
+            run.meta["rate_from"] = "data"              # berechnet, nicht aus dem Dateikopf (Ergebnisoffenlegung)
     return run
 
 

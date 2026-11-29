@@ -44,6 +44,7 @@ _UNI = {
     "λ": r"$\lambda$", "ν": r"$\nu$", "π": r"$\pi$", "α": r"$\alpha$", "β": r"$\beta$", "γ": r"$\gamma$",
     "Ω": r"$\Omega$", "θ": r"$\theta$", "τ": r"$\tau$", "ρ": r"$\rho$", "φ": r"$\varphi$",
     "₀": r"$_0$", "₁": r"$_1$", "₂": r"$_2$", "₃": r"$_3$", "²": r"$^2$", "³": r"$^3$", "⁻": r"$^-$", "¹": r"$^1$",
+    "′": r"$'$", "″": r"$''$",
     "≈": r"$\approx$", "±": r"$\pm$", "·": r"$\cdot$", "×": r"$\times$", "−": r"$-$", "→": r"$\rightarrow$",
     "≤": r"$\leq$", "≥": r"$\geq$", "°": r"\textdegree{}", "–": "--", "—": "---", "…": r"\dots{}",
     "„": ",,", "“": "``", "”": "''", "‘": "`", "’": "'", "√": r"$\surd$", "∞": r"$\infty$",
@@ -379,6 +380,17 @@ def booktabs(header: list[str], rows: list[list[str]], align: str | None = None,
     return "\n".join(x for x in lines if x) + "\n"
 
 
+VALUE_KINDS = ("measured", "input", "literature", "count", "script")    # numbers without a formula here (describe_values)
+
+
+def disclosure_gaps(values) -> dict:
+    """What result disclosure (docs/RULES.md, rule 11) cannot explain yet. ``no_values``: an equation without the numbers put
+    in. ``no_equation``: neither an equation nor a kind that says why there is none."""
+    vals = [v for v in values or [] if isinstance(v, dict)]
+    return {"no_values": [v["key"] for v in vals if v.get("eq") and not v.get("eqn")],
+            "no_equation": [v["key"] for v in vals if not v.get("eq") and v.get("kind") not in VALUE_KINDS]}
+
+
 def bib_entry(key: str, entry_type: str = "misc", **fields) -> str:
     body = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields.items() if v not in (None, ""))
     return f"@{entry_type}{{{key},\n{body}\n}}\n"
@@ -632,6 +644,8 @@ class Bundle:
                                              {p["id"]: False for p in parts if p.get("off")}, self.lang, parts_lead)
         import matplotlib
         matplotlib.rcParams["pdf.fonttype"] = 42
+        import labstyle
+        labstyle.guard_mathtext()       # several figures may be drawn at once in a module server's threads
         if callable(fig) and not hasattr(fig, "savefig"):
             if close:
                 self._lazy[id] = fig        # drawn in to_dict, and only when written
@@ -775,6 +789,8 @@ class Bundle:
           eq     the defining equation, one line of LaTeX math without $ ("\\Delta F = F_S - F_T"): also usable in the
                  text as \\labval{slug}{<key>-eq}, so it stays live
           eqn    the same equation with the numbers put in, as \\labval{slug}{<key>-eqn}
+          kind   for a number that is not calculated: "measured", "input", "literature" or "count". Its result
+                 disclosure says so instead of showing an equation
           num, unit  the exact number and its unit; without them they are read from the printed value"""
         by_key = {v["key"]: v for v in self.values}
         for key, d in (info or {}).items():
@@ -784,6 +800,8 @@ class Bundle:
             for field in ("group", "sym", "unit"):
                 if d.get(field):
                     v[field] = str(d[field])
+            if d.get("kind") in VALUE_KINDS:
+                v["kind"] = d["kind"]
             for field in ("eq", "eqn"):
                 if d.get(field):
                     eq = self._one_line_math(key, d[field])
@@ -1006,6 +1024,32 @@ class Bundle:
             it.setdefault("caption_full", it["caption"])
         it["caption"], it["cites"] = cap, keys
 
+    def _show_overlays(self, it: dict, drawn: list, preview: bool = False) -> None:
+        """The caption names the reference curves that are shown and cites them; their data becomes a piece of the
+        result. A curve that is off is not mentioned."""
+        import labcite
+        names = []
+        for d in drawn:
+            name = tex_escape(d["name"])
+            if d.get("cite"):
+                rec = labcite.from_legacy(d["cite"])
+                key = labcite.key_for("ref", rec, d["name"])
+                if not preview:
+                    labcite.to_bib(self, key, rec)
+                    it["cites"] = cite_keys(it.get("cites"), [key])
+                name += f"~\\cite{{{key}}}"
+            names.append(name)
+            if not preview:
+                data_id = f"referenz-{it['id']}-{d['id']}".lower()
+                data_id = re.sub(r"[^a-z0-9-]+", "-", data_id)[:70]
+                head = [f"x_{d['xunit']}" if d["xunit"] else "x", f"y_{d['yunit']}" if d["yunit"] else "y"]
+                rows = [(float(a), float(b)) for a, b in zip(d["x"], d["y"]) if a == a and b == b]
+                if not any(i.get("kind") == "data" and i.get("id") == data_id for i in self.items):
+                    self.add_data_csv(data_id, head, rows, description=d["name"], plot={"x": head[0], "y": head[1]})
+        lead = "Superimposed for comparison" if self.lang == "en" else "Zum Vergleich überlagert"
+        it.setdefault("caption_full", it["caption"])
+        it["caption"] = f"{it['caption'].rstrip()} {lead}: {', '.join(names)}."
+
     def _combined(self, fid: str, spec: dict, combo: dict):
         """Figure ``fid`` and the figure named in ``combo`` as two panels of one figure, each drawn with its choices."""
         import labcompose
@@ -1125,7 +1169,8 @@ class Bundle:
                 it["describe"] = labstyle.describe(fig)
                 it["describe"]["compose"] = self._catalogue(fid)
             gids = labstyle.tag(fig) if pv and pv.get("svg") else None
-            used = labstyle.apply(fig, spec or {})
+            used = labstyle.apply(fig, spec or {}, self.lang)
+            overlays = used.pop("overlays_drawn", [])
             if combo:
                 labstyle.fit_legends(fig)
             labstyle.legends_below(fig)     # the plot keeps its place, the image grows by the legend
@@ -1151,8 +1196,12 @@ class Bundle:
                 self._show_second(it, combo)
                 if getattr(fig, "_lab_raster", False) or any(getattr(s, "_lab_raster", False) for s in fig.subfigs):
                     used.setdefault("notes", []).append("A panel was drawn before composing and is included as a 300 dpi image.")
+            if overlays:
+                self._show_overlays(it, overlays, bool(pv))
             # one region for PDF and PNG: the tight box, cut by the crop
             bb = labstyle.frame(fig, used.get("crop"))
+            if pv and pv.get("live"):       # the module's plot stays a working surface on this image
+                it["live"] = labstyle.live_info(fig, bb)
             if not (pv and gids is not None):
                 png = io.BytesIO()
                 sharp = pv.get("dpi") if pv else None           # the module's own view asks for a sharper image

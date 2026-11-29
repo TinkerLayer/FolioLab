@@ -96,7 +96,7 @@ function describe(stage, b) {
     else if (it.kind === 'table') pieces.push({ key: `item:${it.id}`, kind: 'table', id: it.id, title: it.caption || it.id, notes: it.notes || '', cites: cite, snippet: (b._texts || {})[it.file] || '', ...decl });
     else if (it.kind === 'data') pieces.push({ key: `item:${it.id}`, kind: 'data', id: it.id, title: it.description || it.id, columns: it.columns || [], labels: it.labels || {}, rows: it.rows || null });
     else if (it.kind === 'text') pieces.push({ key: `item:${it.id}`, kind: 'text', id: it.id, title: it.title || it.id, methods: methods.includes(it), snippet: ((b._texts || {})[it.file] || '').slice(0, 1500), ...decl });
-    else if (it.kind === 'values') for (const v of it.values || []) pieces.push({ key: `value:${v.key}`, kind: 'value', id: v.key, title: v.label || v.key, text: v.text || '', latex: v.latex || '', ...(v.group ? { group: v.group } : {}), ...(v.eq ? { eq: v.eq } : {}), ...(v.eqn ? { eqn: v.eqn } : {}), ...(v.needs ? { needs: { steps: v.needs } } : {}) });
+    else if (it.kind === 'values') for (const v of it.values || []) pieces.push({ key: `value:${v.key}`, kind: 'value', id: v.key, title: v.label || v.key, text: v.text || '', latex: v.latex || '', ...(v.group ? { group: v.group } : {}), ...(v.eq ? { eq: v.eq } : {}), ...(v.eqn ? { eqn: v.eqn } : {}), ...(v.kind ? { kind: v.kind } : {}), ...(v.needs ? { needs: { steps: v.needs } } : {}) });
   }
   return {
     stage, module: b.module, module_name: b.module_name, title: b.title, lang: b.lang, summary: b.summary || '',

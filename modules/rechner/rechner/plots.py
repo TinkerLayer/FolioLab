@@ -290,9 +290,10 @@ def fit(xs, ys, model: str) -> dict:
     else:
         raise E.CalcError("Unbekanntes Modell")
     ss = float(np.sum((y - y.mean()) ** 2))
-    r2 = 1 - float(np.sum((y - yh) ** 2)) / ss if ss > 0 else 1.0
+    sse = float(np.sum((y - yh) ** 2))
+    r2 = 1 - sse / ss if ss > 0 else 1.0
     return {"model": model, "name": FIT_MODELS[model][0], "params": {k: float(v) for k, v in params.items()},
-            "r2": r2, "expr": ex, "tex": tex, "n": len(pts)}
+            "r2": r2, "expr": ex, "tex": tex, "n": len(pts), "sse": sse, "sst": ss}
 
 
 def _g(v):

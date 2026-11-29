@@ -166,7 +166,7 @@ def analyze(img: np.ndarray, calib: Calib, settings: dict | None, region: dict |
     unit = calib.unit if calib.calibrated else "px"
     mper = metres_per(unit)
     res: dict = {"settings": s, "unit": unit, "width_px": W, "height_px": H, "region": region_note,
-                 "boundary_fraction": float(B.mean() * 100.0)}
+                 "boundary_fraction": float(B.mean() * 100.0), "boundary_px": int(B.sum())}
     if s["method"] in ("both", "intercept"):
         lines = test_lines(B, calib, s["pattern"], s["n_lines"], s["circles"])
         P = int(sum(x["P"] for x in lines))
@@ -207,8 +207,9 @@ def series(results: list[dict]) -> dict | None:
         a = np.asarray(g, float)
         n = len(a)
         sd = float(a.std(ddof=1))
-        half = float(t_ppf(0.975, n - 1) * sd / math.sqrt(n))
+        t = float(t_ppf(0.975, n - 1))
+        half = float(t * sd / math.sqrt(n))
         mean = float(a.mean())
         out[key] = {"n": n, "G_mean": mean, "G_sd": sd, "G_ci95": half,
-                    "rel_acc_pct": (half / mean * 100.0) if mean else None}
+                    "rel_acc_pct": (half / mean * 100.0) if mean else None, "t": t, "values": [float(x) for x in g]}
     return out or None

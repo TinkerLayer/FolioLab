@@ -395,13 +395,15 @@ def auto_range(values: np.ndarray, bitdepth: int, method: str, dark: bool) -> di
     t = level_to_value(k, lo, bw)
     v = values[np.isfinite(values)]
     vmin, vmax = (float(v.min()), float(v.max())) if v.size else (0.0, 255.0)
+    img_min, img_max = vmin, vmax                      # für die eingesetzte Gleichung (Ergebnis-Offenlegung)
     if bitdepth == 8:
         vmin, vmax = min(vmin, 0.0), max(vmax, 255.0)
     if dark:
         rng = (t, vmax)
     else:
         rng = (vmin, t - (1.0 if bitdepth == 8 else bw * 1e-6))
-    out = {"lo": float(rng[0]), "hi": float(rng[1]), "level": k, "value": float(t), "method": method}
+    out = {"lo": float(rng[0]), "hi": float(rng[1]), "level": k, "value": float(t), "method": method,
+           "hist_lo": float(lo), "hist_bw": float(bw), "img_min": img_min, "img_max": img_max, "bitdepth": int(bitdepth)}
     if range_trimmed(values, bitdepth):
         out["range_trimmed"] = True        # Histogrammbereich wegen Ausreissern (heisse Pixel) eingeengt
     return out

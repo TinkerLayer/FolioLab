@@ -8,7 +8,81 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
-## [Unreleased]
+## [0.8.0] – 2026-11-28
+
+### Result disclosure
+
+- **Every calculated number explains itself.** Hovering over a number opens a small floating window with its equation.
+  It starts on the general formula and can be switched to the individual values.
+- **Hover or pin:** a hover window goes when the cursor leaves. A click pins it above everything else. It moves nothing,
+  does not scroll with the page and stays until it is closed.
+- **Numbers that are not calculated** say what they are: a measurement, an input, a literature value or a count.
+- **Inside graphs too:** labels on customised figures and on the modules' own plots open the same window.
+- **Library:** calculated fields of the entry form, contradictions and mass fractions show their equation as well.
+- **Werkstoffe, structure at T:** Ac1, Ac3 and Ms after Andrews, the equivalent tempering temperature after
+  Hollomon–Jaffe and the tempering stage are now values with their equations. Before, they were only text.
+- **Zugversuch charts:** the R² in a chart legend and the marked points (Rm, maximum, break, their times and strains)
+  open the window. The R² names the peaks drawn in that chart.
+- **Datenaufbereitung:** a new column from a formula is written with its own name in the window (σ = F / A0), not y.
+- **Text stays text:** worked solutions, source lists, notes on conditions, names of materials, standard numbers, citation
+  years and Miller indices never open a window.
+
+### Live customised graphs and reference curves
+
+- **Customised graphs stay live in the module.** Zoom, pan, readout and selection work on the customised figure. The
+  switch above a plot is now Default | Customised.
+- **Superimpose other data:** "+ Reference" adds a curve from a file, a project dataset or another module. Each curve has
+  its own colour and line style, an on/off toggle, and is converted to the units of the axis.
+- **In the report:** the caption names and cites the references that are on, and their data is included. A reference
+  that is off is not mentioned.
+
+### Titration of an unknown sample (Elementrechner)
+
+- **From minimal inputs:** known solution and concentration, sample volume, turning point, pH₀ and pH_f give the full
+  curve, the equivalents and a ranked list of matching substances.
+- **From a measured series:** import a dataset, name the known solution, and the turning points, equivalents and matches
+  are found from the measurement.
+- **Candidates stay suggestions:** each has a rating and can be drawn over the curve, and substances with nearly equal
+  pKa are named as indistinguishable. The report gets the text, figure, candidate table, measured data and citations.
+
+### Several titration runs in one graph (Elementrechner)
+
+- **Replicate runs of an unknown sample:** import further runs of the same sample. Each is evaluated like the first one,
+  with the turning points of its own curve. A table gives the turning points, equivalents, concentration and pKa of each
+  run, with mean, s, relative s and the 95 % confidence interval of the mean (t·s/√n). A run whose turning points do not
+  match those of the first run is named and left out of the concentration statistics.
+- **Comparison curves:** for a known solution, up to six further calculated curves (another solution, concentration or
+  titrant) are drawn in the same graph, with their equivalence points.
+- **Measured vs calculated:** imported measurements are drawn over the calculated curve. For each one: the mean, RMS and
+  largest pH deviation, and the shift of its turning point from the calculated equivalence point. The steep regions
+  (±4 % around each calculated equivalence point and around the measurement's own turning point) are left out of the pH
+  comparison. A second figure shows the deviation against the volume.
+- **In the report:** each run and curve is a part of the figure that can be switched off. The tables, the methods text
+  and every new number come with their equation, and the data of each run can be used in Daten → Diagramm.
+
+### Report editor: Daten → Diagramm
+
+- **Customisation options:** the chart dialog opened from Daten → Diagramm now offers the same choices as the toolbar's
+  pgfplots dialog: series, line or marks, legend, grid, axis limits, size and log axes, with a live preview.
+- **The chart no longer goes empty after a refresh:** a new revision of a result keeps every file that a `.tex` file of
+  the report still names, for example the CSV of such a chart. The import manager lists these kept files.
+- **Several figures at once:** module servers draw one mathtext label at a time. This guards against a parser error that
+  was seen once when two figures were drawn together. It is a precaution: the error could not be reproduced.
+
+| Component | Version |
+|---|---|
+| Zugversuch | 1.9.0 |
+| Mikroskopie | 1.8.0 |
+| Rechner | 1.13.0 |
+| FTIR | 1.10.0 |
+| TGA | 0.19.0 |
+| Elementrechner | 0.17.0 |
+| Datenaufbereitung | 0.7.0 |
+| Werkstoffe | 0.9.0 |
+| Bibliothek | 0.2.2 |
+| Diagramme | 0.1.0 |
+
+## [0.7.0] – 2026-11-23
 
 ### New module: Diagramme (graphs)
 
@@ -109,6 +183,7 @@ as rows in the legend. Quick presets, a choice of x axis and other module option
 | Elementrechner | 0.15.0 |
 | Datenaufbereitung | 0.6.0 |
 | Werkstoffe | 0.8.0 |
+| Diagramme | 0.1.0 (new) |
 
 ## [0.6.0] – 2026-11-22
 

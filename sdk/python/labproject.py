@@ -692,6 +692,9 @@ class ModuleEnvs:
     def route(self, action: str, req: dict, reload) -> dict:
         """Gemeinsame Endpunkte /api/env/<action>. `reload()` lädt die gespeicherten Dateien in den Server und gibt die
         Beschreibungen der Einträge zurück (modulspezifisch)."""
+        if action.startswith("overlay_"):              # Referenzkurven über den Grafiken, für jedes Modul gleich
+            import laboverlay
+            return laboverlay.route(self, action, req)
         if action == "bundle":                         # Bündel aus einer gespeicherten Umgebung
             return self.bundle_of(str(req.get("env") or ""), req.get("lang"))
         if action == "datasets":                      # I-02: Import-Fenster – Liste aller Datensätze des Projekts

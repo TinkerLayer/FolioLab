@@ -55,11 +55,15 @@ node tools/test_hub_i18n.js
 node tools/test_lab_bib.js
 node tools/test_lab_core.js
 node tools/test_lab_web.js
+node tools/test_lab_kept.js
 ```
 
 - `tools/e2e_datasets.py`: an Excel file goes through the data preparation, is shared as a dataset, used by Rechner,
   Elementrechner, TGA and FTIR, and ends in a report bundle. Every step is checked.
 - `tools/test_lab_revisions.js`: report revisions and provenance (`server/lab.js`).
+- `tools/test_lab_kept.js` (3 checks): a new revision keeps the files of the old one that a `.tex` file of the report
+  still names (a chart from *Daten → Diagramm* reading `lab/<slug>/<file>.csv`, a figure named without its extension);
+  a file the new result brings itself replaces the old one; a file nothing names goes with the old revision.
 - `tools/test_report_import.js` (9 checks): the piece extractor; importing figures, equations, sections, values,
   whole results, shared values, a shared data table and index values with their files, references and macros; live,
   pinned and copied links (stale after a source change, Update); a clashing cite key; the portable ZIP and its
@@ -134,20 +138,22 @@ Elementrechner and FTIR suites with it.
 
 | Suite | Tests | Skipped in the public repository | Methods page |
 |---|---|---|---|
-| SDK (`sdk/python/tests`) | 1135 | 2: the ionisation-energy unit test needs the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
-| Datenaufbereitung (data preparation) | 163 | 5: four page checks need the local Node in `tools/node`; writing `.xls` needs a writer that is not installed; reading `.xls` is tested via xlrd. Without pyarrow the Parquet tests are skipped too | [datenaufbereitung](methods/datenaufbereitung.md) |
-| Elementrechner | 322 | 39: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
-| FTIR | 121 | 3: need the optional Open Specy spectra | [ftir](methods/ftir.md) |
-| Mikroskopie (microscopy) | 113 | 0 | [mikroskopie](methods/mikroskopie.md) |
-| Rechner (calculator) | 279 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
-| TGA | 140 | 1 or 2: one checks the hint shown when `pyngb` is missing (skipped when it is installed), one reads a table with the real `pyngb` (skipped when it is missing) | [tga](methods/tga.md) |
-| Werkstoffe (materials) | 281 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
-| Zugversuch (tensile test) | 201 | 0 | [zugversuch](methods/zugversuch.md) |
+| SDK (`sdk/python/tests`) | 1228 | 2: the ionisation-energy unit test needs the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
+| Datenaufbereitung (data preparation) | 185 | 5: four page checks need the local Node in `tools/node`; writing `.xls` needs a writer that is not installed; reading `.xls` is tested via xlrd. Without pyarrow the Parquet tests are skipped too | [datenaufbereitung](methods/datenaufbereitung.md) |
+| Diagramme (graphs) | 271 | 0 | [diagramme](../modules/diagramme/README.md) |
+| Elementrechner | 412 | 43: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
+| FTIR | 153 | 3: need the optional Open Specy spectra | [ftir](methods/ftir.md) |
+| Mikroskopie (microscopy) | 133 | 0 | [mikroskopie](methods/mikroskopie.md) |
+| Rechner (calculator) | 341 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
+| TGA | 168 | 1 or 2: one checks the hint shown when `pyngb` is missing (skipped when it is installed), one reads a table with the real `pyngb` (skipped when it is missing) | [tga](methods/tga.md) |
+| Werkstoffe (materials) | 336 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
+| Zugversuch (tensile test) | 230 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 2777 | 53 | |
-| Hub scripts (`tools/test_*.js`), 19 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
+| **Total** | 3479 | 57 | |
+| Hub scripts (`tools/test_*.js`), 21 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
-Run of 22.11.2026: 2777 Python tests, 53 skipped, no failures; the 24 end-to-end checks and all 19 hub scripts pass.
+Run of 28.11.2026 (suite version 0.8.0): 3479 Python tests, 57 skipped, no failures; the 24 end-to-end checks and all 21
+hub scripts pass.
 
 The counts come from one run of every suite on one machine (Windows 11, Python 3.12, public repository layout); the
 run date and the suite version are stated with them. With the optional data installed

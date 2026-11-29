@@ -60,6 +60,158 @@ def _result_tex(v, lang):
     return r"\left(\begin{array}{%s}" % ("c" * a.shape[1]) + r" \\ ".join(rows) + r"\end{array}\right)"
 
 
+# ----------------------------------------------------------------------------- result disclosure (docs/RULES.md, rule 11)
+SUB_ROWS = 30                                   # rows of a list that get their own line with the numbers put in
+_SUB_LIST = 6                                   # a list is written out up to this many values
+_SUB_MAT = 4                                    # a matrix up to this many rows and columns; a larger one keeps its name
+_BINDS = {"integral": 1, "diff": 1, "dnum_": 1, "deriv": 1, "sum": 1, "prod": 1, "nsolve": 2, "fprime_": 0}
+_ARRAY = re.compile(r"\\begin\{array\}\{[a-z]*\}(.*?)\\end\{array\}")
+
+
+def flat_tex(tex) -> str:
+    """Matrices on one line, (1, 2; 3, 4): the equation window of the page draws no array environment."""
+    return _ARRAY.sub(lambda m: m.group(1).replace(" & ", r",\ ").replace(r" \\ ", r";\ "), str(tex or ""))
+
+
+def _bound_names(node) -> set:
+    """Names that stand for no value here: the variable of an integral, derivative or sum, the function of f'(x)."""
+    out = set()
+    for c in ast.walk(node):
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id in _BINDS:
+            k = _BINDS[c.func.id]
+            if len(c.args) > k and isinstance(c.args[k], ast.Name):
+                out.add(c.args[k].id)
+    return out
+
+
+def _scalar_part(v, unit, lang):
+    tex = R.qty_tex(v, unit, lang, 6)
+    return tex, "", R.P_NEG if v < 0 else (R.P_MUL if unit or r"\cdot" in tex else R.P_ATOM)
+
+
+def _value_part(name, ctx, lang):
+    """(tex, html, precedence) of the value a name has in this calculation, or None when it keeps its name."""
+    from .solver import NO_SUBST
+    if name in NO_SUBST or name in ("i", "j"):
+        return None
+    if name not in ctx.names:
+        if name not in U.CONSTANTS:
+            return None
+        c = U.CONSTANTS[name]
+        return _scalar_part(float(c[0]), c[1] if c[1] != "1" else "", lang)
+    v = ctx.names[name]
+    if isinstance(v, str):
+        return None
+    a = np.asarray(v)
+    if a.dtype == object or a.size == 0:
+        return None
+    unit = _dims_unit(ast.Name(id=name, ctx=ast.Load()), ctx, check=False)
+    unit = "" if unit in (None, UNKNOWN_UNIT) else unit_plain(unit)
+    if a.ndim == 0:
+        z = complex(a)
+        if abs(z.imag) > 1e-14 * max(1, abs(z.real)):
+            return r"\left(" + _result_tex(z, lang) + r"\right)", "", R.P_ATOM
+        return _scalar_part(z.real, unit, lang)
+    if np.iscomplexobj(a):
+        return None
+    if a.ndim == 1:
+        nums = [R.num_tex(float(x), lang, 6) for x in (a.tolist() if a.size <= _SUB_LIST else [a[0], a[1], a[-1]])]
+        if a.size > _SUB_LIST:
+            nums.insert(2, r"\ldots")
+        tex = r"\left(" + r";\ ".join(nums) + r"\right)"
+    elif a.ndim == 2 and max(a.shape) <= _SUB_MAT:
+        tex = _result_tex(a, lang)
+    else:
+        return None
+    return (tex + r"\," + R.unit_tex(unit), "", R.P_MUL) if unit else (tex, "", R.P_ATOM)
+
+
+def values_tex(node, ctx, lang="de", names=None) -> str:
+    """The expression with the values of its names put in, the numbers this calculation used; '' when there are none.
+    ``names``: this context's values to use for some names (one row of a list)."""
+    try:
+        if names:
+            ctx = copy.copy(ctx)
+            ctx.names = {**ctx.names, **names}
+        funcs = {id(c.func) for c in ast.walk(node) if isinstance(c, ast.Call)}
+        skip = _bound_names(node) | set(R.literals())
+        subs = {}
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and id(n) not in funcs and n.id not in skip and n.id not in subs:
+                part = _value_part(n.id, ctx, lang)
+                if part:
+                    subs[n.id] = part
+        return flat_tex(R.to_tex(node, subs, lang)) if subs else ""
+    except Exception:  # noqa: BLE001 - the disclosure must never prevent the calculation
+        return ""
+
+
+def _row_values(node, ctx, val, unit, name, lang) -> list:
+    """One line per row of a list result, with the row's numbers put in. Only when the row really follows from them:
+    the expression is evaluated with those numbers and has to give the row's value (not so for cumsum, sort, …)."""
+    try:
+        a = np.asarray(val)
+        if a.ndim != 1 or a.size < 2 or a.dtype == object or np.iscomplexobj(a):
+            return []
+        funcs = {id(c.func) for c in ast.walk(node) if isinstance(c, ast.Call)}
+        used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and id(n) not in funcs and n.id in ctx.names}
+        lists = {}
+        for n in used:
+            v = ctx.names[n]
+            if isinstance(v, str):
+                return []
+            b = np.asarray(v)
+            if b.ndim == 0:
+                continue
+            if b.ndim != 1 or b.size != a.size or b.dtype == object or np.iscomplexobj(b):
+                return []
+            lists[n] = b
+        if not lists or used & _bound_names(node):
+            return []
+        u = "" if unit in (None, "", UNKNOWN_UNIT) else unit_plain(unit)
+        head = (lambda i: "{%s}_{%d} = " % (R.sym_tex(name), i)) if name else (lambda i: "")
+        rows = []
+        for i in range(min(a.size, SUB_ROWS)):
+            here = {k: float(b[i]) for k, b in lists.items()}
+            sub = copy.copy(ctx)
+            sub.names = {**ctx.names, **here}
+            got = E.evaluate(node, sub)
+            if np.ndim(got) != 0 or isinstance(got, str):
+                return []
+            want = float(a[i])
+            if not (math.isfinite(want) and math.isclose(float(np.real(got)), want, rel_tol=1e-9, abs_tol=1e-300)):
+                return []
+            tex = values_tex(node, ctx, lang, here)
+            if not tex:
+                return []
+            rows.append(f"{head(i + 1)}{tex} = {R.qty_tex(want, u, lang, 6)}")
+        return rows
+    except Exception:  # noqa: BLE001 - the disclosure must never prevent the calculation
+        return []
+
+
+def _put_values(out, node, ctx, val, lang):
+    """``sub_tex``: the line with the numbers it was calculated from, ending in its result (``tex`` stays the general
+    form). ``sub_rows``: the same for each row of a list."""
+    vt = values_tex(node, ctx, lang)
+    if not vt or not out.get("result_tex"):
+        return
+    name = out.get("name") if out.get("kind") == "assign" else None
+    out["sub_tex"] = (f"{R.sym_tex(name)} = " if name else "") + f"{vt} = {flat_tex(out['result_tex'])}"
+    if val is not None:
+        rows = _row_values(node, ctx, val, out.get("unit"), name, lang)
+        if rows:
+            out["sub_rows"] = rows
+
+
+def _equation_values(a, b, ctx, lang) -> str:
+    """An equation with the known values put in, the unknowns stay; '' when nothing is known."""
+    ta, tb = values_tex(a, ctx, lang), values_tex(b, ctx, lang)
+    if not ta and not tb:
+        return ""
+    return f"{ta or _input_render(a, lang)[0]} = {tb or _input_render(b, lang)[0]}"
+
+
 def expand_derivs(node, ctx, out, lang="de"):
     """f'(x), f''(x) und diff(…, x[, n]) durch ihre symbolische Ableitung ersetzen (labcalc.deriv); ohne Regel bleibt
     eine numerische Ableitung stehen, die Zeile bekommt dann einen Hinweis. Integrale ohne Grenzen werden zuerst durch
@@ -229,6 +381,9 @@ def _matrix_unknown(L, Rn, ctx, lang, out, digits):
             elif not U.deq(d, U.D0):
                 out["unit"], out["dims"] = _si_text(d), list(d)
                 out["result_tex"] += r"\," + R.unit_tex(unit_plain(out["unit"]))
+        sub = _equation_values(L, Rn, ctx, lang)
+        if sub:
+            out["sub_tex"] = rf"{sub} \;\Rightarrow\; {R.sym_tex(x)} = {flat_tex(out['result_tex'])}"
         _note(out, ctx)
         return out
     return None
@@ -417,6 +572,7 @@ def _evaluate_line(req: dict) -> dict:
                 out["tdiff"] = temp_weight(node, ctx) == 0     # Temperaturdifferenz (T2 − T1): später ohne Nullpunkt
         _add_parts(out, node, ctx, val, lang)
         _parts_known(out)
+        _put_values(out, node, ctx, val, lang)
         _note(out, ctx)
         return out
     if st[0] == "convert":
@@ -443,6 +599,7 @@ def _evaluate_line(req: dict) -> dict:
         shown = ("Δ" + target) if diff and off else target
         out.update(kind="expr", result=dd, store=E.to_json(conv), unit=shown, html=html + " → " + R.unit_html(shown),
                    tex=tex, result_tex=_result_tex(conv, lang) + r"\," + (r"\Delta " if diff and off else "") + R.unit_tex(target))
+        _put_values(out, node, ctx, None, lang)
         _note(out, ctx)
         return out
     shown = A.fill_vars(E.parse(st[1], callables), ctx)
@@ -465,6 +622,8 @@ def _evaluate_line(req: dict) -> dict:
         out["result_tex"] += r"\," + R.unit_tex(unit_plain(unit))
     _add_parts(out, node, ctx, val, lang)
     _parts_known(out)
+    if not isinstance(val, str):
+        _put_values(out, node, ctx, val, lang)
     _note(out, ctx)
     return out
 
@@ -832,6 +991,9 @@ def solve_line(L, Rn, extras, unit, ctx, req, lang, out, callables):
                store=(E.to_json(vals[0]) if n == 1 else E.to_json(np.array(vals))) if n else None)
     if show:
         out["unit"] = show
+    sub = _equation_values(L0, R0, ctx, lang)
+    if sub:
+        out["sub_eq"] = sub                                  # the equation with the known values put in, x stays
     return out
 
 
@@ -911,6 +1073,10 @@ def solve_system_line(pairs, ctx, req, lang, out):
     out.update(kind="system", unknowns=unk, status=st, solutions=items, sets=sets, picked=picked, result=result,
                result_tex=rtex, notes=notes, store=store,
                system={k: res.get(k) for k in ("type", "A", "b", "rref", "rank", "free") if res.get(k) is not None})
+    subs = [_equation_values(a, b, ctx, lang) for a, b in pairs]
+    if any(subs):                                            # the equations with the known values put in
+        out["sub_eq"] = r"\left\{" + r";\quad ".join(
+            s or f"{tl} = {tr_}" for s, ((tl, _hl), (tr_, _hr)) in zip(subs, rend)) + r"\right."
     return out
 
 

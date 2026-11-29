@@ -25,7 +25,7 @@ const KIND_LABEL = {
 };
 
 export { plain };
-const texEsc = (s) =>
+export const texEsc = (s) =>
   String(s ?? '').replace(/[\\&%$#_{}~^]/g, (c) => ({ '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' })[c] || '\\' + c);
 
 // ---------------------------------------------------------------- main-file wiring
@@ -173,11 +173,20 @@ function tableTex(b, it) {
   const notes = it.notes ? `\t\\par\\smallskip{\\footnotesize ${it.notes}}\n` : '';
   return `\\begin{table}[htbp]\n\t\\centering\n\t\\caption{${it.caption}}\n\t\\label{${it.label}}\n\t\\input{lab/${b.slug}/${it.file.replace(/\.tex$/i, '')}}\n${notes}\\end{table}\n`;
 }
-function plotTex(b, it, x, ys, xl, yl) {
-  const style = it.plot && it.plot.style === 'marks' ? 'only marks, mark size=1.2pt' : 'no markers, thick';
-  const plots = ys.map((y) => `\t\t\t\\addplot+[${style}] table[x=${x}, y=${y}, col sep=comma] {lab/${b.slug}/${it.file}};`).join('\n');
-  const legend = ys.length > 1 ? `\n\t\t\t\\legend{${ys.map((y) => texEsc(y.replace(/_/g, ' '))).join(', ')}}` : '';
-  return `\\begin{figure}[H]\n\t\\centering\n\t\\begin{tikzpicture}\n\t\t\\begin{axis}[width=0.85\\linewidth, height=6.5cm, grid=major, xlabel={${xl}}, ylabel={${yl}}]\n${plots}${legend}\n\t\t\\end{axis}\n\t\\end{tikzpicture}\n\t\\caption{${it.description || 'Measurement data'}}\n\t\\label{fig:${b.slug}-${it.id}-plot}\n\\end{figure}\n`;
+/** Files the new revision no longer brings but the text still uses (server: keepUsedFiles): named, with where. */
+function keptNote(b) {
+  const k = Array.isArray(b.kept_files) ? b.kept_files : [];
+  if (!k.length) return '';
+  const line = (x) => `<li><code>${esc(x.file)}</code> ${esc(L('in', 'in'))} ${esc((x.used_in || []).join(', '))}</li>`;
+  return `<details class="lab-kept" style="margin-top:6px"><summary><span class="pill warn">${esc(L('Behaltene Dateien', 'Kept files'))} · ${k.length}</span></summary>
+    <div class="hint">${esc(L('Diese Dateien sind nicht mehr im neuen Ergebnis, werden im Text aber noch verwendet. Die bisherige Fassung wurde behalten, damit das Dokument weiter kompiliert; entferne die Verwendung oder füge das Stück neu ein.', 'These files are no longer in the new result but the text still uses them. The previous version was kept so the document still compiles; remove the use or insert the piece again.'))}</div><ul>${k.map(line).join('')}</ul></details>`;
+}
+
+/** What the editor's plot dialog starts from for a data series of a result (the dialog is the editor's one). */
+function plotPreset(b, it, x, y) {
+  const lab = (c) => (it.labels && it.labels[c]) || colLabel(c);
+  return { file: `lab/${b.slug}/${it.file}`, x, ys: [y], xl: lab(x), yl: lab(y), caption: it.description || '',
+    style: it.plot && it.plot.style === 'marks' ? 'marks' : 'line', label: `fig:${b.slug}-${it.id}-plot` };
 }
 const COL_LABEL = {
   t_s: 'Time $t$ [s]',
@@ -678,7 +687,7 @@ export async function openLab(preselect) {
           <div class="hint">${L('Gespeichert in', 'Stored in')} <code>lab/${esc(b.slug)}/</code> · ${variant ? `${variant.mode === 'live' ? L('Live-Variante (folgt dem Original bei „Aktualisieren“)', 'live variant (follows the original on Refresh)') : L('Momentaufnahme (eingefroren)', 'snapshot (frozen)')} ${L('von', 'of')} <a href="#" data-goto="${esc(variant.of)}">${esc(origB ? origB.title : variant.of)}</a>` : imported ? `${L('importiert aus', 'imported from')} ${esc(b.link ? b.link.title || '' : '')}` : `${L('aus', 'from')} <a href="/m/${esc(b.module)}/" target="_blank">${esc(b.module_name || b.module)}</a>${b.provenance && b.provenance.module_version ? ` ${esc(b.provenance.module_version)}` : ''}`}</div>
           <div class="lab-status">${statusChips(b)}${b.link ? ` <span class="lab-link"></span>${b.link.type !== 'zip' ? ` <select class="input xs" data-act="link-mode" title="${esc(L('Live: wird markiert, wenn sich die Quelle ändert · Fixiert: eine Aktualisierung wird angeboten · Kopie: keine Verbindung', 'Live: marked when the source changes · Pinned: an update is offered · Copy: no link'))}">${Object.entries(LINK_MODE).map(([k, v]) => `<option value="${k}" ${b.link.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}` : ''}
             <a href="#" data-act="revs">${L('Revisionen', 'revisions')} ▾</a> · <a href="#" data-act="hist" title="${esc(L('Messdateien, Modulversion und, bei gemeinsamen Eingaben, die Kette bis zur Rohdatei', 'Measurement files, module version and, for shared inputs, the chain back to the raw file'))}">${L('Verlauf', 'history')} ▾</a></div>
-          <div class="lab-revs" hidden></div><div class="lab-hist" hidden></div></div>
+          <div class="lab-revs" hidden></div><div class="lab-hist" hidden></div>${keptNote(b)}</div>
         <div class="lab-actions">
           <button class="btn sm primary" data-act="section" title="${esc(L('sections/' + b.slug + '.tex mit allen Texten, Abbildungen und Tabellen schreiben und \\input dafür einfügen', 'Write sections/' + b.slug + '.tex with all text, figures and tables, and insert \\input for it'))}">${icon('file-plus')}${L('Ergebnisabschnitt einfügen', 'Insert results section')}</button>
           ${imported ? '' : `<button class="btn sm" data-act="refresh" ${b.source ? '' : 'disabled'} title="${esc(L('Aus den gespeicherten Messdateien mit der aktuellen Modulversion neu berechnen', 'Recompute from the stored measurement files with the current module version'))}">${icon('refresh')}${L('Aktualisieren', 'Refresh')}</button>
@@ -764,8 +773,8 @@ export async function openLab(preselect) {
           const x = row.querySelector('[data-x]').value;
           const y = row.querySelector('[data-y]').value;
           const it = item('data', el.dataset.plot);
-          const lab = (c) => (it.labels && it.labels[c]) || colLabel(c);
-          done(await insert(plotTex(b, it, x, [y], lab(x), lab(y)), { plot: true }));
+          const raw = await ctx.plotDialog(plotPreset(b, it, x, y));
+          if (raw) done(await insert(raw, { plot: true }));
         })
     );
     detailEl.querySelector('[data-act=revs]').onclick = (e) => {

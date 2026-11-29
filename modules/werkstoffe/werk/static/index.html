@@ -280,7 +280,7 @@ table.kpv .num { text-align: right; white-space: nowrap; font-variant-numeric: t
   <span id="crumbs"></span>
   <div class="chips" id="chips" data-lov-detail></div>
   <span class="hsp lov-only"></span>
-  <div id="finder" data-lov-detail role="search"><input id="findQ" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="findPop"><div id="findPop" role="listbox" hidden></div></div>
+  <div id="finder" data-lov-detail role="search"><input id="findQ" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="findPop"><div id="findPop" role="listbox" data-lab-plain hidden></div></div>
   <button id="kpBtn" type="button" data-lov-detail><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg><span id="kpBtnT">Kompendium</span></button>
   <button id="ibBtn" type="button" hidden data-lov-detail aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 7 4 4H6l4-4z"/><path d="M12 14v7"/></svg><span class="t">Infotafel</span><span class="n"></span></button>
   <span id="langSw"></span>
@@ -302,7 +302,7 @@ table.kpv .num { text-align: right; white-space: nowrap; font-variant-numeric: t
       <svg id="plotFade" aria-hidden="true"></svg>
       <div id="html" hidden></div>
       <div id="empty" hidden><div class="box" id="emptyBox"></div></div>
-      <div id="tip" hidden></div>
+      <div id="tip" data-lab-plain hidden></div>
       <div id="selCard" hidden></div>
       <div class="tag" id="stageTag"></div>
     </div>
@@ -314,13 +314,13 @@ table.kpv .num { text-align: right; white-space: nowrap; font-variant-numeric: t
 </main>
 
 <footer>
-  <span id="stPos">–</span>
+  <span id="stPos" data-lab-plain>–</span>
   <span id="stInfo"></span>
   <span id="envName" hidden title="Projekt · Umgebung (Datei ▸ Umgebungen …)"></span>
   <span id="busy" hidden>rechnet …</span>
 </footer>
 
-<div id="kpWin" role="dialog" aria-labelledby="kpTitle" hidden>
+<div id="kpWin" role="dialog" aria-labelledby="kpTitle" data-lab-plain hidden>
   <div class="head"><b id="kpTitle">Kompendium</b><input id="kpQ" type="text" autocomplete="off" spellcheck="false"><select id="kpFilter"></select><button id="kpClose" type="button">✕</button></div>
   <div class="kpbody"><nav id="kpList"></nav><article id="kpEntry"></article></div>
 </div>
@@ -427,7 +427,7 @@ function sel(k, label, opts, o = {}) {
 }
 const chk = (k, label, title = "") => `<label class="chk"${title ? ` title="${esc(title)}"` : ""}><input type="checkbox" data-k="${k}"${getp(I(), k) ? " checked" : ""}> ${esc(label)}</label>`;
 const area = (k, label, ph = "") => `<label>${esc(label)}</label><textarea data-k="${k}" data-text placeholder="${esc(ph)}">${esc(getp(I(), k) || "")}</textarea>`;
-const fold = (id, title, inner, cnt = "") => `<details class="lab-fold" data-fold="${id}"><summary>${esc(title)} <span class="cnt">${esc(cnt)}</span></summary>${inner}</details>`;
+const fold = (id, title, inner, cnt = "") => `<details class="lab-fold" data-fold="${id}"><summary>${esc(title)} <span class="cnt" data-lab-kind="count" data-lab-label="${esc(title)}">${esc(cnt)}</span></summary>${inner}</details>`;
 const segH = (k, opts) => `<div class="seg" data-segk="${k}">${opts.map(([a, b]) => `<button type="button" data-v="${esc(a)}"${String(getp(I(), k)) === String(a) ? ' class="sel"' : ""}>${esc(b)}</button>`).join("")}</div>`;
 // Tabelle mit Eingaben; Zeilen als Objekte in S.inp[k]; Einfügen aus Excel (Tab/Semikolon) in eine Zelle verteilt
 function grid(k, cols, o = {}) {
@@ -448,17 +448,38 @@ function refsHtml(refs) {
   const vk = S.vkeys || [], a = refs.filter(r => vk.includes(r.key)), b = refs.filter(r => !vk.includes(r.key));
   const li = (r) => `<li>${esc(r.text)}${r.unchecked ? " †" : ""}</li>`;
   const list = a.length && b.length
-    ? `<div class="small"><b>${esc(L("Diese Ansicht", "This view"))}</b></div><ol class="refs">${a.map(li).join("")}</ol><div class="small"><b>${esc(L("Weitere Quellen des Werkzeugs", "Other sources of the tool"))}</b></div><ol class="refs" start="${a.length + 1}">${b.map(li).join("")}</ol>`
-    : `<ol class="refs">${refs.map(li).join("")}</ol>`;
+    ? `<div class="small"><b>${esc(L("Diese Ansicht", "This view"))}</b></div><ol class="refs" data-lab-plain>${a.map(li).join("")}</ol><div class="small"><b>${esc(L("Weitere Quellen des Werkzeugs", "Other sources of the tool"))}</b></div><ol class="refs" data-lab-plain start="${a.length + 1}">${b.map(li).join("")}</ol>`
+    : `<ol class="refs" data-lab-plain>${refs.map(li).join("")}</ol>`;
   return fold("refs", L("Quellen", "Sources"), list +
     (un ? `<div class="small">† ${esc(L("nicht gegen das Original geprüft (aus dem Gedächtnis nach der genannten Quelle)", "not checked against the original (from memory after the cited source)"))}</div>` : ""), `(${refs.length})`);
 }
 function tbl(head, rows, o = {}) {
   return `<div class="tw"${o.h ? ` style="max-height:${o.h}px"` : ""}><table class="res"><thead><tr>${head.map((h, i) => `<th${i === 0 || (o.left || []).includes(i) ? ' class="l"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r, ri) =>
-    `<tr${o.click ? ` class="click${o.hl && o.hl(ri) ? " hl" : ""}" data-row="${ri}"` : ""}>${r.map((c, i) => `<td${i === 0 || (o.left || []).includes(i) ? ' class="l"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    `<tr${o.click ? ` class="click${o.hl && o.hl(ri) ? " hl" : ""}" data-row="${ri}"` : ""}>${r.map((c, i) => `<td${i === 0 || (o.left || []).includes(i) ? ' class="l"' : ""}${(o.names || []).includes(i) ? " data-lab-plain" : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
-const kv = (pairs) => `<div class="kv">${pairs.filter(Boolean).map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join("")}</div>`;
+const kv = (pairs) => `<div class="kv">${pairs.filter(Boolean).map(([a, b]) => `<span data-lab-plain>${a}</span><b>${b}</b>`).join("")}</div>`;
 const note = (t, cls = "") => `<div class="note ${cls}">${t}</div>`;
+const caveat = (t, cls = "") => `<div class="note ${cls}" data-lab-plain>${t}</div>`;   // server notes: conditions and limits, not results
+// Ergebnisfenster (disclose.mjs): eine Zahl an ihren Katalogwert binden oder sagen, was sie ist; die Anzeige bleibt dieselbe
+const dKey = (key, html) => `<data data-lab-key="${esc(key)}">${html}</data>`;
+const dEq = (eq, eqn, label, html) => `<data data-lab-eq="${esc(eq)}" data-lab-eqn="${esc(eqn)}" data-lab-label="${esc(label)}">${html}</data>`;
+const dKind = (kind, html) => `<data data-lab-kind="${kind}">${html}</data>`;
+const dPlain = (html) => `<data data-lab-plain>${html}</data>`;
+const texNum = (t) => String(t).replace(/,/g, "{,}").replace(/·10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (m, e) => ` \\cdot 10^{${[...e].map(c => c === "⁻" ? "-" : "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c)).join("")}}`);
+// Beschriftung im Diagramm: Zahlen darin als tspan an ihren Wert binden, der Text bleibt derselbe
+function labelText(t, text, keys) {
+  t.textContent = "";
+  let at = 0;
+  for (const [part, key] of keys || []) {
+    const k = text.indexOf(part, at);
+    if (k < 0) continue;
+    if (k > at) t.appendChild(document.createTextNode(text.slice(at, k)));
+    const sp = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+    sp.setAttribute("data-lab-key", key); sp.textContent = part; t.appendChild(sp);
+    at = k + part.length;
+  }
+  if (at < text.length) t.appendChild(document.createTextNode(text.slice(at)));
+}
 
 // ---------------------------------------------------------------- Plotter (SVG)
 const PL = { spec: null, view: null, key: "", hits: [], drag: null, tx: null };
@@ -528,6 +549,7 @@ function drawPlot() {
   svg.innerHTML = ""; PL.hits = []; PL.labs = [];
   const sp = PL.spec;
   $("#stageTag").textContent = sp && sp.tag ? sp.tag : "";
+  $("#stageTag").toggleAttribute("data-lab-plain", !(sp && sp.tagResult));   // sonst Hinweis und Einstellungen, keine Ergebnisse
   if (!sp) return;
   if (sp.custom) { sp.custom(svg, st.clientWidth, st.clientHeight); return; }
   const W = st.clientWidth, H = st.clientHeight;
@@ -541,7 +563,7 @@ function drawPlot() {
     ix: (px) => { const t = v.x0 + (px - M.l) / pw * (v.x1 - v.x0); return sp.xlog ? 10 ** t : t; },
     iy: (py) => { const t = v.y0 + (M.t + ph - py) / ph * (v.y1 - v.y0); return sp.ylog ? 10 ** t : t; } };
   const ink = css("--ink"), muted = css("--muted"), gridc = css("--grid"), line = css("--line");
-  const ax = el("g", { class: "ax" }, svg);
+  const ax = el("g", { class: "ax", "data-lab-plain": "" }, svg);
   // Gitter und Teilung
   const xt = sp.xlog ? logTicks(v.x0, v.x1) : niceTicks(v.x0, v.x1, Math.max(3, Math.floor(pw / 90))).map(t => ({ v: t, major: true }));
   const yt = sp.yticks ? sp.yticks.map(([val, lab]) => ({ v: sp.ylog ? Math.log10(val) : val, major: true, lab })) :
@@ -562,7 +584,7 @@ function drawPlot() {
     const tt = el("text", { x: M.l + pw + 6, y: Y + 4 }, ax); tt.textContent = lab;
   }
   el("rect", { x: M.l, y: M.t, width: pw, height: ph, fill: "none", stroke: line }, ax);
-  const xl = el("text", { x: M.l + pw / 2, y: H - 8, "text-anchor": "middle" }, ax); xl.textContent = sp.xlab || "";
+  const xl = el("text", { x: M.l + pw / 2, y: H - 8, "text-anchor": "middle" }, ax); labelText(xl, sp.xlab || "", sp.xkeys);
   const yl = el("text", { x: 14, y: M.t + ph / 2, "text-anchor": "middle", transform: `rotate(-90 14 ${M.t + ph / 2})` }, ax); yl.textContent = sp.ylab || "";
   if (sp.y2lab) { const y2 = el("text", { x: W - 12, y: M.t + ph / 2, "text-anchor": "middle", transform: `rotate(90 ${W - 12} ${M.t + ph / 2})` }, ax); y2.textContent = sp.y2lab; }
   if (sp.title) { const t = el("text", { x: M.l, y: 16, "font-weight": 600 }, ax); t.textContent = sp.title; }
@@ -575,7 +597,7 @@ function drawPlot() {
   const okx = (x) => x != null && isFinite(x) && (!sp.xlog || x > 0), oky = (y) => y != null && isFinite(y) && (!sp.ylog || y > 0);
   sp.layers.forEach((l, li) => {
     const c = l.c || PAL[li % PAL.length];
-    if (l.name && !l.nolegend) legend.push({ name: l.name, c, t: l.t, hollow: l.hollow, dash: l.dash, shape: l.shape });
+    if (l.name && !l.nolegend) legend.push({ name: l.name, keys: l.keys, c, t: l.t, hollow: l.hollow, dash: l.dash, shape: l.shape, plain: l.plain });
     if (l.t === "line") {
       let d = "", pen = false;
       for (let i = 0; i < l.x.length; i++) {
@@ -609,7 +631,7 @@ function drawPlot() {
         else m = el("circle", { cx: X, cy: Y, r, ...a }, g);
         if (l.pick) m.setAttribute("class", "pk");
         if (l.tips) PL.hits.push({ X, Y, tip: l.tips[i], li, i });
-        if (l.labels && l.labels[i]) { const t = el("text", { x: X + r + 3, y: Y - r - 1, "font-size": 10.5, fill: c }, g); t.textContent = l.labels[i]; }
+        if (l.labels && l.labels[i]) { const t = el("text", { x: X + r + 3, y: Y - r - 1, "font-size": 10.5, fill: c, "data-lab-plain": "" }, g); t.textContent = l.labels[i]; }
       }
     } else if (l.t === "sticks") {
       const b = l.base || 0;
@@ -618,7 +640,7 @@ function drawPlot() {
         const X = tx(l.x[i]);
         el("line", { x1: X, x2: X, y1: ty(b), y2: ty(l.h[i]), stroke: c, "stroke-width": l.w || 1.5, opacity: l.op }, g);
         if (l.tips) PL.hits.push({ X, Y: ty(l.h[i]), tip: l.tips[i], li, i });
-        if (l.labels && l.labels[i]) { const t = el("text", { x: X + 2, y: ty(l.h[i]) - 3, "font-size": 10, fill: c }, g); t.textContent = l.labels[i]; }
+        if (l.labels && l.labels[i]) { const t = el("text", { x: X + 2, y: ty(l.h[i]) - 3, "font-size": 10, fill: c, "data-lab-plain": "" }, g); t.textContent = l.labels[i]; }
       }
     } else if (l.t === "poly") {
       const pts = l.pts.filter(p => okx(p[0]) && oky(p[1]));
@@ -626,7 +648,7 @@ function drawPlot() {
       if (l.label) {
         const cx = pts.reduce((a, p) => a + tx(p[0]), 0) / pts.length, cy = pts.reduce((a, p) => a + ty(p[1]), 0) / pts.length;
         const at = l.at ? [tx(l.at[0]), ty(l.at[1])] : [cx, cy];
-        const t = el("text", { x: at[0], y: at[1] + 4, "text-anchor": "middle", "font-size": 12, "font-weight": 600 }, g); t.textContent = l.label;
+        const t = el("text", { x: at[0], y: at[1] + 4, "text-anchor": "middle", "font-size": 12, "font-weight": 600, "data-lab-plain": "" }, g); t.textContent = l.label;
       }
     } else if (l.t === "ell") {
       // Ashby-Blasen: je Werkstoff eine blasse Ellipse über die Spanne (mindestens 6 px)
@@ -661,7 +683,7 @@ function drawPlot() {
       // Namen ohne Überlappung (l.noclash): ein Name, der einen schon gesetzten überdeckt, entfällt (Hinweis bleibt)
       const bw = String(l.label || "").length * 5.6 + 4, box = [top_[0] - bw / 2, top_[1] - 15, top_[0] + bw / 2, top_[1] - 2];
       const clash = l.noclash && (PL.labs || []).some(b => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3]);
-      if (l.label && !clash) { const t = el("text", { x: top_[0], y: top_[1] - 4, "text-anchor": "middle", fill: c, "font-size": 10.5, "font-style": "italic" }, g); t.textContent = l.label; if (l.noclash) (PL.labs = PL.labs || []).push(box); }
+      if (l.label && !clash) { const t = el("text", { x: top_[0], y: top_[1] - 4, "text-anchor": "middle", fill: c, "font-size": 10.5, "font-style": "italic", "data-lab-plain": "" }, g); t.textContent = l.label; if (l.noclash) (PL.labs = PL.labs || []).push(box); }
       if (l.tip || l.pick) PL.hits.push({ X: top_[0], Y: top_[1] - 8, tip: l.tip, li, i: 0 });      // Hinweis und Klick am Namen
     } else if (l.t === "seg") {
       if (okx(l.x1) && okx(l.x2) && oky(l.y1) && oky(l.y2)) el("line", { x1: tx(l.x1), x2: tx(l.x2), y1: ty(l.y1), y2: ty(l.y2), stroke: c, "stroke-width": l.w || 1.5, "stroke-dasharray": l.dash }, g);
@@ -671,10 +693,10 @@ function drawPlot() {
       const p = H_ ? ty(l.v) : tx(l.v);
       const a = H_ ? { x1: l.from != null ? tx(l.from) : M.l, x2: l.to != null ? tx(l.to) : M.l + pw, y1: p, y2: p } : { y1: M.t, y2: M.t + ph, x1: p, x2: p };
       el("line", { ...a, stroke: c, "stroke-width": l.w || 1, "stroke-dasharray": l.dash ?? "5 4" }, g);
-      if (l.label) { const t = el("text", H_ ? { x: (a.x2) - 4, y: p - 4, "text-anchor": "end", fill: c, "font-size": 10.5 } : { x: p + 4, y: M.t + 12, fill: c, "font-size": 10.5 }, g); t.textContent = l.label; }
+      if (l.label) { const t = el("text", H_ ? { x: (a.x2) - 4, y: p - 4, "text-anchor": "end", fill: c, "font-size": 10.5 } : { x: p + 4, y: M.t + 12, fill: c, "font-size": 10.5 }, g); labelText(t, l.label, l.keys); }
     } else if (l.t === "text") {
       if (!okx(l.x) || !oky(l.y)) return;
-      const t = el("text", { x: tx(l.x) + (l.dx || 0), y: ty(l.y) + (l.dy || 0), "text-anchor": l.anchor || "start", fill: l.c || ink, "font-size": l.size || 11, "font-weight": l.bold ? 600 : null }, g); t.textContent = l.s;
+      const t = el("text", { x: tx(l.x) + (l.dx || 0), y: ty(l.y) + (l.dy || 0), "text-anchor": l.anchor || "start", fill: l.c || ink, "font-size": l.size || 11, "font-weight": l.bold ? 600 : null, "data-lab-kind": l.dk }, g); t.textContent = l.s;
     } else if (l.t === "handle") {
       if (!okx(l.x) || !oky(l.y)) return;
       const h = el("circle", { cx: tx(l.x), cy: ty(l.y), r: 7, fill: css("--panel"), stroke: c, "stroke-width": 2, class: "drag" }, top);
@@ -694,7 +716,8 @@ function drawPlot() {
         else if (it.shape === "dia") el("path", { d: `M${x0 + 9} ${y}l5 5l-5 5l-5 -5z`, fill: it.hollow ? "none" : it.c, stroke: it.c, "stroke-width": 1.5 }, lg);
         else el("circle", { cx: x0 + 9, cy: y + 5, r: 3.5, fill: it.hollow ? "none" : it.c, stroke: it.c }, lg);
       } else el("line", { x1: x0, x2: x0 + 18, y1: y + 5, y2: y + 5, stroke: it.c, "stroke-width": it.t === "band" ? 6 : 2, opacity: it.t === "band" ? 0.3 : 1, "stroke-dasharray": it.dash }, lg);
-      const t = el("text", { x: x0 + 24, y: y + 9 }, lg); t.textContent = it.name;
+      const t = el("text", { x: x0 + 24, y: y + 9 }, lg); labelText(t, it.name, it.keys);
+      if (it.plain) t.setAttribute("data-lab-plain", "");                      // a name with a fixed number, not a result
       y += 16;
     }
   }
@@ -839,7 +862,7 @@ function drawCell(svg, W, H) {
   [["a", [1, 0, 0]], ["b", [0, 1, 0]], ["c", [0, 0, 1]]].forEach(([n, f]) => { const q = P(f); const t = el("text", { x: o[0] + (q[0] - o[0]) * 1.08, y: o[1] + (q[1] - o[1]) * 1.08, fill: muted, "font-size": 12, "font-style": "italic" }, g); t.textContent = n; });
   const els = [...new Set((r.atoms || []).map(a => a.el))];
   els.forEach((e, i) => { el("circle", { cx: 20, cy: 20 + i * 18, r: 6, fill: elCol(e) }, g); const t = el("text", { x: 32, y: 24 + i * 18, fill: ink }, g); t.textContent = e; });
-  const t = el("text", { x: 14, y: H - 12, fill: muted }, g);
+  const t = el("text", { x: 14, y: H - 12, "data-lab-plain": "", fill: muted }, g);
   t.textContent = L("Ziehen dreht, Mausrad zoomt", "Drag to rotate, wheel to zoom") + (hkl && hkl.some(v => v) ? ` · (${hkl.join(" ")})` : "");
 }
 // ---------------------------------------------------------------- Gitter: Atome, Elementarzelle, Schnitt
@@ -886,10 +909,10 @@ function latLegend(g, r, counts, extra) {
   r.kinds.forEach((k, n) => {
     if (!counts[n]) return;
     el("circle", { cx: 18, cy: y, r: 6, fill: `url(#lg${n})`, stroke: css("--panel") }, g);
-    const t = el("text", { x: 30, y: y + 4, fill: ink, "font-size": 12 }, g); t.textContent = `${k.name} · ${counts[n]}`;
+    const t = el("text", { x: 30, y: y + 4, fill: ink, "font-size": 12, "data-lab-kind": "count" }, g); t.textContent = `${k.name} · ${counts[n]}`;
     y += 18;
   });
-  for (const [label, draw] of extra) { draw(18, y); const t = el("text", { x: 30, y: y + 4, fill: ink, "font-size": 12 }, g); t.textContent = label; y += 18; }
+  for (const [label, draw] of extra) { draw(18, y); const t = el("text", { x: 30, y: y + 4, fill: ink, "font-size": 12, "data-lab-plain": "" }, g); t.textContent = label; y += 18; }
   return y;
 }
 function drawLattice(svg, W, H) {
@@ -950,7 +973,7 @@ function drawLattice(svg, W, H) {
   if (r.cell) extra.push([L("Elementarzelle", "Unit cell"), (x, y) => el("line", { x1: x - 7, y1: y, x2: x + 7, y2: y, stroke: acc, "stroke-width": 2 }, g)]);
   if (r.disl && !cellOnly) extra.push([L(`Stufenversetzung, b = ${r.disl.burgers}`, `Edge dislocation, b = ${r.disl.burgers}`), (x, y) => el("line", { x1: x - 7, y1: y, x2: x + 7, y2: y, stroke: css("--err") || "#d33", "stroke-width": 2.5, "stroke-dasharray": "4 2" }, g)]);
   latLegend(g, r, counts, extra);
-  const t = el("text", { x: 14, y: H - 12, fill: muted, "font-size": 12 }, g);
+  const t = el("text", { x: 14, y: H - 12, "data-lab-plain": "", fill: muted, "font-size": 12 }, g);
   t.textContent = L("Ziehen dreht, Mausrad zoomt, Doppelklick setzt zurück", "Drag to rotate, wheel to zoom, double-click resets") + ` · ${L("Atome", "atoms")} ×${fmt(shrink, 2)} ${L("verkleinert", "scaled")}`;
 }
 function drawSlice(svg, W, H) {
@@ -983,7 +1006,7 @@ function drawSlice(svg, W, H) {
   for (const p of vac) { const [x, y] = X(pr(p)); el("circle", { cx: x, cy: y, r: hostR * sc * 0.92, fill: "none", stroke: ink, "stroke-width": 1.3, "stroke-dasharray": "3 2" }, g); }
   const extra = vac.length ? [[L(`Leerstelle · ${vac.length}`, `Vacancy · ${vac.length}`), (x, y) => el("circle", { cx: x, cy: y, r: 6, fill: "none", stroke: ink, "stroke-dasharray": "2 2" }, g)]] : [];
   latLegend(g, r, counts, extra);
-  const t = el("text", { x: 14, y: H - 12, fill: muted, "font-size": 12 }, g);
+  const t = el("text", { x: 14, y: H - 12, "data-lab-plain": "", fill: muted, "font-size": 12 }, g);
   t.textContent = L(`Atomlage (${i.slice}) durch die Mitte, Dicke ±${fmt(w, 2)} Å, Atome in wahrer Grösse (Metallradius)`, `Atomic layer (${i.slice}) through the centre, thickness ±${fmt(w, 2)} Å, atoms at true size (metallic radius)`) + (r.gb ? L(" · Korngrenze: Ebene des unteren Korns", " · grain boundary: plane of the lower grain") : "");
 }
 // ---------------------------------------------------------------- Struktur: Szenen (3D, ziehen dreht) und Gefügeskizzen (2D)
@@ -1052,7 +1075,7 @@ function drawScene(svg, W, H, sc) {
     if (A.length < 2500) c.appendChild(el("title")).textContent = k.name;
   }
   if (sc.cell) for (const [a, b] of sc.cell.edges) { const p = P(sc.cell.corners[a]), q = P(sc.cell.corners[b]); el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: acc, "stroke-width": 2, opacity: 0.9 }, g); }
-  for (const lb of sc.labels || []) { const q = P(lb.p); const t = el("text", { x: q[0], y: q[1], fill: ink, "font-size": 12, "text-anchor": "middle", stroke: panel, "stroke-width": 3, "paint-order": "stroke" }, g); t.textContent = lb.text; }
+  for (const lb of sc.labels || []) { const q = P(lb.p); const t = el("text", { x: q[0], y: q[1], fill: ink, "font-size": 12, "text-anchor": "middle", stroke: panel, "stroke-width": 3, "paint-order": "stroke", "data-lab-plain": "" }, g); t.textContent = lb.text; }
   // Legende: gleiche Namen zusammenfassen
   const counts = kinds.map(() => 0), first = {};
   A.forEach(a => { const nm = kinds[a[3]].name; const k0 = first[nm] ?? (first[nm] = a[3]); counts[k0]++; });
@@ -1063,7 +1086,7 @@ function drawScene(svg, W, H, sc) {
   if (kinds.some(k => k.role === "occ")) extra.push([L("teilweise besetzt", "partially occupied"), (x, y) => el("circle", { cx: x, cy: y, r: 6, fill: "none", stroke: ink, "stroke-dasharray": "2 2" }, g)]);
   if (kinds.some(k => k.role === "out")) extra.push([L("blass: ausserhalb der Zelle", "faint: outside the cell"), (x, y) => el("circle", { cx: x, cy: y, r: 6, fill: muted, opacity: 0.4 }, g)]);
   latLegend(g, { kinds }, counts, extra);
-  const t = el("text", { x: 14, y: H - 12, fill: muted, "font-size": 12 }, g);
+  const t = el("text", { x: 14, y: H - 12, "data-lab-plain": "", fill: muted, "font-size": 12 }, g);
   t.textContent = L("Ziehen dreht, Rad zoomt", "Drag rotates, wheel zooms") + (lat ? ` · ${L("Atome ×0,45", "atoms ×0.45")}` : "");
 }
 // Schliffbild: Graustufen mit etwas Wärme, harter Kontrast, Korn und ungleichmässige Ausleuchtung, Randabschattung
@@ -1112,7 +1135,7 @@ function drawSketch(svg, W, H, sk, opt = {}) {
       for (let u = -R + (it.o || 0) * it.s; u < R; u += it.s) el("line", { x1: X(c[0] + n[0] * u - d[0] * R), y1: Y(c[1] + n[1] * u - d[1] * R), x2: X(c[0] + n[0] * u + d[0] * R), y2: Y(c[1] + n[1] * u + d[1] * R) }, gg);
     }
     else if (it.t === "clip") { const gg = el("g", { "clip-path": clipOf(it.poly) }, g); for (const x of it.items || []) draw(x, gg); }
-    else if (it.t === "text") { const tt = el("text", { x: X(it.p[0]), y: Y(it.p[1]), fill: it.fill || ink, "font-size": 12, "text-anchor": it.anchor || "middle" }, g); tt.textContent = it.text; }
+    else if (it.t === "text") { const tt = el("text", { x: X(it.p[0]), y: Y(it.p[1]), fill: it.fill || ink, "font-size": 12, "text-anchor": it.anchor || "middle", "data-lab-plain": "" }, g); tt.textContent = it.text; }
   };
   for (const it of sk.items || []) draw(it, root);
   if (opt.etch) {                                   // Randabschattung des Mikroskops
@@ -1125,13 +1148,13 @@ function drawSketch(svg, W, H, sk, opt = {}) {
     const L0 = sk.scale.len * side, bx = x0 + 12, by = y0 + side - 14;
     el("rect", { x: bx - 5, y: by - 19, width: Math.max(L0, 40) + 10, height: 27, fill: "#ffffff", opacity: 0.85, rx: 3 }, svg);
     el("line", { x1: bx, y1: by, x2: bx + L0, y2: by, stroke: "#1f1d24", "stroke-width": 3 }, svg);
-    const t = el("text", { x: bx, y: by - 7, fill: "#1f1d24", "font-size": 11 }, svg); t.textContent = sk.scale.label;
+    const t = el("text", { x: bx, y: by - 7, fill: "#1f1d24", "font-size": 11, "data-lab-plain": "" }, svg); t.textContent = sk.scale.label;
   }
   let lx = below ? x0 : x0 + side + 18, ly = below ? y0 + side + 20 : y0 + 10;
   for (const e of leg) {
     if (!e.label) continue;
     el("rect", { x: lx, y: ly - 9, width: 13, height: 13, fill: e.color, stroke: muted, "stroke-width": 0.6, rx: 2, style: opt.etch ? "filter:grayscale(1) contrast(1.3)" : null }, svg);
-    const t = el("text", { x: lx + 20, y: ly + 2, fill: ink, "font-size": 12 }, svg); t.textContent = e.label;
+    const t = el("text", { x: lx + 20, y: ly + 2, fill: ink, "font-size": 12, "data-lab-plain": "" }, svg); t.textContent = e.label;
     ly += 19;
   }
   return below ? null : { x: lx, y: ly };
@@ -1147,7 +1170,7 @@ function drawMiniPath(svg, W, H, r, at) {
   el("rect", { x: x0, y: y0, width: w, height: h, rx: 6, fill: css("--panel"), stroke: css("--line"), opacity: 0.95 }, g);
   el("polyline", { points: prof.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" "), fill: "none", stroke: PAL[0], "stroke-width": 1.6 }, g);
   for (const q of r.frames) el("circle", { cx: X(q.t), cy: Y(q.T), r: q === f ? 4.5 : q.inter ? 1.3 : 2.2, fill: q === f ? css("--accent2") : css("--muted") }, g);
-  const t = el("text", { x: x0 + 8, y: y0 + 13, fill: css("--ink"), "font-size": 11 }, g);
+  const t = el("text", { x: x0 + 8, y: y0 + 13, fill: css("--ink"), "font-size": 11, "data-lab-kind": "input" }, g);
   t.textContent = `${f.label} · ${fmt(f.T, 0)} °C · t = ${fmt(f.t, 2)} h`;
 }
 function strPathSpec(r, i) {
@@ -1719,11 +1742,11 @@ const PANE = {
 const dag = (u) => u ? " †" : "";
 const RES = {
   auswahl: (r, i) => {
-    let h = `<div class="small" style="margin-top:8px">${esc(L(`${r.points.length} Werkstoffe im Diagramm.`, `${r.points.length} materials in the chart.`))}</div>`;
+    let h = `<div class="small" style="margin-top:8px" data-lab-kind="count">${esc(L(`${r.points.length} Werkstoffe im Diagramm.`, `${r.points.length} materials in the chart.`))}</div>`;
     if (r.rank) {
       h += `<h4 class="sub">${esc(L("Rangliste", "Ranking"))} · ${r.rank.n_ok}</h4>` +
-        tbl(["#", L("Werkstoff", "Material"), "M"], r.rank.ranked.slice(0, 40).map(x => [x.rank, esc(x.name) + dag(x.unchecked) + (x.mp ? ` <span class="badge model">DFT</span>` : "") + (x.own ? ` <span class="badge">${esc(L("eigen", "own"))}</span>` : ""), sig(x.M, 4)]), { click: true, left: [1], h: 280 });
-      if (r.rank.excluded.length) h += fold("excl", L("Ausgeschlossen", "Excluded"), tbl([L("Werkstoff", "Material"), L("Grund", "Reason")], r.rank.excluded.slice(0, 200).map(x => [esc(x.name), esc(x.why.join(", "))]), { h: 220 }), `(${r.rank.excluded.length})`);
+        tbl(["#", L("Werkstoff", "Material"), "M"], r.rank.ranked.slice(0, 40).map(x => [dKind("count", x.rank), esc(x.name) + dag(x.unchecked) + (x.mp ? ` <span class="badge model">DFT</span>` : "") + (x.own ? ` <span class="badge">${esc(L("eigen", "own"))}</span>` : ""), x.rank <= 20 ? dKey(`auswahl-rank${x.rank}-M`, sig(x.M, 4)) : dEq(String.raw`M = \prod_k P_k^{e_k}`, `M = ${texNum(sig(x.M, 4))}`, `M, ${L("Rang", "rank")} ${x.rank}: ${x.name}`, sig(x.M, 4))]), { click: true, left: [1], names: [1], h: 280 });
+      if (r.rank.excluded.length) h += fold("excl", L("Ausgeschlossen", "Excluded"), tbl([L("Werkstoff", "Material"), L("Grund", "Reason")], r.rank.excluded.slice(0, 200).map(x => [esc(x.name), esc(x.why.join(", "))]), { h: 220, names: [0] }), `(${r.rank.excluded.length})`);
     }
     return h + refsHtml(r.refs);
   },
@@ -1734,21 +1757,24 @@ const RES = {
   kristall: (r) => {
     const c = r.cell;
     let h = kv([[L("Phase", "Phase"), esc(r.name) + (r.formula ? ` · ${esc(r.formula)}` : "")], [L("Raumgruppe", "Space group"), esc(r.spacegroup || "–") + " · " + esc(sysName(r.system))],
-      ["a, b, c", `${fmt(c.a, 4)}, ${fmt(c.b, 4)}, ${fmt(c.c, 4)} Å`], ["α, β, γ", `${fmt(c.alpha, 2)}, ${fmt(c.beta, 2)}, ${fmt(c.gamma, 2)}°`],
-      ["V", `${fmt(c.V, 2)} Å³`], [L("Dichte (Röntgen)", "Density (X-ray)"), `${fmt(r.rho, 3)} g/cm³`], [L("Atome je Zelle", "Atoms per cell"), fmt(r.Z_atoms, 2)],
-      ["λ", `${fmt(r.lam[0], 6)} Å`],
-      r.plane && [`d(${r.plane.hkl.join(" ")})`, `${fmt(r.plane.d, 4)} Å · 2θ = ${fmt(r.plane.tth, 3)}°`],
-      r.direction && [`|[${r.direction.uvw.join(" ")}]|`, `${fmt(r.direction.length, 4)} Å`],
-      r.angle_planes != null && [L("Winkel der Ebenen", "Angle between planes"), `${fmt(r.angle_planes, 3)}°`]]);
+      ["a, b, c", `${dKey("kristall-a", fmt(c.a, 4))}, ${dKey("kristall-b", fmt(c.b, 4))}, ${dKey("kristall-c", fmt(c.c, 4))} Å`], ["α, β, γ", `${dKey("kristall-alpha", fmt(c.alpha, 2))}, ${dKey("kristall-beta", fmt(c.beta, 2))}, ${dKey("kristall-gamma", fmt(c.gamma, 2))}°`],
+      ["V", `${dKey("kristall-V", fmt(c.V, 2))} Å³`], [L("Dichte (Röntgen)", "Density (X-ray)"), `${dKey("kristall-rho", fmt(r.rho, 3))} g/cm³`], [L("Atome je Zelle", "Atoms per cell"), dKey("kristall-Zat", fmt(r.Z_atoms, 2))],
+      ["λ", `${dKey("kristall-lam", fmt(r.lam[0], 6))} Å`],
+      r.plane && [`d(${r.plane.hkl.join(" ")})`, `${dKey("kristall-plane-d", fmt(r.plane.d, 4))} Å · 2θ = ${dKey("kristall-plane-tth", fmt(r.plane.tth, 3))}°`],
+      r.direction && [`|[${r.direction.uvw.join(" ")}]|`, `${dKey("kristall-dir-len", fmt(r.direction.length, 4))} Å`],
+      r.angle_planes != null && [L("Winkel der Ebenen", "Angle between planes"), `${dKey("kristall-angle", fmt(r.angle_planes, 3))}°`]]);
     if (r.note) h += `<div class="small">${esc(r.note)}</div>`;
     h += `<h4 class="sub">${esc(L("Reflexe (berechnet)", "Reflections (computed)"))} · ${r.lines.length}</h4>` +
-      tbl(["hkl", "2θ [°]", "d [Å]", "m", "I_rel"], r.lines.map(x => [x.hkl, fmt(x.tth, 3), fmt(x.d, 4), x.m, fmt(x.Irel, 1)]), { h: 260 });
+      tbl(["hkl", "2θ [°]", "d [Å]", "m", "I_rel"], r.lines.map((x, k) => { const q = (f, t, eq, eqn, lb) => k < 30 ? dKey(`kristall-L${k + 1}-${f}`, t) : dEq(eq, eqn, `(${x.hkl}): ${lb}`, t);
+        return [dPlain(x.hkl), q("tth", fmt(x.tth, 3), String.raw`2\theta = 2\arcsin\frac{\lambda}{2d}`, String.raw`2\theta = 2\arcsin\frac{${texNum(fmt(r.lam[0], 5))}}{2 \cdot ${texNum(fmt(x.d, 4))}} = ${texNum(fmt(x.tth, 3))}`, "2θ"),
+          q("d", fmt(x.d, 4), String.raw`d = \left(\mathbf{h}^T G^{-1}\,\mathbf{h}\right)^{-1/2}`, `d = ${texNum(fmt(x.d, 4))}`, "d"), k < 30 ? dKey(`kristall-L${k + 1}-m`, x.m) : dKind("count", x.m),
+          q("I", fmt(x.Irel, 1), String.raw`I_{\mathrm{rel}} = 100\,\frac{I}{I_{\max}},\quad I = m\,|F_{hkl}|^2\,LP`, String.raw`I_{\mathrm{rel}} = ${texNum(fmt(x.Irel, 1))}`, "I_rel")]; }), { h: 260 });
     return h + refsHtml(r.refs);
   },
   struktur: (r, i) => {
     const f = strFrame(r), st = f ? f.statements : r.statements;
-    let h = f ? kv([[L("Bild", "Frame"), `${(i.frame || 0) + 1} / ${r.frames.length} · ${esc(f.label)}`], ["t", `${fmt(f.t, 2)} h`], ["T", `${fmt(f.T, 0)} °C`]])
-      : kv([[L("Temperatur", "Temperature"), `${fmt(r.T, 0)} °C`], [L("Bereich", "Range"), `${fmt(r.range[0], 0)} … ${fmt(r.range[1], 0)} °C`]]);
+    let h = f ? kv([[L("Bild", "Frame"), `${dKind("count", `${(i.frame || 0) + 1} / ${r.frames.length}`)} · ${esc(f.label)}`], ["t", `${dKey(`struktur-fr${(i.frame || 0) + 1}-t`, fmt(f.t, 2))} h`], ["T", `${dKey(`struktur-fr${(i.frame || 0) + 1}-T`, fmt(f.T, 0))} °C`]])
+      : kv([[L("Temperatur", "Temperature"), `${dKey("struktur-T", fmt(r.T, 0))} °C`], [L("Bereich", "Range"), dKind("input", `${fmt(r.range[0], 0)} … ${fmt(r.range[1], 0)} °C`)]]);
     if ((st || []).length) h += `<ul class="stm">${st.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
     const p = strPanel(r, view());
     if (p) {
@@ -1757,101 +1783,108 @@ const RES = {
       const ph = p.phase;
       if (ph) { const c = ph.cell || {};
         h += kv([[L("Phase", "Phase"), esc(ph.name || "") + (ph.formula ? ` · ${esc(ph.formula)}` : "")], ph.spacegroup && [L("Raumgruppe", "Space group"), esc(ph.spacegroup) + (ph.system ? " · " + esc(sysName(ph.system)) : "")],
-          c.a && ["a, b, c", [c.a, c.b ?? c.a, c.c ?? c.a].map(x => fmt(x, 3)).join(", ") + " Å" + (c.beta && c.beta !== 90 ? ` · β = ${fmt(c.beta, 1)}°` : "") + (c.gamma && c.gamma !== 90 ? ` · γ = ${fmt(c.gamma, 0)}°` : "")],
+          c.a && ["a, b, c", dKind(ph.art === "own" ? "input" : "literature", [c.a, c.b ?? c.a, c.c ?? c.a].map(x => fmt(x, 3)).join(", ") + " Å" + (c.beta && c.beta !== 90 ? ` · β = ${fmt(c.beta, 1)}°` : "") + (c.gamma && c.gamma !== 90 ? ` · γ = ${fmt(c.gamma, 0)}°` : ""))],
           [L("Daten", "Data"), ph.cod ? `COD ${esc(String(ph.cod))}` : ph.art === "lit" ? L("Literatur", "literature") + (ph.unchecked ? " †" : "") : ph.art === "own" ? L("eigene", "own") : L("eingebaut", "built-in")],
-          ph.T_messung != null && [L("gemessen bei", "measured at"), `${fmt(ph.T_messung, 0)} °C`]]);
+          ph.T_messung != null && [L("gemessen bei", "measured at"), dKind(ph.art === "own" ? "input" : "literature", `${fmt(ph.T_messung, 0)} °C`)]]);
       }
     }
-    for (const n of r.notes || []) h += note(esc(typeof n === "string" ? n : n.text || ""), "warn");
+    for (const n of r.notes || []) h += caveat(esc(typeof n === "string" ? n : n.text || ""), "warn");
     return h + refsHtml(r.refs);
   },
   gitter: (r, i) => {
     const sup = (x) => { if (!x) return "0"; const e = Math.floor(Math.log10(Math.abs(x))); return Math.abs(e) < 3 ? sig(x, 3) : `${fmt(x / 10 ** e, 2)}·10${supNum(e)}`; };
     const Tm = r.Tm, TK = r.T + 273.15;
     let h = kv([[L("Phase", "Phase"), esc(r.phase.name) + (r.liquid ? "" : ` · ${esc(r.phase.gitter)}`) + (r.phase.region ? ` <span class="small">(${esc(r.phase.region)})</span>` : "")],
-      !r.liquid && ["a" + (r.lattice.c ? ", c" : ""), `${fmt(r.lattice.a, 4)}${r.lattice.c ? ", " + fmt(r.lattice.c, 4) : ""} Å <span class="small">(${esc(r.lattice.how === "interp" ? L("Messpunkte", "measured points") : L("α·ΔT", "α·ΔT"))})</span>`],
-      !r.liquid && [L("Nächster Nachbar d₁", "Nearest neighbour d₁"), `${fmt(r.lattice.dnn, 3)} Å`],
-      [L("T / Tₘ (homolog)", "T / Tₘ (homologous)"), fmt(TK / (Tm + 273.15), 3)],
-      [L("Atome im Ausschnitt", "Atoms in the cell"), `${r.count} · ${r.box.map(x => fmt(x / 10, 2)).join(" × ")} nm`],
-      r.vac && r.vac.Hv && ["c_v", `${sup(r.vac.c)} <span class="small">(H_v = ${fmt(r.vac.Hv, 2)} eV, S_v = ${fmt(r.vac.Sv, 1)} k)</span>`],
-      r.vac && r.vac.Hv && [L("Leerstellen erwartet", "Vacancies expected"), `${sup(r.vac.expected)}${r.boost > 1 ? ` · ${L("gezeigt", "shown")} ${r.vac.placed} (×${sup(r.boost)} ${L("überhöht", "exaggerated")})` : ` · ${L("gezeigt", "shown")} ${r.vac.placed}`}`],
-      r.sigma && ["√⟨u_x²⟩", `${fmt(r.sigma, 3)} Å · ${fmt(100 * r.sigma / r.lattice.dnn, 1)} % ${L("von", "of")} d₁${r.vib_boost > 1 ? ` (${L("gezeichnet", "drawn")} ×${fmt(r.vib_boost, 1)})` : ""} <span class="small">(θ_D = ${fmt(r.theta_D, 0)} K)</span>`],
-      r.disl && [L("Versetzung", "Dislocation"), `b = ${esc(r.disl.burgers)} = ${fmt(r.disl.b, 3)} Å · ${esc(r.disl.plane)} · ν = ${fmt(r.disl.nu, 2)}`],
-      r.sf && [L("Stapelfehler", "Stacking fault"), `${esc(r.sf.kind === "shockley" ? L("Shockley-Verschiebung a/6⟨112⟩", "Shockley shift a/6⟨112⟩") : L("Basisebene", "basal plane"))} · ${fmt(r.sf.shift, 3)} Å`]]);
+      !r.liquid && ["a" + (r.lattice.c ? ", c" : ""), `${dKey("gitter-a", fmt(r.lattice.a, 4))}${r.lattice.c ? ", " + dKey("gitter-c", fmt(r.lattice.c, 4)) : ""} Å <span class="small">(${esc(r.lattice.how === "interp" ? L("Messpunkte", "measured points") : L("α·ΔT", "α·ΔT"))})</span>`],
+      !r.liquid && [L("Nächster Nachbar d₁", "Nearest neighbour d₁"), `${dKey("gitter-d1", fmt(r.lattice.dnn, 3))} Å`],
+      [L("T / Tₘ (homolog)", "T / Tₘ (homologous)"), dKey("gitter-TTm", fmt(TK / (Tm + 273.15), 3))],
+      [L("Atome im Ausschnitt", "Atoms in the cell"), `${dKey("gitter-N", r.count)} · ${dKind("input", r.box.map(x => fmt(x / 10, 2)).join(" × "))} nm`],
+      r.vac && r.vac.Hv && ["c_v", `${dKey("gitter-cv", sup(r.vac.c))} <span class="small">(H_v = ${dKey("gitter-Hv", fmt(r.vac.Hv, 2))} eV, S_v = ${dKey("gitter-Sv", fmt(r.vac.Sv, 1))} k)</span>`],
+      r.vac && r.vac.Hv && [L("Leerstellen erwartet", "Vacancies expected"), `${dKey("gitter-vacExp", sup(r.vac.expected))}${r.boost > 1 ? ` · ${L("gezeigt", "shown")} ${dKey("gitter-vacShown", r.vac.placed)} (×${dKind("input", sup(r.boost))} ${L("überhöht", "exaggerated")})` : ` · ${L("gezeigt", "shown")} ${dKey("gitter-vacShown", r.vac.placed)}`}`],
+      r.sigma && ["√⟨u_x²⟩", `${dKey("gitter-u", fmt(r.sigma, 3))} Å · ${dEq(String.raw`100\,\frac{\sqrt{\langle u_x^2\rangle}}{d_1}`, String.raw`100\,\frac{${texNum(fmt(r.sigma, 3))}}{${texNum(fmt(r.lattice.dnn, 3))}} = ${texNum(fmt(100 * r.sigma / r.lattice.dnn, 1))}`, L("Schwingung, bezogen auf d₁", "Vibration relative to d₁"), fmt(100 * r.sigma / r.lattice.dnn, 1))} % ${L("von", "of")} d₁${r.vib_boost > 1 ? ` (${L("gezeichnet", "drawn")} ×${dKind("input", fmt(r.vib_boost, 1))})` : ""} <span class="small">(θ_D = ${dKey("gitter-thetaD", fmt(r.theta_D, 0))} K)</span>`],
+      r.disl && [L("Versetzung", "Dislocation"), `b = ${esc(r.disl.burgers)} = ${dKey("gitter-dislB", fmt(r.disl.b, 3))} Å · ${esc(r.disl.plane)} · ν = ${dKey("gitter-dislNu", fmt(r.disl.nu, 2))}`],
+      r.sf && [L("Stapelfehler", "Stacking fault"), `${esc(r.sf.kind === "shockley" ? L("Shockley-Verschiebung a/6⟨112⟩", "Shockley shift a/6⟨112⟩") : L("Basisebene", "basal plane"))} · ${dEq(String.raw`s = |\mathbf{s}|`, `s = ${texNum(fmt(r.sf.shift, 3))}`, L("Stapelfehler: Betrag der Verschiebung", "Stacking fault: magnitude of the shift"), fmt(r.sf.shift, 3))} Å`]]);
     const how = { diagramm: L("Zustandsdiagramm", "phase diagram"), vollstaendig: L("lückenlos mischbar", "completely miscible"), eigen: L("eigene Grenze", "own limit"), unbekannt: L("nicht hinterlegt", "not available") };
     if ((r.solutes || []).length) h += `<h4 class="sub">${esc(L("Fremdatome", "Solutes"))}</h4>` + tbl([L("El.", "El."), L("Platz", "Site"), L("im Bild", "shown"), L("erwartet", "expected"), "Δr/r", L("Löslichkeit", "Solubility")],
-      r.solutes.map(s => [esc(s.el), esc(s.site === "sub" ? L("Gitterplatz", "lattice site") : s.site === "okt" ? L("Oktaederlücke", "octahedral") : L("Tetraederlücke", "tetrahedral")), s.placed ?? 0, fmt(s.expected ?? 0, 1), (s.misfit >= 0 ? "+" : "") + fmt(100 * s.misfit, 0) + " %", esc(how[s.how] || s.how)]));
+      r.solutes.map((s, sk) => [esc(s.el), esc(s.site === "sub" ? L("Gitterplatz", "lattice site") : s.site === "okt" ? L("Oktaederlücke", "octahedral") : L("Tetraederlücke", "tetrahedral")), dKey(`gitter-sol${sk + 1}-placed`, s.placed ?? 0), dKey(`gitter-sol${sk + 1}-exp`, fmt(s.expected ?? 0, 1)), dKey(`gitter-sol${sk + 1}-misfit`, (s.misfit >= 0 ? "+" : "") + fmt(100 * s.misfit, 0)) + " %", esc(how[s.how] || s.how)]));
     if ((r.second || []).length) h += `<h4 class="sub">${esc(L("Zweite Phase (Hebelgesetz)", "Second phase (lever rule)"))}</h4>` + tbl([L("Phase", "Phase"), L("Massenanteil", "Mass fraction"), L("Atome", "Atoms"), L("Form", "Shape")],
-      r.second.map(s => [esc(s.name), fmt(100 * s.frac, 1) + " %", s.atoms ?? 0, esc(s.geom ? (s.geom === "kugel" ? L("Kugel", "sphere") : L("Lamelle", "lamella")) : "–")]));
-    for (const n of r.notes || []) h += note(esc(n), "warn");
+      r.second.map((s, sk) => [esc(s.name), dKey(`gitter-sec${sk + 1}-f`, fmt(100 * s.frac, 1)) + " %", dKind("count", s.atoms ?? 0), esc(s.geom ? (s.geom === "kugel" ? L("Kugel", "sphere") : L("Lamelle", "lamella")) : "–")]));
+    for (const n of r.notes || []) h += caveat(esc(n), "warn");
     h += `<div class="small" style="margin-top:6px">${esc(L("Modell, kein Messbild.", "Model, not a micrograph."))}</div>`;
     return h + refsHtml(r.refs);
   },
   xrd: (r, i) => {
-    let h = kv([["λ₁", `${fmt(r.lam1, 6)} Å · ${esc(lamSrc(r.lam_src))}`], r.lam2 && ["λ₂", `${fmt(r.lam2, 6)} Å (${fmt(r.ratio, 2)})`],
-      ["2θ", `${fmt(r.tth_range[0], 2)}–${fmt(r.tth_range[1], 2)}° · ${L("Schritt", "step")} ${fmt(r.step, 4)}°`]]);
-    for (const n of r.notes || []) h += note(esc(n), "warn");
+    let h = kv([["λ₁", `${dKey("xrd-lam", fmt(r.lam1, 6))} Å · ${esc(lamSrc(r.lam_src))}`], r.lam2 && ["λ₂", `${dKey("xrd-lam2", fmt(r.lam2, 6))} Å (${dKey("xrd-ratio", fmt(r.ratio, 2))})`],
+      ["2θ", dKind("measured", `${fmt(r.tth_range[0], 2)}–${fmt(r.tth_range[1], 2)}° · ${L("Schritt", "step")} ${fmt(r.step, 4)}°`)]]);
+    for (const n of r.notes || []) h += caveat(esc(n), "warn");
     h += `<h4 class="sub">${esc(L("Reflexe", "Peaks"))} · ${r.peaks.length}</h4>` +
-      tbl(["2θ [°]", "d [Å]", "FWHM [°]", "I_rel", "D [nm]"], r.peaks.map(p => [fmt(p.tth, 3), fmt(p.d, 4), fmt(p.fwhm, 3), fmt(p.Irel, 1), p.D_nm ? fmt(p.D_nm, 1) : "–"]), { h: 200 });
+      tbl(["2θ [°]", "d [Å]", "FWHM [°]", "I_rel", "D [nm]"], r.peaks.map((p, k) => { const key = (f, t) => dKey(`xrd-p${k + 1}-${f}`, t), lb = `${L("Reflex", "Peak")} ${k + 1}`;
+        return k < 30 ? [key("tth", fmt(p.tth, 3)), key("d", fmt(p.d, 4)), key("fwhm", fmt(p.fwhm, 3)), key("I", fmt(p.Irel, 1)), p.D_nm ? key("D", fmt(p.D_nm, 1)) : "–"]
+          : [dKind("measured", fmt(p.tth, 3)), dEq(String.raw`d = \frac{\lambda}{2\sin\theta}`, String.raw`d = \frac{${texNum(fmt(r.lam1, 5))}}{2\sin(${texNum(fmt(p.tth / 2, 3))}^\circ)} = ${texNum(fmt(p.d, 4))}`, `${lb}: d`, fmt(p.d, 4)), dKind("measured", fmt(p.fwhm, 3)),
+             dEq(String.raw`I_{\mathrm{rel}} = 100\,\frac{h}{h_{\max}}`, String.raw`I_{\mathrm{rel}} = ${texNum(fmt(p.Irel, 1))}`, `${lb}: I_rel`, fmt(p.Irel, 1)),
+             p.D_nm ? dEq(String.raw`D = \frac{K\lambda}{\beta_s\cos\theta}`, `D = ${texNum(fmt(p.D_nm, 1))}`, `${lb}: D`, fmt(p.D_nm, 1)) : "–"]; }), { h: 200 });
     if (r.cubic && r.cubic.length) {
       const c = r.cubic[0];
-      h += `<h4 class="sub">${esc(L("Kubische Indizierung", "Cubic indexing"))}</h4>` + kv([[L("bester Vorschlag", "best match"), `${esc(EN() ? c.label_en : c.label)} · a = ${fmt(c.a, 5)} Å`],
-        r.cubic_refined && [L("verfeinert", "refined"), `a = ${fmt(r.cubic_refined.a, 5)} ± ${sig(r.cubic_refined.s_a, 2)} Å`],
-        r.cubic_refined && r.cubic_refined.nr && ["Nelson–Riley", `a₀ = ${fmt(r.cubic_refined.nr.a0, 5)} Å`]]);
+      h += `<h4 class="sub">${esc(L("Kubische Indizierung", "Cubic indexing"))}</h4>` + kv([[L("bester Vorschlag", "best match"), `${esc(EN() ? c.label_en : c.label)} · a = ${dEq(String.raw`a = \frac{1}{n}\sum_i d_i\sqrt{N_i}`, `a = ${texNum(fmt(c.a, 5))}`, L("Kubische Indizierung: a", "Cubic indexing: a"), fmt(c.a, 5))} Å`],
+        r.cubic_refined && [L("verfeinert", "refined"), `a = ${dKey("xrd-aCubic", fmt(r.cubic_refined.a, 5))} ± ${dKey("xrd-aCubicS", sig(r.cubic_refined.s_a, 2))} Å`],
+        r.cubic_refined && r.cubic_refined.nr && ["Nelson–Riley", `a₀ = ${dKey("xrd-aNR", fmt(r.cubic_refined.nr.a0, 5))} Å`]]);
     }
     if (r.ref_match) {
       const m = r.ref_match;
-      h += `<h4 class="sub">${esc(L("Bezugsphase", "Reference phase"))}</h4>` + kv([[L("Übereinstimmung", "Match"), `${fmt(m.score, 1)} · ${fmt(m.coverage * 100, 0)} % ${L("der Linien", "of lines")}`], [L("Verschiebung", "Shift"), `${fmt(m.shift, 3)}°`],
-        r.ref_refined && [L("Gitterkonstante", "Lattice parameter"), `a = ${fmt(r.ref_refined.a, 5)} ± ${sig(r.ref_refined.s_a, 2)} Å`]]);
+      h += `<h4 class="sub">${esc(L("Bezugsphase", "Reference phase"))}</h4>` + kv([[L("Übereinstimmung", "Match"), `${dKey("xrd-refScore", fmt(m.score, 1))} · ${dKey("xrd-refCov", fmt(m.coverage * 100, 0))} % ${L("der Linien", "of lines")}`], [L("Verschiebung", "Shift"), `${dKey("xrd-refShift", fmt(m.shift, 3))}°`],
+        r.ref_refined && [L("Gitterkonstante", "Lattice parameter"), `a = ${dKey("xrd-ref-a", fmt(r.ref_refined.a, 5))} ± ${dEq(String.raw`s_a = \frac{a}{2A}\,s_A,\quad A = \frac{1}{a^2}`, (r.ref_refined.coef && r.ref_refined.s_coef) ? String.raw`s_a = \frac{${texNum(fmt(r.ref_refined.a, 5))}}{2 \cdot ${texNum(sig(r.ref_refined.coef.a, 4))}} \cdot ${texNum(sig(r.ref_refined.s_coef.a, 3))} = ${texNum(sig(r.ref_refined.s_a, 2))}` : `s_a = ${texNum(sig(r.ref_refined.s_a, 2))}`, L("Standardfehler von a (Vergleichsphase)", "Standard error of a (reference phase)"), sig(r.ref_refined.s_a, 2))} Å`]]);
     }
-    if (r.wh) h += `<h4 class="sub">Williamson–Hall</h4>` + kv([[L("Kristallitgrösse", "Crystallite size"), `${fmt(r.wh.D_nm, 1)} ± ${fmt(r.wh.s_D, 1)} nm`], [L("Mikrodehnung", "Microstrain"), `${sig(r.wh.strain, 3)} ± ${sig(r.wh.s_strain, 2)}`], ["R²", fmt(r.wh.r2, 4)]]);
+    if (r.wh) h += `<h4 class="sub">Williamson–Hall</h4>` + kv([[L("Kristallitgrösse", "Crystallite size"), `${dKey("xrd-whD", fmt(r.wh.D_nm, 1))} ± ${dKey("xrd-whsD", fmt(r.wh.s_D, 1))} nm`], [L("Mikrodehnung", "Microstrain"), `${dKey("xrd-whStrain", sig(r.wh.strain, 3))} ± ${dKey("xrd-whsEps", sig(r.wh.s_strain, 2))}`], ["R²", dKey("xrd-whR2", fmt(r.wh.r2, 4))]]);
     if (r.search && r.search.length) {
       h += `<h4 class="sub">${esc(L("Phasensuche", "Phase search"))}</h4>` + tbl([L("Phase", "Phase"), L("Wert", "Score"), L("Linien", "Lines"), L("erklärt", "explained")],
-        r.search.slice(0, 12).map(s => [esc(s.name), fmt(s.score, 1), fmt(s.coverage * 100, 0) + " %", fmt(s.explained * 100, 0) + " %"]), { click: true, h: 200, hl: (k) => i.opt.overlay.includes(r.search[k].id) });
+        r.search.slice(0, 12).map((s, k) => { const q = (f, t, eq, lb) => k < 8 ? dKey(`xrd-s${k + 1}-${f}`, t) : dEq(eq, `${lb} = ${texNum(t)}`, `${s.name}: ${lb}`, t);
+        return [esc(s.name), q("score", fmt(s.score, 1), String.raw`G = A\,(0{,}5 + 0{,}5\,L),\quad L = 1 - \frac{\overline{|\Delta 2\theta|}}{\mathrm{tol}}`.replace(/\{,\}/g, EN() ? "." : "{,}"), "G"),
+          q("cov", fmt(s.coverage * 100, 0), String.raw`A = 100\,\frac{\sum I_{\mathrm{ref,match}}}{\sum I_{\mathrm{ref}}}`, "A") + " %", q("expl", fmt(s.explained * 100, 0), String.raw`E = 100\,\frac{\sum A_{\mathrm{obs,match}}}{\sum A_{\mathrm{obs}}}`, "E") + " %"]; }), { click: true, h: 200, hl: (k) => i.opt.overlay.includes(r.search[k].id) });
     }
     if (r.quant && r.quant.rows && r.quant.rows.length) h += `<h4 class="sub">${esc(L("Mengenanteile (berechnete RIR)", "Phase fractions (computed RIR)"))}</h4>` +
-      tbl([L("Phase", "Phase"), L("Masse", "Mass"), L("Volumen", "Volume")], r.quant.rows.map(q => [esc(q.name), fmt(q.mass * 100, 1) + " %", fmt(q.vol * 100, 1) + " %"]));
+      tbl([L("Phase", "Phase"), L("Masse", "Mass"), L("Volumen", "Volume")], r.quant.rows.map((q, k) => [esc(q.name), fmt(q.mass * 100, 1) + " %", dKey(`xrd-q${k + 1}-vol`, fmt(q.vol * 100, 1)) + " %"]));
     return h + refsHtml(r.refs);
   },
   phasen: (r, i) => {
     let h = "";
     if (r.computed) h += note(esc(L("Berechnet: Lösungsmodell (ideal oder regulär) mit den Werten links; kein gemessenes Diagramm.", "Computed: solution model (ideal or regular) with the values on the left; not a measured diagram.")), "warn");
     else h += note(esc(L("Schematisch: aus den zitierten Eckpunkten gezeichnet; Linien zwischen den Punkten sind gerade bzw. geglättet.", "Schematic: drawn from the cited key points; lines between the points are straight or smoothed.")), "warn");
-    if (r.diagram && r.diagram.hinweis) h += fold("pdhw", L("Datengrundlage dieses Diagramms", "Data behind this diagram"), `<div class="small">${esc(r.diagram.hinweis)}</div>`);
+    if (r.diagram && r.diagram.hinweis) h += fold("pdhw", L("Datengrundlage dieses Diagramms", "Data behind this diagram"), `<div class="small" data-lab-plain>${esc(r.diagram.hinweis)}</div>`);
     const lv = r.lever;
     if (lv) {
-      h += `<h4 class="sub">${esc(L("Hebelgesetz", "Lever rule"))}</h4>` + kv([[L("Gebiet", "Region"), esc(lv.region || "–")], ["x, T", `${fmt(lv.x, 3)} · ${fmt(lv.T, 1)} °C`]]);
-      if (lv.phases && lv.phases.length) h += tbl([L("Phase", "Phase"), L("Zusammensetzung", "Composition"), L("Anteil", "Fraction")], lv.phases.map(p => [esc(p.name), fmt(p.x, 3), fmt(p.frac * 100, 1) + " %"]));
+      h += `<h4 class="sub">${esc(L("Hebelgesetz", "Lever rule"))}</h4>` + kv([[L("Gebiet", "Region"), esc(lv.region || "–")], ["x, T", `${dKey("phasen-x", fmt(lv.x, 3))} · ${dKey("phasen-T", fmt(lv.T, 1))} °C`]]);
+      if (lv.phases && lv.phases.length) h += tbl([L("Phase", "Phase"), L("Zusammensetzung", "Composition"), L("Anteil", "Fraction")], lv.phases.map((p, k) => [esc(p.name), dKey(`phasen-ph${k + 1}-x`, fmt(p.x, 3)), fmt(p.frac * 100, 1) + " %"]));
     }
     if (r.micro) {                                     // Gefüge am gewählten Punkt (Skizze aus dem Gefügeatlas)
       const m = r.micro, nl = (m.sketch.legend || []).filter(e => e.label).length;
       h += `<h4 class="sub">${esc(L("Gefüge an diesem Punkt", "Microstructure at this point"))}${m.name ? " · " + esc(m.name) : ""}</h4>
         <svg id="phMicro" width="100%" height="${250 + 19 * nl}" role="img" aria-label="${esc(L("Gefügeskizze", "Microstructure sketch"))}"></svg>
-        <div class="small">${esc(m.caption)}</div><div class="small" style="color:var(--muted)">${esc(m.note)}</div>` +
+        <div class="small" data-lab-plain>${esc(m.caption)}</div><div class="small" style="color:var(--muted)" data-lab-plain>${esc(m.note)}</div>` +
         (m.cid ? `<div class="row" style="margin-top:4px"><button type="button" data-atlas="${esc(m.cid)}">${esc(L("Im Kompendium (Gefügeatlas)", "In the compendium (atlas)"))}</button></div>` : "");
       setTimeout(() => { const sv = $("#phMicro"); if (!sv) return; sv.innerHTML = ""; drawSketch(sv, sv.clientWidth || 280, 250 + 19 * nl, m.sketch, { etch: S.inp.struktur.etch }); }, 0);
     }
-    for (const c of r.constituents || []) h += `<h4 class="sub">${esc(L("Gefüge unter", "Microstructure below"))} ${fmt(c.T, 0)} °C</h4><div class="small">${esc(c.reaction)}</div>` +
-      tbl([L("Bestandteil", "Constituent"), L("Anteil", "Fraction")], c.parts.map(p => [esc(p.name), fmt(p.frac * 100, 1) + " %"]));
-    if (r.cooling && r.cooling.events) h += fold("cool", L("Abkühlung (Gleichgewicht)", "Cooling (equilibrium)"), tbl(["T [°C]", L("von", "from"), L("nach", "to")], r.cooling.events.map(e => [fmt(e.T, 1), esc(e.from), esc(e.to)])), `(${r.cooling.events.length})`);
+    for (const [ck, c] of (r.constituents || []).entries()) h += `<h4 class="sub">${esc(L("Gefüge unter", "Microstructure below"))} ${dKey(`phasen-con${ck + 1}-T`, fmt(c.T, 0))} °C</h4><div class="small">${esc(c.reaction)}</div>` +
+      tbl([L("Bestandteil", "Constituent"), L("Anteil", "Fraction")], c.parts.map((p, j) => [esc(p.name), dKey(`phasen-con${ck + 1}-p${j + 1}`, fmt(p.frac * 100, 1)) + " %"]));
+    if (r.cooling && r.cooling.events) h += fold("cool", L("Abkühlung (Gleichgewicht)", "Cooling (equilibrium)"), tbl(["T [°C]", L("von", "from"), L("nach", "to")], r.cooling.events.map((e, k) => [dKey(`phasen-ev${k + 1}-T`, fmt(e.T, 1)), esc(e.from), esc(e.to)])), `(${r.cooling.events.length})`);
     return h + refsHtml(r.refs);
   },
   stahl: (r) => {
-    let h = `<h4 class="sub">${esc(L("Kennwerte", "Values"))}</h4>` + kv([["CE (IIW)", fmt(r.CE, 3)], ["CET", fmt(r.CET, 3)], ["P_cm", fmt(r.Pcm, 3)], ["M_s", `${fmt(r.Ms, 0)} °C`], ["A_c1", `${fmt(r.Ac1, 0)} °C`], ["A_c3", `${fmt(r.Ac3, 0)} °C`]]);
-    for (const n of r.notes || []) h += note(esc(n), "warn");
-    if (r.preheat) { h += `<h4 class="sub">${esc(L("Vorwärmen", "Preheat"))}</h4>` + kv([["T_p", `${fmt(r.preheat.Tp, 0)} °C`], [L("nötig", "needed"), r.preheat.needed ? L("ja", "yes") : L("nein", "no")]]); for (const w of r.preheat.warn || []) h += note(esc(w), "warn"); }
-    if (r.hj) h += `<h4 class="sub">Hollomon–Jaffe</h4>` + kv([["P", fmt(r.hj.P, 0)], r.hj.equiv && [`t₂ (${fmt(r.hj.equiv.T2_C, 0)} °C)`, `${sig(r.hj.equiv.t2_h, 3)} h`]]);
-    if (r.carb) h += `<h4 class="sub">${esc(L("Aufkohlen", "Carburising"))}</h4>` + kv([["D", `${sig(r.carb.D, 3)} m²/s`], [L("Einsatzhärtungstiefe", "Case depth") + ` (${fmt(r.carb.c_limit, 2)} %)`, `${fmt(r.carb.depth_mm, 3)} mm`]]);
+    let h = `<h4 class="sub">${esc(L("Kennwerte", "Values"))}</h4>` + kv([["CE (IIW)", dKey("stahl-CE", fmt(r.CE, 3))], ["CET", dKey("stahl-CET", fmt(r.CET, 3))], ["P_cm", dKey("stahl-Pcm", fmt(r.Pcm, 3))], ["M_s", `${dKey("stahl-Ms", fmt(r.Ms, 0))} °C`], ["A_c1", `${dKey("stahl-Ac1", fmt(r.Ac1, 0))} °C`], ["A_c3", `${dKey("stahl-Ac3", fmt(r.Ac3, 0))} °C`]]);
+    for (const n of r.notes || []) h += caveat(esc(n), "warn");
+    if (r.preheat) { h += `<h4 class="sub">${esc(L("Vorwärmen", "Preheat"))}</h4>` + kv([["T_p", `${dKey("stahl-Tp", fmt(r.preheat.Tp, 0))} °C`], [L("nötig", "needed"), r.preheat.needed ? L("ja", "yes") : L("nein", "no")]]); for (const w of r.preheat.warn || []) h += note(esc(w), "warn"); }
+    if (r.hj) h += `<h4 class="sub">Hollomon–Jaffe</h4>` + kv([["P", dKey("stahl-HJ", fmt(r.hj.P, 0))], r.hj.equiv && [`t₂ (${dKey("stahl-HJ-T2", fmt(r.hj.equiv.T2_C, 0))} °C)`, `${dKey("stahl-HJ-t2", sig(r.hj.equiv.t2_h, 3))} h`]]);
+    if (r.carb) h += `<h4 class="sub">${esc(L("Aufkohlen", "Carburising"))}</h4>` + kv([["D", `${dKey("stahl-carbD", sig(r.carb.D, 3))} m²/s`], [L("Einsatzhärtungstiefe", "Case depth") + ` (${dKey("stahl-cLim", fmt(r.carb.c_limit, 2))} %)`, `${dKey("stahl-caseDepth", fmt(r.carb.depth_mm, 3))} mm`]]);
     return h + refsHtml(r.refs);
   },
   laminat: (r) => {
-    let h = `<h4 class="sub">${esc(L("Ingenieurkonstanten", "Engineering constants"))}</h4>` + kv([["E_x", `${fmt(r.eng.Ex, 2)} GPa`], ["E_y", `${fmt(r.eng.Ey, 2)} GPa`], ["G_xy", `${fmt(r.eng.Gxy, 2)} GPa`], ["ν_xy", fmt(r.eng.nuxy, 3)], [L("Dicke", "Thickness"), `${fmt(r.h, 3)} mm`], [L("symmetrisch", "symmetric"), r.symmetric ? L("ja", "yes") : L("nein (B ≠ 0)", "no (B ≠ 0)")]]);
+    let h = `<h4 class="sub">${esc(L("Ingenieurkonstanten", "Engineering constants"))}</h4>` + kv([["E_x", `${dKey("laminat-Ex", fmt(r.eng.Ex, 2))} GPa`], ["E_y", `${dKey("laminat-Ey", fmt(r.eng.Ey, 2))} GPa`], ["G_xy", `${dKey("laminat-Gxy", fmt(r.eng.Gxy, 2))} GPa`], ["ν_xy", dKey("laminat-nuxy", fmt(r.eng.nuxy, 3))], [L("Dicke", "Thickness"), `${dKey("laminat-h", fmt(r.h, 3))} mm`], [L("symmetrisch", "symmetric"), r.symmetric ? L("ja", "yes") : L("nein (B ≠ 0)", "no (B ≠ 0)")]]);
     const crit = { maxstress: L("Max. Spannung", "Max. stress"), tsaihill: "Tsai–Hill", tsaiwu: "Tsai–Wu", hashin: "Hashin" };
     h += `<h4 class="sub">${esc(L("Erstversagen (Reservefaktor R)", "First-ply failure (reserve factor R)"))}</h4>` +
-      tbl([L("Kriterium", "Criterion"), "R", L("Lage", "Ply"), "θ", L("Ort", "Pos."), L("Art", "Mode")], Object.entries(r.fpf).map(([k, f]) => [crit[k] || k, fmt(f.R, 3), f.ply, fmt(f.angle, 0) + "°", esc(EN() ? ({ unten: "bottom", oben: "top" }[f.pos] || f.pos) : f.pos), esc(EN() ? ({ "Faser Zug": "Fibre tension", "Faser Druck": "Fibre compression", "Matrix Zug": "Matrix tension", "Matrix Druck": "Matrix compression" }[f.mode] || f.mode || "–") : (f.mode || "–"))]));
-    const M3 = (m, u) => `<table class="res">${m.map(row => `<tr>${row.map(v => `<td>${sig(v, 4)}</td>`).join("")}</tr>`).join("")}</table><div class="small">${u}</div>`;
-    h += fold("abd", L("A-, B-, D-Matrix", "A, B, D matrices"), `<div class="small">A [N/mm]</div>${M3(r.A, "")}<div class="small">B [N]</div>${M3(r.B, "")}<div class="small">D [N·mm]</div>${M3(r.D, "")}`);
-    if (r.material) h += `<div class="small" style="margin-top:6px">${esc(L("Lagenwerte", "Ply values"))}: ${esc(r.material.name)}${Object.values(r.material.src || {}).some(s => s.unchecked) ? " †" : ""}</div>`;
+      tbl([L("Kriterium", "Criterion"), "R", L("Lage", "Ply"), "θ", L("Ort", "Pos."), L("Art", "Mode")], Object.entries(r.fpf).map(([k, f]) => [crit[k] || k, dKey(`laminat-R-${k}`, fmt(f.R, 3)), dKey(`laminat-ply-${k}`, f.ply), dKey(`laminat-ang-${k}`, fmt(f.angle, 0)) + "°", esc(EN() ? ({ unten: "bottom", oben: "top" }[f.pos] || f.pos) : f.pos), esc(EN() ? ({ "Faser Zug": "Fibre tension", "Faser Druck": "Fibre compression", "Matrix Zug": "Matrix tension", "Matrix Druck": "Matrix compression" }[f.mode] || f.mode || "–") : (f.mode || "–"))]));
+    const ABD = { A: String.raw`A_{ij} = \sum_k \bar Q_{ij}^{k}\,(z_{k+1} - z_k)`, B: String.raw`B_{ij} = \frac{1}{2}\sum_k \bar Q_{ij}^{k}\,(z_{k+1}^2 - z_k^2)`, D: String.raw`D_{ij} = \frac{1}{3}\sum_k \bar Q_{ij}^{k}\,(z_{k+1}^3 - z_k^3)` };
+    const M3 = (m, u, nm) => `<table class="res">${m.map((row, a) => `<tr>${row.map((v, b) => `<td>${dEq(ABD[nm], `${nm}_{${a + 1}${b + 1}} = ${texNum(sig(v, 4))}`, `${nm}${a + 1}${b + 1}`, sig(v, 4))}</td>`).join("")}</tr>`).join("")}</table><div class="small">${u}</div>`;
+    h += fold("abd", L("A-, B-, D-Matrix", "A, B, D matrices"), `<div class="small">A [N/mm]</div>${M3(r.A, "", "A")}<div class="small">B [N]</div>${M3(r.B, "", "B")}<div class="small">D [N·mm]</div>${M3(r.D, "", "D")}`);
+    if (r.material) h += `<div class="small" style="margin-top:6px" data-lab-plain>${esc(L("Lagenwerte", "Ply values"))}: ${esc(r.material.name)}${Object.values(r.material.src || {}).some(s => s.unchecked) ? " †" : ""}</div>`;
     return h + refsHtml(r.refs);
   },
   ermuedung: (r, i) => {
@@ -1859,61 +1892,61 @@ const RES = {
     if (r.fit) {
       const b = r.fit.mle || r.fit.lsq, f = r.fit.lsq_fit;
       h += `<h4 class="sub">Basquin ${r.fit.mle ? L("(Maximum-Likelihood, Durchläufer zensiert)", "(maximum likelihood, run-outs censored)") : L("(Regression)", "(regression)")}</h4>` +
-        kv([["σ′_f", `${fmt(b.sigma_f, 1)} MPa`], ["b", fmt(b.b, 4)], [L("Brüche / Durchläufer", "Failures / run-outs"), `${r.fit.n_fail} / ${r.fit.n_runout}`], f && f.r2 != null && ["R² (lg N)", fmt(f.r2, 4)],
-            r.S_at_N != null && [`σ_a (N = ${sig(pnum(i.N_target), 3)})`, `${fmt(r.S_at_N, 1)} MPa`]]);
-      for (const n of r.notes || []) h += note(esc(n), "warn");
+        kv([["σ′_f", `${dKey("ermuedung-sigmaf", fmt(b.sigma_f, 1))} MPa`], ["b", dKey("ermuedung-b", fmt(b.b, 4))], [L("Brüche / Durchläufer", "Failures / run-outs"), `${dKey("ermuedung-nFail", r.fit.n_fail)} / ${dKey("ermuedung-nRun", r.fit.n_runout)}`], f && f.r2 != null && ["R² (lg N)", dKey("ermuedung-r2", fmt(f.r2, 4))],
+            r.S_at_N != null && [`σ_a (N = ${dKey("ermuedung-Ntarget", sig(pnum(i.N_target), 3))})`, `${dKey("ermuedung-SatN", fmt(r.S_at_N, 1))} MPa`]]);
+      for (const n of r.notes || []) h += caveat(esc(n), "warn");
     }
-    if (r.marin) { const m = r.marin; h += `<h4 class="sub">Marin</h4>` + kv([["S′_e", `${fmt(m.Se_prime, 1)} MPa`], ["k_a · k_b · k_c", `${fmt(m.ka, 3)} · ${fmt(m.kb, 3)} · ${fmt(m.kc, 3)}`], ["k_d · k_e", `${fmt(m.kd, 3)} · ${fmt(m.ke, 3)}`], ["S_e", `${fmt(m.Se, 1)} MPa`]]); for (const n of m.notes || []) h += `<div class="small">${esc(n)}</div>`; }
-    if (r.rainflow) h += `<h4 class="sub">Rainflow (ASTM E1049)</h4>` + kv([[L("Umkehrpunkte", "Reversals"), r.rainflow.n_rev], [L("Zyklen", "Cycles"), fmt(r.rainflow.n_cycles, 1)]]);
-    if (r.miner) h += `<h4 class="sub">Palmgren–Miner</h4>` + kv([["D", sig(r.miner.D, 3)], [L("Blöcke bis Bruch", "Blocks to failure"), sig(r.miner.blocks_to_failure, 3)], [L("unter S_e", "below S_e"), r.miner.below_Se]]);
+    if (r.marin) { const m = r.marin; h += `<h4 class="sub">Marin</h4>` + kv([["S′_e", `${dKey("ermuedung-SePrime", fmt(m.Se_prime, 1))} MPa`], ["k_a · k_b · k_c", `${dKey("ermuedung-ka", fmt(m.ka, 3))} · ${dKey("ermuedung-kb", fmt(m.kb, 3))} · ${dKey("ermuedung-kc", fmt(m.kc, 3))}`], ["k_d · k_e", `${dKey("ermuedung-kd", fmt(m.kd, 3))} · ${dKey("ermuedung-ke", fmt(m.ke, 3))}`], ["S_e", `${dKey("ermuedung-Se", fmt(m.Se, 1))} MPa`]]); for (const n of m.notes || []) h += `<div class="small">${esc(n)}</div>`; }
+    if (r.rainflow) h += `<h4 class="sub">Rainflow (ASTM E1049)</h4>` + kv([[L("Umkehrpunkte", "Reversals"), dKey("ermuedung-nRev", r.rainflow.n_rev)], [L("Zyklen", "Cycles"), dKey("ermuedung-nCyc", fmt(r.rainflow.n_cycles, 1))]]);
+    if (r.miner) h += `<h4 class="sub">Palmgren–Miner</h4>` + kv([["D", dKey("ermuedung-D", sig(r.miner.D, 3))], [L("Blöcke bis Bruch", "Blocks to failure"), (r.miner.blocks_to_failure != null && r.miner.blocks_to_failure < 1e12 ? dKey("ermuedung-passes", sig(r.miner.blocks_to_failure, 3)) : dEq(String.raw`N_{\mathrm{D}} = \frac{w}{D}`, String.raw`N_{\mathrm{D}} = \frac{${texNum(fmt(pnum(i.repeats) || 1, 0))}}{${texNum(sig(r.miner.D, 4))}} = ${texNum(sig(r.miner.blocks_to_failure, 3))}`, L("Durchläufe bis zum Bruch", "Passes to failure"), sig(r.miner.blocks_to_failure, 3)))], [L("unter S_e", "below S_e"), dKey("ermuedung-belowSe", r.miner.below_Se)]]);
     return h + refsHtml(r.refs);
   },
   weibull: (r, i) => {
     const b = r[r.method];
     let h = `<h4 class="sub">${esc(r.method === "mle" ? "Maximum-Likelihood" : L("Regression (Median-Ränge)", "Regression (median ranks)"))}</h4>` +
-      `<div class="row" style="gap:18px"><div><div class="small">m</div><div class="big">${fmt(b.m, 2)}</div></div><div><div class="small">σ₀ [MPa]</div><div class="big">${fmt(b.sigma0, 1)}</div></div><div><div class="small">n</div><div class="big">${b.n}</div></div></div>`;
-    if (r.boot) h += kv([[`m (${fmt(r.boot.level * 100, 0)} %)`, `${fmt(r.boot.m_ci[0], 2)} … ${fmt(r.boot.m_ci[1], 2)}`], [`σ₀ (${fmt(r.boot.level * 100, 0)} %)`, `${fmt(r.boot.sigma0_ci[0], 1)} … ${fmt(r.boot.sigma0_ci[1], 1)} MPa`], ["Bootstrap", `B = ${r.boot.B}, seed ${r.boot.seed}`]]);
+      `<div class="row" style="gap:18px"><div><div class="small">m</div><div class="big">${dKey("weibull-m", fmt(b.m, 2))}</div></div><div><div class="small">σ₀ [MPa]</div><div class="big">${dKey("weibull-sigma0", fmt(b.sigma0, 1))}</div></div><div><div class="small">n</div><div class="big">${dKey("weibull-nSpec", b.n)}</div></div></div>`;
+    if (r.boot) h += kv([[`m (${dKey("weibull-level", fmt(r.boot.level * 100, 0))} %)`, `${dKey("weibull-mLo", fmt(r.boot.m_ci[0], 2))} … ${dKey("weibull-mHi", fmt(r.boot.m_ci[1], 2))}`], [`σ₀ (${dKey("weibull-level", fmt(r.boot.level * 100, 0))} %)`, `${dKey("weibull-s0Lo", fmt(r.boot.sigma0_ci[0], 1))} … ${dKey("weibull-s0Hi", fmt(r.boot.sigma0_ci[1], 1))} MPa`], ["Bootstrap", `B = ${dKey("weibull-bootB", r.boot.B)}, seed ${dKind("input", r.boot.seed)}`]]);
     const o = r.method === "mle" ? r.lsq : r.mle;
-    h += kv([[r.method === "mle" ? L("zum Vergleich Regression", "for comparison regression") : L("zum Vergleich ML", "for comparison ML"), `m = ${fmt(o.m, 2)}, σ₀ = ${fmt(o.sigma0, 1)}`], r.lsq.r2 != null && ["R² (Regression)", fmt(r.lsq.r2, 4)]]);
-    h += `<h4 class="sub">${esc(L("Festigkeit bei Ausfallwahrscheinlichkeit", "Strength at failure probability"))}</h4>` + kv(Object.entries(r.q).map(([P, v]) => [`F = ${fmt(+P * 100, 0)} %`, `${fmt(v, 1)} MPa`]));
-    if (r.size) h += `<h4 class="sub">${esc(L("Grösseneffekt", "Size effect"))}</h4>` + kv([["V_eff,1", `${sig(r.size.Veff1, 3)} mm³`], ["V_eff,2", `${sig(r.size.Veff2, 3)} mm³`], ["σ₀,2", `${fmt(r.size.sigma2, 1)} MPa`]]);
+    h += kv([[r.method === "mle" ? L("zum Vergleich Regression", "for comparison regression") : L("zum Vergleich ML", "for comparison ML"), `m = ${dKey(`weibull-${r.method === "mle" ? "lsq" : "mle"}-m`, fmt(o.m, 2))}, σ₀ = ${dKey(`weibull-${r.method === "mle" ? "lsq" : "mle"}-s0`, fmt(o.sigma0, 1))}`], r.lsq.r2 != null && ["R² (Regression)", dKey("weibull-lsq-r2", fmt(r.lsq.r2, 4))]]);
+    h += `<h4 class="sub">${esc(L("Festigkeit bei Ausfallwahrscheinlichkeit", "Strength at failure probability"))}</h4>` + kv(Object.entries(r.q).map(([P, v]) => [`F = ${dKind("input", fmt(+P * 100, 0))} %`, `${dKey(`weibull-q${String(+(+P * 100).toPrecision(10)).replace(".", "-")}`, fmt(v, 1))} MPa`]));
+    if (r.size) h += `<h4 class="sub">${esc(L("Grösseneffekt", "Size effect"))}</h4>` + kv([["V_eff,1", `${dKey("weibull-Veff1", sig(r.size.Veff1, 3))} mm³`], ["V_eff,2", `${dKey("weibull-Veff2", sig(r.size.Veff2, 3))} mm³`], ["σ₀,2", `${dKey("weibull-sigma2", fmt(r.size.sigma2, 1))} MPa`]]);
     return h + refsHtml(r.refs);
   },
   bruch: (r) => {
     let h = "";
     if (r.kq) {
-      h += `<h4 class="sub">K_Q</h4><div class="big">${fmt(r.kq.K, 2)} MPa√m</div>` + kv([["f(a/W)", fmt(r.kq.f, 4)], ["a/W", fmt(r.kq.a_W, 3)]]) +
-        `<ul class="refs" style="list-style:none;padding-left:0">${r.kq.checks.map(c => `<li class="${c.ok ? "ok-y" : "ok-n"}">${c.ok ? "✓" : "✗"} ${esc(c.name)}${c.value != null ? " (" + sig(c.value, 3) + ")" : ""}</li>`).join("")}</ul>` +
+      h += `<h4 class="sub">K_Q</h4><div class="big">${dKey("bruch-KQ", fmt(r.kq.K, 2))} MPa√m</div>` + kv([["f(a/W)", dKey("bruch-f", fmt(r.kq.f, 4))], ["a/W", dKey("bruch-aW", fmt(r.kq.a_W, 3))]]) +
+        `<ul class="refs" style="list-style:none;padding-left:0">${r.kq.checks.map((c, k) => `<li class="${c.ok ? "ok-y" : "ok-n"}">${c.ok ? "✓" : "✗"} <span data-lab-plain>${esc(c.name)}</span>${c.value != null ? " (" + dKey(`bruch-chk${k + 1}-v`, sig(c.value, 3)) + ")" : ""}</li>`).join("")}</ul>` +
         note(esc(r.kq.valid_KIc ? L("Alle prüfbaren Bedingungen erfüllt: K_Q = K_Ic (soweit aus den Eingaben prüfbar).", "All checkable conditions met: K_Q = K_Ic (as far as checkable from the inputs).") : L("Nicht alle Bedingungen erfüllt: K_Q ist kein gültiger K_Ic-Wert.", "Not all conditions met: K_Q is not a valid K_Ic.")), r.kq.valid_KIc ? "ok" : "warn");
     }
-    if (r.crack) h += `<h4 class="sub">${esc(L("Kritische Risslänge", "Critical crack length"))}</h4>` + kv([["a_c", `${fmt(r.crack.a_c_mm, 3)} mm`], ["K_Ic, σ, Y", `${fmt(r.crack.KIc, 1)} MPa√m, ${fmt(r.crack.sigma, 0)} MPa, ${fmt(r.crack.Y, 3)}`]]);
+    if (r.crack) h += `<h4 class="sub">${esc(L("Kritische Risslänge", "Critical crack length"))}</h4>` + kv([["a_c", `${dKey("bruch-ac", fmt(r.crack.a_c_mm, 3))} mm`], ["K_Ic, σ, Y", `${dKey("bruch-KIc", fmt(r.crack.KIc, 1))} MPa√m, ${dKey("bruch-sigma", fmt(r.crack.sigma, 0))} MPa, ${dKey("bruch-Y", fmt(r.crack.Y, 3))}`]]);
     return h + refsHtml(r.refs);
   },
   haerte: (r, i) => {
     let h = "";
     if (r.rows && r.rows.length) {
-      h += `<h4 class="sub">${esc(L("Einzelwerte", "Single values"))}</h4>` + tbl(["#", L("Wert", "Value"), "d [mm]", L("Hinweis", "Note")], r.rows.map((x, k) => [k + 1, x.error ? "–" : `${fmt(x.value, 1)} ${esc(x.scale)}`, x.d != null ? fmt(x.d, 4) : "–", esc(x.error || (x.notes || []).join("; "))]), { left: [3], h: 180 });
-      if (r.stats) h += kv([[L("Mittelwert", "Mean"), `${fmt(r.stats.mean, 1)}`], ["s", fmt(r.stats.sd, 1)], [L("95-%-Vertrauensbereich ±", "95 % confidence ±"), fmt(r.stats.ci95, 1)], ["min … max", `${fmt(r.stats.min, 1)} … ${fmt(r.stats.max, 1)}`]]);
+      h += `<h4 class="sub">${esc(L("Einzelwerte", "Single values"))}</h4>` + tbl(["#", L("Wert", "Value"), "d [mm]", L("Hinweis", "Note")], r.rows.map((x, k) => { const no = r.rows.slice(0, k + 1).filter(y => !y.error).length; return [dKind("count", k + 1), x.error ? "–" : `${dKey(`haerte-i${no}-H`, fmt(x.value, 1))} ${esc(x.scale)}`, x.d != null ? (x.error ? dKind("measured", fmt(x.d, 4)) : dKey(`haerte-i${no}-d`, fmt(x.d, 4))) : "–", esc(x.error || (x.notes || []).join("; "))]; }), { left: [3], h: 180 });
+      if (r.stats) h += kv([[L("Mittelwert", "Mean"), `${dKey("haerte-mean", fmt(r.stats.mean, 1))}`], ["s", dKey("haerte-sd", fmt(r.stats.sd, 1))], [L("95-%-Vertrauensbereich ±", "95 % confidence ±"), dKey("haerte-ci95", fmt(r.stats.ci95, 1))], ["min … max", `${dKey("haerte-min", fmt(r.stats.min, 1))} … ${dKey("haerte-max", fmt(r.stats.max, 1))}`]]);
     }
-    if (r.converted) h += `<h4 class="sub">${esc(L("Umwertung", "Conversion"))}</h4>` + kv([[`${esc(i.from || i.method)} → ${esc(i.to)}`, fmt(r.converted.value, 1)], [L("Tabelle", "Table"), esc(r.table.name) + (r.table.source ? ` (${esc(r.table.source)})` : "")]]) + `<div class="small">${esc(r.converted.note || "")}</div>`;
-    else if (r.rule) h += `<h4 class="sub">${esc(L("Faustregel", "Rule of thumb"))}</h4>` + kv([[L("R_m ≈ 3,3·HV", "R_m ≈ 3.3·HV"), `${fmt(r.rule.value, 0)} MPa`]]) + note(esc(L("Grobe Schätzung für Stahl (Faustregel, Herkunft des Faktors nicht bestätigt), keine Umwertung nach Norm.", "Rough estimate for steel (rule of thumb, origin of the factor not confirmed), not a standard conversion.")), "warn");
-    if (r.grain) h += `<h4 class="sub">${esc(L("Korngrösse", "Grain size"))}</h4>` + kv([r.grain.l_um != null && [L("mittlere Sehnenlänge", "mean intercept"), `${fmt(r.grain.l_um, 2)} µm`], ["G (ASTM E112)", fmt(r.grain.G, 2)]]);
-    if (r.hp) h += `<h4 class="sub">Hall–Petch</h4>` + kv([["σ₀", `${fmt(r.hp.sigma0, 1)} ± ${fmt(r.hp.s_sigma0, 1)} MPa`], ["k", `${fmt(r.hp.k, 3)} ± ${fmt(r.hp.s_k, 3)} MPa·√m`], ["R²", fmt(r.hp.r2, 4)]]);
+    if (r.converted) h += `<h4 class="sub">${esc(L("Umwertung", "Conversion"))}</h4>` + kv([[`${esc(i.from || i.method)} → ${esc(i.to)}`, dKey("haerte-conv", fmt(r.converted.value, 1))], [L("Tabelle", "Table"), esc(r.table.name) + (r.table.source ? ` (${esc(r.table.source)})` : "")]]) + `<div class="small">${esc(r.converted.note || "")}</div>`;
+    else if (r.rule) h += `<h4 class="sub">${esc(L("Faustregel", "Rule of thumb"))}</h4>` + kv([[L("R_m ≈ 3,3·HV", "R_m ≈ 3.3·HV"), `${dKey("haerte-RmRule", fmt(r.rule.value, 0))} MPa`]]) + note(esc(L("Grobe Schätzung für Stahl (Faustregel, Herkunft des Faktors nicht bestätigt), keine Umwertung nach Norm.", "Rough estimate for steel (rule of thumb, origin of the factor not confirmed), not a standard conversion.")), "warn");
+    if (r.grain) h += `<h4 class="sub">${esc(L("Korngrösse", "Grain size"))}</h4>` + kv([r.grain.l_um != null && [L("mittlere Sehnenlänge", "mean intercept"), `${dKey("haerte-l", fmt(r.grain.l_um, 2))} µm`], ["G (ASTM E112)", dKey("haerte-G", fmt(r.grain.G, 2))]]);
+    if (r.hp) h += `<h4 class="sub">Hall–Petch</h4>` + kv([["σ₀", `${dKey("haerte-hpSigma0", fmt(r.hp.sigma0, 1))} ± ${dKey("haerte-hpS0", fmt(r.hp.s_sigma0, 1))} MPa`], ["k", `${dKey("haerte-hpK", fmt(r.hp.k, 3))} ± ${dKey("haerte-hpSk", fmt(r.hp.s_k, 3))} MPa·√m`], ["R²", dKey("haerte-hpR2", fmt(r.hp.r2, 4))]]);
     return h + refsHtml(r.refs);
   },
   korrosion: (r) => {
-    let h = `<h4 class="sub">Tafel</h4>` + kv([["E_corr", `${fmt(r.Ecorr * 1000, 1)} mV`], ["i_corr", `${sig(r.icorr, 4)} µA/cm²`], ["β_a", `${fmt(r.ba, 1)} mV/dec`], ["β_c", `${fmt(r.bc, 1)} mV/dec`],
-      ["R² (a / c)", `${fmt(r.r2_a, 4)} / ${fmt(r.r2_c, 4)}`], [L("Punkte (a / c)", "Points (a / c)"), `${r.n_a} / ${r.n_c}`]]);
-    if (r.Rp) h += `<h4 class="sub">${esc(L("Polarisationswiderstand", "Polarisation resistance"))}</h4>` + kv([["R_p", `${sig(r.Rp, 4)} Ω·cm²`], ["B", `${fmt(r.B * 1000, 1)} mV`], ["i_corr = B/R_p", `${sig(r.icorr_sg, 4)} µA/cm²`]]);
-    if (r.bv) h += `<h4 class="sub">Butler–Volmer</h4>` + kv([["i_corr", `${sig(r.bv.icorr, 4)} µA/cm²`], ["β_a / β_c", `${fmt(r.bv.ba, 1)} / ${fmt(r.bv.bc, 1)} mV/dec`], ["E_corr", `${fmt(r.bv.Ecorr * 1000, 1)} mV`]]);
-    if (r.rate) h += `<h4 class="sub">${esc(L("Korrosionsrate (ASTM G102)", "Corrosion rate (ASTM G102)"))}</h4><div class="big">${fmt(r.rate.mm_a, 4)} mm/a</div>` + kv([["mpy", fmt(r.rate.mpy, 3)], ["EW, ρ", `${fmt(r.EW, 3)} g, ${fmt(r.rho, 3)} g/cm³`]]);
+    let h = `<h4 class="sub">Tafel</h4>` + kv([["E_corr", `${dKey("korrosion-Ecorr", fmt(r.Ecorr * 1000, 1))} mV`], ["i_corr", `${dKey("korrosion-icorr", sig(r.icorr, 4))} µA/cm²`], ["β_a", `${dKey("korrosion-ba", fmt(r.ba, 1))} mV/dec`], ["β_c", `${dKey("korrosion-bc", fmt(r.bc, 1))} mV/dec`],
+      ["R² (a / c)", `${dKey("korrosion-r2a", fmt(r.r2_a, 4))} / ${dKey("korrosion-r2c", fmt(r.r2_c, 4))}`], [L("Punkte (a / c)", "Points (a / c)"), `${dKey("korrosion-nA", r.n_a)} / ${dKey("korrosion-nC", r.n_c)}`]]);
+    if (r.Rp) h += `<h4 class="sub">${esc(L("Polarisationswiderstand", "Polarisation resistance"))}</h4>` + kv([["R_p", `${dKey("korrosion-Rp", sig(r.Rp, 4))} Ω·cm²`], ["B", `${dKey("korrosion-B", fmt(r.B * 1000, 1))} mV`], ["i_corr = B/R_p", `${dKey("korrosion-icorrSG", sig(r.icorr_sg, 4))} µA/cm²`]]);
+    if (r.bv) h += `<h4 class="sub">Butler–Volmer</h4>` + kv([["i_corr", `${dKey("korrosion-bvI", sig(r.bv.icorr, 4))} µA/cm²`], ["β_a / β_c", `${dKey("korrosion-bvBa", fmt(r.bv.ba, 1))} / ${dKey("korrosion-bvBc", fmt(r.bv.bc, 1))} mV/dec`], ["E_corr", `${dKey("korrosion-bvE", fmt(r.bv.Ecorr * 1000, 1))} mV`]]);
+    if (r.rate) h += `<h4 class="sub">${esc(L("Korrosionsrate (ASTM G102)", "Corrosion rate (ASTM G102)"))}</h4><div class="big">${dKey("korrosion-CR", fmt(r.rate.mm_a, 4))} mm/a</div>` + kv([["mpy", dKey("korrosion-mpy", fmt(r.rate.mpy, 3))], ["EW, ρ", `${dKey("korrosion-EW", fmt(r.EW, 3))} g, ${dKey("korrosion-rho", fmt(r.rho, 3))} g/cm³`]]);
     return h + refsHtml(r.refs);
   },
   kriechen: (r) => {
     let h = "";
-    if (r.lmp) h += `<h4 class="sub">Larson–Miller</h4>` + kv([["C", fmt(r.lmp.C, 2) + (r.lmp.C_fitted ? ` (${L("angepasst", "fitted")})` : "")], ["R² (lg σ)", fmt(r.lmp.r2, 4)], ["n", r.lmp.n]]);
-    if (r.predict) h += kv([["P", fmt(r.predict.P, 0)], [L("Bruchzeit", "Rupture time"), `${sig(r.predict.t_h, 3)} h`]]);
-    if (r.norton) h += `<h4 class="sub">Norton</h4>` + kv([["n", `${fmt(r.norton.n, 2)}${r.norton.s_n != null ? " ± " + fmt(r.norton.s_n, 2) : ""}`], r.norton.Q_kJ != null && ["Q", `${fmt(r.norton.Q_kJ, 0)}${r.norton.s_Q != null ? " ± " + fmt(r.norton.s_Q, 0) : ""} kJ/mol`], ["R²", fmt(r.norton.r2, 4)]]);
+    if (r.lmp) h += `<h4 class="sub">Larson–Miller</h4>` + kv([["C", dKey("kriechen-C", fmt(r.lmp.C, 2)) + (r.lmp.C_fitted ? ` (${L("angepasst", "fitted")})` : "")], ["R² (lg σ)", dKey("kriechen-lmpR2", fmt(r.lmp.r2, 4))], ["n", dKey("kriechen-lmpN", r.lmp.n)]]);
+    if (r.predict) h += kv([["P", dKey("kriechen-prP", fmt(r.predict.P, 0))], [L("Bruchzeit", "Rupture time"), `${dKey("kriechen-tr", sig(r.predict.t_h, 3))} h`]]);
+    if (r.norton) h += `<h4 class="sub">Norton</h4>` + kv([["n", `${dKey("kriechen-n", fmt(r.norton.n, 2))}${r.norton.s_n != null ? " ± " + dKey("kriechen-sN", fmt(r.norton.s_n, 2)) : ""}`], r.norton.Q_kJ != null && ["Q", `${dKey("kriechen-Q", fmt(r.norton.Q_kJ, 0))}${r.norton.s_Q != null ? " ± " + dKey("kriechen-sQ", fmt(r.norton.s_Q, 0)) : ""} kJ/mol`], ["R²", dKey("kriechen-ntR2", fmt(r.norton.r2, 4))]]);
     if (!r.lmp && !r.norton) h += note(esc(L("Für Larson–Miller mindestens drei Zeilen mit Bruchzeit, für Norton zwei mit Kriechrate.", "Larson–Miller needs at least three rows with rupture time, Norton two with creep rate.")));
     return h + refsHtml(r.refs);
   },
@@ -1982,7 +2015,7 @@ const PLOT = {
       const an = i.anchor || [gm(xs), gm(ys)];
       const x0 = Math.min(...xs) / 10, x1 = Math.max(...xs) * 10;
       const yAt = (x) => an[1] * (x / an[0]) ** r.slope;
-      layers.push({ t: "line", x: [x0, an[0], x1], y: [yAt(x0), an[1], yAt(x1)], c: css("--accent2"), dash: "6 4", w: 1.5, nofit: true, name: L(`Kennzahl konstant (Steigung ${fmt(r.slope, 3)})`, `Index constant (slope ${fmt(r.slope, 3)})`) });
+      layers.push({ t: "line", x: [x0, an[0], x1], y: [yAt(x0), an[1], yAt(x1)], c: css("--accent2"), dash: "6 4", w: 1.5, nofit: true, keys: [[fmt(r.slope, 3), "auswahl-slope"]], name: L(`Kennzahl konstant (Steigung ${fmt(r.slope, 3)})`, `Index constant (slope ${fmt(r.slope, 3)})`) });
       layers.push({ t: "handle", x: an[0], y: an[1], c: css("--accent2"), title: L("Linie verschieben", "Move the line"), onDrag: (x, y) => { i.anchor = [x, y]; plot(PLOT.auswahl(r, i)); }, onDrop: () => saveSoon() });
     }
     return { key: "ash" + r.x.key + r.y.key + i.mp, xlog: true, ylog: true, xlab: `${px.label} [${supU(px.unit) || "–"}]`, ylab: `${py.label} [${supU(py.unit) || "–"}]`, layers, legendPos: "br",
@@ -2024,12 +2057,12 @@ const PLOT = {
     if (v === "wh" && r.wh) {
       const w = r.wh, xs = [0, Math.max(...w.x) * 1.08];
       return { key: "wh", xlab: "4 sin θ", ylab: "β cos θ [rad]", layers: [{ t: "pts", x: w.x, y: w.y, name: L("Reflexe", "Peaks"), tips: w.x.map((x, k) => `4 sin θ = ${fmt(x, 4)}\nβ cos θ = ${sig(w.y[k], 4)}`) },
-        { t: "line", x: xs, y: xs.map(x => w.intercept + w.strain * x), c: css("--accent2"), name: `D = ${fmt(w.D_nm, 1)} nm, ε = ${sig(w.strain, 3)}` }] };
+        { t: "line", x: xs, y: xs.map(x => w.intercept + w.strain * x), c: css("--accent2"), keys: [[fmt(w.D_nm, 1), "xrd-whD"], [sig(w.strain, 3), "xrd-whStrain"]], name: `D = ${fmt(w.D_nm, 1)} nm, ε = ${sig(w.strain, 3)}` }] };
     }
     if (v === "nr") {
       const ref = r.cubic_refined || r.ref_refined;
       if (ref && ref.nr) { const n = ref.nr, xs = [0, Math.max(...n.x) * 1.08];
-        return { key: "nr", xlab: "½ (cos²θ/sin θ + cos²θ/θ)", ylab: "a [Å]", layers: [{ t: "pts", x: n.x, y: n.y, name: L("je Reflex", "per peak") }, { t: "line", x: xs, y: xs.map(x => n.a0 + n.slope * x), c: css("--accent2"), name: `a₀ = ${fmt(n.a0, 5)} Å` }] };
+        return { key: "nr", xlab: "½ (cos²θ/sin θ + cos²θ/θ)", ylab: "a [Å]", layers: [{ t: "pts", x: n.x, y: n.y, name: L("je Reflex", "per peak") }, { t: "line", x: xs, y: xs.map(x => n.a0 + n.slope * x), c: css("--accent2"), keys: r.cubic_refined ? [[fmt(n.a0, 5), "xrd-aNR"]] : [], name: `a₀ = ${fmt(n.a0, 5)} Å` }] };
       }
       return null;
     }
@@ -2082,7 +2115,7 @@ const PLOT = {
     if (!r.carb) return null;
     const c = r.carb;
     return { key: "carb", xlab: L("Abstand von der Oberfläche [mm]", "Distance from surface [mm]"), ylab: L("Kohlenstoff [Gew.-%]", "Carbon [wt%]"),
-      layers: [{ t: "line", x: c.x_mm, y: c.c, c: PAL[0], name: `${fmt(c.T_C, 0)} °C, ${fmt(c.t_h, 2)} h` }, { t: "hline", v: c.c_limit, c: css("--muted"), label: `${fmt(c.c_limit, 2)} %` }, { t: "vline", v: c.depth_mm, c: css("--accent2"), label: `${fmt(c.depth_mm, 3)} mm` }],
+      layers: [{ t: "line", x: c.x_mm, y: c.c, c: PAL[0], keys: [[fmt(c.T_C, 0), "stahl-carbT"], [fmt(c.t_h, 2), "stahl-carbt"]], name: `${fmt(c.T_C, 0)} °C, ${fmt(c.t_h, 2)} h` }, { t: "hline", v: c.c_limit, c: css("--muted"), keys: [[fmt(c.c_limit, 2), "stahl-cLim"]], label: `${fmt(c.c_limit, 2)} %` }, { t: "vline", v: c.depth_mm, c: css("--accent2"), keys: [[fmt(c.depth_mm, 3), "stahl-caseDepth"]], label: `${fmt(c.depth_mm, 3)} mm` }],
       tag: L("berechnet (erf-Lösung, D nach Arrhenius)", "computed (erf solution, D after Arrhenius)") };
   },
   laminat: (r, i, v) => {
@@ -2092,7 +2125,7 @@ const PLOT = {
     layers.push({ t: "line", x: xs, y: zs, c: PAL[0], w: 2, name: lab });
     layers.push({ t: "vline", v: 0, c: css("--muted"), dash: "" });
     r.z.forEach(z => layers.push({ t: "hline", v: z, c: css("--line"), dash: "3 3" }));
-    r.plies.forEach(p => layers.push({ t: "text", x: 0, y: (p.z0 + p.z1) / 2, s: `${fmt(p.angle, 0)}°`, dx: 6, dy: 4, c: css("--muted") }));
+    r.plies.forEach(p => layers.push({ t: "text", x: 0, y: (p.z0 + p.z1) / 2, s: `${fmt(p.angle, 0)}°`, dk: "input", dx: 6, dy: 4, c: css("--muted") }));
     return { key: "lam" + v, xlab: `${lab} [MPa]`, ylab: "z [mm]", layers, nolegend: true };
   },
   ermuedung: (r, i, v) => {
@@ -2113,11 +2146,11 @@ const PLOT = {
     if (!r.points) return null;
     const f = r.points.filter(p => !p.runout), ro = r.points.filter(p => p.runout);
     const layers = [];
-    if (r.band) layers.push({ t: "line", x: r.band.N_lo, y: r.band.sa, c: css("--muted"), dash: "4 3", w: 1, name: L("90-%-Streuband (Regression)", "90 % scatter band (regression)") }, { t: "line", x: r.band.N_hi, y: r.band.sa, c: css("--muted"), dash: "4 3", w: 1, nolegend: true });
+    if (r.band) layers.push({ t: "line", x: r.band.N_lo, y: r.band.sa, c: css("--muted"), dash: "4 3", w: 1, plain: true, name: L("90-%-Streuband (Regression)", "90 % scatter band (regression)") }, { t: "line", x: r.band.N_hi, y: r.band.sa, c: css("--muted"), dash: "4 3", w: 1, nolegend: true });
     layers.push({ t: "line", x: r.line.N, y: r.line.sa, c: css("--accent2"), w: 2, name: "Basquin" });
     layers.push({ t: "pts", x: f.map(p => p.N), y: f.map(p => p.sar), c: PAL[0], name: L("Bruch", "Failure"), tips: f.map(p => `σ_a = ${fmt(p.sa, 1)} MPa${p.sm ? ", σ_m = " + fmt(p.sm, 1) : ""}\nN = ${sig(p.N, 4)}`) });
     if (ro.length) layers.push({ t: "pts", x: ro.map(p => p.N), y: ro.map(p => p.sar), c: PAL[0], hollow: true, shape: "arrow", name: L("Durchläufer", "Run-out"), tips: ro.map(p => `${L("Durchläufer", "Run-out")}: σ_a = ${fmt(p.sa, 1)} MPa, N = ${sig(p.N, 4)}`) });
-    if (r.haigh_Se) layers.push({ t: "hline", v: r.haigh_Se, c: css("--muted"), label: `S_e = ${fmt(r.haigh_Se, 0)} MPa` });
+    if (r.haigh_Se) layers.push({ t: "hline", v: r.haigh_Se, c: css("--muted"), keys: [[fmt(r.haigh_Se, 0), "ermuedung-haighSe"]], label: `S_e = ${fmt(r.haigh_Se, 0)} MPa` });
     return { key: "sn", xlog: true, ylog: true, xlab: L("Schwingspielzahl N", "Cycles N"), ylab: i.model !== "none" ? L("σ_a, äquivalent (σ_m = 0) [MPa]", "σ_a, equivalent (σ_m = 0) [MPa]") : "σ_a [MPa]", layers };
   },
   weibull: (r) => {
@@ -2127,25 +2160,25 @@ const PLOT = {
     return { key: "wb", xlog: true, xlab: L("Festigkeit σ [MPa]", "Strength σ [MPa]"), ylab: "ln ln (1/(1−F))", right: true, y2lab: L("Ausfallwahrscheinlichkeit F", "Failure probability F"),
       y2ticks: F.map(p => [Math.log(Math.log(1 / (1 - p))), fmt(p * 100, 1) + " %"]),
       layers: [{ t: "pts", x: l.x, y: l.Y, c: PAL[0], name: L("Messwerte (Median-Ränge)", "Data (median ranks)"), tips: l.x.map((x, k) => `σ = ${fmt(x, 1)} MPa\nF = ${fmt(l.F[k] * 100, 1)} %`) },
-        { t: "line", x: xs, y: xs.map(x => b.m * (Math.log(x) - Math.log(b.sigma0))), c: css("--accent2"), w: 2, name: `m = ${fmt(b.m, 2)}, σ₀ = ${fmt(b.sigma0, 1)} MPa` }], legendLeft: true };
+        { t: "line", x: xs, y: xs.map(x => b.m * (Math.log(x) - Math.log(b.sigma0))), c: css("--accent2"), w: 2, keys: [[fmt(b.m, 2), "weibull-m"], [fmt(b.sigma0, 1), "weibull-sigma0"]], name: `m = ${fmt(b.m, 2)}, σ₀ = ${fmt(b.sigma0, 1)} MPa` }], legendLeft: true };
   },
   bruch: (r) => {
     if (!r.crack) return null;
     const c = r.crack;
     return { key: "crack", xlab: L("Spannung σ [MPa]", "Stress σ [MPa]"), ylab: L("kritische Risslänge a_c [mm]", "critical crack length a_c [mm]"),
-      layers: [{ t: "line", x: c.curve.sigma, y: c.curve.a_mm, c: PAL[0], w: 2, name: `K_Ic = ${fmt(c.KIc, 1)} MPa√m, Y = ${fmt(c.Y, 2)}` }, { t: "pts", x: [c.sigma], y: [c.a_c_mm], c: css("--accent2"), r: 5, nolegend: true, tips: [`a_c = ${fmt(c.a_c_mm, 3)} mm`] }],
+      layers: [{ t: "line", x: c.curve.sigma, y: c.curve.a_mm, c: PAL[0], w: 2, keys: [[fmt(c.KIc, 1), "bruch-KIc"], [fmt(c.Y, 2), "bruch-Y"]], name: `K_Ic = ${fmt(c.KIc, 1)} MPa√m, Y = ${fmt(c.Y, 2)}` }, { t: "pts", x: [c.sigma], y: [c.a_c_mm], c: css("--accent2"), r: 5, nolegend: true, tips: [`a_c = ${fmt(c.a_c_mm, 3)} mm`] }],
       xr: [0, Math.max(...c.curve.sigma)], yr: [0, Math.min(Math.max(...c.curve.a_mm), c.a_c_mm * 6)] };
   },
   haerte: (r, i, v) => {
     if (v === "hp" && r.hp) {
       const h = r.hp, xs = [Math.min(...h.x) * 0.8, Math.max(...h.x) * 1.15];
-      return { key: "hp", xlab: "d^(−1/2) [mm^(−1/2)]", ylab: "σ_y [MPa]", layers: [{ t: "pts", x: h.x, y: h.y, c: PAL[0], name: L("Messwerte", "Data") }, { t: "line", x: xs, y: xs.map(x => h.sigma0 + h.k * x), c: css("--accent2"), name: `σ₀ = ${fmt(h.sigma0, 1)} MPa, k = ${fmt(h.k, 3)} MPa√m` }], legendLeft: true };
+      return { key: "hp", xlab: "d^(−1/2) [mm^(−1/2)]", ylab: "σ_y [MPa]", layers: [{ t: "pts", x: h.x, y: h.y, c: PAL[0], name: L("Messwerte", "Data") }, { t: "line", x: xs, y: xs.map(x => h.sigma0 + h.k * x), c: css("--accent2"), keys: [[fmt(h.sigma0, 1), "haerte-hpSigma0"], [fmt(h.k, 3), "haerte-hpK"]], name: `σ₀ = ${fmt(h.sigma0, 1)} MPa, k = ${fmt(h.k, 3)} MPa√m` }], legendLeft: true };
     }
     const rows = (r.rows || []).filter(x => !x.error);
     if (!rows.length) return null;
     const n = rows.map((_, k) => k + 1);
     const layers = [{ t: "pts", x: n, y: rows.map(x => x.value), c: PAL[0], name: rows[0].scale, tips: rows.map((x, k) => `#${k + 1}: ${fmt(x.value, 1)} ${x.scale}`) }];
-    if (r.stats) { layers.push({ t: "hline", v: r.stats.mean, c: css("--accent2"), dash: "", label: `${L("Mittel", "Mean")} ${fmt(r.stats.mean, 1)}` }); if (r.stats.n > 1) layers.push({ t: "band", x: [0.5, n.length + 0.5], lo: [r.stats.mean - r.stats.sd, r.stats.mean - r.stats.sd], hi: [r.stats.mean + r.stats.sd, r.stats.mean + r.stats.sd], c: css("--accent2"), name: "± s", nofit: true }); }
+    if (r.stats) { layers.push({ t: "hline", v: r.stats.mean, c: css("--accent2"), dash: "", keys: [[fmt(r.stats.mean, 1), "haerte-mean"]], label: `${L("Mittel", "Mean")} ${fmt(r.stats.mean, 1)}` }); if (r.stats.n > 1) layers.push({ t: "band", x: [0.5, n.length + 0.5], lo: [r.stats.mean - r.stats.sd, r.stats.mean - r.stats.sd], hi: [r.stats.mean + r.stats.sd, r.stats.mean + r.stats.sd], c: css("--accent2"), name: "± s", nofit: true }); }
     return { key: "ind" + i.method, xlab: L("Eindruck", "Indent"), ylab: rows[0].scale, layers, xr: [0.5, n.length + 0.5], ypad: 0.3 };
   },
   korrosion: (r) => {
@@ -2160,13 +2193,13 @@ const PLOT = {
     if (v === "norton") {
       if (!r.norton) return null;
       const p = r.norton.points, Ts = [...new Set(p.map(q => q.T))];
-      return { key: "nort", xlog: true, ylog: true, xlab: "σ [MPa]", ylab: "ε̇ [1/h]", layers: Ts.map((T, k) => ({ t: "pts", x: p.filter(q => q.T === T).map(q => q.s), y: p.filter(q => q.T === T).map(q => q.rate), c: PAL[k % PAL.length], name: `${fmt(T, 0)} °C` })),
+      return { key: "nort", xlog: true, ylog: true, xlab: "σ [MPa]", ylab: "ε̇ [1/h]", layers: Ts.map((T, k) => ({ t: "pts", x: p.filter(q => q.T === T).map(q => q.s), y: p.filter(q => q.T === T).map(q => q.rate), c: PAL[k % PAL.length], name: `${fmt(T, 0)} °C`, keys: [] })), tagResult: true,
         tag: `n = ${fmt(r.norton.n, 2)}${r.norton.Q_kJ != null ? `, Q = ${fmt(r.norton.Q_kJ, 0)} kJ/mol` : ""}` };
     }
     if (!r.lmp) return null;
     const m = r.lmp, layers = [{ t: "pts", x: m.P, y: m.lg_sigma.map(v2 => 10 ** v2), c: PAL[0], name: L("Versuche", "Tests") }, { t: "line", x: m.curve.P, y: m.curve.sigma, c: css("--accent2"), w: 2, name: L(`Polynom Grad ${m.deg}`, `Polynomial degree ${m.deg}`) }];
     if (r.predict) layers.push({ t: "pts", x: [r.predict.P], y: [pnum(i.ps)], c: css("--accent2"), r: 5, shape: "sq", name: L("Vorhersage", "Prediction"), tips: [`t_r ≈ ${sig(r.predict.t_h, 3)} h`] });
-    return { key: "lmp", ylog: true, xlab: `P = T (C + lg t_r)   [C = ${fmt(m.C, 1)}]`, ylab: "σ [MPa]", layers };
+    return { key: "lmp", ylog: true, xlab: `P = T (C + lg t_r)   [C = ${fmt(m.C, 1)}]`, xkeys: [[fmt(m.C, 1), "kriechen-C"]], ylab: "σ [MPa]", layers };
   },
 };
 const SYS_DE = { cubic: "kubisch", tetragonal: "tetragonal", orthorhombic: "orthorhombisch", hexagonal: "hexagonal", trigonal: "trigonal", rhombohedral: "rhomboedrisch", monoclinic: "monoklin", triclinic: "triklin" };
@@ -2372,7 +2405,7 @@ async function renderSelCard() {
   const sh = (sym) => (OV && OV.shareButton ? OV.shareButton(sym) : "");
   const hasR = (c.werte || []).some(w => w.min != null && w.max != null);
   const row = (w) => { const v = byP[w.prop]; const rng = w.min != null && w.max != null ? `${sig(w.min, 3)}–${sig(w.max, 3)}` : "";
-    return `<tr title="${esc(L("Quelle", "Source"))}: ${esc(w.source || "–")}${w.range_source ? `\n${esc(L("Spanne", "Range"))}: ${esc(w.range_source)}` : ""}"><td>${esc(w.label)}</td><td class="num">${esc(w.text)}${w.nicht_geprueft ? " †" : ""}</td>${hasR ? `<td class="num rng">${esc(rng)}</td>` : ""}<td>${v ? sh(v.sym) : ""}</td></tr>`; };
+    return `<tr title="${esc(L("Quelle", "Source"))}: ${esc(w.source || "–")}${w.range_source ? `\n${esc(L("Spanne", "Range"))}: ${esc(w.range_source)}` : ""}"><td>${esc(w.label)}</td><td class="num" data-lab-kind="literature">${esc(w.text)}${w.nicht_geprueft ? " †" : ""}</td>${hasR ? `<td class="num rng" data-lab-kind="literature">${esc(rng)}</td>` : ""}<td>${v ? sh(v.sym) : ""}</td></tr>`; };
   const key_ = (c.werte || []).filter(w => KEY_PROPS.includes(w.prop)), rest = (c.werte || []).filter(w => !KEY_PROPS.includes(w.prop));
   const dec = d.decode && (d.decode.found || []).length ? d.decode : null;
   const cls = (META.classes[c.klasse] || {})[EN() ? "en" : "de"] || c.klasse;
@@ -2446,7 +2479,7 @@ async function showCards() {
   }
   const cards = r.cards || [];
   const head = `<tr><th></th>${cards.map((c, k) => `<th>${esc(c.name)}<small>${esc(famName(c.familie))}${c.aliase && c.aliase.length ? " · " + esc(c.aliase.slice(0, 2).join(", ")) : ""}</small><button type="button" class="kplink" data-kp="material:${esc(c.id)}" title="${esc(c.decoded || L("Bezeichnung und Quellen", "Designation and sources"))}">${BOOK}${esc(L("Kompendium", "Compendium"))}</button><button type="button" class="link" data-kdel2="${k}">${esc(L("entfernen", "remove"))}</button></th>`).join("")}</tr>`;
-  const rows = (r.rows || []).map(row => `<tr><td><b>${esc(row.label)}</b><small>${esc(supU(row.unit))}</small></td>${cards.map((c, k) => { const x = row.cells[k]; return `<td>${x ? esc(x.text) + (x.nicht_geprueft ? " †" : "") + `<small>${esc(artName(x.art))}${x.art && x.source ? " · " : ""}${esc(x.source || "")}</small>` : "–"}</td>`; }).join("")}</tr>`).join("");
+  const rows = (r.rows || []).map(row => `<tr><td><b>${esc(row.label)}</b><small>${esc(supU(row.unit))}</small></td>${cards.map((c, k) => { const x = row.cells[k]; return `<td>${x ? dKind("literature", esc(x.text)) + (x.nicht_geprueft ? " †" : "") + `<small data-lab-plain>${esc(artName(x.art))}${x.art && x.source ? " · " : ""}${esc(x.source || "")}</small>` : "–"}</td>`; }).join("")}</tr>`).join("");
   const anyU = (r.rows || []).some(row => row.cells.some(x => x && x.nicht_geprueft));
   stageMode("html", `<table class="cmp"><thead>${head}</thead><tbody>${rows}</tbody></table>` + (anyU ? `<p class="small">† ${esc(L("nicht gegen das Original geprüft", "not checked against the original"))}</p>` : ""));
   $$("[data-kdel2]", $("#html")).forEach(b => b.addEventListener("click", () => { i.names.splice(+b.dataset.kdel2, 1); renderPane(); showTool(); saveSoon(); }));
@@ -3010,7 +3043,7 @@ function kpEntryHtml(e) {
     for (const s of secs) h += `<details class="kpsec" data-kpsec="${esc(s.id)}"><summary>${esc(s.title)}</summary>${(s.statements || []).map(x => line(x) + (x.parts && x.parts.length ? `<dl class="kpparts">${x.parts.map(p => `<dt>${esc(p.code)}</dt><dd>${esc(p.meaning)}</dd>`).join("")}</dl>` : "")).join("")}</details>`;
     if (e.data_note || e.hint) h += `<details><summary>${esc(L("Anmerkung zur Datenlage", "Note on the data"))}</summary>${e.data_note ? `<p class="small">${esc(e.data_note)}</p>` : ""}${e.hint ? `<p class="small">${esc(e.hint)}</p>` : ""}</details>`;
   } else {
-    if (e.media === "mech") { const steps = [...new Set(own.map(s => s.step))]; h += `<details><summary>${esc(L("Alle Schritte", "All steps"))}</summary><ol class="refs">${steps.map(n => `<li>${own.filter(s => s.step === n).map(line).join("")}</li>`).join("")}</ol></details>`; }
+    if (e.media === "mech") { const steps = [...new Set(own.map(s => s.step))]; h += `<details><summary>${esc(L("Alle Schritte", "All steps"))}</summary><ol class="refs" data-lab-plain>${steps.map(n => `<li>${own.filter(s => s.step === n).map(line).join("")}</li>`).join("")}</ol></details>`; }
     else h += own.filter(s => !isSw(s)).map(line).join("");
     h += secs.map(s => { const body = (s.statements || []).filter(x => !isSw(x)); return `<section class="kpsec" data-kpsec="${esc(s.id)}">${body.length ? `${s.view === "_" ? "" : `<h4>${esc(s.title)}</h4>`}${body.map(line).join("")}` : ""}</section>`; }).join("");
     const sw = [...own.filter(isSw), ...secs.flatMap(s => (s.statements || []).filter(isSw))];
@@ -3025,7 +3058,7 @@ function kpEntryHtml(e) {
   if (acts || rep || matActs) h += `<div class="kpacts">${acts}${matActs}${rep}</div>`;
   if (refs.length) {
     const mark = (q) => (q.status === "unchecked" ? " †" : q.status === "partial" ? " ◐" : q.status === "checked" ? " ✓" : "") + (q.ref_confirmed && q.status !== "checked" ? " ○" : "");
-    h += `<h4>${esc(L("Quellen", "Sources"))}</h4><ol class="refs">${refs.map(q => `<li data-ref="${esc(q.key)}"${q.check_note ? ` title="${esc(q.check_note)}"` : ""}>${esc(q.text)}${mark(q)}</li>`).join("")}</ol>` +
+    h += `<h4>${esc(L("Quellen", "Sources"))}</h4><ol class="refs" data-lab-plain>${refs.map(q => `<li data-ref="${esc(q.key)}"${q.check_note ? ` title="${esc(q.check_note)}"` : ""}>${esc(q.text)}${mark(q)}</li>`).join("")}</ol>` +
       `<div class="small">${refs.some(q => q.status === "checked") || kpAllSt(e).some(s => (s.seen || []).length) ? `✓ ${esc(L("Wert oder Aussage am Original gesehen", "value or statement seen in the original"))} · ` : ""}${refs.some(q => q.status === "unchecked") ? `† ${esc(L("nicht am Original geprüft", "not checked against the original"))} · ` : ""}${refs.some(q => q.status === "partial") ? `◐ ${esc(L("teilweise geprüft, siehe Vermerk", "partly checked, see note"))} · ` : ""}${refs.some(q => q.ref_confirmed && q.status !== "checked") ? `○ ${esc(L("Literaturangabe bestätigt, Inhalt nicht verglichen", "reference confirmed, content not compared"))} · ` : ""}${kpAllSt(e).some(s => (s.absent || []).length) ? `∅ ${esc(L("Dokument geöffnet, Wert steht nicht darin", "document opened, value not in it"))} · ` : ""}${esc(L("ohne Zeichen: kein Prüfvermerk", "no mark: no check on record"))}${kpAllSt(e).some(s => s.basis === "entry") ? ` · * ${esc(L("Quelle des Eintrags, Satzzuordnung offen", "source of the entry, sentence assignment open"))}` : ""}</div>`;
   }
   return h;
@@ -3260,7 +3293,37 @@ async function init() {
   bind(); findBind(); kpBind(); numBind(); chromeText(); buildMenus(); renderTools(); renderTabs(); renderPane(); renderChips();
   if (window.Lab) {
     $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
-    if (Lab.figureView) Lab.figureView({ host: "#stage", report: sendToReport, state: reportState, figure: reportFigure, scope: () => "cur" });
+    const wp = $("#plot");
+    if (Lab.figureView) Lab.figureView({ host: "#stage", report: sendToReport, state: reportState, figure: reportFigure, scope: () => "cur", live: {
+      el: wp,
+      link: (a) => {                   // a 3D or sketch view has no x and y to follow
+        const sp = PL.spec;
+        if (!sp || sp.custom) return null;
+        // The report figure may plot another quantity (Weibull: ln σ against σ here); it then zooms by itself.
+        const b = dataBounds(sp), X = (n) => (sp.xlog ? 10 ** n : n), Y = (n) => (sp.ylog ? 10 ** n : n);
+        const same = (lim, p, q) => {
+          const lo = Math.min(lim[0], lim[1]), hi = Math.max(lim[0], lim[1]);
+          return Math.min(hi, q) - Math.max(lo, p) > 0.3 * Math.min(hi - lo, q - p);
+        };
+        return same(a.xlim, X(b.x0), X(b.x1)) && same(a.ylim, Y(b.y0), Y(b.y1)) ? { x: 1, y: 1 } : null;
+      },
+      toClient: (x, y) => { const T = PL.tx, b = wp.getBoundingClientRect(); return T ? [b.left + T.tx(x), b.top + T.ty(y)] : [NaN, NaN]; },
+      rect: () => { const T = PL.tx, b = wp.getBoundingClientRect(); return T ? { l: b.left + T.M.l, t: b.top + T.M.t, r: b.left + T.M.l + T.pw, b: b.top + T.M.t + T.ph } : null; },
+      view: () => {                   // PL.view holds log10 on a log axis
+        const T = PL.tx, sp = PL.spec;
+        if (!T || !sp || sp.custom) return null;
+        const X = (n) => (sp.xlog ? 10 ** n : n), Y = (n) => (sp.ylog ? 10 ** n : n);
+        return { x0: X(T.v.x0), x1: X(T.v.x1), y0: Y(T.v.y0), y1: Y(T.v.y1) };
+      },
+      setView: (v) => {
+        const sp = PL.spec;
+        if (!sp || sp.custom) return;
+        const X = (n) => (sp.xlog ? Math.log10(n) : n), Y = (n) => (sp.ylog ? Math.log10(n) : n);
+        PL.view = { x0: X(v.x0), x1: X(v.x1), y0: Y(v.y0), y1: Y(v.y1) };
+        drawPlot();
+      },
+      auto: () => !PL.view,
+    } });
   }
   window.ENVS = LabEnv.create({
     api, toast, label: $("#envName"),

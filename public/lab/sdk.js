@@ -19,15 +19,41 @@
  * "Values" (in the same places) lists every value of build() by group, with its equation, and sends the ticked ones to a
  * report. A result already there with the same numbers is reused, so sending values does not grow the library.
  *
- *   Lab.figureView({ host, report, figure, state, scope })   // show a customised figure in the module's own plot
+ *   Lab.figureView({ host, report, figure, state, scope, live })   // the module's plot as Default or Customised, both live
  *     host:   the element around the plot (selector or element)
  *     report: the page's function that calls Lab.sendToReport
  *     figure: () => id of the report figure this plot corresponds to now ("" = none)
  *     state:  () => what the figure depends on (JSON); the figure is redrawn when it changes
  *     scope:  () => scope id (optional, default the first scope)
+ *     live:   how the plot works, so that its tools go on working on the customised figure and references can be drawn on it:
+ *       el                  the element that receives the plot's pointer, mouse and wheel events
+ *       toClient(x, y, ax)  data -> [clientX, clientY]; ax is the figure's axes index (a twin axis)
+ *       view()              the shown range {x0, x1, y0?, y1?} in data values (x0 > x1 for a reversed axis)
+ *       rect()              the plot area in client coordinates {l, t, r, b}
+ *       setView?(v)         take this range (so a zoom goes on from what the customised figure shows)
+ *       auto?()             true while the plot shows its full range
+ *       axis?               the figure's axes this plot is (default 0)
+ *       units?(ax)          the plot's own units {xunit, yunit}, when they can differ from the figure's
+ *       link?(a)            figure axes a -> {x, y}: figure value = plot value * k; null when it shows another quantity
+ *       yfit?               the plot fits y to the visible x by itself
+ *       band?()             true while a drag selects a box   mirror?()  true while a tool draws on the canvas
+ *       canvas?()           that canvas, when `el` is another layer
+ *       sources?()          curves of this module to offer as references: [{name, xunit, yunit, ax?, x, y}]
+ *       localTool?(e)       "pan" or "box" when this press moves the figure itself instead of going to the plot
+ *       localWheel?         the wheel zooms the figure itself     keepDblclick?()  a double click belongs to the tool now
+ *       marks?()            tool shapes to show on the figure: [{x:[], y:[], close?, points?, color?}] in data units
+ *     refs: false           no "+ Reference" on this plot (an image has no axes to compare on)
+ *     Without `live` the figure has its own zoom (wheel, drag a box, Shift and drag, double click).
  *   build() receives `view`: spread it into the request, so that only this figure is drawn.
  *   Lab.viewsChanged() after anything the plot depends on has changed. figureView returns an object with remove(),
  *   for a plot that lives in a dialog.
+ *   "+ Reference" on the plot superimposes another dataset (file, Datenaufbereitung, another module). The curves are kept
+ *   per figure with the module's environment, switched on and off on the plot, and go into the report with their source.
+ *
+ *   Result disclosure (docs/RULES.md, rule 11, public/lab/disclose.mjs): every number on the page that matches a value of
+ *   build() opens its equation on hover or click, without any code in the module. A page can be exact with data-lab-key,
+ *   data-lab-eq, data-lab-eqn, data-lab-label, data-lab-kind and data-lab-plain, and registers numbers it draws on a canvas
+ *   with Lab.addResultSpots(fn). Lab.disclosure.audit() lists the numbers on the page that are not explained yet.
  *
  * Without the hub (module started on its own) this script is simply absent, so check `window.Lab`.
  * Also adds a small "Folio Lab" button to get back to the home page. See docs/MODULES.md.
@@ -81,9 +107,13 @@
       nothing: 'Das Modul hat nichts geliefert', stored: '<b>Abgelegt als „{t}“</b> in <code>lab/{s}/</code>:', fallbackResult: 'Ergebnis',
       figure: ['Abbildung', 'Abbildungen'], table: ['Tabelle', 'Tabellen'], values: ['Wert', 'Werte'], data: ['Datensatz', 'Datensätze'], citation: ['Quelle', 'Quellen'], text: ['Textblock', 'Textblöcke'],
       figs: 'Grafiken anpassen …', figsHint: 'Inhalt, Einheiten, Legende, Achsen und Ausgleichspunkte jeder Grafik wählen',
-      vEdit: 'Anpassen', vEditT: 'Diese Grafik anpassen: Inhalt, Einheiten, Legende, Achsen, Ausgleichspunkte', vLive: 'Interaktiv', vLiveT: 'Zur interaktiven Ansicht des Moduls',
-      vCustom: 'Angepasst', vCustomT: 'Zur angepassten Grafik', vReset: 'Zurücksetzen', vResetT: 'Anpassung dieser Grafik verwerfen',
-      vZoom: 'Mausrad: zoomen, ziehen: verschieben, Doppelklick: ganze Grafik', vErr: 'Die angepasste Grafik konnte nicht gezeichnet werden: {e}',
+      vEdit: 'Anpassen', vEditT: 'Diese Grafik anpassen: Inhalt, Einheiten, Legende, Achsen, Ausgleichspunkte', vStd: 'Standard', vStdT: 'Die Grafik, wie das Modul sie zeichnet. Bleibt bedienbar',
+      vCustom: 'Angepasst', vCustomT: 'Die angepasste Grafik. Bleibt bedienbar: zoomen, verschieben, Werkzeuge', vReset: 'Zurücksetzen', vResetT: 'Anpassung dieser Grafik verwerfen',
+      vZoom: 'Mausrad: zoomen, ziehen: Ausschnitt wählen, Umschalt und ziehen: verschieben, Doppelklick: ganze Grafik', vErr: 'Die Grafik konnte nicht gezeichnet werden: {e}',
+      vRef: '+ Referenz', vRefT: 'Einen weiteren Datensatz als Referenz über diese Grafik legen', rfHide: 'Ausblenden', rfShow: 'Einblenden', rfMenu: 'Referenz bearbeiten',
+      rfFit: 'Alle zeigen', rfFitT: 'Achsen so wählen, dass alle eingeblendeten Referenzen ganz zu sehen sind', rfName: 'Name', rfColor: 'Farbe', rfLine: 'Linie',
+      rfDash: 'Gestrichelt', rfDashDot: 'Strichpunkt', rfDot: 'Gepunktet', rfSolid: 'Durchgezogen', rfAdjust: 'Verschieben und skalieren', rfXs: 'x +', rfYs: 'y +', rfYk: 'y ×',
+      rfRemove: 'Entfernen', rfBad: 'Die Einheit {a} lässt sich nicht in die Achseneinheit {b} umrechnen. Die Kurve wird nicht gezeichnet.',
       vals: 'Werte …', valsHint: 'Alle Werte dieser Auswertung sehen, mit Gleichung, und einzeln in einen Bericht geben', valTitle: 'Werte',
       valSearch: 'Wert suchen', valNone: 'Noch keine Werte. Sobald etwas ausgewertet ist, stehen sie hier.', valNoHit: 'Nichts passt.', valOther: 'Weitere',
       valEq: 'Gleichung zeigen', valSend: 'In den Bericht', valSendN: '{n} in den Bericht', valLoading: 'Werte werden berechnet …',
@@ -102,9 +132,13 @@
       nothing: 'The module returned nothing', stored: '<b>Stored as “{t}”</b> in <code>lab/{s}/</code>:', fallbackResult: 'Result',
       figure: ['figure', 'figures'], table: ['table', 'tables'], values: ['value', 'values'], data: ['data set', 'data sets'], citation: ['reference', 'references'], text: ['text block', 'text blocks'],
       figs: 'Customise graphs…', figsHint: 'Choose the content, units, legend, axes and fit points of each graph',
-      vEdit: 'Customise', vEditT: 'Customise this graph: content, units, legend, axes, fit points', vLive: 'Interactive', vLiveT: 'Back to the module’s interactive view',
-      vCustom: 'Customised', vCustomT: 'To the customised graph', vReset: 'Reset', vResetT: 'Discard the customisation of this graph',
-      vZoom: 'Wheel: zoom, drag: move, double click: whole graph', vErr: 'The customised graph could not be drawn: {e}',
+      vEdit: 'Customise', vEditT: 'Customise this graph: content, units, legend, axes, fit points', vStd: 'Default', vStdT: 'The graph as the module draws it. Stays interactive',
+      vCustom: 'Customised', vCustomT: 'The customised graph. Stays interactive: zoom, pan, tools', vReset: 'Reset', vResetT: 'Discard the customisation of this graph',
+      vZoom: 'Wheel: zoom, drag: select a range, Shift and drag: move, double click: whole graph', vErr: 'The graph could not be drawn: {e}',
+      vRef: '+ Reference', vRefT: 'Superimpose another dataset on this graph as a reference', rfHide: 'Hide', rfShow: 'Show', rfMenu: 'Edit reference',
+      rfFit: 'Show all', rfFitT: 'Set the axes so that every visible reference fits', rfName: 'Name', rfColor: 'Colour', rfLine: 'Line',
+      rfDash: 'Dashed', rfDashDot: 'Dash-dot', rfDot: 'Dotted', rfSolid: 'Solid', rfAdjust: 'Shift and scale', rfXs: 'x +', rfYs: 'y +', rfYk: 'y ×',
+      rfRemove: 'Remove', rfBad: 'The unit {a} cannot be converted to the axis unit {b}. The curve is not drawn.',
       vals: 'Values…', valsHint: 'See every value of this analysis with its equation, and send single values to a report', valTitle: 'Values',
       valSearch: 'Search values', valNone: 'No values yet. They appear here once something is analysed.', valNoHit: 'Nothing matches.', valOther: 'Other',
       valEq: 'Show the equation', valSend: 'Send to report', valSendN: 'Send {n} to report', valLoading: 'Calculating the values…',
@@ -247,8 +281,13 @@
   const styleSet = (opts, scope, bundle) => `${scope || ''}|${Object.keys((bundle.source && bundle.source.files) || {}).sort().join('|') || titleOf(opts, scope, 'de') || bundle.slug || ''}`;
   /** The bundle with the figures as chosen in the graph window. */
   async function withStyles(mod, opts, scope, bundle) {
-    const styles = allStyles(mod)[styleSet(opts, scope, bundle)];
-    if (!styles || !Object.keys(styles).length || !bundle.source || !bundle.source.request) return bundle;
+    const styles = { ...(allStyles(mod)[styleSet(opts, scope, bundle)] || {}) };
+    const refs = await loadRefs();                      // reference curves go with their figure (those that are off stay switchable)
+    const ids = new Set((bundle.items || []).filter((i) => i.kind === 'figure').map((i) => i.id));
+    for (const [fig, curves] of Object.entries(refs)) {
+      if (ids.has(fig) && curves.length) styles[fig] = { ...(styles[fig] || {}), overlays: curves };
+    }
+    if (!Object.keys(styles).length || !bundle.source || !bundle.source.request) return bundle;
     const fresh = await hub('POST', `/api/modules/${encodeURIComponent(mod)}/restyle`, { source: bundle.source, styles });
     return { ...fresh, slug: bundle.slug, title: bundle.title };
   }
@@ -269,10 +308,24 @@
     window.__labStudio = {
       module: mod, opts, item: item || '', scope: scope !== undefined ? scope : opts.scopes && opts.scopes[0] && opts.scopes[0].id,
       lang: uiLang, title: (id, lg) => titleOf(opts, id, lg), key: (sc, b) => styleSet(opts, sc, b),
-      read: (key) => allStyles(mod)[key] || {},
+      read: (key) => {                                  // the window sees a figure's references as part of its style
+        const out = { ...(allStyles(mod)[key] || {}) };
+        for (const [fig, curves] of Object.entries(refState.curves)) {
+          if (curves.length) out[fig] = { ...(out[fig] || {}), overlays: curves };
+        }
+        return out;
+      },
+      ready: () => loadRefs(),
       write: (key, styles) => {
-        const all = allStyles(mod);
-        if (Object.keys(styles).length) all[key] = styles;
+        const all = allStyles(mod), kept = {};
+        for (const [fig, full] of Object.entries(styles)) {
+          const { overlays, ...rest } = full;
+          if (overlays && JSON.stringify(overlays) !== JSON.stringify(refState.curves[fig] || [])) {
+            saveRefs(fig, overlays).catch(() => {});            // kept with the environment, not in this browser
+          }
+          if (Object.keys(rest).length) kept[fig] = rest;
+        }
+        if (Object.keys(kept).length) all[key] = kept;
         else delete all[key];
         store.set(stylesKey(mod), JSON.stringify(all));
       },
@@ -594,24 +647,58 @@
     }
   }
 
-  // ---- a customised graph in the module's own plot: drawn by the module from the current state, nothing is stored
+  // ---- a module's graph as a working surface. The customised figure is drawn by the module from the current state and lies
+  // over the module's own plot; the plot's tools go on working through it (see `live` in the header). Nothing is stored
+  // here but the choice of Default or Customised.
   const VIEW_CSS = `
   :host { all: initial; }
   * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   [hidden] { display: none !important; }
-  .pic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; pointer-events: auto; cursor: grab; }
-  .pic.drag { cursor: grabbing; }
-  img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; }
-  .bar { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; gap: 4px; pointer-events: auto; opacity: .78; transition: opacity .15s; }
+  .pic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; pointer-events: auto; cursor: crosshair; touch-action: none; }
+  .pic.grab { cursor: grabbing; } .pic.move { cursor: move; }
+  img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .band { position: absolute; border: 1px solid #2563eb; background: rgba(37,99,235,.10); pointer-events: none; }
+  .hx, .hy { position: absolute; background: rgba(55,65,81,.45); pointer-events: none; }
+  .hx { width: 1px; } .hy { height: 1px; }
+  .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
+  .tip { position: absolute; z-index: 3; max-width: 260px; padding: 4px 7px; border-radius: 5px; background: rgba(17,24,39,.92); color: #fff; font-size: 11.5px; line-height: 1.35; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .bar { position: absolute; z-index: 4; top: 6px; right: 6px; display: flex; align-items: center; gap: 4px; pointer-events: auto; opacity: .82; transition: opacity .15s; }
   .bar:hover, .bar:focus-within { opacity: 1; }
   button { padding: 3px 9px; border: 1px solid #d1d5db; border-radius: 6px; background: rgba(255,255,255,.95); color: #1f2937; font-size: 12px; font-weight: 600; cursor: pointer; }
   button:hover { background: #f3f4f6; }
+  .seg { display: inline-flex; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.95); }
+  .seg button { border: 0; border-radius: 0; background: transparent; font-weight: 500; color: #4b5563; }
+  .seg button + button { border-left: 1px solid #d1d5db; }
+  .seg button[aria-pressed="true"] { background: #2563eb; color: #fff; font-weight: 600; }
   .spin { width: 12px; height: 12px; border: 2px solid #2563eb; border-right-color: transparent; border-radius: 50%; animation: s .7s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
-  .err { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 5px 8px; border-radius: 6px; background: #fde8e8; color: #9b1c1c; font-size: 12px; pointer-events: auto; }`;
+  .err { position: absolute; z-index: 4; left: 8px; right: 8px; bottom: 8px; padding: 5px 8px; border-radius: 6px; background: #fde8e8; color: #9b1c1c; font-size: 12px; pointer-events: auto; }
+  .marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+  .chips { position: absolute; z-index: 4; right: 6px; top: 36px; max-width: 72%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; pointer-events: auto; }
+  .chip { display: inline-flex; align-items: stretch; max-width: 220px; border: 1px solid #d1d5db; border-radius: 6px; background: rgba(255,255,255,.95); overflow: hidden; }
+  .chip button { border: 0; border-radius: 0; background: transparent; padding: 2px 6px; font-weight: 500; font-size: 11.5px; }
+  .chip [data-tog] { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .chip [data-tog] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip [data-more] { border-left: 1px solid #e5e7eb; color: #6b7280; padding: 2px 5px; }
+  .chip.off [data-tog] { color: #9ca3af; } .chip.off [data-tog] span { text-decoration: line-through; } .chip.off svg { opacity: .35; }
+  .chip.bad { border-color: #dc2626; }
+  .menu { position: absolute; z-index: 6; width: 236px; padding: 9px; display: grid; gap: 7px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #1f2937; font-size: 12px; box-shadow: 0 8px 26px rgba(0,0,0,.22); pointer-events: auto; }
+  .menu label { display: grid; gap: 2px; color: #6b7280; font-weight: 600; font-size: 11px; }
+  .menu input[type=text], .menu input[type=number], .menu select { width: 100%; padding: 3px 6px; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: #111827; font-size: 12px; }
+  .menu .sw { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .menu .sw button { width: 19px; height: 19px; padding: 0; border-radius: 4px; border: 2px solid transparent; }
+  .menu .sw button.on { border-color: #111827; }
+  .menu .sw input { width: 24px; height: 21px; padding: 0; border: 0; background: none; }
+  .menu .two { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+  .menu summary { cursor: pointer; color: #6b7280; font-weight: 600; font-size: 11px; }
+  .menu .warn { color: #b91c1c; font-size: 11.5px; }
+  .menu .del { color: #b91c1c; justify-self: start; }`;
   const views = [];
   let capture = null;                                   // while set, Lab.sendToReport only hands over what it was given
   let viewTimer = 0;
+  let viewClock = 0;
   /** What the page would send right now, without opening anything. */
   function reportOpts(v) {
     capture = {};
@@ -622,72 +709,773 @@
       capture = null;
     }
   }
-  function zoomable(pic, img) {
-    let s = 1, x = 0, y = 0, from = null;
-    const put = () => (img.style.transform = s === 1 ? '' : `translate(${x}px,${y}px) scale(${s})`);
-    pic.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const r = pic.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
-      const next = Math.min(12, Math.max(1, s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))), k = next / s;
-      x = next === 1 ? 0 : mx - (mx - x) * k;
-      y = next === 1 ? 0 : my - (my - y) * k;
-      s = next;
-      put();
-    }, { passive: false });
-    pic.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || s === 1) return;
-      from = { px: e.clientX - x, py: e.clientY - y };
-      pic.setPointerCapture(e.pointerId);
-      pic.classList.add('drag');
+
+  // Reference curves of this module's environment, per figure id (sdk/python/laboverlay.py).
+  const REF_COLORS = ['#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#7B3294', '#000000', '#A6761D'];
+  const refState = { mod: '', curves: {}, ready: null };
+  const overlayUrl = (mod, what) => `/api/modules/${encodeURIComponent(mod)}/overlay/${what}`;
+  function loadRefs(force) {
+    const mod = moduleOf({});
+    if (!mod) return Promise.resolve({});
+    if (!force && refState.ready && refState.mod === mod) return refState.ready;
+    refState.mod = mod;
+    refState.ready = hub('POST', overlayUrl(mod, 'load'), {}).then((j) => {
+      refState.curves = j.curves || {};
+      return refState.curves;
+    }).catch(() => {                                    // the graph works without them
+      refState.curves = {};
+      return refState.curves;
     });
-    pic.addEventListener('pointermove', (e) => {
-      if (!from) return;
-      x = e.clientX - from.px;
-      y = e.clientY - from.py;
-      put();
-    });
-    const stop = () => {
-      from = null;
-      pic.classList.remove('drag');
-    };
-    pic.addEventListener('pointerup', stop);
-    pic.addEventListener('pointercancel', stop);
-    const reset = () => {
-      s = 1;
-      x = y = 0;
-      put();
-    };
-    pic.addEventListener('dblclick', reset);
-    return reset;
+    return refState.ready;
   }
-  function showView(v, png) {
-    if (png !== undefined) {
-      v.custom = !!png;
-      if (png && png !== v.png) {
-        v.png = png;
-        v.img.src = `data:image/png;base64,${png}`;
+  const refsOf = (item) => (item && refState.curves[item]) || [];
+  async function saveRefs(item, curves) {
+    const mod = moduleOf({});
+    if (curves.length) refState.curves[item] = curves;
+    else delete refState.curves[item];
+    viewsChanged(true);
+    const j = await hub('POST', overlayUrl(mod, 'save'), { figure: item, curves });
+    if (j.curves && j.curves.length) refState.curves[item] = j.curves;
+    else delete refState.curves[item];
+    return j.curves || [];
+  }
+  const factors = new Map();
+  function factor(from, to) {
+    const a = String(from || '').trim(), b = String(to || '').trim();
+    if (!a || !b || a === b) return Promise.resolve({ scale: 1, offset: 0, ok: true });
+    const k = `${a}|${b}`;
+    if (!factors.has(k)) factors.set(k, hub('POST', overlayUrl(moduleOf({}), 'factor'), { from: a, to: b }).catch(() => ({ scale: 1, offset: 0, ok: false })));
+    return factors.get(k);
+  }
+
+  // Input on the customised figure goes to the module's plot, at the same data position. Those events are not real
+  // pointers, so a plot taking "capture" of one would throw and steal the real one.
+  let forwarding = 0, captureWrapped = false;
+  function wrapCapture() {
+    if (captureWrapped) return;
+    captureWrapped = true;
+    const set = Element.prototype.setPointerCapture, rel = Element.prototype.releasePointerCapture;
+    Element.prototype.setPointerCapture = function (id) { return forwarding > 0 ? undefined : set.call(this, id); };
+    Element.prototype.releasePointerCapture = function (id) { return forwarding > 0 ? undefined : rel.call(this, id); };
+  }
+  const share = (lim, scale, x) => (scale === 'log'
+    ? (Math.log(x) - Math.log(lim[0])) / (Math.log(lim[1]) - Math.log(lim[0]))
+    : (x - lim[0]) / (lim[1] - lim[0]));
+  const unshare = (lim, scale, s) => (scale === 'log'
+    ? Math.exp(Math.log(lim[0]) + s * (Math.log(lim[1]) - Math.log(lim[0])))
+    : lim[0] + s * (lim[1] - lim[0]));
+  const axesOf = (v) => (v.geo && v.geo.axes) || [];
+  /** The figure's axes that is the module's plot; -1 when the figure shows another quantity there (the figure then zooms by itself). */
+  const mainAxis = (v) => {
+    const L = v.cfg.live;
+    if (!L) return -1;
+    const i = L.axis || 0, a = axesOf(v)[i];
+    return a && L.link && !L.link(a) ? -1 : i;
+  };
+  /** figure value = plot value * k, per axis (the same quantity in another unit, e.g. N and MPa). */
+  const linkOf = (v) => {
+    const L = v.cfg.live, a = axesOf(v)[mainAxis(v)];
+    return (L && L.link && a && L.link(a)) || { x: 1, y: 1 };
+  };
+  /** The axes references are converted to: those of the customised figure, else those of the module's own plot. */
+  function axesNow(v, info) {
+    const L = v.cfg.live;
+    if (v.styled && !v.plain.has(v.item) && axesOf(v).length) return axesOf(v);
+    return (info || []).map((a, i) => (a ? { ...a, ...(L && L.units ? L.units(i) || {} : {}) } : a));
+  }
+  const sameBox = (a, b) => !!a && !!b && a.box.every((n, i) => Math.abs(n - b.box[i]) < 1e-3);
+  /** Screen position -> data of axes i of the figure. */
+  function toData(v, i, cx, cy) {
+    const a = axesOf(v)[i], r = v.img.getBoundingClientRect();
+    const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    return [unshare(a.xlim, a.xscale, (fx - a.box[0]) / (a.box[2] - a.box[0])), unshare(a.ylim, a.yscale, (a.box[3] - fy) / (a.box[3] - a.box[1]))];
+  }
+  /** Data of axes i -> screen position on the figure. */
+  function toScreen(v, i, x, y) {
+    const a = axesOf(v)[i], r = v.img.getBoundingClientRect();
+    return [r.left + r.width * (a.box[0] + share(a.xlim, a.xscale, x) * (a.box[2] - a.box[0])),
+      r.top + r.height * (a.box[3] - share(a.ylim, a.yscale, y) * (a.box[3] - a.box[1]))];
+  }
+  function axesAt(v, cx, cy) {
+    const r = v.img.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height, list = axesOf(v);
+    const hit = (a) => !!a && fx >= a.box[0] && fx <= a.box[2] && fy >= a.box[1] && fy <= a.box[3];
+    const main = mainAxis(v);
+    return main >= 0 && hit(list[main]) ? main : list.findIndex(hit);
+  }
+  function legendAtPoint(v, cx, cy) {
+    const r = v.img.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    for (const [k, b] of Object.entries((v.geo && v.geo.legends) || {})) {
+      if (b && fx >= b[0] && fx <= b[2] && fy >= b[1] && fy <= b[3]) return k;
+    }
+    return null;
+  }
+  function forward(v, type, e, at) {
+    const L = v.cfg.live, base = {
+      bubbles: true, cancelable: true, composed: true, view: window, clientX: at[0], clientY: at[1], screenX: e.screenX, screenY: e.screenY,
+      button: e.button, buttons: e.buttons, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
+    };
+    const ev = type === 'wheel' ? new WheelEvent(type, { ...base, deltaX: e.deltaX, deltaY: e.deltaY, deltaZ: e.deltaZ, deltaMode: e.deltaMode })
+      : type.startsWith('pointer') ? new PointerEvent(type, { ...base, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary })
+        : new MouseEvent(type, base);
+    forwarding++;
+    try {
+      L.el.dispatchEvent(ev);
+    } finally {
+      forwarding--;
+    }
+  }
+  /** Where the module's plot has the data under this screen position of the figure. */
+  function nativePoint(v, cx, cy) {
+    const L = v.cfg.live, i = mainAxis(v);
+    const [x, y] = toData(v, i, cx, cy), k = linkOf(v);
+    return L.toClient(x / k.x, y / k.y, i);
+  }
+  /** Before a gesture: the module's plot takes the range of the figure, so zooming goes on from what is seen. */
+  function alignNative(v) {
+    const L = v.cfg.live, a = axesOf(v)[mainAxis(v)];
+    if (!L || !L.setView || !a) return;
+    const now = L.view && L.view();
+    const k = linkOf(v), want = { x0: a.xlim[0] / k.x, x1: a.xlim[1] / k.x, y0: a.ylim[0] / k.y, y1: a.ylim[1] / k.y };
+    const near = (p, q, span) => Math.abs(p - q) <= Math.abs(span) * 0.004;
+    const dx = want.x1 - want.x0, dy = want.y1 - want.y0;
+    if (now && near(now.x0, want.x0, dx) && near(now.x1, want.x1, dx) && (L.yfit || (near(now.y0, want.y0, dy) && near(now.y1, want.y1, dy)))) return;
+    L.setView(want);
+    const after = L.view && L.view();
+    v.nat = after ? JSON.stringify(after) : '';
+  }
+  /** y range of the drawn curves of axes j inside the x range (a plot whose y always fits what is visible). */
+  function fitY(v, j, x0, x1) {
+    const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    let min = Infinity, max = -Infinity;
+    for (const s of (v.geo && v.geo.series) || []) {
+      if (s.ax !== j) continue;
+      for (let k = 0; k < s.x.length; k++) {
+        if (s.x[k] < lo || s.x[k] > hi) continue;
+        if (s.y[k] < min) min = s.y[k];
+        if (s.y[k] > max) max = s.y[k];
       }
     }
-    const on = v.custom && !v.live.has(v.item);
-    v.pic.hidden = !on;
+    if (!(max > min)) return null;
+    const pad = (max - min) * 0.05;
+    return [min - pad, max + pad];
+  }
+  function zoomFromNative(v, now) {
+    const L = v.cfg.live, i = mainAxis(v), k = linkOf(v), xlim = [now.x0 * k.x, now.x1 * k.x];
+    if (!L.yfit) {
+      v.zoom = { ...v.zoom, [i]: { xlim, ...(now.y0 !== undefined ? { ylim: [now.y0 * k.y, now.y1 * k.y] } : {}) } };
+      return;
+    }
+    const list = axesOf(v), next = { ...v.zoom };
+    list.forEach((a, j) => {
+      if (j !== i && !sameBox(a, list[i])) return;
+      const y = fitY(v, j, xlim[0], xlim[1]);
+      next[j] = { xlim, ...(y ? { ylim: y } : {}) };
+    });
+    if (!list.length) next[i] = { xlim };
+    v.zoom = next;
+  }
+  function styleWithView(v, style) {
+    if (!Object.keys(v.zoom).length) return style;
+    const axes = (style.axes || []).map((a) => ({ ...a }));
+    for (const [k, w] of Object.entries(v.zoom)) {
+      while (axes.length <= +k) axes.push({});
+      if (w.xlim) axes[k].xlim = w.xlim;
+      if (w.ylim) axes[k].ylim = w.ylim;
+    }
+    return { ...style, axes };
+  }
+  /** Canvas over the figure at device resolution, cleared. */
+  function fxContext(v) {
+    const dpr = window.devicePixelRatio || 1, w = v.pic.clientWidth, h = v.pic.clientHeight, c = v.fx;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      c.style.width = `${w}px`;
+      c.style.height = `${h}px`;
+    }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    return g;
+  }
+  /** Until the real drawing is back: the part of the old picture that the new range shows, inside its axes. */
+  function ghost(v) {
+    if (!v.geo || !v.img.naturalWidth) return;
+    const g = fxContext(v), r = v.img.getBoundingClientRect(), p = v.pic.getBoundingClientRect();
+    const W = v.img.naturalWidth, H = v.img.naturalHeight;
+    for (const [k, w] of Object.entries(v.zoom)) {
+      const a = axesOf(v)[k];
+      if (!a || a.xscale === 'log' || a.yscale === 'log') continue;
+      const xl = w.xlim || a.xlim, yl = w.ylim || a.ylim;
+      if (xl.every((n, i) => n === a.xlim[i]) && yl.every((n, i) => n === a.ylim[i])) continue;
+      const bw = a.box[2] - a.box[0], bh = a.box[3] - a.box[1];
+      const sx0 = (a.box[0] + share(a.xlim, 'linear', xl[0]) * bw) * W, sx1 = (a.box[0] + share(a.xlim, 'linear', xl[1]) * bw) * W;
+      const sy0 = (a.box[3] - share(a.ylim, 'linear', yl[1]) * bh) * H, sy1 = (a.box[3] - share(a.ylim, 'linear', yl[0]) * bh) * H;
+      const dx = r.left - p.left + a.box[0] * r.width, dy = r.top - p.top + a.box[1] * r.height, dw = bw * r.width, dh = bh * r.height;
+      if (!(sx1 > sx0) || !(sy1 > sy0)) continue;
+      g.save();
+      g.beginPath();
+      g.rect(dx, dy, dw, dh);
+      g.clip();
+      g.fillStyle = '#fff';
+      g.fillRect(dx, dy, dw, dh);
+      g.drawImage(v.img, sx0, sy0, sx1 - sx0, sy1 - sy0, dx, dy, dw, dh);
+      g.restore();
+    }
+  }
+  /** While a tool draws on the module's canvas (a selection, a region): that canvas, in the place of the axes. */
+  function mirrorNative(v) {
+    const L = v.cfg.live, src = L.canvas ? L.canvas() : L.el, a = axesOf(v)[mainAxis(v)];
+    if (!a || !src || src.tagName !== 'CANVAS' || !src.width) return;
+    const cr = src.getBoundingClientRect(), kx = src.width / cr.width, ky = src.height / cr.height;
+    const q = linkOf(v), p0 = L.toClient(a.xlim[0] / q.x, a.ylim[1] / q.y, mainAxis(v)), p1 = L.toClient(a.xlim[1] / q.x, a.ylim[0] / q.y, mainAxis(v));
+    const sx = (Math.min(p0[0], p1[0]) - cr.left) * kx, sy = (Math.min(p0[1], p1[1]) - cr.top) * ky;
+    const sw = Math.abs(p1[0] - p0[0]) * kx, sh = Math.abs(p1[1] - p0[1]) * ky;
+    if (!(sw > 0) || !(sh > 0)) return;
+    const g = fxContext(v), r = v.img.getBoundingClientRect(), p = v.pic.getBoundingClientRect();
+    const dx = r.left - p.left + a.box[0] * r.width, dy = r.top - p.top + a.box[1] * r.height;
+    g.drawImage(src, sx, sy, sw, sh, dx, dy, (a.box[2] - a.box[0]) * r.width, (a.box[3] - a.box[1]) * r.height);
+  }
+  const clearFx = (v) => fxContext(v);
+  function hideHover(v) {
+    v.hx.hidden = v.hy.hidden = v.dot.hidden = v.tip.hidden = true;
+  }
+  const fmtNum = (n) => (Number.isFinite(n) ? Number(n).toLocaleString(uiLang() === 'en' ? 'en-GB' : 'de-CH', { maximumSignificantDigits: 5 }) : '–');
+  function hover(v, e) {
+    const now = performance.now();
+    if (now - v.hoverAt < 28) return;
+    v.hoverAt = now;
+    const i = axesAt(v, e.clientX, e.clientY);
+    if (i < 0) return hideHover(v);
+    const list = axesOf(v), a = list[i], p = v.pic.getBoundingClientRect(), r = v.img.getBoundingClientRect();
+    v.hx.style.cssText = `left:${e.clientX - p.left}px;top:${r.top - p.top + a.box[1] * r.height}px;height:${(a.box[3] - a.box[1]) * r.height}px`;
+    v.hy.style.cssText = `top:${e.clientY - p.top}px;left:${r.left - p.left + a.box[0] * r.width}px;width:${(a.box[2] - a.box[0]) * r.width}px`;
+    v.hx.hidden = v.hy.hidden = false;
+    const [dx, dy] = toData(v, i, e.clientX, e.clientY);
+    let best = null;
+    for (const s of (v.geo && v.geo.series) || []) {
+      if (!sameBox(list[s.ax], a)) continue;
+      const ax = list[s.ax];
+      const X0 = r.left + r.width * ax.box[0], XW = r.width * (ax.box[2] - ax.box[0]);
+      const Y1 = r.top + r.height * ax.box[3], YH = r.height * (ax.box[3] - ax.box[1]);
+      for (let k = 0; k < s.x.length; k++) {
+        const px = X0 + share(ax.xlim, ax.xscale, s.x[k]) * XW, py = Y1 - share(ax.ylim, ax.yscale, s.y[k]) * YH;
+        if (px < X0 || px > X0 + XW || py > Y1 || py < Y1 - YH) continue;
+        const d = (px - e.clientX) ** 2 + (py - e.clientY) ** 2;
+        if (!best || d < best.d) best = { d, s, k, px, py, ax };
+      }
+    }
+    const near = best && best.d <= 28 * 28;
+    if (near) {
+      v.dot.style.cssText = `left:${best.px - p.left}px;top:${best.py - p.top}px;background:${best.s.color}`;
+      v.dot.hidden = false;
+    } else v.dot.hidden = true;
+    const un = (u) => (u ? ` ${u}` : '');
+    v.tip.innerHTML = near
+      ? `<i style="background:${esc(best.s.color)}"></i>${best.s.label ? `${esc(best.s.label)}<br>` : ''}${esc(fmtNum(best.s.x[best.k]))}${esc(un(best.ax.xunit))} · <b>${esc(fmtNum(best.s.y[best.k]))}${esc(un(best.ax.yunit))}</b>`
+      : `${esc(fmtNum(dx))}${esc(un(a.xunit))} · ${esc(fmtNum(dy))}${esc(un(a.yunit))}`;
+    v.tip.hidden = false;
+    const tw = v.tip.offsetWidth, th = v.tip.offsetHeight;
+    let tx0 = e.clientX - p.left + 12, ty0 = e.clientY - p.top + 12;
+    if (tx0 + tw > p.width - 2) tx0 = e.clientX - p.left - tw - 10;
+    if (ty0 + th > p.height - 2) ty0 = e.clientY - p.top - th - 10;
+    v.tip.style.left = `${Math.max(2, tx0)}px`;
+    v.tip.style.top = `${Math.max(2, ty0)}px`;
+  }
+  const redrawSoon = (v) => {
+    clearTimeout(v.redrawTimer);
+    v.redrawTimer = setTimeout(() => paintView(v, true), 170);
+  };
+  /** A figure's range changed by the built-in zoom of a plot without a live adapter, or of a second panel. */
+  function zoomLocal(v, i, cx, cy, k) {
+    const a = axesOf(v)[i], cur = v.zoom[i] || {};
+    const [px, py] = toData(v, i, cx, cy);
+    const scale = (l, s, c) => (s === 'log'
+      ? l.map((n) => Math.exp(Math.log(c) + (Math.log(n) - Math.log(c)) * k))
+      : l.map((n) => c + (n - c) * k));
+    v.zoom = { ...v.zoom, [i]: { xlim: scale(cur.xlim || a.xlim, a.xscale, px), ylim: scale(cur.ylim || a.ylim, a.yscale, py) } };
+    ghost(v);
+    redrawSoon(v);
+  }
+  /** The legend, dragged on the customised figure, is stored with the customisation. */
+  function dropLegend(v, k, dx, dy) {
+    const b = v.geo.legends[k], a = axesOf(v)[k], r = v.img.getBoundingClientRect();
+    if (!b || !a) return;
+    const sx = dx / r.width, sy = dy / r.height;
+    const below = (b[1] + b[3]) / 2 + sy > a.box[3];
+    const lim = (n) => Math.round(Math.min(2.5, Math.max(-1.5, n)) * 1000) / 1000;
+    const at = below ? 'below' : [lim((b[0] + sx - a.box[0]) / (a.box[2] - a.box[0] || 1)), lim((a.box[3] - (b[1] + sy)) / (a.box[3] - a.box[1] || 1))];
+    const mod = moduleOf({}), all = allStyles(mod);
+    if (!v.key) return;
+    const set = all[v.key] = all[v.key] || {}, st = set[v.item] = set[v.item] || {};
+    st.legend = { ...(st.legend || {}), at: { ...((st.legend && st.legend.at) || {}), [k]: at } };
+    store.set(stylesKey(mod), JSON.stringify(all));
+    viewsChanged(true);
+  }
+  /** Pointer, wheel and keys on the customised figure. */
+  function bindSurface(v) {
+    const pic = v.pic;
+    let g = null, toolUntil = 0;
+    const isTool = () => (g && g.kind === 'tool') || performance.now() < toolUntil;
+    pic.addEventListener('pointerdown', (e) => {
+      closeRefMenu(v);
+      if (!v.geo) return;
+      const leg = e.button === 0 ? legendAtPoint(v, e.clientX, e.clientY) : null;
+      const i = axesAt(v, e.clientX, e.clientY);
+      if (leg !== null) g = { kind: 'legend', k: leg, x: e.clientX, y: e.clientY };
+      else if (v.cfg.live && i === mainAxis(v) && !(v.cfg.live.localTool && v.cfg.live.localTool(e))) {
+        wrapCapture();
+        alignNative(v);
+        g = { kind: 'tool', x: e.clientX, y: e.clientY, view: v.nat };
+        hideHover(v);
+        forward(v, 'pointerdown', e, nativePoint(v, e.clientX, e.clientY));
+      } else if (i >= 0) {
+        const own = v.cfg.live && v.cfg.live.localTool ? v.cfg.live.localTool(e) : false;
+        g = { kind: e.button === 1 || e.shiftKey || own === 'pan' ? 'pan' : 'box', i, x: e.clientX, y: e.clientY, from: v.zoom[i] || { xlim: axesOf(v)[i].xlim, ylim: axesOf(v)[i].ylim } };
+        hideHover(v);
+      } else return;
+      pic.classList.toggle('grab', g.kind === 'pan');
+      pic.classList.toggle('move', g.kind === 'legend');
+      try { pic.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    });
+    pic.addEventListener('pointermove', (e) => {
+      if (!v.geo) return;
+      if (!g) {
+        const i = axesAt(v, e.clientX, e.clientY);
+        pic.classList.toggle('move', legendAtPoint(v, e.clientX, e.clientY) !== null);
+        hover(v, e);
+        if (v.cfg.live && i === mainAxis(v)) {
+          forward(v, 'pointermove', e, nativePoint(v, e.clientX, e.clientY));
+          v.over = true;
+          if (v.cfg.live.mirror && v.cfg.live.mirror()) {     // e.g. a polygon being clicked point by point
+            mirrorNative(v);
+            v.mirrored = true;
+          } else if (v.mirrored) {
+            v.mirrored = false;
+            clearFx(v);
+          }
+        } else if (v.over) {
+          v.over = false;
+          v.cfg.live.el.dispatchEvent(new MouseEvent('mouseleave'));
+        }
+        return;
+      }
+      const p = pic.getBoundingClientRect();
+      if (g.kind === 'tool') {
+        forward(v, 'pointermove', e, nativePoint(v, e.clientX, e.clientY));
+        const moved = Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3, viewMoved = v.nat !== g.view;
+        const L = v.cfg.live;
+        if (moved && !viewMoved && L.mirror && L.mirror()) mirrorNative(v);
+        if (moved && !viewMoved && L.band && L.band()) {
+          v.band.style.cssText = `left:${Math.min(g.x, e.clientX) - p.left}px;top:${Math.min(g.y, e.clientY) - p.top}px;width:${Math.abs(e.clientX - g.x)}px;height:${Math.abs(e.clientY - g.y)}px`;
+          v.band.hidden = false;
+        } else v.band.hidden = true;
+      } else if (g.kind === 'legend') {
+        const b = v.geo.legends[g.k], r = v.img.getBoundingClientRect();
+        if (b) {
+          v.band.style.cssText = `left:${r.left - p.left + b[0] * r.width + e.clientX - g.x}px;top:${r.top - p.top + b[1] * r.height + e.clientY - g.y}px;width:${(b[2] - b[0]) * r.width}px;height:${(b[3] - b[1]) * r.height}px`;
+          v.band.hidden = false;
+        }
+      } else if (g.kind === 'box') {
+        v.band.style.cssText = `left:${Math.min(g.x, e.clientX) - p.left}px;top:${Math.min(g.y, e.clientY) - p.top}px;width:${Math.abs(e.clientX - g.x)}px;height:${Math.abs(e.clientY - g.y)}px`;
+        v.band.hidden = false;
+      } else if (g.kind === 'pan') {
+        const a = axesOf(v)[g.i], r = v.img.getBoundingClientRect();
+        const sx = (e.clientX - g.x) / (r.width * (a.box[2] - a.box[0])), sy = (e.clientY - g.y) / (r.height * (a.box[3] - a.box[1]));
+        const move = (l, s, d) => (s === 'log'
+          ? l.map((n) => Math.exp(Math.log(n) - d * (Math.log(l[1]) - Math.log(l[0]))))
+          : l.map((n) => n - d * (l[1] - l[0])));
+        v.zoom = { ...v.zoom, [g.i]: { xlim: move(g.from.xlim, a.xscale, sx), ylim: move(g.from.ylim, a.yscale, -sy) } };
+        ghost(v);
+        redrawSoon(v);
+      }
+    });
+    const finish = (e, cancelled) => {
+      if (!g) return;
+      const was = g;
+      g = null;
+      pic.classList.remove('grab', 'move');
+      v.band.hidden = true;
+      if (was.kind === 'tool') {
+        toolUntil = performance.now() + 450;
+        forward(v, cancelled ? 'pointercancel' : 'pointerup', e, nativePoint(v, e.clientX, e.clientY));
+        clearFx(v);
+        setTimeout(() => viewsChanged(), 60);           // a tool may have changed what the figure shows
+      } else if (!cancelled && was.kind === 'legend') {
+        if (Math.hypot(e.clientX - was.x, e.clientY - was.y) > 3) dropLegend(v, was.k, e.clientX - was.x, e.clientY - was.y);
+      } else if (!cancelled && was.kind === 'box' && Math.abs(e.clientX - was.x) > 4 && Math.abs(e.clientY - was.y) > 4) {
+        const [ax, ay] = toData(v, was.i, was.x, was.y), [bx, by] = toData(v, was.i, e.clientX, e.clientY), a = axesOf(v)[was.i];
+        const order = (p, q, l) => ((l[1] > l[0]) === (q > p) ? [p, q] : [q, p]);
+        v.zoom = { ...v.zoom, [was.i]: { xlim: order(ax, bx, a.xlim), ylim: order(ay, by, a.ylim) } };
+        ghost(v);
+        redrawSoon(v);
+      }
+    };
+    pic.addEventListener('pointerup', (e) => finish(e, false));
+    pic.addEventListener('pointercancel', (e) => finish(e, true));
+    pic.addEventListener('pointerleave', () => {
+      if (!g) hideHover(v);
+    });
+    for (const t of ['mousedown', 'mousemove', 'mouseup', 'click', 'contextmenu']) {
+      pic.addEventListener(t, (e) => {
+        if (!v.geo || !v.cfg.live || (g && g.kind !== 'tool')) return;
+        if (t === 'mousemove' ? axesAt(v, e.clientX, e.clientY) !== mainAxis(v) && !(g && g.kind === 'tool') : !isTool() && axesAt(v, e.clientX, e.clientY) !== mainAxis(v)) return;
+        if (t === 'contextmenu') e.preventDefault();
+        forward(v, t, e, nativePoint(v, e.clientX, e.clientY));
+      });
+    }
+    pic.addEventListener('dblclick', (e) => {
+      if (!v.geo) return;
+      const i = axesAt(v, e.clientX, e.clientY);
+      if (v.cfg.live && i === mainAxis(v)) {
+        const before = v.nat, keep = v.cfg.live.keepDblclick && v.cfg.live.keepDblclick();   // the tool uses the double click itself
+        forward(v, 'dblclick', e, nativePoint(v, e.clientX, e.clientY));
+        pollView(v);
+        if (v.nat === before && Object.keys(v.zoom).length && !keep) {
+          v.zoom = {};                                  // the plot was at its full range: back to the customised one
+          clearFx(v);
+          paintView(v, true);
+        }
+        return;
+      }
+      if (Object.keys(v.zoom).length) {
+        v.zoom = {};
+        clearFx(v);
+        paintView(v, true);
+      }
+    });
+    pic.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!v.geo) return;
+      const i = axesAt(v, e.clientX, e.clientY);
+      if (i < 0) return;
+      if (v.cfg.live && i === mainAxis(v) && !v.cfg.live.localWheel) {
+        wrapCapture();
+        alignNative(v);
+        forward(v, 'wheel', e, nativePoint(v, e.clientX, e.clientY));
+        pollView(v);
+      } else zoomLocal(v, i, e.clientX, e.clientY, e.deltaY < 0 ? 1 / 1.2 : 1.2);
+    }, { passive: false });
+  }
+
+  // ---- reference curves on the module's own plot, and their switches
+  async function axesInfo(v) {
+    const sig = JSON.stringify([v.item, v.cfg.state ? v.cfg.state() : 0]);
+    if (v.info && v.infoSig === sig) return v.info;
+    const opts = reportOpts(v);
+    if (!opts) return [];
+    const scope = v.cfg.scope ? v.cfg.scope() : opts.scopes && opts.scopes[0] && opts.scopes[0].id;
+    const lang = uiLang(), item = v.item;
+    const out = await opts.build({
+      scope, lang, include: Object.fromEntries((opts.include || []).map((c) => [c.id, true])), title: titleOf(opts, scope, lang),
+      view: { preview: { item, svg: false, dpi: 40, live: true } },
+    });
+    const it = out && (out.items || []).find((i) => i.kind === 'figure' && i.id === item);
+    if (item !== v.item) return [];
+    v.info = (it && it.live && it.live.axes) || [];
+    v.infoSig = sig;
+    return v.info;
+  }
+  /** Unit conversion of every curve to its axis. A curve that cannot be converted is not drawn, and its chip says why. */
+  async function prepRefs(v) {
+    const item = v.item, curves = refsOf(item);
+    if (!curves.length) return;
+    let info = [];
+    try {
+      info = await axesInfo(v);
+    } catch {
+      return;
+    }
+    const conv = new Map(), now = axesNow(v, info);
+    await Promise.all(curves.map(async (c) => {
+      const a = now[c.ax] || now[0] || {};
+      const [x, y] = await Promise.all([factor(c.xunit, a.xunit), factor(c.yunit, a.yunit)]);
+      conv.set(c.id, {
+        x, y,
+        bad: !x.ok ? tx('rfBad', { a: c.xunit, b: a.xunit }) : !y.ok ? tx('rfBad', { a: c.yunit, b: a.yunit }) : '',
+      });
+    }));
+    if (item !== v.item) return;
+    v.conv = conv;
+    drawChips(v);
+    drawRefs(v);
+  }
+  const DASH = { '-': [], '--': [6, 3.5], '-.': [7, 3, 1.6, 3], ':': [1.6, 2.6] };
+  function drawRefs(v) {
+    const c = v.refs, L = v.cfg.live, curves = refsOf(v.item).filter((r) => r.on !== false);
+    if (!L || v.custom || !curves.length || !v.host.getClientRects().length) {
+      c.hidden = true;
+      return;
+    }
+    const box = v.host.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(box.width * dpr) || c.height !== Math.round(box.height * dpr)) {
+      c.width = Math.round(box.width * dpr);
+      c.height = Math.round(box.height * dpr);
+      c.style.width = `${box.width}px`;
+      c.style.height = `${box.height}px`;
+    }
+    c.hidden = false;
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, box.width, box.height);
+    let r;
+    try {
+      r = L.rect();
+    } catch {
+      return;
+    }
+    if (!r) return;
+    g.save();
+    g.beginPath();
+    g.rect(r.l - box.left, r.t - box.top, r.r - r.l, r.b - r.t);
+    g.clip();
+    for (const cv of curves) {
+      const k = v.conv.get(cv.id);
+      if (!k || k.bad) continue;
+      g.strokeStyle = cv.color;
+      g.lineWidth = Math.max(1, (cv.lw || 1.4) * 1.1);
+      g.setLineDash(DASH[cv.ls] || []);
+      g.beginPath();
+      let pen = false;
+      for (let n = 0; n < cv.x.length; n++) {
+        if (cv.x[n] === null || cv.y[n] === null) {
+          pen = false;
+          continue;
+        }
+        const x = cv.x[n] * k.x.scale + k.x.offset + (cv.xshift || 0);
+        const y = cv.y[n] * (cv.yscale ?? 1) * k.y.scale + k.y.offset + (cv.yshift || 0);
+        const pt = L.toClient(x, y, cv.ax);
+        if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
+          pen = false;
+          continue;
+        }
+        if (pen) g.lineTo(pt[0] - box.left, pt[1] - box.top);
+        else g.moveTo(pt[0] - box.left, pt[1] - box.top);
+        pen = true;
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+  function swatch(c, off) {
+    const d = (DASH[c.ls] || []).join(' ');
+    return `<svg width="22" height="8" viewBox="0 0 22 8" aria-hidden="true"${off ? ' opacity=".35"' : ''}><line x1="0" y1="4" x2="22" y2="4" stroke="${esc(c.color)}" stroke-width="2.4"${d ? ` stroke-dasharray="${d}"` : ''}/></svg>`;
+  }
+  function drawChips(v) {
+    const curves = refsOf(v.item);
+    v.chips.hidden = !v.item || !curves.length;
+    if (v.chips.hidden) {
+      v.chips.innerHTML = '';
+      return;
+    }
+    const rows = curves.map((c) => {
+      const on = c.on !== false, k = v.conv.get(c.id), bad = k && k.bad;
+      return `<span class="chip ${on ? '' : 'off'} ${bad ? 'bad' : ''}" data-id="${esc(c.id)}"><button type="button" data-tog aria-pressed="${on}" title="${esc(bad || tx(on ? 'rfHide' : 'rfShow'))}">${swatch(c, !on)}<span>${esc(c.name)}</span></button><button type="button" data-more aria-haspopup="true" aria-label="${esc(tx('rfMenu'))}" title="${esc(tx('rfMenu'))}">⋯</button></span>`;
+    }).join('');
+    const fit = curves.some((c) => c.on !== false) ? `<button type="button" data-fit title="${esc(tx('rfFitT'))}">${esc(tx('rfFit'))}</button>` : '';
+    v.chips.innerHTML = rows + fit;
+  }
+  function closeRefMenu(v) {
+    if (v.menu) {
+      v.menu.remove();
+      v.menu = null;
+    }
+  }
+  function changeRef(v, id, patch, save = true) {
+    const list = refsOf(v.item).map((c) => (c.id === id ? { ...c, ...patch } : c));
+    refState.curves[v.item] = list;
+    drawChips(v);
+    drawRefs(v);
+    clearTimeout(v.refTimer);
+    v.refTimer = setTimeout(() => (save ? saveRefs(v.item, list).catch((e) => showRefError(v, e)) : viewsChanged(true)), save ? 260 : 120);
+  }
+  function showRefError(v, e) {
+    v.err.textContent = e.message || String(e);
+    v.err.hidden = false;
+  }
+  function openRefMenu(v, id, anchor) {
+    closeRefMenu(v);
+    const c = refsOf(v.item).find((r) => r.id === id);
+    if (!c) return;
+    const k = v.conv.get(id);
+    const m = document.createElement('div');
+    m.className = 'menu';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-label', tx('rfMenu'));
+    const lineName = { '--': tx('rfDash'), '-.': tx('rfDashDot'), ':': tx('rfDot'), '-': tx('rfSolid') };
+    m.innerHTML = `${k && k.bad ? `<div class="warn">${esc(k.bad)}</div>` : ''}
+      <label>${esc(tx('rfName'))}<input type="text" data-f="name" maxlength="120" value="${esc(c.name)}"></label>
+      <div><label>${esc(tx('rfColor'))}</label><div class="sw">${REF_COLORS.map((x) => `<button type="button" data-col="${x}" class="${x.toLowerCase() === c.color.toLowerCase() ? 'on' : ''}" style="background:${x}" aria-label="${x}"></button>`).join('')}<input type="color" data-f="color" value="${esc(c.color)}" aria-label="${esc(tx('rfColor'))}"></div></div>
+      <label>${esc(tx('rfLine'))}<select data-f="ls">${Object.entries(lineName).map(([x, n]) => `<option value="${x}" ${x === c.ls ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <details><summary>${esc(tx('rfAdjust'))}</summary><div class="two" style="margin-top:5px">
+        <label>${esc(tx('rfXs'))}<input type="number" step="any" data-f="xshift" value="${c.xshift ?? 0}"></label>
+        <label>${esc(tx('rfYs'))}<input type="number" step="any" data-f="yshift" value="${c.yshift ?? 0}"></label>
+        <label>${esc(tx('rfYk'))}<input type="number" step="any" data-f="yscale" value="${c.yscale ?? 1}"></label></div></details>
+      ${c.source ? `<div style="color:#6b7280;font-size:11px">${esc(c.source)}</div>` : ''}
+      <button type="button" class="del" data-del>${esc(tx('rfRemove'))}</button>`;
+    v.sr.appendChild(m);
+    const hb = v.host.getBoundingClientRect(), ab = anchor.getBoundingClientRect();
+    m.style.left = `${Math.max(4, Math.min(ab.left - hb.left, hb.width - 244))}px`;
+    m.style.top = `${ab.bottom - hb.top + 4}px`;
+    v.menu = m;
+    m.addEventListener('change', (e) => {
+      const f = e.target.dataset && e.target.dataset.f;
+      if (!f) return;
+      let val = e.target.value;
+      if (['xshift', 'yshift', 'yscale'].includes(f)) val = val === '' ? (f === 'yscale' ? 1 : 0) : Number(val);
+      if (f === 'name') val = val.trim() || c.name;
+      changeRef(v, id, { [f]: val });
+      if (f === 'color') m.querySelectorAll('[data-col]').forEach((b) => b.classList.toggle('on', b.dataset.col.toLowerCase() === String(val).toLowerCase()));
+    });
+    m.addEventListener('click', (e) => {
+      const col = e.target.dataset && e.target.dataset.col;
+      if (col) {
+        changeRef(v, id, { color: col });
+        m.querySelector('[data-f=color]').value = col;
+        m.querySelectorAll('[data-col]').forEach((b) => b.classList.toggle('on', b === e.target));
+      }
+      if (e.target.closest('[data-del]')) {
+        closeRefMenu(v);
+        saveRefs(v.item, refsOf(v.item).filter((r) => r.id !== id)).catch((err) => showRefError(v, err));
+      }
+    });
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeRefMenu(v);
+        anchor.focus();
+      }
+    });
+    const first = m.querySelector('input');
+    if (first) first.focus();
+  }
+  /** Fit the view to the module's own range plus every reference that is on. */
+  function fitRefs(v) {
+    const L = v.cfg.live, curves = refsOf(v.item).filter((c) => c.on !== false);
+    const main = Math.max(0, mainAxis(v));
+    const nv = !v.custom && L && L.view ? L.view() : null;
+    const a = nv ? { xlim: [nv.x0, nv.x1], ylim: nv.y0 !== undefined ? [nv.y0, nv.y1] : null } : axesOf(v)[main];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    if (a && a.xlim) {
+      x0 = Math.min(...a.xlim);
+      x1 = Math.max(...a.xlim);
+    }
+    if (a && a.ylim) {
+      y0 = Math.min(...a.ylim);
+      y1 = Math.max(...a.ylim);
+    }
+    for (const c of curves) {
+      const k = v.conv.get(c.id);
+      if (!k || k.bad || (c.ax || 0) !== main) continue;
+      c.x.forEach((vx, n) => {
+        if (vx === null || c.y[n] === null) return;
+        const X = vx * k.x.scale + k.x.offset + (c.xshift || 0), Y = c.y[n] * (c.yscale ?? 1) * k.y.scale + k.y.offset + (c.yshift || 0);
+        x0 = Math.min(x0, X);
+        x1 = Math.max(x1, X);
+        y0 = Math.min(y0, Y);
+        y1 = Math.max(y1, Y);
+      });
+    }
+    if (!(x1 > x0) || !(y1 > y0)) return;
+    const px = (x1 - x0) * 0.03, py = (y1 - y0) * 0.05;
+    const flip = a && a.xlim && a.xlim[0] > a.xlim[1];
+    const xl = flip ? [x1 + px, x0 - px] : [x0 - px, x1 + px], yl = [y0 - py, y1 + py];
+    if (L && L.setView && !v.custom) {
+      L.setView({ x0: xl[0], x1: xl[1], y0: yl[0], y1: yl[1] });
+      pollView(v);
+    }
+    if (v.custom || !L || !L.setView) {                 // the module's plot takes this range with the next gesture
+      v.zoom = { ...v.zoom, [main]: { xlim: xl, ylim: yl } };
+      ghost(v);
+      redrawSoon(v);
+    }
+    drawRefs(v);
+  }
+  async function openRefAdd(v) {
+    const item = v.item;
+    if (!item || v.add.disabled) return;
+    const label = v.add.textContent;
+    v.add.disabled = true;                              // reading the axes can take a moment
+    v.add.textContent = '…';
+    try {
+      const [{ openOverlayAdd }, info] = await Promise.all([import('/lab/overlay.mjs'), axesInfo(v)]);
+      const L = v.cfg.live;
+      openOverlayAdd({
+        module: moduleOf({}), lang: uiLang(), used: refsOf(item), axes: axesNow(v, info), api: hub,
+        own: L && L.sources ? L.sources() : [],
+        onAdd: (curves) => saveRefs(item, [...refsOf(item), ...curves]).then(() => prepRefs(v)),
+      });
+    } catch (e) {
+      showRefError(v, e);
+    } finally {
+      v.add.disabled = false;
+      v.add.textContent = label;
+    }
+  }
+
+  function showView(v, png, geo) {
+    if (png !== undefined) {
+      v.custom = !!png;
+      if (!png) {
+        v.geo = null;
+        v.png = '';
+        hideHover(v);
+      } else if (png !== v.png) {
+        v.png = png;
+        v.nextGeo = geo || null;
+        v.img.src = `data:image/png;base64,${png}`;
+      } else {
+        v.geo = geo || v.geo;
+        ghost(v);
+      }
+    }
+    const plain = v.plain.has(v.item);
+    v.pic.hidden = !v.custom;
     v.bar.hidden = !v.item;
-    v.flip.hidden = v.reset.hidden = !v.custom;
-    v.flip.textContent = tx(on ? 'vLive' : 'vCustom');
-    v.flip.title = tx(on ? 'vLiveT' : 'vCustomT');
+    v.seg.hidden = v.reset.hidden = !v.styled;
+    v.std.setAttribute('aria-pressed', String(plain));
+    v.cus.setAttribute('aria-pressed', String(!plain));
+    v.std.textContent = tx('vStd');
+    v.std.title = tx('vStdT');
+    v.cus.textContent = tx('vCustom');
+    v.cus.title = tx('vCustomT');
     v.edit.textContent = tx('vEdit');
     v.edit.title = tx('vEditT');
     v.reset.textContent = tx('vReset');
     v.reset.title = tx('vResetT');
-    v.pic.title = tx('vZoom');
+    v.add.hidden = v.cfg.refs === false;
+    v.add.textContent = tx('vRef');
+    v.add.title = tx('vRefT');
+    v.pic.title = v.cfg.live ? '' : tx('vZoom');
+    drawChips(v);
+    drawRefs(v);
   }
   async function paintView(v, force) {
+    if (v.busy) {                                       // one drawing at a time; the newest state follows
+      v.again = true;
+      return;
+    }
     const before = v.item;
     v.item = v.cfg.figure() || '';
-    if (v.item !== before) v.unzoom();
+    if (v.item !== before) {
+      v.zoom = {};
+      v.nat = null;
+      v.info = null;
+      v.conv = new Map();
+      closeRefMenu(v);
+      hideHover(v);
+      if (v.pic.clientWidth) clearFx(v);
+    }
+    await loadRefs();
     const mod = moduleOf({}), all = allStyles(mod);
+    const L = v.cfg.live;
     v.err.hidden = true;
     const mine = Object.entries(all).filter(([, set]) => set && set[v.item]).map(([key, set]) => [key, set[v.item]]);
-    if (!v.item || !mine.length) {                      // nothing chosen for this figure: the module draws it, no request
+    const curves = refsOf(v.item), refsOn = curves.some((c) => c.on !== false);
+    v.styled = !!(v.item && mine.length);
+    const useStyle = v.styled && !v.plain.has(v.item);
+    if (v.item && curves.length) prepRefs(v);
+    if (!v.item || !(useStyle || (refsOn && !L))) {     // the module's plot shows it, with the references drawn over it
       v.sig = '';
       v.run++;
       v.spin.hidden = true;
@@ -697,7 +1485,7 @@
       v.sig = '';
       return showView(v);
     }
-    const sig = JSON.stringify([v.item, v.cfg.state ? v.cfg.state() : 0, uiLang(), mine]);
+    const sig = JSON.stringify([v.item, v.cfg.state ? v.cfg.state() : 0, uiLang(), useStyle ? mine : 0, curves, v.zoom]);
     if (!force && sig === v.sig) return showView(v);
     v.sig = sig;
     const run = ++v.run, item = v.item;
@@ -706,10 +1494,14 @@
     const scope = v.cfg.scope ? v.cfg.scope() : opts.scopes && opts.scopes[0] && opts.scopes[0].id;
     const lang = uiLang();
     const include = Object.fromEntries((opts.include || []).map((c) => [c.id, true]));
-    const draw = (style) => opts.build({
-      scope, lang, include, title: titleOf(opts, scope, lang),
-      view: { preview: { item, svg: false, dpi: 200 }, ...(style ? { styles: { [item]: style } } : {}) },
-    });
+    const draw = (style) => {
+      const st = styleWithView(v, { ...(useStyle && style ? style : {}), ...(curves.length ? { overlays: curves } : {}) });
+      return opts.build({
+        scope, lang, include, title: titleOf(opts, scope, lang),
+        view: { preview: { item, svg: false, dpi: 200, live: true }, ...(Object.keys(st).length ? { styles: { [item]: st } } : {}) },
+      });
+    };
+    v.busy = true;
     v.spin.hidden = false;
     try {
       let out = await draw(v.key && all[v.key] ? all[v.key][item] : null);
@@ -718,14 +1510,17 @@
       const key = styleSet(opts, scope, out), style = (all[key] || {})[item];
       const known = v.key === key;
       v.key = key;
-      if (!style) return showView(v, null);
-      if (!known) {                                     // the first drawing could not know which measurement this is
+      if (useStyle && !style) {                         // customised for another measurement, not this one
+        v.styled = false;
+        if (!(refsOn && !L)) return showView(v, null);
+      }
+      if (!known && style && useStyle) {                // the first drawing could not know which measurement this is
         out = await draw(style);
         if (run !== v.run) return;
         if (!out || out.error) throw new Error((out && out.error) || tx('nothing'));
       }
       const it = (out.items || []).find((i) => i.kind === 'figure' && i.id === item);
-      showView(v, (it && out.files && out.files[it.preview]) || null);
+      showView(v, (it && out.files && out.files[it.preview]) || null, it && it.live);
     } catch (e) {
       if (run !== v.run) return;
       v.sig = '';
@@ -733,12 +1528,87 @@
       v.err.textContent = tx('vErr', { e: e.message || String(e) });
       v.err.hidden = false;
     } finally {
+      v.busy = false;
       if (run === v.run) v.spin.hidden = true;
+      if (v.again) {
+        v.again = false;
+        paintView(v, true);
+      }
     }
   }
   function viewsChanged(force) {
+    if (window.Lab && window.Lab.disclosure) window.Lab.disclosure.changed();
     clearTimeout(viewTimer);
     viewTimer = setTimeout(() => views.forEach((v) => paintView(v, force === true)), force === true ? 0 : 220);
+  }
+  /** The plot's own range moved (by a tool, a button, new data): the figure and the references follow. */
+  /** Marks of a tool in progress (a selection on an image), drawn over the customised figure at their data position. */
+  function drawMarks(v) {
+    const L = v.cfg.live;
+    if (!L || !L.marks || !v.marks) return;
+    let list = [];
+    try {
+      list = v.custom && v.geo ? L.marks() || [] : [];
+    } catch {
+      list = [];
+    }
+    const main = list.length ? mainAxis(v) : -1, a = main >= 0 ? axesOf(v)[main] : null;
+    const r = v.img.getBoundingClientRect(), p = v.pic.getBoundingClientRect();
+    const sig = JSON.stringify([list, a && a.xlim, a && a.ylim, r.left - p.left, r.top - p.top, r.width, r.height]);
+    if (sig === v.markSig) return;
+    v.markSig = sig;
+    if (!a || !list.length) {
+      v.marks.innerHTML = '';
+      return;
+    }
+    const at = (x, y) => {
+      const q = toScreen(v, main, x, y);
+      return [q[0] - p.left, q[1] - p.top];
+    };
+    const n = (x) => x.toFixed(1);
+    const bx = r.left - p.left + a.box[0] * r.width, by = r.top - p.top + a.box[1] * r.height;
+    const bw = (a.box[2] - a.box[0]) * r.width, bh = (a.box[3] - a.box[1]) * r.height;
+    const shapes = list.map((m) => {
+      const pts = m.x.map((x, k) => at(x, m.y[k]));
+      const col = esc(m.color || '#ffd54a');
+      if (m.points) {
+        return pts.map(([x, y]) => `<path d="M${n(x - 6)} ${n(y)}H${n(x + 6)}M${n(x)} ${n(y - 6)}V${n(y + 6)}" stroke="${col}" stroke-width="1.5" fill="none"/>`).join('');
+      }
+      const d = pts.map(([x, y], k) => `${k ? 'L' : 'M'}${n(x)} ${n(y)}`).join('') + (m.close ? 'Z' : '');
+      return `<path d="${d}" stroke="${col}" stroke-width="1.6" fill="none"/>`;
+    }).join('');
+    v.marks.innerHTML = `<clipPath id="fvclip"><rect x="${n(bx)}" y="${n(by)}" width="${n(bw)}" height="${n(bh)}"/></clipPath><g clip-path="url(#fvclip)">${shapes}</g>`;
+  }
+  function pollView(v) {
+    const L = v.cfg.live;
+    drawMarks(v);
+    if (!L || !L.view || !v.item) return;
+    let now = null, rect = '';
+    try {
+      now = L.view();
+      rect = L.rect ? JSON.stringify(L.rect()) : '';
+    } catch {
+      return;
+    }
+    if (rect !== v.rectSig) {
+      v.rectSig = rect;
+      drawRefs(v);
+    }
+    const s = now ? JSON.stringify(now) : '';
+    if (s === v.nat) return;
+    const first = v.nat === null;
+    if (!first && now && L.link && !axesOf(v).length) return;   // the figure's axes are still loading: whether this zoom applies to them is decided once they are there
+    v.nat = s;
+    if (first || !now) return;
+    drawRefs(v);
+    if (L.auto && L.auto()) {                           // the plot is back at its full range: so is the figure
+      if (!Object.keys(v.zoom).length) return;
+      v.zoom = {};
+    } else if (mainAxis(v) >= 0) zoomFromNative(v, now);
+    if (v.custom) {
+      ghost(v);
+      redrawSoon(v);
+    }
   }
   function figureView(cfg) {
     const host = typeof cfg.host === 'string' ? document.querySelector(cfg.host) : cfg.host;
@@ -748,31 +1618,44 @@
     el.className = 'lab-figview';
     el.style.cssText = 'position:absolute;inset:0;z-index:20;pointer-events:none';
     host.appendChild(el);
-    // The overlay's own buttons and picture: the plot below must not see these. A plot that takes the pointer on a press
-    // would also receive the release, and the button would never get its click.
+    // Input on the overlay's own controls and figure must not reach the plot directly: what it should get is forwarded,
+    // at the matching data position. A plot taking the pointer on a press would also swallow a button's click.
     for (const t of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'touchstart', 'click', 'dblclick', 'contextmenu', 'wheel']) {
       el.addEventListener(t, (e) => e.stopPropagation());
     }
     const sr = el.attachShadow({ mode: 'open' });
-    sr.innerHTML = `<style>${VIEW_CSS}</style><div class="pic" hidden><img alt=""></div>
-      <div class="bar" hidden><span class="spin" hidden></span><button type="button" data-flip hidden></button><button type="button" data-edit></button><button type="button" data-reset hidden></button></div>
+    sr.innerHTML = `<style>${VIEW_CSS}</style><canvas class="refs" hidden></canvas>
+      <div class="pic" hidden><img alt=""><canvas class="fx"></canvas><svg class="marks" aria-hidden="true"></svg><div class="band" hidden></div><div class="hx" hidden></div><div class="hy" hidden></div><div class="dot" hidden></div><div class="tip" hidden></div></div>
+      <div class="chips" hidden></div>
+      <div class="bar" hidden><span class="spin" hidden></span><span class="seg" role="group" hidden><button type="button" data-std></button><button type="button" data-cus></button></span><button type="button" data-add></button><button type="button" data-edit></button><button type="button" data-reset hidden></button></div>
       <div class="err" role="alert" hidden></div>`;
     const $ = (s) => sr.querySelector(s);
     const v = {
-      cfg, host, pic: $('.pic'), img: $('img'), bar: $('.bar'), spin: $('.spin'), err: $('.err'),
-      flip: $('[data-flip]'), edit: $('[data-edit]'), reset: $('[data-reset]'),
-      item: '', key: '', sig: '', run: 0, custom: false, png: '', live: new Set(),
+      cfg, host, sr, pic: $('.pic'), img: $('img'), fx: $('.fx'), marks: $('.marks'), refs: $('.refs'), band: $('.band'), hx: $('.hx'), hy: $('.hy'), dot: $('.dot'), tip: $('.tip'),
+      chips: $('.chips'), bar: $('.bar'), spin: $('.spin'), err: $('.err'), seg: $('.seg'), std: $('[data-std]'), cus: $('[data-cus]'),
+      add: $('[data-add]'), edit: $('[data-edit]'), reset: $('[data-reset]'),
+      item: '', key: '', sig: '', run: 0, custom: false, styled: false, png: '', plain: new Set(), geo: null, nextGeo: null, zoom: {}, nat: null,
+      conv: new Map(), info: null, infoSig: '', menu: null, hoverAt: 0, rectSig: '', busy: false, again: false, over: false,
     };
-    v.unzoom = zoomable(v.pic, v.img);
-    v.flip.onclick = () => {
-      if (v.live.has(v.item)) v.live.delete(v.item);
-      else v.live.add(v.item);
-      showView(v);
+    v.img.onload = () => {
+      if (v.nextGeo) v.geo = v.nextGeo;
+      v.nextGeo = null;
+      ghost(v);
+      if (refsOf(v.item).length) prepRefs(v);           // the units of this drawing
     };
+    bindSurface(v);
+    const pick = (plain) => {
+      if (plain) v.plain.add(v.item);
+      else v.plain.delete(v.item);
+      viewsChanged(true);
+    };
+    v.std.onclick = () => pick(true);
+    v.cus.onclick = () => pick(false);
+    v.add.onclick = () => openRefAdd(v);
     v.edit.onclick = () => {
       const opts = reportOpts(v);
       if (!opts) return;
-      v.live.delete(v.item);
+      v.plain.delete(v.item);
       openStudio(opts, v.cfg.scope ? v.cfg.scope() : undefined, v.item);
     };
     v.reset.onclick = () => {
@@ -782,20 +1665,43 @@
         if (!Object.keys(all[v.key]).length) delete all[v.key];
         store.set(stylesKey(mod), JSON.stringify(all));
       }
-      v.unzoom();
+      v.zoom = {};
       viewsChanged(true);
     };
+    v.chips.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (e.target.closest('[data-fit]')) return fitRefs(v);
+      if (!chip) return;
+      const id = chip.dataset.id;
+      if (e.target.closest('[data-more]')) {
+        if (v.menu) closeRefMenu(v);
+        else openRefMenu(v, id, chip);
+        return;
+      }
+      if (e.target.closest('[data-tog]')) {
+        const c = refsOf(v.item).find((r) => r.id === id);
+        if (c) changeRef(v, id, { on: c.on === false });
+      }
+    });
     views.push(v);
     const seen = window.ResizeObserver ? new ResizeObserver(() => {   // an opened tab or fold shows the plot
+      drawRefs(v);
       if (!v.sig && v.host.getClientRects().length) viewsChanged();
     }) : null;
     if (seen) seen.observe(host);
     v.remove = () => {                                  // for a plot that lives in a dialog
       v.run++;
       if (seen) seen.disconnect();
+      closeRefMenu(v);
       el.remove();
       views.splice(views.indexOf(v), 1);
     };
+    if (!viewClock) {
+      viewClock = setInterval(() => views.forEach((x) => {
+        if (x.host.getClientRects().length) pollView(x);
+      }), 120);
+      window.addEventListener('lab:env', () => loadRefs(true).then(() => viewsChanged(true)));   // references belong to the environment
+    }
     viewsChanged(true);
     return v;
   }
@@ -811,7 +1717,8 @@
     if (wanted) {
       const tool = wanted;
       wanted = '';
-      if (tool === 'values') openValues(opts);
+      if (tool === 'disclose') gotPageOpts(opts);
+      else if (tool === 'values') openValues(opts);
       else openStudio(opts);
       return;
     }
@@ -979,9 +1886,83 @@
     });
   }
 
-  window.Lab = { version: 1, sendToReport, openFigures: openStudio, openValues, figureView, viewsChanged, hub };
+  /** Bring a measured series into a tool through the same window as "+ Reference": a file, a dataset or another module's data.
+   *  onPick receives {name, source, x, y} with x and y converted to xunit and yunit. */
+  async function pickData({ title, add, xunit = '', yunit = '', guess = null, onPick }) {
+    const { openOverlayAdd } = await import('/lab/overlay.mjs');
+    openOverlayAdd({
+      module: moduleOf({}), lang: uiLang(), axes: [{ xunit, yunit }], api: hub, one: true, title, addText: add, guess,
+      onAdd: async ([c]) => {
+        const kx = await factor(c.xunit, xunit), ky = await factor(c.yunit, yunit);
+        const on = (k, v) => (v === null || v === undefined || v === '' ? null : Number(v) * k.scale + k.offset);
+        onPick({ name: c.name, source: c.source, x: c.x.map((v) => on(kx, v)), y: c.y.map((v) => on(ky, v)) });
+      },
+    });
+  }
+
+  // ---- result disclosure (docs/RULES.md, rule 11): the values behind the numbers on the page, asked for when they are needed
+  let gotPageOpts = () => {};
+  function pageOpts() {
+    for (const v of views) {
+      const o = reportOpts(v);
+      if (o) return Promise.resolve(o);
+    }
+    const main = document.getElementById('labBtn');
+    if (!main || main.hidden || main.disabled || wanted) return Promise.resolve(null);
+    return new Promise((done) => {
+      const timer = setTimeout(() => { if (wanted === 'disclose') wanted = ''; done(null); }, 800);
+      gotPageOpts = (o) => { clearTimeout(timer); done(o); };
+      wanted = 'disclose';
+      main.click();
+    });
+  }
+  async function disclosureValues(i) {
+    const opts = await pageOpts();
+    if (!opts) return { values: [], more: false };
+    const scopes = opts.scopes || [];
+    const scope = scopes[i] ? scopes[i].id : undefined;
+    if (i > 0 && !scopes[i]) return { values: [], more: false };
+    const lang = uiLang();
+    const include = Object.fromEntries((opts.include || []).map((c) => [c.id, true]));
+    const out = await opts.build({ scope, lang, include, title: titleOf(opts, scope, lang), view: { preview: { item: '@values', svg: false, dpi: 72 } } });
+    if (!out || out.error) return { values: [], more: i + 1 < scopes.length };
+    return { values: valuesOf(out), more: i + 1 < scopes.length };
+  }
+  async function startDisclosure() {
+    try {
+      const [{ attach }, math] = await Promise.all([import('/lab/disclose.mjs'), loadMath()]);
+      window.Lab.disclosure = attach({ lang: uiLang, source: disclosureValues, math, roots: () => [root, ...views.map((v) => v.sr)], spots: resultSpots });
+    } catch (e) {
+      console.warn('result disclosure is not available', e);
+    }
+  }
+  /** Numbers inside graphs: the labels of a customised figure, and whatever a page's own canvas registers. */
+  const spotSources = new Set();
+  function resultSpots() {
+    const out = [];
+    for (const v of views) {
+      const texts = v.custom && !v.pic.hidden && v.geo && v.geo.texts;
+      if (!texts || !v.host.getClientRects().length) continue;
+      const r = v.img.getBoundingClientRect();
+      for (const x of texts) {
+        out.push({ l: r.left + x.box[0] * r.width, t: r.top + x.box[1] * r.height, r: r.left + x.box[2] * r.width, b: r.top + x.box[3] * r.height, text: x.text,
+          key: x.key, eq: x.eq, eqn: x.eqn, label: x.label, kind: x.kind });   // labstyle.explain: the chart names the value
+      }
+    }
+    for (const fn of spotSources) out.push(...(fn() || []));
+    return out;
+  }
+  /** A page that draws numbers on a canvas: fn() returns [{l, t, r, b, text, key?, eq?, eqn?, kind?, label?, words?}] in client coordinates. */
+  function addResultSpots(fn) {
+    spotSources.add(fn);
+    return () => spotSources.delete(fn);
+  }
+
+  window.Lab = { version: 1, sendToReport, openFigures: openStudio, openValues, figureView, viewsChanged, hub, pickData, disclosure: null, addResultSpots };
   if (document.body) backButton();
   else document.addEventListener('DOMContentLoaded', backButton);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moduleTools);
   else moduleTools();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startDisclosure);
+  else startDisclosure();
 })();

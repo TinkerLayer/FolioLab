@@ -180,11 +180,17 @@ def chart1(r: Result, ax=None, title: bool = True):
         marks.append(("break", r.break_idx, "Bruch"))
     offsets = {"yield": ((8, 10), "left"), "max": ((-12, 10), "right"), "break": ((-12, -28), "right")}
     part = {"yield": "fliessbeginn", "max": "maximum", "break": "bruch"}
+    # Result disclosure: the catalogue values these marks show (report_values / bundle._values)
+    y_key = {"yield": "yield", "max": "Rm" if r.mode == "Spannung" else "Fmax", "break": "break"}
+    t_key = {"yield": "yieldt", "max": "tmax", "break": "breakt"}
     for key, i, lab in marks:
         _part(ax.plot(t[i], y[i], "o", ms=8, color=MARK[key], zorder=5, label=f"{lab}: {fmt(y[i], nd, u)}"), part[key])
         off, ha = offsets[key]
         _part(ax.annotate(f"{fmt(y[i], nd, u)}\n{fmt(t[i], 1, 's')}", (t[i], y[i]), textcoords="offset points",
                           xytext=off, ha=ha, fontsize=9, color=MARK[key], fontweight="bold"), part[key])
+        _explain(ax, f"{lab}: {fmt(y[i], nd, u)}", key=y_key[key])
+        _explain(ax, fmt(y[i], nd, u), key=y_key[key])
+        _explain(ax, fmt(t[i], 1, "s"), key=t_key[key])
     ax.set_xlabel("Zeit t [s]")
     ax.set_ylabel(_ylabel(r))
     if title:
@@ -757,6 +763,33 @@ def peaks_curve(r: Result, ax, lang: str = "de"):
     _comma(ax)
 
 
+def _explain(ax, text: str, **info):
+    """labstyle.explain, when the SDK is on the path (the module also runs without it)."""
+    try:
+        from labstyle import explain
+    except ImportError:
+        return
+    explain(ax, text, **info)
+
+
+def _tex(v: float, nd: int, en: bool = False) -> str:
+    s = f"{v:.{nd}f}"
+    return s if en else s.replace(".", "{,}")
+
+
+def _r2_explain(d: dict, name: str, en: bool) -> dict:
+    """The R² of a fit drawn in the chart. It is calculated from the points the chart uses, so with points left out it
+    differs from the catalogue value of the whole series."""
+    r2, sse, n = d.get("r2"), d.get("sse"), d.get("n")
+    eq = r"R^2 = 1 - \frac{\sum_j (y_j - \hat{y}_j)^2}{\sum_j (y_j - \bar{y})^2}"
+    if r2 is None or sse is None or not math.isfinite(sse) or r2 >= 1:
+        eqn = rf"R^2 = {_tex(r2, 4, en)},\quad n = {n}" if r2 is not None else ""
+    else:
+        eqn = rf"R^2 = 1 - \frac{{{_tex(sse, 4, en)}}}{{{_tex(sse / (1 - r2), 4, en)}}} = {_tex(r2, 4, en)},\quad n = {n}"
+    label = f"{name}: R²" + (" of the plotted peaks" if en else " der gezeichneten Spitzen")
+    return {"eq": eq, "eqn": eqn, "label": label}
+
+
 def peaks_fit_chart(r: Result, ax, lang: str = "de"):
     """Spitzenlast über der Verlängerung bei der Spitze mit beiden Ausgleichskurven; die bessere kräftig."""
     pk = r.kv["peaks"]
@@ -770,6 +803,7 @@ def peaks_fit_chart(r: Result, ax, lang: str = "de"):
             continue
         b = fit.get("best") == m
         lab = f"{names[m]}, R² = {fmt(d['r2'], 4)}" + ((" (better)" if en else " (besser)") if b else "")
+        _explain(ax, lab, **_r2_explain(d, names[m], en))
         ax.plot(cv["x"], cv[m], "-" if b else "--", color=FIT_COLORS[m], lw=2.2 if b else 1.2, label=lab,
                 zorder=4 if b else 3)
     inc = [e for e in pk["list"] if not e.get("excluded")]
@@ -1032,15 +1066,30 @@ def curve_figure(r: Result, ax, lang: str = "de", show=None, options=None, base:
         marks.append(("break", "bruch", r.break_idx, "Bruch"))
     offsets = {"yield": ((8, 10), "left"), "max": ((-12, 10), "right"), "break": ((-12, -28), "right")}
     legacy = base != "verlauf"
+    # Result disclosure: which catalogue value (report_values / bundle._values) a mark shows, in the unit it is shown in
+    st = r.mode == "Spannung"
+    y_keys = {"MPa": {"yield": "yield", "max": "Rm", "break": "break"}, "N": {"yield": "yieldF", "max": "Fmax", "break": "breakF"}}
+    x_keys = {"s": {"yield": "yieldt", "max": "tmax", "break": "breakt"}, "mm": {"yield": "yieldx", "max": "maxx", "break": "breakx"},
+              "%": {"yield": "yieldeps"}}
+
+    def y_key(mark, opts):
+        want = unit_choice(r, opts)
+        if not st:
+            return {"yield": "yield", "max": "Fmax", "break": "break"}[mark]
+        return y_keys.get(want, {}).get(mark)              # "beide": two numbers in one text, the window matches instead
     for key, part, i, lab in marks:
         _put(ax.plot(X[i], y[i], "o", ms=8, color=MARK[key], zorder=6, label=f"{lab}: {lv(y[i])}"), part, on(part), legacy)
         off, ha = offsets[key]
         _put(ax.annotate(f"{uv(y[i])}\n{fmt(float(X[i]), xnd, xunit)}", (X[i], y[i]), textcoords="offset points",
                          xytext=off, ha=ha, fontsize=9, color=MARK[key], fontweight="bold"),
              part + ".wert", on(part) and on(part + ".wert"), legacy)
+        _explain(ax, f"{lab}: {lv(y[i])}", key=y_key(key, _legend_opts(options)))
+        _explain(ax, uv(y[i]), key=y_key(key, options))
+        _explain(ax, fmt(float(X[i]), xnd, xunit), key=x_keys.get(xunit, {}).get(key))
     ymax = float(y[r.imax])
     _put(ax.axhline(ymax, color=MARK["max"], ls=":", lw=0.9,
                     label=f"{'Rm' if r.mode == 'Spannung' else 'Fmax'}: {lv(ymax)}"), "linie.max", on("linie.max"))
+    _explain(ax, f"{'Rm' if st else 'Fmax'}: {lv(ymax)}", key=y_key("max", _legend_opts(options)))
     plateau = (r.kv.get("plateau") or {}).get("mittel")
     if plateau:
         _put(ax.axhline(plateau, color="#5f6368", ls="-.", lw=0.9,
@@ -1090,6 +1139,7 @@ def peaks_fit_figure(r: Result, ax, lang: str = "de", show=None, options=None):
             continue
         b = fit.get("best") == m
         lab = f"{names[m]}, R² = {fmt(d['r2'], 4)}" + ((" (better)" if en else " (besser)") if b else "")
+        _explain(ax, lab, **_r2_explain(d, names[m], en))
         _put(ax.plot(cv["x"], cv[m], "-" if b else "--", color=FIT_COLORS[m], lw=2.2 if b else 1.2, label=lab,
                      zorder=4 if b else 3), part[m], part[m] in show)
     inc = [e for e in pk["list"] if e["nr"] not in left_out]

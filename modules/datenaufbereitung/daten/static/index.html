@@ -551,6 +551,66 @@ const tr = (k, v) => (window.LabUI ? LabUI.t(k, v) : (DP_T.de[k] || k).replace(/
 const { $, esc, L, api, withBusy, toast, download } = LabCore;                  // shared helpers (api never throws, toast, busy, download)
 const ulang = () => (window.LabUI && LabUI.lang() === "en" ? "en" : "de");             // language of the texts the server writes for the page
 const nf = (x, d = 6) => LabCore.num.fmt(x, { sig: d });                         // decimal comma in German, point in English, no grouping
+// Result disclosure (docs/RULES.md, rule 11): what a number on this page is. Only attributes: the printed text stays as it is.
+const SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+const texNum = (x, d = 6) => String(nf(x, d)).replace(/−/g, "-")
+  .replace(/·10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (m, e) => `\\cdot 10^{${[...e].map((c) => (c === "⁻" ? "-" : SUPS.indexOf(c))).join("")}}`).replace(/,/g, "{,}");
+const texWords = (s) => String(s).replace(/[\\{}$~\s]+/g, " ").trim().replace(/\^+$/, "").replace(/([%&#_])/g, "\\$1");
+const eqAttrs = (label, eq, eqn) => `data-lab-label="${esc(label)}" data-lab-eq="${esc(eq)}"${eqn ? ` data-lab-eqn="${esc(eqn)}"` : ""}`;
+const LAB_COUNT = 'data-lab-kind="count"';
+const dl2 = (de, en) => (ulang() === "en" ? en : de);
+const SEL_EQ = {
+  sum: (s, n) => ["S = \\sum_{i=1}^{n} x_i", `S = \\sum_{i=1}^{${n}} x_i = ${texNum(s.sum)}`],
+  mean: (s, n) => ["\\bar{x} = \\frac{1}{n}\\sum_{i=1}^{n} x_i", `\\bar{x} = \\frac{${texNum(s.sum)}}{${n}} = ${texNum(s.mean)}`],
+  min: (s, n) => ["x_{\\min} = \\min_i x_i", `x_{\\min} = \\min(x_1, \\dots, x_{${n}}) = ${texNum(s.min)}`],
+  max: (s, n) => ["x_{\\max} = \\max_i x_i", `x_{\\max} = \\max(x_1, \\dots, x_{${n}}) = ${texNum(s.max)}`],
+};
+const selAttrs = (s, k) => eqAttrs(tr("s." + k), ...SEL_EQ[k](s, s.numbers));
+/** A repeated measurement (x̄, s, u = s/√n, ν = n − 1) as the server calculated it (uncert.repeats). */
+function repAttrs(r) {
+  const n = r.n, has = Number.isFinite(+r.s);
+  return {
+    m: eqAttrs(tr("s.mean"), "\\bar{x} = \\frac{1}{n}\\sum_{i=1}^{n} x_i", `\\bar{x} = \\frac{1}{${n}}\\sum_{i=1}^{${n}} x_i = ${texNum(r.mean)}`),
+    s: eqAttrs(dl2("Standardabweichung", "Standard deviation"), "s = \\sqrt{\\frac{1}{n-1}\\sum_{i=1}^{n}(x_i - \\bar{x})^2}",
+      has ? `s = \\sqrt{\\frac{1}{${n - 1}}\\sum_{i=1}^{${n}}(x_i - \\bar{x})^2} = ${texNum(r.s, 3)}` : ""),
+    u: eqAttrs(dl2("Standardunsicherheit (Typ A)", "Standard uncertainty (type A)"), "u = \\frac{s}{\\sqrt{n}}",
+      has ? `u = \\frac{${texNum(r.s, 3)}}{\\sqrt{${n}}} = ${texNum(r.u, 3)}` : ""),
+    d: eqAttrs(dl2("Freiheitsgrade", "Degrees of freedom"), "\\nu = n - 1", `\\nu = ${n} - 1 = ${r.dof}`),
+  };
+}
+/** The dialog title of a repeated measurement: the same text, each number with its own equation. */
+function markRepHead(head, j) {
+  const h = [...document.querySelectorAll("dialog[open] h3")].pop();
+  if (!h || h.textContent !== head) return;
+  const a = repAttrs(j), val = { n: String(j.n), m: nf(j.mean), s: nf(j.s, 3), u: nf(j.u, 3), d: String(j.dof) };
+  const at = { n: LAB_COUNT, m: a.m, s: a.s, u: a.u, d: a.d };
+  const marks = Object.fromEntries(Object.keys(val).map((k) => [k, `\u0001${k}\u0001`]));
+  h.innerHTML = esc(tr("un.rep_h", marks)).replace(/\u0001(\w)\u0001/g, (m, k) => `<span ${at[k]}>${esc(val[k])}</span>`);
+}
+/** One cell of the preview of a derived dataset: a reading says nothing; a calculated column says how it was calculated. */
+function dvCellAttrs(c, r, v, cols) {
+  const x = v[c.key][r], note = String(c.note || "");
+  if (typeof x !== "number" || !note) return "data-lab-plain";
+  const row = (name) => { const k = cols.find((o) => o.name === name); return k && typeof v[k.key][r] === "number" ? v[k.key][r] : null; };
+  const base = String(c.name).replace(/^(?:s|n|SE)\((.*)\)$/, "$1"), nr = row(`n(${base})`), sr = row(`s(${base})`), val = texNum(x);
+  const label = c.name + (c.unit ? ` [${c.unit}]` : "");
+  if (note.startsWith("=")) {
+    const ex = `\\mathrm{${texWords(note.slice(1))}}`;
+    const inputs = cols.filter((o) => o.key !== c.key && typeof v[o.key][r] === "number" && new RegExp(`(^|[^\\w])${o.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w])`).test(note.slice(1)))
+      .map((o) => `\\mathrm{${texWords(o.key)}} = ${texNum(v[o.key][r])}${o.unit ? `\\,\\mathrm{${texWords(o.unit)}}` : ""}`);
+    const lhs = `\\mathrm{${texWords(c.name)}}`;                       // the new column by its own name, as typed
+    return eqAttrs(label, `${lhs} = ${ex}`, `${lhs} = ${ex}${inputs.length ? `\\;(${inputs.join(",\\;")})` : ""} = ${val}`);
+  }
+  if (note.startsWith("Anzahl")) return LAB_COUNT;
+  if (note.startsWith("Mittelwert je Gruppe")) return eqAttrs(label, "\\bar{y}_g = \\frac{1}{n_g}\\sum_{i \\in g} y_i", `\\bar{y}_g = \\frac{1}{${nr === null ? "n_g" : nr}}\\sum_{i \\in g} y_i = ${val}`);
+  if (note.startsWith("Standardabweichung")) return eqAttrs(label, "s_g = \\sqrt{\\frac{1}{n_g - 1}\\sum_{i \\in g}(y_i - \\bar{y}_g)^2}", `s_g = \\sqrt{\\frac{1}{${nr === null ? "n_g - 1" : nr - 1}}\\sum_{i \\in g}(y_i - \\bar{y}_g)^2} = ${val}`);
+  if (note.startsWith("Standardfehler")) return eqAttrs(label, "\\mathrm{SE}_g = \\frac{s_g}{\\sqrt{n_g}}", sr !== null && nr !== null ? `\\mathrm{SE}_g = \\frac{${texNum(sr)}}{\\sqrt{${nr}}} = ${val}` : "");
+  const sg = note.match(/^Savitzky–Golay \(Fenster (\d+), Ordnung (\d+)\)/);
+  if (sg) return eqAttrs(label, "\\hat{y}_i = \\sum_{j \\in W} c_{ij}\\,y_j", `\\hat{y}_i = \\sum_{j \\in W} c_{ij}\\,y_j = ${val}\\quad (|W| = ${sg[1]},\\ p = ${sg[2]})`);
+  if (note.startsWith("linear interpoliert")) return eqAttrs(label, "y(x) = y_a + (y_b - y_a)\\frac{x - x_a}{x_b - x_a}", "");
+  if (note.startsWith("Zeit seit")) return eqAttrs(label, "t_i = t(i) - t_0", `t_i = t(i) - t_0 = ${val}`);
+  return eqAttrs(label, `y = \\text{${texWords(note)}}`, `y = \\text{${texWords(note)}} = ${val}`);   // the step as the dataset records it
+}
 
 // ================================================================== Zustand
 const S = { files: [], sel: -1, side: true };
@@ -835,10 +895,11 @@ function selChanged() {
     const j = await api("api/stats", { id: f.id, sheet: f.sheet || 0, ranges: s.ranges.map(norm) });
     if (j.error || sel() !== s) return;
     S.stats = j;
-    const parts = [tr("st.cells", { n: nf(j.cells, 9) })];
-    if (j.numbers) parts.push(`${tr("s.numbers")} ${nf(j.numbers, 9)}`, `${tr("s.sum")} ${nf(j.sum)}`, `${tr("s.mean")} ${nf(j.mean)}`);
-    if (j.text) parts.push(`${tr("s.text")} ${nf(j.text, 9)}`);
-    $("#stSel").textContent = parts.join(" · ");
+    const part = (a, txt) => `<span ${a}>${esc(txt)}</span>`;
+    const parts = [part(LAB_COUNT, tr("st.cells", { n: nf(j.cells, 9) }))];
+    if (j.numbers) parts.push(part(LAB_COUNT, `${tr("s.numbers")} ${nf(j.numbers, 9)}`), part(selAttrs(j, "sum"), `${tr("s.sum")} ${nf(j.sum)}`), part(selAttrs(j, "mean"), `${tr("s.mean")} ${nf(j.mean)}`));
+    if (j.text) parts.push(part(LAB_COUNT, `${tr("s.text")} ${nf(j.text, 9)}`));
+    $("#stSel").innerHTML = parts.join(" · ");
     renderSide();
   }, 120);
   if (ENVS_READY()) window.ENVS.save();
@@ -1729,20 +1790,20 @@ function markHtml() {
   if (pv && pv.error) h += `<div class="note err">${esc(pv.error)}</div>`;
   else if (pv && pv.columns) {
     const rc = (r) => `<span class="role r-${esc(r || "none")}">${esc(tr("r." + (r || "none")))}</span>`;
-    h += `<div class="small">${esc(tr("mk.sum", { r: nf(pv.rows, 9), c: pv.columns.length, b: pv.blocks }))}</div>`;
+    h += `<div class="small" data-lab-plain>${esc(tr("mk.sum", { r: nf(pv.rows, 9), c: pv.columns.length, b: pv.blocks }))}</div>`;
     const fb = (c) => Object.entries(c.flags || {}).map(([code, e]) => `<span class="fb f-${esc(code)}" title="${esc(tr("mk.flagt", { n: e.n, c: tr("fl." + code), e: (e.examples || []).join(" · ") }))}">${e.n} ${esc(tr("fl." + code))}</span>`).join("");
-    h += `<div class="prev" data-size-h="prev" data-size-mode="max"><table><thead><tr>${pv.columns.map((c) => `<th title="${esc(c.cells)}">${esc(c.name)}${c.symbol ? ` <span class="sym">${esc(c.symbol)}</span>` : ""}${c.unit ? ` <span class="u">[${esc(c.unit)}]</span>` : ""}<br>${rc(c.role)}${c.unit_msg ? ` <span class="bad" title="${esc(c.unit_msg)}">⚠</span>` : ""}${c.raw ? ` <span class="bad" title="${esc(c.raw_examples.join(" · "))}">${c.raw}×?</span>` : ""}${fb(c) ? "<br>" + fb(c) : ""}${c.elapsed ? `<br><span class="small" style="font-weight:400">${esc(tr("mk.since", { s: c.elapsed }))}</span>` : ""}</th>`).join("")}</tr></thead>
+    h += `<div class="prev" data-size-h="prev" data-size-mode="max" data-lab-plain><table><thead><tr>${pv.columns.map((c) => `<th title="${esc(c.cells)}">${esc(c.name)}${c.symbol ? ` <span class="sym">${esc(c.symbol)}</span>` : ""}${c.unit ? ` <span class="u">[${esc(c.unit)}]</span>` : ""}<br>${rc(c.role)}${c.unit_msg ? ` <span class="bad" title="${esc(c.unit_msg)}">⚠</span>` : ""}${c.raw ? ` <span class="bad" title="${esc(c.raw_examples.join(" · "))}">${c.raw}×?</span>` : ""}${fb(c) ? "<br>" + fb(c) : ""}${c.elapsed ? `<br><span class="small" style="font-weight:400">${esc(tr("mk.since", { s: c.elapsed }))}</span>` : ""}</th>`).join("")}</tr></thead>
       <tbody>${pv.head.map((r, ri) => `<tr>${r.map((v, i) => { const c = pv.columns[i], mk = c.mk_head && c.mk_head[ri]; return `<td class="${c.dtype === "number" && typeof v === "number" ? "n" : typeof v === "string" && c.dtype === "number" ? "bad" : ""}${mk ? ` mk f-${esc(mk)}" title="${esc(tr("fl." + mk))}` : ""}">${v === null ? (mk ? `<span class="small">${esc(tr("fl." + mk))}</span>` : "") : esc(typeof v === "number" ? nf(v, 8) : v)}</td>`; }).join("")}</tr>`).join("")}
       ${pv.rows > pv.head.length ? `<tr><td colspan="${pv.columns.length}" class="small">… ${esc(tr("mk.more_rows", { n: nf(pv.rows - pv.head.length, 9) }))}</td></tr>` : ""}</tbody></table></div>`;
     const cond = Object.entries(pv.conditions || {});
-    if (cond.length) h += `<dl class="kv">${cond.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v.value === "number" ? nf(v.value, 8) : v.value)} ${esc(v.unit || "")} <span class="small">(${esc(v.from)})</span></dd>`).join("")}</dl>`;
+    if (cond.length) h += `<dl class="kv">${cond.map(([k, v]) => `<dt>${esc(k)}</dt><dd><span data-lab-kind="input">${esc(typeof v.value === "number" ? nf(v.value, 8) : v.value)} ${esc(v.unit || "")}</span> <span class="small" data-lab-plain>(${esc(v.from)})</span></dd>`).join("")}</dl>`;
     h += (pv.notes || []).map((n) => `<div class="note warn">${esc(n)}</div>`).join("");
   }
   h += `<div class="row"><button class="primary" data-mkb="menu">${esc(tr("mk.assign"))}</button><button data-mkb="guess">${esc(tr("mk.guess"))}</button><button data-mkb="reset">${esc(tr("mk.reset"))}</button></div>`;
   h += `<div class="legend">${Object.keys(MARK).map((k) => `<span><i style="background:${MARK[k]};outline:1px solid ${MARKLINE}"></i>${esc(tr("mk.k_" + k))}</span>`).join("")}</div>`;
   const desc = (pv && pv.describe) || st.map((s) => s.op);
-  h += `<details class="lab-fold" data-fold="recipe"><summary>${esc(tr("mk.recipe", { n: st.length }))}</summary><ol class="steps">${desc.map((d, i) => `<li><span>${esc(d)}${st[i] && st[i].auto ? ` <small class="small">· auto</small>` : ""}</span><button class="x" data-rm="${i}" aria-label="${esc(tr("mk.rm"))}">×</button></li>`).join("")}</ol></details>`;
-  h += `<details class="lab-fold" data-fold="check"><summary>${esc(tr("mk.check"))}</summary><button data-mkb="check">${esc(tr("mk.check_b"))}</button><div id="mkCheck" class="small"></div></details>`;
+  h += `<details class="lab-fold" data-fold="recipe" data-lab-plain><summary>${esc(tr("mk.recipe", { n: st.length }))}</summary><ol class="steps">${desc.map((d, i) => `<li><span>${esc(d)}${st[i] && st[i].auto ? ` <small class="small">· auto</small>` : ""}</span><button class="x" data-rm="${i}" aria-label="${esc(tr("mk.rm"))}">×</button></li>`).join("")}</ol></details>`;
+  h += `<details class="lab-fold" data-fold="check"><summary>${esc(tr("mk.check"))}</summary><button data-mkb="check">${esc(tr("mk.check_b"))}</button><div id="mkCheck" class="small" data-lab-plain></div></details>`;
   if (pv && pv.columns && !pv.error && f && !f.dataset) h += `<div class="row"><button data-mkb="tpl">${esc(tr("tp.save"))}</button><button class="linkbtn" data-mkb="tpls">${esc(tr("tp.menu"))}</button></div>`;
   h += `<hr class="sep">`;
   return h;
@@ -1828,7 +1889,7 @@ function dsHtml() {
   const k = f.sheet || 0, d = f.datasets[k], pv = prev(), can = pv && pv.columns && !pv.error;
   if (!DSL.at) dsList().then(() => { if (cur() === f && DSL.at) renderSide(); });
   const sum = d && d.share ? ` · v${d.version}${d.status && d.status.err ? " ⚠" : ""}` : f.dataset ? ` · ${esc(tr("ds.from_s"))}` : "";
-  let h = `<details class="lab-fold" data-fold="ds"${f.dataset ? " open" : ""}><summary>${esc(tr("ds.h"))}${sum}</summary>`;
+  let h = `<details class="lab-fold" data-fold="ds" data-lab-plain${f.dataset ? " open" : ""}><summary>${esc(tr("ds.h"))}${sum}</summary>`;
   if (f.dataset) {
     const src = dsById(f.dataset.share);
     h += `<div class="small">${esc(tr("ds.from", { t: src ? src.title : f.dataset.share, v: f.dataset.version }))}</div>`;
@@ -1857,10 +1918,10 @@ function dsHtml() {
 }
 // DP-08/10: check chips, step log, export and "send to report" for one dataset version
 const DSC = {}, DSC_ON = {};
-const chipsHtml = (cks) => `<div class="cks">${(cks || []).map((c) => `<span class="ck l-${esc(c.level)}">${esc(c.text)}</span>`).join("")}</div>`;
+const chipsHtml = (cks) => `<div class="cks" data-lab-plain>${(cks || []).map((c) => `<span class="ck l-${esc(c.level)}">${esc(c.text)}</span>`).join("")}</div>`;
 function stepTable(steps) {
   if (!steps || !steps.length) return "";
-  return `<table class="stp"><thead><tr><th>${esc(tr("cl.step"))}</th><th>${esc(tr("cl.rowsba"))}</th><th>${esc(tr("cl.flagsba"))}</th><th>${esc(tr("cl.exba"))}</th></tr></thead><tbody>${steps.map((s) =>
+  return `<table class="stp" data-lab-plain><thead><tr><th>${esc(tr("cl.step"))}</th><th>${esc(tr("cl.rowsba"))}</th><th>${esc(tr("cl.flagsba"))}</th><th>${esc(tr("cl.exba"))}</th></tr></thead><tbody>${steps.map((s) =>
     `<tr><td>${esc((ulang() === "en" && s.text_en) || s.text || s.op)}</td><td class="n">${s.rows_before === s.rows_after ? nf(s.rows_after, 9) : `${nf(s.rows_before, 9)} → ${nf(s.rows_after, 9)}`}</td>
       <td class="n">${s.flags_before === s.flags_after ? nf(s.flags_after, 9) : `${nf(s.flags_before, 9)} → ${nf(s.flags_after, 9)}`}</td><td class="n">${s.excluded_before === s.excluded_after ? nf(s.excluded_after || 0, 9) : `${nf(s.excluded_before, 9)} → ${nf(s.excluded_after, 9)}`}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -1903,7 +1964,7 @@ function dsReport(id, ver, tool = "sendToReport") {
   });
 }
 function dsRows(list) {
-  return `<ul class="dslist">${list.map((x) => {
+  return `<ul class="dslist" data-lab-plain>${list.map((x) => {
     const dv = x.derive, old = dv && dv.mode === "pin" && x.parent_latest > dv.version;
     return `<li><div><b>${esc(x.title)}</b> <span class="small">v${x.latest}${dv ? " · " + esc(tr(dv.mode === "live" ? "ds.live" : "ds.pin")) : ""}${x.rows !== undefined ? ` · ${nf(x.rows, 9)} × ${x.columns.length}` : ""}</span>
       <div class="small">${esc(dsCols(x))}</div>${x.error ? `<div class="small bad">${esc(x.error)}</div>` : ""}</div>
@@ -1992,7 +2053,7 @@ function closeDlg(id) { const d = DLGS[id]; if (d) { delete DLGS[id]; d.close();
 async function dsBrowse() {
   const list = await withBusy(() => dsList(true));
   const own = list.filter((x) => x.own), inc = list.filter((x) => !x.own);
-  const sec = (head, xs) => xs.length ? `<div class="small" style="margin-top:8px"><b>${esc(head)}</b></div><ul class="dslist">${xs.map((x) => {
+  const sec = (head, xs) => xs.length ? `<div class="small" style="margin-top:8px"><b>${esc(head)}</b></div><ul class="dslist" data-lab-plain>${xs.map((x) => {
     const p = x.producer || {};
     return `<li><div><b>${esc(x.title)}</b> <span class="small">v${x.latest} · ${nf(x.rows || 0, 9)} × ${x.columns.length}${x.derive ? " · " + esc(tr("ds.derived")) : ""}</span>
       <div class="small">${esc(dsCols(x))}</div><div class="small">${esc([p.module !== "datenaufbereitung" ? p.module : "", p.env_name, p.item_name].filter(Boolean).join(" · "))}</div></div>
@@ -2087,11 +2148,11 @@ async function dsDerive(parentId, edit) {
     ${nums.map((c, i) => `<tr class="vr" data-col="${esc(c.key)}" data-unit="${esc(c.unit || "")}"><td>${esc(c.name)}</td><td><code>${esc(c.key)}</code></td><td>${esc(c.unit || "1")}</td><td>${c.role === "uncertainty" ? "" : dvUncBtn(c.key, uspec)}</td><td><input data-v="unit" value="${esc((conv[c.key] || {}).unit || "")}" placeholder="${esc(tr("dv.same"))}" style="width:80px" list="${unitsLike(c.unit).length ? "dvU" + i : "unitAll"}" autocomplete="off" spellcheck="false">${unitDatalist("dvU" + i, c.unit)}</td>
       <td><label class="small"><input type="checkbox" data-v="keep" ${(conv[c.key] || {}).keep ? "checked" : ""}> ${esc(tr("dv.keep"))}</label></td></tr>`).join("")}</tbody></table>
     <div class="dvsec">${esc(tr("dv.forms"))}</div>
-    <div class="small">${esc(tr("dv.forms_t", { k: nums.map((c) => c.key).join(", ") }))} ${esc(tr("un.forms_t"))}</div>
+    <div class="small" data-lab-plain>${esc(tr("dv.forms_t", { k: nums.map((c) => c.key).join(", ") }))} ${esc(tr("un.forms_t"))}</div>
     <table class="dvt"><thead><tr><th>${esc(tr("dp.name"))}</th><th>${esc(tr("dv.expr"))}</th><th>${esc(tr("mt.unit"))}</th><th>${esc(tr("dv.place"))}</th><th></th><th></th></tr></thead><tbody id="dvF">${forms.map(fRow).join("")}</tbody></table>
     <button data-addf>${esc(tr("dv.addf"))}</button>
     <div class="dvsec">${esc(tr("dv.consts"))}</div>
-    <div class="small">${esc(tr("dv.consts_t"))}</div>
+    <div class="small" data-lab-plain>${esc(tr("dv.consts_t"))}</div>
     <table class="dvt"><tbody id="dvC">${consts.map(cRow).join("")}</tbody></table>
     <button data-addc>${esc(tr("dv.addc"))}</button>
     <details id="dvClean" ${cleans.length ? "open" : ""}><summary class="dvsec" style="cursor:pointer">${esc(tr("cl.h"))} <span class="small" style="text-transform:none;letter-spacing:0;font-weight:400">· ${esc(CL_KINDS.slice(0, 4).map((k) => tr("cl." + k).split(" (")[0]).join(", "))} …</span></summary>
@@ -2109,7 +2170,7 @@ async function dsDerive(parentId, edit) {
         <label>${esc(tr("gx.reason"))} <input type="text" data-gx="reason" class="w" value="${esc(tr("gx.reason_d"))}" spellcheck="false"></label>
       </div>
       <div id="gxW"><div id="gxS" tabindex="0" role="img" aria-label="${esc(tr("gx.aria"))}"><canvas id="gxC"></canvas><div id="gxO"></div><div id="gxB" hidden></div></div></div>
-      <div class="small" id="gxR" aria-live="polite" style="min-height:1.4em"></div><div class="small" id="gxM"></div>
+      <div class="small" id="gxR" aria-live="polite" style="min-height:1.4em" data-lab-plain></div><div class="small" id="gxM" data-lab-plain></div>
     </details>
     <div class="dvsec">${esc(tr("dv.mode"))}</div>
     <label class="small"><input type="radio" name="dvMode" value="live" ${edit && edit.derive.mode === "live" ? "checked" : ""}> ${esc(tr("dv.live"))}</label><br>
@@ -2164,11 +2225,11 @@ async function dsDerive(parentId, edit) {
       cols.forEach((c) => { if (!CL.cols.some((x) => x.key === c.key)) CL.cols.push(c); });   // new columns for later steps
       const ex = new Set(flags.filter((f) => f.excluded).map((f) => f.row)), fl = new Set(flags.map((f) => f.row));
       box.innerHTML = `<div class="prev" data-size-h="dvprev" data-size-mode="max"><table><thead><tr><th class="rn">#</th>${cols.map((c) => `<th>${esc(c.name)}${c.unit ? ` <span class="u">[${esc(c.unit)}]</span>` : ""}</th>`).join("")}</tr></thead><tbody>${
-        Array.from({ length: Math.min(j.page.r1, 8) }, (_, r) => `<tr class="${ex.has(r) ? "ex" : fl.has(r) ? "fl" : ""}"><td class="rn">${r + 1}</td>${cols.map((c) => { const x = v[c.key][r]; return `<td class="${typeof x === "number" ? "n" : ""}">${x === null ? "" : esc(typeof x === "number" ? nf(x, 6) : x)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
-        <div class="small">${esc(tr("mk.sum", { r: nf(j.header.rows, 9), c: cols.length, b: 1 }))}</div>
+        Array.from({ length: Math.min(j.page.r1, 8) }, (_, r) => `<tr class="${ex.has(r) ? "ex" : fl.has(r) ? "fl" : ""}"><td class="rn" data-lab-plain>${r + 1}</td>${cols.map((c) => { const x = v[c.key][r]; return `<td class="${typeof x === "number" ? "n" : ""}" ${dvCellAttrs(c, r, v, cols)}>${x === null ? "" : esc(typeof x === "number" ? nf(x, 6) : x)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+        <div class="small" data-lab-plain>${esc(tr("mk.sum", { r: nf(j.header.rows, 9), c: cols.length, b: 1 }))}</div>
         ${(j.checks || []).length ? `<div class="dvsec">${esc(tr("cl.checks"))}</div>${chipsHtml(j.checks)}` : ""}
         ${(j.steps || []).length ? `<div class="dvsec">${esc(tr("cl.steps"))}</div>${stepTable(j.steps)}` : ""}
-        ${flags.length ? `<div class="dvsec">${esc(tr("cl.marks"))} (${nf(flags.length, 9)})</div><ul class="fll" data-size-h="dvflags" data-size-mode="max">${flags.slice(0, 40).map((f, fi) => {
+        ${flags.length ? `<div class="dvsec" data-lab-plain>${esc(tr("cl.marks"))} (${nf(flags.length, 9)})</div><ul class="fll" data-size-h="dvflags" data-size-mode="max" data-lab-plain>${flags.slice(0, 40).map((f, fi) => {
           const fe = ulang() === "en" && j.flags_en && j.flags_en[fi], ftxt = fe ? [fe.reason, fe.rule] : [f.reason, f.rule];
           const c = cols.find((x) => x.key === f.col), val = f.col && v[f.col] && f.row < j.page.r1 ? v[f.col][f.row] : undefined;
           return `<li><span>${esc(tr("cl.row"))} ${f.row + 1}${c ? ` · ${esc(c.name)}` : ""} · <span class="fb f-${esc(f.code)}">${esc(tr("fl." + f.code))}</span>${f.excluded ? ` <span class="fb f-missing">${esc(tr("fl.excluded"))}</span>` : ""} <span class="small">${esc(ftxt.filter(Boolean).join(" · "))}</span></span>${!f.excluded && f.code !== "excluded" ? `<button class="linkbtn" data-exrow="${f.row}">${esc(tr("cl.excl"))}</button>` : ""}</li>`;
@@ -2347,7 +2408,20 @@ async function dsDerive(parentId, edit) {
     if (window.Lab) {                                             // the customised report figure, only while this graph shows the same
       GX.fv = Lab.figureView({ host: gq("#gxW"), report: () => dsReport(parentId, GX.rep ? GX.rep.version : p.latest),
         state: () => (GX.rep ? { share: parentId, version: GX.rep.version, x: GX.x, y: GX.y } : null),
-        figure: () => (GX.rep && GX.on() && GX.series && GX.series.x === GX.x && GX.series.y === GX.y ? GX.rep.figure : "") });
+        figure: () => (GX.rep && GX.on() && GX.series && GX.series.x === GX.x && GX.series.y === GX.y ? GX.rep.figure : ""),
+        live: {
+          get el() { return GX.mode === "select" ? O : stage; },       // the selection layer takes the pointer only in its mode
+          canvas: () => gq("#gxC"), band: () => GX.mode !== "pan",
+          toClient: (x, y) => {
+            if (!GX.area || !GX.view) return [NaN, NaN];
+            const m = LabPlot.mapper(GX.area, GX.view), b = gq("#gxC").getBoundingClientRect();
+            return [b.left + m.x(x), b.top + m.y(y)];
+          },
+          rect: () => { const a = GX.area, b = gq("#gxC").getBoundingClientRect(); return a ? { l: b.left + a.l, t: b.top + a.t, r: b.left + a.r, b: b.top + a.b } : null; },
+          view: () => (GX.view ? { x0: GX.view.x0, x1: GX.view.x1, y0: GX.view.y0, y1: GX.view.y1 } : null),
+          setView: (v) => { GX.view = { x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1 }; gdraw(); },
+          auto: () => { const a = GX.view, f = GX.bounds; return !!a && !!f && ["x0", "x1", "y0", "y1"].every((k) => Math.abs(a[k] - f[k]) < 1e-9 * (Math.abs(f[k]) + 1)); },
+        } });
       if (GX.fv) d.closed.then(() => { GX.fv.remove(); GX.fv = null; });
     }
     const loc = (e) => { const r = O.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
@@ -2661,28 +2735,27 @@ function renderSide() {
   const f = cur(), sh = curSheet(), s = sel(), st = S.stats;
   if (!f || !sh) { $("#pane").innerHTML = `<p class="small">${esc(tr("dp.empty_t"))}</p>`; return; }
   if (f.placeholder) { $("#pane").innerHTML = `<h3>${esc(tr("mt.intro_h"))}</h3><p class="small">${esc(tr("mt.intro"))}</p>`; return; }
-  const kv = (rows) => `<dl class="kv">${rows.filter((x) => x[1] !== undefined && x[1] !== null && x[1] !== "").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  const kv = (rows) => `<dl class="kv">${rows.filter((x) => x[1] !== undefined && x[1] !== null && x[1] !== "").map(([k, v, a]) => `<dt>${esc(k)}</dt><dd${a ? " " + a : ""}>${esc(v)}</dd>`).join("")}</dl>`;
   let h = `<h3>${esc(tr("s.sel"))}${s ? " · " + esc(s.ranges.length > 1 ? tr("s.ranges", { n: s.ranges.length }) : rangeRef(s.ranges[0])) : ""}</h3>`;
   if (!s) h += `<p class="small">${esc(tr("s.none"))}</p>`;
-  else if (st) h += kv([[tr("s.cells"), nf(st.cells, 9)], [tr("s.numbers"), nf(st.numbers, 9)], [tr("s.text"), st.text ? nf(st.text, 9) : ""],
-    [tr("s.textnum"), st.text_numbers ? nf(st.text_numbers, 9) : ""], [tr("s.empty"), nf(st.empty, 9)], [tr("s.errors"), st.errors || ""],
-    [tr("s.formulas"), st.formulas || ""], [tr("s.sum"), st.numbers ? nf(st.sum) : ""], [tr("s.mean"), st.numbers ? nf(st.mean) : ""],
-    [tr("s.min"), st.numbers ? nf(st.min) : ""], [tr("s.max"), st.numbers ? nf(st.max) : ""]]);
+  else if (st) h += kv([[tr("s.cells"), nf(st.cells, 9), LAB_COUNT], [tr("s.numbers"), nf(st.numbers, 9), LAB_COUNT], [tr("s.text"), st.text ? nf(st.text, 9) : "", LAB_COUNT],
+    [tr("s.textnum"), st.text_numbers ? nf(st.text_numbers, 9) : "", LAB_COUNT], [tr("s.empty"), nf(st.empty, 9), LAB_COUNT], [tr("s.errors"), st.errors || "", LAB_COUNT],
+    [tr("s.formulas"), st.formulas || "", LAB_COUNT], ...["sum", "mean", "min", "max"].map((k) => [tr("s." + k), st.numbers ? nf(st[k]) : "", st.numbers ? selAttrs(st, k) : ""])]);
   h += repHtml(f, s, st);
   if (sh.notes.length) h += sh.notes.map((n) => `<div class="note warn">${esc(n)}</div>`).join("");
   h = markHtml() + dsHtml() + h;
   const m = sh.meta || {};
-  h += `<details class="lab-fold" data-fold="sheet"><summary>${esc(tr("s.sheet"))}</summary>` + kv([
+  h += `<details class="lab-fold" data-fold="sheet" data-lab-plain><summary>${esc(tr("s.sheet"))}</summary>` + kv([
     [tr("s.size"), tr("st.rows", { r: nf(sh.rows, 9), c: sh.cols })], [tr("s.merged"), sh.merged.length || ""],
     ...Object.entries(sh.types || {}).map(([k, n]) => [tr({ number: "t.num", text: "t.text", date: "t.date", error: "t.err", formula: "t.form", bool: "t.bool" }[k] || k), nf(n, 9)]),
   ]) + `<div class="legend">${[["num", "t.num"], ["date", "t.date"], ["errc", "t.err"], ["form", "t.form"]].map(([c, k]) => `<span><i style="background:${COL[c]}"></i>${esc(tr(k))}</span>`).join("")}</div></details>`;
-  if (m.sep !== undefined) h += `<details class="lab-fold" data-fold="format"><summary>${esc(tr("s.format"))}</summary>` + kv([
+  if (m.sep !== undefined) h += `<details class="lab-fold" data-fold="format" data-lab-plain><summary>${esc(tr("s.format"))}</summary>` + kv([
     [tr("s.sep"), ({ tab: tr("imp.tab"), space: tr("imp.space"), ";": tr("imp.semicolon"), ",": tr("imp.comma") }[m.sep] || m.sep) + " (" + tr(m.sep_guessed === false ? "imp.chosen" : "imp.guessed") + ")"],
     [tr("s.dec"), (m.dec_comma ? tr("imp.comma") : tr("imp.point")) + " (" + tr(m.decimal_guessed === false ? "imp.chosen" : "imp.guessed") + ")"],
     [tr("s.header"), m.header !== null && m.header !== undefined ? tr("s.row", { n: m.header + 1 }) : "–"],
     [tr("s.units"), m.units !== null && m.units !== undefined ? tr("s.row", { n: m.units + 1 }) : "–"],
     [tr("s.block"), m.end > m.start ? tr("s.rows", { a: m.start + 1, b: m.end }) : "–"]]) + importHtml(f) + `</details>`;
-  h += `<details class="lab-fold" data-fold="file"><summary>${esc(tr("s.file"))}</summary>` + kv([
+  h += `<details class="lab-fold" data-fold="file" data-lab-plain><summary>${esc(tr("s.file"))}</summary>` + kv([
     [tr("s.file"), f.file], ["Bytes", nf(f.bytes, 12)], ["SHA-256", f.sha256.slice(0, 16) + "…"]]) + `</details>`;
   $("#pane").innerHTML = h;
   sized($("#pane"));                                                // UR: vor bindMark, damit die Ereignisse am behaltenen Element hängen
@@ -2697,8 +2770,8 @@ function repHtml(f, s, st) {
   let h = "";
   if (s && st && st.numbers >= 2) h += `<button class="linkbtn" data-rep title="${esc(tr("un.rep_t"))}">± ${esc(tr("un.rep"))}</button>`;
   const reps = (f && f.repeats) || [];
-  if (reps.length) h += `<details class="lab-fold" data-fold="reps"><summary>${esc(tr("un.reps", { n: reps.length }))}</summary><ul class="fll">${reps.map((r, i) =>
-    `<li><span><b>${esc(r.sym)}</b> = ${esc(nf(r.mean))} ± ${esc(nf(r.u, 3))}${r.unit ? " " + esc(r.unit) : ""} <span class="small">(u, n = ${r.n}, ν = ${r.dof}${r.ref ? " · " + esc(r.ref) : ""})</span></span><button class="x" data-reprm="${i}" aria-label="${esc(tr("un.rep_rm"))}">×</button></li>`).join("")}</ul></details>`;
+  if (reps.length) h += `<details class="lab-fold" data-fold="reps"><summary>${esc(tr("un.reps", { n: reps.length }))}</summary><ul class="fll">${reps.map((r, i) => { const a = repAttrs(r); return (
+    `<li><span><b>${esc(r.sym)}</b> = <span ${a.m}>${esc(nf(r.mean))}</span> ± <span ${a.u}>${esc(nf(r.u, 3))}</span>${r.unit ? " " + esc(r.unit) : ""} <span class="small">(u, n = <span ${LAB_COUNT}>${r.n}</span>, ν = <span ${a.d}>${r.dof}</span>${r.ref ? ` · <span data-lab-plain>${esc(r.ref)}</span>` : ""})</span></span><button class="x" data-reprm="${i}" aria-label="${esc(tr("un.rep_rm"))}">×</button></li>`); }).join("")}</ul></details>`;
   return h;
 }
 function bindRep(root = $("#pane")) {
@@ -2713,7 +2786,9 @@ async function repeatDialog() {
   const j = await withBusy(() => api("api/repeat", { id: f.id, sheet: f.sheet || 0, ranges: s.ranges.map(norm) }));
   if (j.error) return toast(j.error, true);
   const head = tr("un.rep_h", { n: j.n, m: nf(j.mean), s: nf(j.s, 3), u: nf(j.u, 3), d: j.dof });
-  const v = await ask(head, [{ label: tr("un.rep_sym"), value: "", req: true }, { label: tr("un.rep_lab"), value: "" }, { label: tr("un.rep_unit"), value: "" }]);
+  const asked = ask(head, [{ label: tr("un.rep_sym"), value: "", req: true }, { label: tr("un.rep_lab"), value: "" }, { label: tr("un.rep_unit"), value: "" }]);
+  markRepHead(head, j);
+  const v = await asked;
   if (!v || !v[0].trim()) return;
   const sym = v[0].trim().replace(/\s+/g, "_").slice(0, 40);
   if (f.repeats.some((r) => r.sym === sym)) return toast(tr("un.rep_dup", { s: sym }), true);

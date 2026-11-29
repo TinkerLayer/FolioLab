@@ -368,6 +368,7 @@ class Sheet:
                 prov = {"eq": eq.id, "name": eq.de if self.lang == "de" else eq.en,
                         "from": [{"sym": v["sym"], "kind": v["kind"], "html": R.sym_html(v["sym"])} for v in eq.vars if v is not t]}
                 kn = Known(t["sym"], t["kind"], r, U.auto_unit(t["kind"], r), "der", t["de"] if self.lang == "de" else t["en"], prov)
+                prov.update(self._derived_tex(eq, t, kn, base))
                 self.derived[(t["sym"], t["kind"])] = kn
                 base[(t["sym"], t["kind"])] = kn
                 added += 1
@@ -375,6 +376,32 @@ class Sheet:
                     return
             if not added:
                 return
+
+    def _derived_tex(self, eq, t, kn, base) -> dict:
+        """Result disclosure of a derived value: its equation and the same with the values it was derived from."""
+        try:
+            subs = {}
+            for v in eq.vars:
+                if v is t:
+                    continue
+                k = base[(v["sym"], v["kind"])]
+                x = to_unit(k.si, k.unit, U.ensure_kind(k.kind))
+                u = k.unit if k.unit != "1" else ""
+                subs[v["sym"]] = (R.qty_tex(x, u, self.lang, 5), "", R.P_NEG if x < 0 else (R.P_MUL if u else R.P_ATOM))
+            for c in eq.consts:
+                if c not in NO_SUBST:
+                    subs[c] = (R.qty_tex(U.CONSTANTS[c][0], U.CONSTANTS[c][1], self.lang, 5), "", R.P_MUL)
+            res = R.qty_tex(to_unit(kn.si, kn.unit, U.ensure_kind(kn.kind)), kn.unit if kn.unit != "1" else "", self.lang, 5)
+            tt = R.sym_tex(t["sym"])
+            iso = eq.isolated(t["sym"])
+            if iso is not None:
+                return {"eq_tex": f"{tt} = {R.to_tex(iso, None, self.lang)}",
+                        "sub_tex": f"{tt} = {R.to_tex(iso, subs, self.lang)} = {res}"}
+            both = ast.Compare(left=eq.lhs, ops=[ast.Eq()], comparators=[eq.rhs])
+            return {"eq_tex": R.to_tex(both, None, self.lang),
+                    "sub_tex": f"{R.to_tex(both, subs, self.lang)} \\;\\Rightarrow\\; {tt} = {res}"}
+        except (KeyError, TypeError, ValueError, E.CalcError, U.UnitError):
+            return {}
 
     # ---- Formelkarten
     def resolve(self, eq, var, spec, base, card_id):

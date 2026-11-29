@@ -87,6 +87,7 @@
       ready = true;
       title();
       showErrors(j.errors);
+      try { g.dispatchEvent(new CustomEvent("lab:env", { detail: { env: j.active } })); } catch (e) { /* no listener needed */ }
     }
     // The server lists entries it could not restore (`errors`: lines "name: reason", also {error} objects) next to the items.
     // They are said once per load, in the shared message style (LabCore.toast "err"), never dropped silently.

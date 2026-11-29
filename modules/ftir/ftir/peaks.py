@@ -112,12 +112,13 @@ def _shape(x, ys, i, li, ri, prom):
         seg = ys[lo:hi + 1]
         base = np.interp(x[lo:hi + 1], [x[lo], x[hi]], [ys[lo], ys[hi]])
         area = _trap(np.clip(seg - base, 0, None), x[lo:hi + 1])
-    return {"x": float(xp), "y": float(yp), "fwhm": fwhm, "area": area}
+    return {"x": float(xp), "y": float(yp), "fwhm": fwhm, "area": area, "xl": float(xl), "xr": float(xr), "level": float(level)}
 
 
 def find(x: np.ndarray, y: np.ndarray, yunit: str = "A", params: dict | None = None,
-         add=None, remove=None) -> list[dict]:
-    """Peaks eines Spektrums. params wie DEFAULT; add/remove: Lagen in cm⁻¹ von Hand gesetzter/gelöschter Peaks."""
+         add=None, remove=None, trace: dict | None = None) -> list[dict]:
+    """Peaks eines Spektrums. params wie DEFAULT; add/remove: Lagen in cm⁻¹ von Hand gesetzter/gelöschter Peaks.
+    trace: bekommt je Peak {Lage: (Index, linker, rechter Fusspunkt)} für den Rechenweg der Werte (valuecat)."""
     p = {**DEFAULT, **(params or {})}
     valley = yunit in ("T", "R")
     ys = -y if valley else y
@@ -153,14 +154,17 @@ def find(x: np.ndarray, y: np.ndarray, yunit: str = "A", params: dict | None = N
             if len(kept) >= int(p["max"]):
                 break
         for k in kept:
-            peaks.append(_props(x, ys, idx[k], lb[k], rb[k], prom[k], rng, ya))
+            pk = _props(x, ys, idx[k], lb[k], rb[k], prom[k], rng, ya)
+            peaks.append(pk)
+            if trace is not None:
+                trace[pk["x"]] = (int(idx[k]), int(lb[k]), int(rb[k]))
     removed = [float(r) for r in remove or []]
     peaks = [pk for pk in peaks if not any(abs(pk["x"] - r) <= max(3.0, 1.5 * _step(x)) for r in removed)]
     for a in add or []:
         a = float(a)
         if not (x[0] <= a <= x[-1]) or any(abs(pk["x"] - a) <= max(3.0, 1.5 * _step(x)) for pk in peaks):
             continue
-        pk = _manual(x, ys, a, rng, ya)
+        pk = _manual(x, ys, a, rng, ya, trace)
         if pk:
             pk["manual"] = True
             peaks.append(pk)
@@ -180,7 +184,7 @@ def _step(x):
     return float(np.median(np.diff(x))) if len(x) > 1 else 1.0
 
 
-def _manual(x, ys, a, rng, ya=None):
+def _manual(x, ys, a, rng, ya=None, trace=None):
     """Peak von Hand: höchster Punkt im Umkreis von ±6 cm⁻¹, Fusspunkte bis ±60 cm⁻¹."""
     m = np.where(np.abs(x - a) <= max(6.0, 2 * _step(x)))[0]
     if not len(m):
@@ -190,7 +194,10 @@ def _manual(x, ys, a, rng, ya=None):
     li = int(w[0] + np.argmin(ys[w[0]:i + 1]))
     ri = int(i + np.argmin(ys[i:w[-1] + 1]))
     prom = ys[i] - max(ys[li], ys[ri])
-    return _props(x, ys, i, li, ri, max(prom, 1e-12), rng, ya)
+    pk = _props(x, ys, i, li, ri, max(prom, 1e-12), rng, ya)
+    if trace is not None:
+        trace[pk["x"]] = (i, li, ri)
+    return pk
 
 
 # Einheit, in der Flächen und Höhen gerechnet werden (T und R werden vorher umgerechnet)

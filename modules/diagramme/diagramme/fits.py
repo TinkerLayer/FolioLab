@@ -433,7 +433,7 @@ class FitResult:
             pars.append({"name": n, "symbol": self.model.symbols.get(n, n), "value": _jsonable(self.p[i]), "u": _jsonable(self.u(n)),
                          "fixed": n in fixed, "at_bound": bound})
         return {"id": self.id, "layer": self.spec.get("layer", ""), "model": self.model.name, "equation": self.model.eq,
-                "tex": self.model.tex, "params": pars, "stats": {k: _jsonable(v) for k, v in self.stats.items()},
+                "tex": self.model.tex, "params": pars, "stats": {k: _jsonable(v) for k, v in self.stats.items() if not k.startswith("_")},
                 "cov": cov, "converged": bool(self.converged), "iterations": int(self.iterations),
                 "level": self.spec.get("band", {}).get("level", 0.95), "warnings": list(self.notes)}
 
@@ -472,7 +472,7 @@ def _statistics(y, f, weights, known: bool, k: int) -> dict:
         aic = None
     return {"n": n, "k": k, "dof": dof, "sse": sse, "r2": r2, "r2_adj": adj, "rmse": math.sqrt(sse / n) if n else None,
             "s": math.sqrt(sse / dof) if dof > 0 else None, "chi2": chi2, "chi2_red": chi2_red, "aic": aic,
-            "weighted": weights is not None}
+            "weighted": weights is not None, "_ss": chi2_all, "_tot": tot}      # the two sums of R², for its equation
 
 
 def _solve_poly(degree, x, y, sw):

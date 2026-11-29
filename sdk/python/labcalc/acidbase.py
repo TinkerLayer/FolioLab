@@ -153,7 +153,7 @@ def acid_system(key: str) -> dict | None:
     return {"key": key, "n": n, "steps": steps, "how": how}
 
 
-def _system_for_fragment(hill: str, q: int, key_hint: str | None = None) -> dict | None:
+def _system_for_fragment(hill: str, q: int, key_hint: str | None = None, text: str = "") -> dict | None:
     """Säure-Base-System eines (Teil-)Ions: Stammverbindung mit q Protonen mehr bzw. weniger in der Sammlung suchen."""
     from . import substances as S
     if (hill, q) in SULFATE:
@@ -175,14 +175,23 @@ def _system_for_fragment(hill: str, q: int, key_hint: str | None = None) -> dict
     if counts["H"] == 0:
         del counts["H"]
     parent = _hill(counts)
+    hits = []
     for k in S._index()[1].get(parent, []):
         s = acid_system(k)
         if s:
             h = s["n"] + q
             js = sorted(s["steps"])
             if min(js) - 1 <= h <= max(js):
-                return dict(s, h=h)
-    return None
+                hits.append((k, s, h))
+    if not hits:
+        return None
+    by_key = {x[0]: x for x in hits}
+    order = S.prefer_group(list(by_key), text)
+    k, s, h = by_key[order[0]]
+    out = dict(s, h=h)
+    if len(order) > 1:
+        out["isomers"] = [(S.get(x) or {}).get("de") or x for x in order]
+    return out
 
 
 def _counts_of(hill: str) -> dict:
@@ -225,6 +234,11 @@ def component(text: str, c: float) -> dict:
         raise AcidBaseError(f"„{text}“ ist weder Formel noch Stoff der Sammlung")
     out = {"text": text, "c": c, "name": (m or {}).get("de") or (m or {}).get("en") or "", "key": key,
            "systems": [], "strong_acid": 0.0, "strong_base": 0.0, "ions": [], "notes": []}
+    iso = S.isomers_of(text)
+    if iso and any(acid_system(k) for k in iso):         # the formula alone does not say which isomer is meant
+        names = [(S.get(k) or {}).get("de") or k for k in iso]
+        out["notes"].append(f"{text}: Summenformel mehrdeutig ({', '.join(names[:4])}); gerechnet mit {names[0]}. "
+                            "Für einen anderen Stoff den Namen eingeben.")
     for hill, q, n, khint in frags:
         cc = c * n
         if (hill, q) == ("HO", -1):
@@ -241,8 +255,11 @@ def component(text: str, c: float) -> dict:
         if (hill, q) in SPECTATOR_ANIONS or (q > 0 and hill in SPECTATOR_CATIONS):
             out["ions"].append((q, cc))
             continue
-        s = _system_for_fragment(hill, q, khint)
+        s = _system_for_fragment(hill, q, khint, text)
         if s:
+            if s.get("isomers"):
+                out["notes"].append(f"{text}: Summenformel mehrdeutig ({', '.join(s['isomers'][:4])}); gerechnet mit {s['isomers'][0]}. "
+                                    "Für einen anderen Stoff den Namen eingeben.")
             out["systems"].append({"c": cc, "h": s["h"], "steps": {j: v["value"] for j, v in s["steps"].items()},
                                    "src": {j: {k: v.get(k) for k in ("source", "T_C", "I", "label", "ref", "strong")}
                                            for j, v in s["steps"].items()},

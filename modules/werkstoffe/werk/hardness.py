@@ -113,7 +113,12 @@ def convert(table: dict, value: float, src_scale: str, dst_scale: str) -> dict:
     xs = [p[0] for p in pts]
     if not xs[0] <= value <= xs[-1]:
         return {"value": None, "note": f"{value:g} {src_scale} ausserhalb der Tabelle ({xs[0]:g}–{xs[-1]:g}); nicht extrapoliert"}
-    return {"value": float(np.interp(value, xs, [p[1] for p in pts])), "note": "linear interpoliert"}
+    out = {"value": float(np.interp(value, xs, [p[1] for p in pts])), "note": "linear interpoliert"}
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):           # die zwei Stützpunkte, zwischen denen interpoliert wurde
+        if x1 <= value <= x2 and x2 > x1:
+            out["bracket"] = [x1, y1, x2, y2]
+            break
+    return out
 
 
 def rule_of_thumb_Rm(HV: float) -> dict:

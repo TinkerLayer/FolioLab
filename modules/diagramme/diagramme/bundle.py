@@ -118,6 +118,72 @@ def _stat_eq(key: str, st: dict) -> str:
     }[key]
 
 
+def _tn(v, lang: str) -> str:
+    """A number for an equation with the numbers put in: five significant digits, the report's decimal sign."""
+    s = f"{float(v):.5g}"
+    if "e" in s:
+        m, e = s.split("e")
+        s = m + r"\cdot 10^{" + str(int(e)) + "}"
+    return s.replace(".", "{,}") if lang == "de" else s
+
+
+def _tp(v, lang: str) -> str:
+    """The same, in brackets when negative, for a number that follows an operator."""
+    return f"({_tn(v, lang)})" if float(v) < 0 else _tn(v, lang)
+
+
+def _stat_eqn(key: str, st: dict, lang: str) -> str:
+    """`_stat_eq` with the numbers `fits._statistics` used."""
+    if st.get(key) is None:
+        return ""
+    t = lambda k: _tn(st[k], lang)
+    n, k, dof = st["n"], st["k"], st["dof"]
+    if key == "aic":
+        if st.get("chi2") is not None and st.get("aic") == st["chi2"] + 2 * k:
+            return r"\mathrm{AIC} = " + t("chi2") + r" + 2 \cdot " + str(k) + " = " + t("aic")
+        return r"\mathrm{AIC} = " + str(n) + r" \ln\frac{" + t("sse") + "}{" + str(n) + "} + 2(" + str(k) + " + 1) = " + t("aic")
+    if key == "r2":
+        return "R^2 = 1 - " + r"\frac{" + t("_ss") + "}{" + t("_tot") + "} = " + t("r2")
+    if key == "r2_adj":
+        return r"R^2_{\mathrm{adj}} = 1 - (1 - " + _tp(st["r2"], lang) + r")\,\frac{" + str(n - 1) + "}{" + str(dof) + "} = " + t("r2_adj")
+    if key == "rmse":
+        return r"\mathrm{RMSE} = \sqrt{\frac{" + t("sse") + "}{" + str(n) + "}} = " + t("rmse")
+    if key == "chi2_red":
+        return r"\chi^2_\nu = \frac{" + t("chi2") + "}{" + str(dof) + "} = " + t("chi2_red")
+    if key == "sse":
+        return r"\mathrm{SSE} = \sum_{i=1}^{" + str(n) + r"} (y_i - \hat{y}_i)^2 = " + t("sse")
+    if key == "s":
+        return r"s = \sqrt{\frac{" + t("sse") + "}{" + str(dof) + "}} = " + t("s")
+    return r"\chi^2 = \sum_{i=1}^{" + str(n) + r"} w_i\,(y_i - \hat{y}_i)^2 = " + t("chi2")
+
+
+def _param_eqn(res, name: str, v: float, sym: str, lang: str) -> str:
+    """The model with what the fit used and what it gave: a fit has no closed formula with its points put in."""
+    tex, st = res.model.tex, res.stats
+    if tex.count("{") != tex.count("}") or re.search(r"[%$\r\n]", tex):
+        return ""                                   # the equation itself cannot stand in a value line
+    if name in (res.spec.get("fixed") or {}):
+        return tex + r",\; " + sym + " = " + _tn(v, lang) + r"\;\text{(" + _w(lang, "fest", "fixed") + ")}"
+    what = r"\chi^2 = " + _tn(st["chi2"], lang) if st.get("chi2") is not None else r"\mathrm{SSE} = " + _tn(st["sse"], lang)
+    return tex + r",\; n = " + str(st["n"]) + r",\; " + what + r"\;\Rightarrow\; " + sym + " = " + _tn(v, lang)
+
+
+def _u_eq(res, sym: str) -> str:
+    """The standard uncertainty of a parameter, from the covariance as `fits.fit_arrays` scales it."""
+    if res.sigma is None:
+        c = r"s^2\,(J^{\mathrm{T}} J)^{-1}"
+    elif res.spec.get("sigma") == "absolute":
+        c = r"(J^{\mathrm{T}} W J)^{-1}"
+    else:
+        c = r"\chi^2_\nu\,(J^{\mathrm{T}} W J)^{-1}"
+    return "u(" + sym + r") = \sqrt{C_{jj}},\quad C = " + c
+
+
+def _u_eqn(res, name: str, sym: str, u: float, lang: str) -> str:
+    hit = np.nonzero(res.free == res.model.params.index(name))[0]
+    return "u(" + sym + r") = \sqrt{" + _tn(float(res.cov[hit[0], hit[0]]), lang) + "} = " + _tn(u, lang)
+
+
 def _add_fit(b: Bundle, res, doc: dict, lang: str, table: bool = True) -> None:
     spec = res.spec
     fid = spec["id"]
@@ -128,9 +194,11 @@ def _add_fit(b: Bundle, res, doc: dict, lang: str, table: bool = True) -> None:
         sym = res.model.symbols.get(name, name)
         rows.append([f"${sym}$", _pm_tex(v, u, lang)])
         key = f"fit-{tag}-{_slug_key(name)}"
-        b.add_value(key, f"{spec['label'] or fid}: {name}", v, _nd(v, u), group=group, sym=sym, eq=res.model.tex)
+        b.add_value(key, f"{spec['label'] or fid}: {name}", v, _nd(v, u), group=group, sym=sym, eq=res.model.tex,
+                    eqn=_param_eqn(res, name, v, sym, lang))
         if u is not None:
-            b.add_value(key + "-u", f"{spec['label'] or fid}: u({name})", u, _nd(u, u), group=group, sym=f"u({sym})")
+            b.add_value(key + "-u", f"{spec['label'] or fid}: u({name})", u, _nd(u, u), group=group, sym=f"u({sym})",
+                        eq=_u_eq(res, sym), eqn=_u_eqn(res, name, sym, u, lang))
     st = res.stats
     for k, label, sym in (("r2", "R²", "R^2"), ("r2_adj", _w(lang, "korr. R²", "adj. R²"), r"R^2_{\mathrm{adj}}"), ("rmse", "RMSE", r"\mathrm{RMSE}"),
                           ("chi2_red", _w(lang, "red. χ²", "reduced χ²"), r"\chi^2_\nu"), ("aic", "AIC", r"\mathrm{AIC}")):
@@ -138,7 +206,8 @@ def _add_fit(b: Bundle, res, doc: dict, lang: str, table: bool = True) -> None:
         if v is None:
             continue
         nd = 4 if k in ("r2", "r2_adj") else _nd(v, None)
-        b.add_value(f"fit-{tag}-{_slug_key(k)}", f"{spec['label'] or fid}: {label}", v, nd, group=group, sym=sym, eq=_stat_eq(k, st))
+        b.add_value(f"fit-{tag}-{_slug_key(k)}", f"{spec['label'] or fid}: {label}", v, nd, group=group, sym=sym, eq=_stat_eq(k, st),
+                    eqn=_stat_eqn(k, st, lang))
         text = f"{v:.{nd}f}"
         rows.append([f"${sym}$", tx(text.replace(".", ",") if lang == "de" else text)])
     rows.append(["$n$", str(st["n"])])
@@ -161,12 +230,14 @@ def _add_fit_extras(b: Bundle, res, tag: str, group: str, lang: str) -> None:
                           ("chi2", "χ²", r"\chi^2")):
         v = st.get(k)
         if v is not None:
-            b.add_value(f"fit-{tag}-stat-{k}", f"{name}: {label}", v, _nd(v, None), group=group, sym=sym, eq=_stat_eq(k, st))
+            b.add_value(f"fit-{tag}-stat-{k}", f"{name}: {label}", v, _nd(v, None), group=group, sym=sym, eq=_stat_eq(k, st),
+                        eqn=_stat_eqn(k, st, lang))
     for k, label, sym in (("n", _w(lang, "Punkte im Fit", "Points in the fit"), "n"),
                           ("k", _w(lang, "Freie Parameter", "Free parameters"), "k"),
                           ("dof", _w(lang, "Freiheitsgrade", "Degrees of freedom"), r"\nu")):
         if st.get(k) is not None:
-            b.add_value(f"fit-{tag}-stat-{k}", f"{name}: {label}", st[k], 0, group=group, sym=sym)
+            how = {"eq": r"\nu = n - k", "eqn": rf"\nu = {st['n']} - {st['k']} = {st['dof']}"} if k == "dof" else {"kind": "count"}
+            b.add_value(f"fit-{tag}-stat-{k}", f"{name}: {label}", st[k], 0, group=group, sym=sym, **how)
     if res.cov is None or not np.isfinite(res.cov).all():
         return
     names = [res.model.params[i] for i in res.free]
@@ -177,7 +248,10 @@ def _add_fit_extras(b: Bundle, res, tag: str, group: str, lang: str) -> None:
             d = res.cov[i, i] * res.cov[j, j]
             if d > 0:
                 b.add_value(f"fit-{tag}-corr-{_slug_key(a)}-{_slug_key(c)}", f"{name}: {_w(lang, 'Korrelation', 'correlation')} {a}, {c}",
-                            float(res.cov[i, j] / math.sqrt(d)), 4, group=group, sym=rf"r_{{{a},{c}}}")
+                            float(res.cov[i, j] / math.sqrt(d)), 4, group=group, sym=rf"r_{{{a},{c}}}",
+                            eq=rf"r_{{{a},{c}}} = " + r"\frac{C_{" + f"{a},{c}" + r"}}{\sqrt{C_{" + f"{a},{a}" + r"}\,C_{" + f"{c},{c}" + "}}}",
+                            eqn=rf"r_{{{a},{c}}} = " + r"\frac{" + _tn(res.cov[i, j], lang) + r"}{\sqrt{" + _tp(res.cov[i, i], lang) + r" \cdot "
+                            + _tp(res.cov[j, j], lang) + "}} = " + _tn(float(res.cov[i, j] / math.sqrt(d)), lang))
 
 
 def _fits_only(doc: dict, tabs: dict, notes: Notes) -> dict:
@@ -349,8 +423,9 @@ def build(doc: dict, tabs: dict, request: dict, notes: Notes, store, stored: dic
         _add_fit(b, res, doc, lang, table=want("tables"))
     for k, v in (script_values or {}).items():
         if isinstance(v, (int, float)) and not isinstance(v, bool):
-            b.add_value(f"script-{_slug_key(k)}"[:60], f"{_w(lang, 'Skript', 'Script')}: {k}", v, _nd(v, None),
-                        group=_w(lang, "Skript", "Script"))
+            key = f"script-{_slug_key(k)}"[:60]
+            b.add_value(key, f"{_w(lang, 'Skript', 'Script')}: {k}", v, _nd(v, None), group=_w(lang, "Skript", "Script"))
+            b.describe_values({key: {"kind": "script"}})         # the calculation is the user's code, not a formula
     if not want("values"):
         b.values.clear()
     if not only_values:

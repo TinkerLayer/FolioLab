@@ -418,7 +418,8 @@ def u_rows(ds: DS.Dataset, lang: str) -> list[dict]:
                 rec["med"] = float(np.median(u[ok]))
                 x = np.abs(ds.data[c["key"]][ok])
                 rr = u[ok][x > 0] / x[x > 0]
-                rec["rel"] = float(np.median(rr)) * 100 if rr.size else None
+                rec["rel_median"] = float(np.median(rr)) if rr.size else None      # u/|x| before the factor 100 (its equation)
+                rec["rel"] = rec["rel_median"] * 100 if rr.size else None
         out.append(rec)
     return out
 

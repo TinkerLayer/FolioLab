@@ -221,12 +221,17 @@ def _f(v):
     return v if np.isfinite(v) else None
 
 
+def loss_start(run: Run) -> float:
+    """Masse, von der aus x % Massenverlust zählen. Nach „Bezugsmasse festlegen“ sind 100 % die Bezugsmasse, nicht die
+    ersten Messpunkte (die z. B. bei 100,9 % liegen)."""
+    return 100.0 if (run.meta.get("ref") and run.unit == "%") else float(np.median(run.pct()[:3]))
+
+
 def loss_temperatures(run: Run, levels=LOSS_LEVELS) -> dict:
     """T (und t) beim ersten Erreichen von x % Massenverlust, bezogen auf 100 % am Start (bzw. Bezugsmasse)."""
     m = run.pct()
     t = run.time()
-    # Nach „Bezugsmasse festlegen“ sind 100 % die Bezugsmasse, nicht die ersten Messpunkte (die z. B. bei 100,9 % liegen).
-    start = 100.0 if (run.meta.get("ref") and run.unit == "%") else float(np.median(m[:3]))
+    start = loss_start(run)
     out = {}
     for L in levels:
         target = start - L

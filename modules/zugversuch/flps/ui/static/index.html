@@ -190,7 +190,7 @@ body.lov-board header .lov-only { display: block; flex: 1; }
   <button class="primary" id="openBtn" data-lov-detail data-i18n="zv.open">Datei öffnen …</button>
   <input type="file" id="fileIn" accept=".flps,.csv,.tsv,.txt" multiple hidden>
   <span class="small" id="envName" hidden></span>
-  <div class="chips" id="chips" data-lov-detail></div>
+  <div class="chips" id="chips" data-lov-detail data-lab-plain></div>
   <span class="hsp lov-only"></span>
   <!-- UI-08: Umgebungen und Projektindex im Menü „⋯“; die Übersicht zeigt beides ohnehin -->
   <details class="hmore" id="hMore" data-lov-detail>
@@ -208,7 +208,7 @@ body.lov-board header .lov-only { display: block; flex: 1; }
 <div id="drop" data-i18n="zv.drop">.flps Dateien hier ablegen</div>
 
 <main>
-  <aside class="panel" id="mask" data-size-col="side">
+  <aside class="panel" id="mask" data-size-col="side" data-lab-plain><!-- Eingaben und Festlegungen; berechnete Zahlen darin tragen data-lab-key -->
     <h2 data-i18n="zv.h_geo">Probengeometrie</h2>
     <div class="seg" id="modeSeg" role="group" aria-label="Abmessungen">
       <button data-i18n="zv.norm" type="button" data-mode="norm">Normprobe</button>
@@ -362,22 +362,22 @@ body.lov-board header .lov-only { display: block; flex: 1; }
       <details class="lab-fold ph" data-fold="unc"><summary><span data-i18n="zv.f_unc">Messunsicherheit</span> <span class="small" id="uncSum"></span></summary>
       <label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px"><input type="checkbox" id="uncOn" style="width:auto"> <span data-i18n="zv.unc_on">Messunsicherheit der Kennwerte berechnen</span></label>
       <div id="uncBody" hidden>
-        <div class="small" data-i18n="zv.unc_hint">± an Abmessungen, L₀ und v in der Maske (A₀ nur, wenn direkt eingegeben). Modelle nach ISO 6892-1, Anhang J.</div>
+        <div class="small" data-lab-plain data-i18n="zv.unc_hint">± an Abmessungen, L₀ und v in der Maske (A₀ nur, wenn direkt eingegeben). Modelle nach ISO 6892-1, Anhang J.</div>
         <div id="uncMeth" style="margin:6px 0"></div>
-        <div class="row2" style="max-width:640px">
+        <div class="row2" data-lab-plain style="max-width:640px">
           <div><label for="uncForce" data-i18n="zv.unc_force">Kraftmesseinrichtung (ISO 7500-1)</label><select id="uncForce"></select></div>
           <div><label for="uncExt" data-i18n="zv.unc_ext">Längenänderung (ISO 9513)</label><select id="uncExt"></select></div>
         </div>
         <div class="tablewrap" style="margin-top:6px"><table id="uncTable"></table></div>
         <div id="uncRes" style="margin-top:6px"></div>
         <div class="btnrow"><button type="button" id="uncOwnBtn" data-i18n="zv.unc_own">Eigene Messmittel …</button></div>
-        <div class="small" id="uncSrc" style="margin-top:4px"></div>
+        <div class="small" id="uncSrc" data-lab-plain style="margin-top:4px"></div>
       </div>
       </details>
     </div>
 
     <div class="panel" id="pkPanel" hidden>
-      <details class="lab-fold ph" data-fold="pk"><summary><span data-i18n="zv.f_pk">Lastspitzen</span> <span class="small" id="pkSum"></span></summary>
+      <details class="lab-fold ph" data-fold="pk"><summary><span data-i18n="zv.f_pk">Lastspitzen</span> <span class="small" id="pkSum" data-lab-kind="count"></span></summary>
       <div class="row2" style="max-width:520px">
         <div><label for="peak_drop_frac" data-i18n="zv.l_pkd">Mindestabfall nach einer Spitze [% von Fmax]</label><input id="peak_drop_frac" data-k="peak_drop_frac" data-scale="100" type="text" inputmode="decimal"></div>
         <div><label for="pkExcl" data-i18n="zv.l_pkx">Nicht im Ausgleich (Nr.)</label><input id="pkExcl" type="text" placeholder="z. B. 1, 2" data-i18n-placeholder="zv.ph_pkx"></div>
@@ -391,11 +391,11 @@ body.lov-board header .lov-only { display: block; flex: 1; }
     </div>
 
     <div class="panel" id="eqPanel">
-      <details class="lab-fold ph" data-fold="eq"><summary><span data-i18n="zv.f_eq">Eigene Gleichungen</span> <span class="small" id="eqSum"></span></summary>
+      <details class="lab-fold ph" data-fold="eq"><summary><span data-i18n="zv.f_eq">Eigene Gleichungen</span> <span class="small" id="eqSum" data-lab-kind="count"></span></summary>
       <div id="eqTaken" hidden></div>
       <div class="tablewrap" id="eqRes"></div>
       <details class="lab-fold" data-fold="eqlist"><summary data-i18n="zv.f_eqlist">Gleichungen und Variablen</summary>
-        <div class="eqlist" id="eqList"></div>
+        <div class="eqlist" id="eqList" data-lab-plain></div>
         <div data-i18n="zv.t_vars" class="small" style="margin-top:8px">Variablen der gewählten Messung (Klick kopiert den Namen):</div>
         <div class="vars" id="eqVars"></div>
       </details>
@@ -408,7 +408,7 @@ body.lov-board header .lov-only { display: block; flex: 1; }
     </div>
 
     <div class="panel" id="cmpPanel">
-      <details class="lab-fold ph" data-fold="cmp"><summary><span id="cmpTitle">Werkstoffvergleich</span> <span class="small" id="cmpSum"></span></summary>
+      <details class="lab-fold ph" data-fold="cmp"><summary><span id="cmpTitle">Werkstoffvergleich</span> <span class="small" id="cmpSum" data-lab-plain></span></summary>
       <div id="cmpBody"></div>
       </details>
     </div>
@@ -416,8 +416,8 @@ body.lov-board header .lov-only { display: block; flex: 1; }
     <div class="panel">
       <h2 data-i18n="zv.h_notes">Hinweise</h2>
       <div class="notes" id="warnList"></div>
-      <details class="lab-fold ph" data-fold="dev"><summary><span data-i18n="zv.f_dev">Gerät und Datei</span> <span class="small" id="devSum"></span></summary>
-      <div class="devgrid" id="devGrid"></div>
+      <details class="lab-fold ph" data-fold="dev"><summary><span data-i18n="zv.f_dev">Gerät und Datei</span> <span class="small" id="devSum" data-lab-plain></span></summary>
+      <div class="devgrid" id="devGrid" data-lab-plain></div>
       </details>
     </div>
   </section>
@@ -469,6 +469,72 @@ function f(v, nd = 1, unit = "") {                       // Zahl mit Dezimalkomm
   return unit ? s + " " + unit : s;
 }
 const num = (s) => LabCore.num.parse(s);                  // null statt NaN; „12abc“ ist keine Zahl
+// Ergebnis-Offenlegung (docs/RULES.md, Regel 11): welcher Wert des Katalogs eine Zahl ist, was sie ist, oder ihre Gleichung
+const LK = (key, html, on = true) => on && key && /\d/.test(html) ? `<span data-lab-key="${esc(key)}">${html}</span>` : html;
+const KIND = (kind, html) => `<span data-lab-kind="${kind}">${html}</span>`;
+const EQV = (html, eq, eqn, label) => `<span data-lab-eq="${esc(eq)}" data-lab-eqn="${esc(eqn)}" data-lab-label="${esc(label)}">${html}</span>`;
+const texn = (v, nd = 2) => { const s = Number(v).toFixed(nd); return LabCore.lang() === "en" ? s : s.replace(".", "{,}"); };
+const eqKey = (sym) => "eq-" + (String(sym).replace(/[^A-Za-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "x");   // labcalc.formulas._key
+const PL = (html) => `<span data-lab-plain>${html}</span>`;               // Definition, Normnummer, Bezeichnung: kein Ergebnis
+const labAttr = (b) => (b.key ? ` data-lab-key="${esc(b.key)}"` : "") + (b.kind ? ` data-lab-kind="${b.kind}"` : "") +
+  (b.eq ? ` data-lab-eq="${esc(b.eq)}" data-lab-eqn="${esc(b.eqn || "")}" data-lab-label="${esc(b.label || "")}"` : "") + (!b.key && !b.kind && !b.eq ? " data-lab-plain" : "");
+// Zahlen in laufendem Text: b = {v, key|kind|eq, after?} bindet die nächste Zahl mit diesem Wert; der Text bleibt Zeichen für Zeichen gleich.
+// rest: was die übrigen Zahlen sind ("plain", eine Art, oder "open": unbekannter Text, die Zuordnung der Seite entscheidet)
+function bindText(text, binds = [], rest = "plain") {
+  text = String(text === null || text === undefined ? "" : text);
+  const pool = binds.filter(b => b && b.v !== null && b.v !== undefined && isFinite(b.v));
+  let out = "", at = 0;
+  for (const m of text.matchAll(/\d+(?:[.,]\d+)?/g)) {
+    const s = m[0], dec = (s.split(/[.,]/)[1] || "").length, val = Number(s.replace(",", "."));
+    const glued = /\p{L}/u.test(text[m.index - 1] || "");                  // „Rp0,2“, „A0“: Teil eines Namens
+    const hit = glued ? -1 : pool.findIndex(b => Math.abs(Math.abs(b.v) - val) <= 0.5001 * 10 ** -dec && (!b.after || m.index > text.indexOf(b.after)));
+    out += esc(text.slice(at, m.index));
+    at = m.index + s.length;
+    if (hit >= 0) out += `<span${labAttr(pool.splice(hit, 1)[0])}>${esc(s)}</span>`;
+    else out += rest === "open" ? esc(s) : `<span${labAttr(rest === "plain" ? {} : { kind: rest })}>${esc(s)}</span>`;
+  }
+  return out + esc(text.slice(at));
+}
+// Hinweise der Auswertung (analyse._warn): die berechneten Zahlen je Code; alles andere darin sind Festlegungen, Normen, Zähler
+const W_KNOWN = new Set(["I-03", "1.4", "3.1", "4.2", "4.3", "4.4", "4.6", "4.9", "6.1", "6.2", "6.3", "7.1", "7.2", "7.3", "7.4", "7.5", "7.6", "7.7", "8.1", "8.2", "8.3"]);
+const W_REST = { "4.6": "input", "7.2": "literature", "8.1": "count", "8.2": "count", "8.3": "count" };
+function warnBinds(w, r) {
+  const k = r.kv, pk = k.peaks || {}, c = r.config || {}, rv = k.r_value;
+  const npk = { v: pk.n, ...(pk.progressive ? { key: "npk" } : { kind: "count" }) };
+  switch (w.code) {
+    case "4.2": return [{ v: k.fit && k.fit.tol, key: "tol" }];
+    case "4.4": return [{ v: (c.yield_threshold || 0) * k.max.y, key: "thrabs" }];
+    case "4.9": return [npk, { v: pk.delta, key: "pkdelta" }, { v: pk.frac * 100, key: "pkthr" }];
+    case "6.3": return rv ? [{ v: rv.elong_pct, eq: "\\varepsilon_l = \\left(\\frac{l_1}{l_0} - 1\\right)\\cdot 100\\,\\%", eqn: `\\varepsilon_l = ${texn(rv.elong_pct, 1)}\\,\\%`, label: L("Dehnung bei der Messung des r-Werts", "strain at the r-value measurement") }, { v: k.Ag_pct, key: "Ag" }] : [];
+    case "7.2": return [{ v: r.e_schein_gpa, key: "E" }];
+    case "7.4": return k.ep && !k.ep.on ? [k.ep.setting === "aus" ? { ...npk, after: "(" } : npk] : [{ v: (c.yield_threshold || 0) * 100, key: "thr" }];
+    case "7.7": return [{ v: k.dt_s, key: "dt" }];
+    default: return [];
+  }
+}
+const wBox = (w, r) => `<div class="w ${w.level}"><b data-lab-plain>${w.code}</b>${bindText(w.text, r ? warnBinds(w, r) : [], W_REST[w.code] || (W_KNOWN.has(w.code) ? "plain" : "open"))}</div>`;
+// Eine Legendenzeile: it.nums = [{text, key|kind|eq}] macht aus jeder genannten Zahl ein tspan; der Text bleibt derselbe
+function lgdLine(it) {
+  let out = "", pos = 0;
+  for (const b of it.nums || []) {
+    const at = it.label.indexOf(b.text, pos);
+    if (at < 0) continue;
+    out += esc(it.label.slice(pos, at)) + `<tspan${labAttr(b)}>${esc(b.text)}</tspan>`;
+    pos = at + b.text.length;
+  }
+  return out + esc(it.label.slice(pos));
+}
+// R² der Geraden für den Verfestigungsexponenten n (iso6892.n_value); im Wertekatalog steht nur n
+const nR2Bind = (nv, text) => ({ text, v: nv.r2, label: L("Bestimmtheitsmass der Geraden für n", "coefficient of determination of the line for n"),
+  eq: "R^2 = 1 - \\frac{\\sum_j (\\ln\\sigma_{w,j} - \\widehat{\\ln\\sigma}_{w,j})^2}{\\sum_j (\\ln\\sigma_{w,j} - \\overline{\\ln\\sigma_w})^2}",
+  eqn: `R^2 = ${texn(nv.r2, 4)},\\quad n_{\\mathrm{Fit}} = ${nv.points}` });
+// Schlüssel der Messungen im Vergleichsbericht (bundle._multi: _unique_key(slugify(name, 20))); null, wenn es keinen gemeinsamen Vergleich gibt
+const slugOf = (s) => String(s).normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 20).replace(/-+$/, "") || "result";
+function specKeys() {
+  if (S.files.length < 2 || S.files.some(o => !o.res) || new Set(S.files.map(o => o.res.mode)).size > 1) return null;
+  const used = new Set();
+  return S.files.map(o => { const k = slugOf(o.res.name); let out = k, i = 1; while (used.has(out)) out = `${k}-${++i}`; used.add(out); return out; });
+}
 function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 
 // ---------- UI-08: Texte DE/EN (Kopf, Tabs, Aufklapper, Übersicht; Inhalte der Tabellen bleiben vorerst deutsch) ----------
@@ -892,9 +958,9 @@ function updateYieldVal() {
     ? (ep.setting === "ein" && ep.progressive ? L(`erzwungen trotz ${r.kv.peaks.n} Lastspitzen; Fliessbeginn nur vor der ersten`, `forced despite ${r.kv.peaks.n} load peaks; yield onset only before the first`) : "")
     : (ep.setting === "auto" ? L(`nicht eingeteilt: ${r.kv.peaks.n} Lastspitzen (fortschreitendes Versagen)`, `not divided: ${r.kv.peaks.n} load peaks (progressive failure)`) : L("ausgeschaltet", "switched off"));
   if (!ep.on) { $("#yieldVal").textContent = "–"; return; }
-  if (!y) { $("#yieldVal").innerHTML = `${f(thr * 100, 1)} ${L("% von", "% of")} ${ref}: <b>${esc(L("kein Fliessbeginn", "no yield onset"))}</b>`; return; }
-  const main = r.mode === "Spannung" ? `<b>${f(y.y, 0, "MPa")}</b> (${f(y.F, 1, "N")})` : `<b>${f(y.F, 1, "N")}</b>`;
-  $("#yieldVal").innerHTML = `${f(thr * 100, 1)} ${L("% von", "% of")} ${ref} → ${main} ${L("bei", "at")} ${f(y.t, 1, "s")}`;
+  if (!y) { $("#yieldVal").innerHTML = `${KIND("input", f(thr * 100, 1))} ${L("% von", "% of")} ${ref}: <b>${esc(L("kein Fliessbeginn", "no yield onset"))}</b>`; return; }
+  const main = r.mode === "Spannung" ? `<b>${LK("yield", f(y.y, 0, "MPa"))}</b> (${LK("yieldF", f(y.F, 1, "N"))})` : `<b>${LK("yield", f(y.F, 1, "N"))}</b>`;
+  $("#yieldVal").innerHTML = `${KIND("input", f(thr * 100, 1))} ${L("% von", "% of")} ${ref} → ${main} ${L("bei", "at")} ${LK("yieldt", f(y.t, 1, "s"))}`;
 }
 function alloyByName(n) { return META.alloys.find(a => a.name === n) || null; }
 function srcLink(a) {
@@ -908,7 +974,7 @@ function renderRefInfo(name) {
   const span = (a.rm_min !== null && a.rm_max !== null) ? ` (${f(a.rm_min, 0)}–${f(a.rm_max, 0)})` : "";
   const dec = ((LabCore.lang() === "en" && META.decoded_en) || META.decoded || {})[a.name];
   el.innerHTML = `<b>${esc(a.name)}</b>${a.own ? `<span class="ownbadge">${esc(L("eigen", "own"))}</span>` : ""}${a.curve ? `<span class="ownbadge">${esc(L("Kurve aus Quelle", "curve from source"))}</span>` : ""} · ${esc(catLbl(a.category))}` +
-    (dec ? `<br><span class="small" title="${esc(L("Normbezeichnung entschlüsselt", "designation decoded"))}">${esc(dec)}</span>` : "") + `<br>Rm <b>${f(a.rm, 0, "MPa")}</b>${span} · ${a.rp ? "Rp " + f(a.rp, 0, "MPa") : L("kein Rp", "no Rp")} · A ${f(a.a_pct, 0, "%")} · E ${f(a.e_gpa, a.e_gpa < 10 ? 2 : 0, "GPa")}` +
+    (dec ? `<br><span class="small" title="${esc(L("Normbezeichnung entschlüsselt", "designation decoded"))}">${esc(dec)}</span>` : "") + `<br>${KIND("literature", `Rm <b>${f(a.rm, 0, "MPa")}</b>${span} · ${a.rp ? "Rp " + f(a.rp, 0, "MPa") : L("kein Rp", "no Rp")} · A ${f(a.a_pct, 0, "%")} · E ${f(a.e_gpa, a.e_gpa < 10 ? 2 : 0, "GPa")}`)}` +
     (a.basis ? `<br>${esc(L("Basis", "Basis"))}: ${esc(a.basis)}` : "") +
     (a.source ? `<br><span class="small">${esc(L("Quelle", "Source"))}: ${esc(a.source)}${a.year && !a.cite ? " (" + esc(a.year) + ")" : ""}${srcLink(a)}</span>` : "") +
     // im Hub: Struktur (Gitter, Zellen, Gefüge, Wärmebehandlung) dieses Werkstoffs im Modul Werkstoffe
@@ -1106,10 +1172,10 @@ function plot(svg, o) {
   s += `<g class="grid">` + tx.list.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${m.t + ph}"/>`).join("") +
        ty.list.map(v => `<line x1="${m.l}" x2="${m.l + pw}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("") + `</g>`;
   s += `<g class="axis"><line x1="${m.l}" x2="${m.l + pw}" y1="${m.t + ph}" y2="${m.t + ph}"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ph}"/></g>`;
-  s += tx.list.map(v => `<text x="${X(v)}" y="${m.t + ph + 16}" text-anchor="middle">${f(v, tx.nd)}</text>`).join("");
-  s += ty.list.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${f(v, ty.nd)}</text>`).join("");
-  s += `<text x="${m.l + pw / 2}" y="${H - 8}" text-anchor="middle">${esc(o.xlabel)}</text>`;
-  s += `<text transform="translate(16 ${m.t + ph / 2}) rotate(-90)" text-anchor="middle">${esc(o.ylabel)}</text>`;
+  s += `<g data-lab-plain>` + tx.list.map(v => `<text x="${X(v)}" y="${m.t + ph + 16}" text-anchor="middle">${f(v, tx.nd)}</text>`).join("");   // Achsenzahlen sind keine Ergebnisse
+  s += ty.list.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${f(v, ty.nd)}</text>`).join("") + `</g>`;
+  s += `<text data-lab-plain x="${m.l + pw / 2}" y="${H - 8}" text-anchor="middle">${esc(o.xlabel)}</text>`;
+  s += `<text data-lab-plain transform="translate(16 ${m.t + ph / 2}) rotate(-90)" text-anchor="middle">${esc(o.ylabel)}</text>`;
   s += `<g clip-path="url(#${cid})">`;
   for (const sp of o.vspans || []) s += `<rect x="${X(sp.x0)}" y="${m.t}" width="${X(sp.x1) - X(sp.x0)}" height="${ph}" fill="${sp.color}" opacity="${sp.opacity ?? .12}"/>`;
   for (const se of o.series) {
@@ -1121,7 +1187,7 @@ function plot(svg, o) {
     }
     if (se.kind === "dots") {
       s += se.x.map((x, i) => se.y[i] === null ? "" : `<circle cx="${X(x).toFixed(1)}" cy="${Y(se.y[i]).toFixed(1)}" r="${se.r || 2}" ${se.hollow ? `fill="none" stroke="${se.color}" stroke-width="1.5"` : `fill="${se.color}"`}/>` +
-        (se.labels ? `<text x="${(X(x) + (se.r || 2) + 3).toFixed(1)}" y="${(Y(se.y[i]) - (se.r || 2) - 2).toFixed(1)}" style="fill:${se.color};font-size:11px;font-weight:600">${esc(se.labels[i])}</text>` : "")).join("");
+        (se.labels ? `<text data-lab-plain x="${(X(x) + (se.r || 2) + 3).toFixed(1)}" y="${(Y(se.y[i]) - (se.r || 2) - 2).toFixed(1)}" style="fill:${se.color};font-size:11px;font-weight:600">${esc(se.labels[i])}</text>` : "")).join("");
       continue;
     }
     let d = "", pen = false;
@@ -1140,7 +1206,7 @@ function plot(svg, o) {
       const lines = mk.text.split("\n"), anchor = mk.anchor || "start";
       const dx = anchor === "end" ? -10 : 10, dy = mk.dy ?? -12;
       s += `<text x="${X(mk.x) + dx}" y="${Y(mk.y) + dy}" text-anchor="${anchor}" style="fill:${mk.color};font-size:12px">` +
-        lines.map((l, i) => `<tspan x="${X(mk.x) + dx}" dy="${i ? 14 : 0}">${esc(l)}</tspan>`).join("") + `</text>`;
+        lines.map((l, i) => `<tspan${mk.keys && mk.keys[i] ? ` data-lab-key="${esc(mk.keys[i])}"` : ""} x="${X(mk.x) + dx}" dy="${i ? 14 : 0}">${esc(l)}</tspan>`).join("") + `</text>`;
     }
   }
   // Legende
@@ -1159,7 +1225,7 @@ function plot(svg, o) {
       s += it.kind === "dot" ? `<circle cx="18" cy="${yy - 4}" r="5" fill="${it.color}"/>`
         : it.kind === "box" ? `<rect x="8" y="${yy - 10}" width="20" height="11" fill="${it.color}"/>`
         : `<line x1="8" x2="28" y1="${yy - 4}" y2="${yy - 4}" stroke="${it.color}" stroke-width="3" ${it.dash ? `stroke-dasharray="${it.dash}"` : ""}/>`;
-      s += `<text x="36" y="${yy}" style="font-size:12px">${esc(it.label)}</text>`;
+      s += `<text x="36" y="${yy}" style="font-size:12px"${it.nums ? "" : " data-lab-plain"}>${lgdLine(it)}</text>`;   // ohne nums: Namen, keine Ergebnisse
     });
     s += `</g>`;
   }
@@ -1214,13 +1280,14 @@ function drawVerlauf(svg) {
       legend.push({ label: `${L("Hüllkurve", "Envelope")}: ${PK_NAME[best]}`, color: PK_FIT[best], dash: "7 4" });
     }
     series.push({ kind: "dots", x: pk.list.map(e => xOf(r, e.idx, xaxis)), y: pk.list.map(e => e.y), color: PK_COL, r: 3.5, labels: pk.list.map(e => String(e.nr)) });
-    legend.push({ label: `${L("Lastspitzen", "Load peaks")} (${pk.n}, ${L("Abfall", "drop")} ≥ ${f(pk.delta, pk.delta < 1 ? 2 : 1, u)})`, color: PK_COL, kind: "dot" });
+    legend.push({ label: `${L("Lastspitzen", "Load peaks")} (${pk.n}, ${L("Abfall", "drop")} ≥ ${f(pk.delta, pk.delta < 1 ? 2 : 1, u)})`, color: PK_COL, kind: "dot",
+      nums: [{ text: String(pk.n), key: "npk" }, { text: f(pk.delta, pk.delta < 1 ? 2 : 1, u), key: "pkdelta" }] });
   }
   const marks = [], kv = r.kv;
-  if (kv.yield) marks.push({ x: xOf(r, kv.yield.idx, xaxis), y: kv.yield.y, color: cssv("--m-yield"), text: `${f(kv.yield.y, nd, u)}\n${xaxis === "t" ? f(kv.yield.t, 1, "s") : f(xOf(r, kv.yield.idx, xaxis), 2, "%")}`, label: L(`Fliessbeginn (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}`, `Yield onset (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}`) });
-  marks.push({ x: xOf(r, kv.max.idx, xaxis), y: kv.max.y, color: cssv("--m-max"), anchor: "end", text: `${f(kv.max.y, nd, u)}\n${xaxis === "t" ? f(kv.max.t, 1, "s") : f(xOf(r, kv.max.idx, xaxis), 2, "%")}`, label: L(`Maximum: ${f(kv.max.y, nd, u)}`, `Maximum: ${f(kv.max.y, nd, u)}`) });
-  if (kv.break) marks.push({ x: xOf(r, kv.break.idx, xaxis), y: kv.break.y, color: cssv("--m-break"), anchor: "end", dy: 26, text: `${f(kv.break.y, nd, u)}\n${xaxis === "t" ? f(kv.break.t, 1, "s") : f(xOf(r, kv.break.idx, xaxis), 2, "%")}`, label: L(`Bruch: ${f(kv.break.y, nd, u)}`, `Fracture: ${f(kv.break.y, nd, u)}`) });
-  marks.forEach(mk => legend.push({ label: mk.label, color: mk.color, kind: "dot" }));
+  if (kv.yield) marks.push({ nums: [{ text: f(cur.cfg.yield_threshold * 100, 1), key: "thr" }, { text: f(kv.yield.y, nd, u), key: "yield" }], keys: ["yield", xaxis === "t" ? "yieldt" : "yieldeps"], x: xOf(r, kv.yield.idx, xaxis), y: kv.yield.y, color: cssv("--m-yield"), text: `${f(kv.yield.y, nd, u)}\n${xaxis === "t" ? f(kv.yield.t, 1, "s") : f(xOf(r, kv.yield.idx, xaxis), 2, "%")}`, label: L(`Fliessbeginn (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}`, `Yield onset (${f(cur.cfg.yield_threshold * 100, 1)} %): ${f(kv.yield.y, nd, u)}`) });
+  marks.push({ nums: [{ text: f(kv.max.y, nd, u), key: stress ? "Rm" : "Fmax" }], keys: [stress ? "Rm" : "Fmax", xaxis === "t" ? "tmax" : "Agt"], x: xOf(r, kv.max.idx, xaxis), y: kv.max.y, color: cssv("--m-max"), anchor: "end", text: `${f(kv.max.y, nd, u)}\n${xaxis === "t" ? f(kv.max.t, 1, "s") : f(xOf(r, kv.max.idx, xaxis), 2, "%")}`, label: L(`Maximum: ${f(kv.max.y, nd, u)}`, `Maximum: ${f(kv.max.y, nd, u)}`) });
+  if (kv.break) marks.push({ nums: [{ text: f(kv.break.y, nd, u), key: "break" }], keys: ["break", xaxis === "t" ? "breakt" : "At"], x: xOf(r, kv.break.idx, xaxis), y: kv.break.y, color: cssv("--m-break"), anchor: "end", dy: 26, text: `${f(kv.break.y, nd, u)}\n${xaxis === "t" ? f(kv.break.t, 1, "s") : f(xOf(r, kv.break.idx, xaxis), 2, "%")}`, label: L(`Bruch: ${f(kv.break.y, nd, u)}`, `Fracture: ${f(kv.break.y, nd, u)}`) });
+  marks.forEach(mk => legend.push({ label: mk.label, color: mk.color, kind: "dot", nums: mk.nums }));
   const epsLbl = cur.cfg.displacement_source === "probe" ? L("Dehnung ε [%]", "Strain ε [%]") : L("Dehnung ε [%] (scheinbar)", "Strain ε [%] (apparent)");
   plot(svg, {
     xmin: 0, xmax: xmax * 1.03, ymin: 0, ymax: ymax * 1.15, series, markers: marks, legend, legendWidth: 290,
@@ -1236,7 +1303,7 @@ function drawLinear(svg) {
   const ymax = Math.max(...y) * 1.12;
   const lineX = [r.t0, t[t.length - 1]], lineY = lineX.map(x => kv.fit.k * x + kv.fit.q);
   const sym = r.mode === "Spannung" ? "σ" : "F";
-  const marks = kv.yield ? [{ x: kv.yield.t, y: kv.yield.y, color: cssv("--m-yield"), text: `${f(kv.yield.y, r.mode === "Spannung" ? 0 : 1, u)}` }] : [];
+  const marks = kv.yield ? [{ keys: ["yield"], x: kv.yield.t, y: kv.yield.y, color: cssv("--m-yield"), text: `${f(kv.yield.y, r.mode === "Spannung" ? 0 : 1, u)}` }] : [];
   plot(svg, {
     height: 460, xmin: 0, xmax: t[t.length - 1] * 1.02, ymin: 0, ymax,
     vspans: [{ x0: kv.fit.t_von, x1: kv.fit.t_bis, color: cssv("--ph1"), opacity: .1 }],
@@ -1248,10 +1315,14 @@ function drawLinear(svg) {
     markers: marks,
     legend: [
       { label: L("Messpunkte", "Data points"), color: cssv("--muted"), kind: "dot" },
-      { label: `${L("Fitfenster", "Fit window")} ${f(kv.fit.t_von, 1)}–${f(kv.fit.t_bis, 1, "s")}, n = ${kv.fit.n}`, color: cssv("--ph1"), kind: "dot" },
-      { label: `${sym} = ${f(kv.fit.k, 3)} t − ${f(-kv.fit.q, 2)}, R² = ${f(kv.fit.r2, 5)}`, color: cssv("--m-max") },
-      { label: `t₀ = ${f(r.t0, 2, "s")}, ${L("grösste Abweichung", "largest deviation")} ${f(kv.fit.max_dev, 2, u)}`, color: "transparent" },
-    ].concat(kv.yield ? [{ label: `${L("Fliessbeginn", "Yield onset")} ${f(cur.cfg.yield_threshold * 100, 1)} %: ${f(kv.yield.y, 1, u)}`, color: cssv("--m-yield"), kind: "dot" }] : []),
+      { label: `${L("Fitfenster", "Fit window")} ${f(kv.fit.t_von, 1)}–${f(kv.fit.t_bis, 1, "s")}, n = ${kv.fit.n}`, color: cssv("--ph1"), kind: "dot",
+        nums: [{ text: f(kv.fit.t_von, 1), key: "fitfrom" }, { text: f(kv.fit.t_bis, 1, "s"), key: "fitto" }, { text: String(kv.fit.n), key: "fitn" }] },
+      { label: `${sym} = ${f(kv.fit.k, 3)} t − ${f(-kv.fit.q, 2)}, R² = ${f(kv.fit.r2, 5)}`, color: cssv("--m-max"),
+        nums: [{ text: f(kv.fit.k, 3), key: "fitk" }, { text: f(-kv.fit.q, 2), key: "fitq" }, { text: f(kv.fit.r2, 5), key: "fitR2" }] },
+      { label: `t₀ = ${f(r.t0, 2, "s")}, ${L("grösste Abweichung", "largest deviation")} ${f(kv.fit.max_dev, 2, u)}`, color: "transparent",
+        nums: [{ text: f(r.t0, 2, "s"), key: "t0" }, { text: f(kv.fit.max_dev, 2, u), key: "fitdev" }] },
+    ].concat(kv.yield ? [{ label: `${L("Fliessbeginn", "Yield onset")} ${f(cur.cfg.yield_threshold * 100, 1)} %: ${f(kv.yield.y, 1, u)}`, color: cssv("--m-yield"), kind: "dot",
+      nums: [{ text: f(cur.cfg.yield_threshold * 100, 1), key: "thr" }, { text: f(kv.yield.y, 1, u), key: "yield" }] }] : []),
     legendPos: "tl", legendWidth: 330, xlabel: L("Zeit t [s]", "Time t [s]"), ylabel: r.mode === "Spannung" ? L("Spannung σ [MPa]", "Stress σ [MPa]") : L("Kraft |F| [N]", "Force |F| [N]"),
   });
   svg._hover = { xs: t, ys: y, fx: v => f(v, 2, "s"), fy: v => f(v, 2, u) };
@@ -1320,8 +1391,9 @@ function drawWahr(svg) {
   const last = tru.x.length - 1;
   const legend = [{ label: L("wahre Spannung / wahre Dehnung", "true stress / true strain"), color: cssv("--ph1") }, { label: L("technische Spannung / Dehnung", "engineering stress / strain"), color: cssv("--muted"), dash: "6 4" }];
   const series = [eng, tru];
-  if (rng.x.length) { series.push(rng); legend.push({ label: L(`Bereich für n (n = ${f(nv.n, 3)}, R² = ${f(nv.r2, 4)})`, `range for n (n = ${f(nv.n, 3)}, R² = ${f(nv.r2, 4)})`), color: cssv("--ph2"), kind: "dot" }); }
-  const marks = last >= 0 ? [{ x: tru.x[last], y: tru.y[last], color: cssv("--m-max"), anchor: "end", text: `${f(tru.y[last], 0, "MPa")}\n${f(tru.x[last], 2, "%")}` }] : [];
+  if (rng.x.length) { series.push(rng); legend.push({ label: L(`Bereich für n (n = ${f(nv.n, 3)}, R² = ${f(nv.r2, 4)})`, `range for n (n = ${f(nv.n, 3)}, R² = ${f(nv.r2, 4)})`), color: cssv("--ph2"), kind: "dot",
+    nums: [{ text: f(nv.n, 3), key: "nhard" }, nR2Bind(nv, f(nv.r2, 4))] }); }
+  const marks = last >= 0 ? [{ keys: ["sigt", "epst"], x: tru.x[last], y: tru.y[last], color: cssv("--m-max"), anchor: "end", text: `${f(tru.y[last], 0, "MPa")}\n${f(tru.x[last], 2, "%")}` }] : [];
   const app = cur.cfg.displacement_source === "probe" ? "" : L(" (scheinbar)", " (apparent)");
   plot(svg, { xmin: 0, xmax: xmax * 1.05, ymin: 0, ymax: ymax * 1.12, series, markers: marks, legend, legendWidth: 300, legendPos: "tl",
     xlabel: L("Dehnung ε [%]", "Strain ε [%]") + app, ylabel: L("Spannung σ [MPa]", "Stress σ [MPa]") });
@@ -1354,10 +1426,10 @@ function drawChart() {
   if (S.tab === "feld") {
     const ENV = ENVS_DONE[r.group] || { curves: [] };
     const own = [...ENV.curves, ...(r.field_extra || [])].filter(c => c.curve).map(c => c.name);
-    notes.innerHTML = `<div class="w info"><b>5.2</b>${esc(L(`Werkstoffkurven sind idealisiert aus Rp, Rm, A und E (elastisch mit E, dann Ramberg-Osgood durch Rp0,2 und Rm), nur zur Orientierung, keine Messwerte${own.length ? `; aus der jeweiligen Quelle übernommen sind die Kurven von ${own.join(", ")}` : ""}. Vergleichsgruppe: ${r.group}${(r.extras || []).length ? `; zusätzlich gezeigt (farbig, nicht Teil des Felds): ${r.extras.join(", ")}` : ""}.`,
+    notes.innerHTML = `<div class="w info" data-lab-plain><b>5.2</b>${esc(L(`Werkstoffkurven sind idealisiert aus Rp, Rm, A und E (elastisch mit E, dann Ramberg-Osgood durch Rp0,2 und Rm), nur zur Orientierung, keine Messwerte${own.length ? `; aus der jeweiligen Quelle übernommen sind die Kurven von ${own.join(", ")}` : ""}. Vergleichsgruppe: ${r.group}${(r.extras || []).length ? `; zusätzlich gezeigt (farbig, nicht Teil des Felds): ${r.extras.join(", ")}` : ""}.`,
       `Material curves are idealised from Rp, Rm, A and E (elastic with E, then Ramberg-Osgood through Rp0.2 and Rm), for orientation only, not measured values${own.length ? `; the curves of ${own.join(", ")} are taken from their source` : ""}. Comparison group: ${r.group}${(r.extras || []).length ? `; also shown (coloured, not part of the field): ${r.extras.join(", ")}` : ""}.`))}</div>`;
   }
-  for (const w of r.warnings.filter(w => codes.includes(w.code))) notes.innerHTML += `<div class="w ${w.level}"><b>${w.code}</b>${esc(w.text)}</div>`;
+  for (const w of r.warnings.filter(w => codes.includes(w.code))) notes.innerHTML += wBox(w, r);
 }
 
 // Verschiebbare Legenden (alle Diagramme dieser Seite)
@@ -1420,24 +1492,51 @@ function drawChart() {
 })();
 
 // ---------- Tabellen ----------
+// Zeile einer anderen Messung ohne gemeinsamen Vergleich (Kraft und Spannung gemischt): die Gleichung steht am Wert selbst
+function rowBind(r, key, html) {
+  if (!/\d/.test(html)) return html;
+  const k = r.kv, st = r.mode === "Spannung", Y = st ? "\\sigma" : "F", M = st ? "R_m" : "F_{\\max}", uy = st ? "\\,\\mathrm{MPa}" : "\\,\\mathrm{N}";
+  const y = k.yield, b = k.break, d = k.drop, N = "\\,\\mathrm{N}";
+  const put = (de, en, eq, eqn) => EQV(html, eq, eqn, `${r.name}: ${L(de, en)}`);
+  switch (key) {
+    case "A0": return put("Querschnitt A₀", "cross-section A₀", "A_0", `A_0 = ${texn(r.a0, 4)}\\,\\mathrm{mm}^2`);
+    case "yield": return put("Fliessbeginn", "yield onset", `${Y}_f = ${Y}_{i_f}`, `${Y}_f = ${Y}_{i_f} = ${texn(y.y, 1)}${uy}`);
+    case "yieldF": return put("Kraft bei Fliessbeginn", "force at yield onset", "F_f = F_{i_f}", `F_f = F_{i_f} = ${texn(y.F, 1)}${N}`);
+    case "Rm": return put("Zugfestigkeit", "tensile strength", "R_m = F_{\\max}/A_0", `R_m = \\frac{${texn(k.max.F, 1)}${N}}{${texn(r.a0, 4)}\\,\\mathrm{mm}^2} = ${texn(k.max.y, 1)}\\,\\mathrm{MPa}`);
+    case "Fmax": return put("Maximalkraft", "maximum force", "F_{\\max} = \\max_i |F_i|", `F_{\\max} = \\max_i |F_i| = ${texn(k.max.F, 1)}${N}`);
+    case "break": return put("Wert vor dem Bruch", "value before fracture", `${Y}_B = ${Y}_{i_B},\\quad i_B = i_D - 1`, `${Y}_B = ${Y}_{i_B} = ${texn(b.y, 1)}${uy}`);
+    case "breakF": return put("Kraft vor dem Bruch", "force before fracture", "F_B = F_{i_B}", `F_B = F_{i_B} = ${texn(b.F, 1)}${N}`);
+    case "drop": return put("Abfall bis zum Bruch", "drop to fracture", `D = \\frac{${M} - ${Y}_B}{${M}}\\cdot 100\\,\\%`, `D = \\frac{${texn(k.max.y, 1)} - ${texn(b.y, 1)}}{${texn(k.max.y, 1)}}\\cdot 100\\,\\% = ${texn(d.pct, 1)}\\,\\%`);
+    case "dropF": case "dropabs": return put("Abfall bis zum Bruch in Kraft", "drop to fracture in force", "\\Delta F = F_{\\max} - F_B", `\\Delta F = ${texn(k.max.F, 1)} - ${texn(b.F, 1)} = ${texn(d.abs_F, 1)}${N}`);
+    case "dropdur": return put("Dauer Maximum bis Bruch", "duration maximum to fracture", "\\Delta t_B = t_B - t_{\\max}", `\\Delta t_B = ${texn(b.t, 1)} - ${texn(k.max.t, 1)} = ${texn(d.dauer, 1)}\\,\\mathrm{s}`);
+    case "hold": return put("Haltezeit", "hold time", `t_H = t_{i_1} - t_{i_0},\\quad ${Y}_i \\ge s_H\\,${M}`, `t_H = ${texn(k.hold.dauer, 1)}\\,\\mathrm{s},\\quad s_H = ${texn(k.hold.schwelle * 100, 1)}\\,\\%`);
+    case "ratio": return put("Maximum / Fliessbeginn", "maximum / yield onset", `V = ${M}/${Y}_f`, `V = \\frac{${texn(k.max.y, 1)}}{${texn(y.y, 1)}} = ${texn(k.ratio, 2)}`);
+    case "E": return put("Modul (scheinbar)", "modulus (apparent)", k.strain_from === "channel" || k.compliance_mm_kn ? "E = \\left.\\frac{\\mathrm{d}\\sigma}{\\mathrm{d}\\varepsilon}\\right|_{\\mathrm{Fit}}" : "E = \\frac{k\\,L_0}{v}", `E = ${texn(r.e_schein_gpa, 1)}\\,\\mathrm{GPa}`);
+    default: return html;
+  }
+}
 function renderKV() {
   const t = $("#kvTable");
   if (!S.files.length) { t.innerHTML = `<tr><td class="small">${esc(L("Noch keine Messung.", "No measurement yet."))}</td></tr>`; $("#fitTable").innerHTML = ""; return; }
   let h = `<tr><th>${esc(L("Messung", "Measurement"))}</th><th>${esc(L("Modus", "Mode"))}</th><th class="n">A₀ [mm²]</th><th class="n">${esc(L("Fliessbeginn", "Yield onset"))}</th><th class="n">Fmax / Rm</th>
     <th class="n">${esc(L("vor Bruch", "before fracture"))}</th><th class="n">${esc(L("Abfall", "Drop"))}</th><th class="n" title="${esc(L("zusammenhängend über der Halteschwelle um das Maximum", "contiguous above the hold threshold around the maximum"))}">${esc(L("Haltezeit [s]", "Hold time [s]"))}</th><th class="n" title="${esc(L("Maximum / Fliessbeginn (Schwelle, keine Rp0,2)", "Maximum / yield onset (threshold, not Rp0.2)"))}">${esc(L("Max / Fliessb.", "Max / yield"))}</th><th class="n">${esc(L("E scheinbar", "E apparent"))}</th></tr>`;
+  const spec = specKeys();
   S.files.forEach((o, i) => {
     const r = o.res; if (!r) return;
     const kv = r.kv, st = r.mode === "Spannung";
-    const both = (F, y) => st ? `${f(y, 0, "MPa")}<br><span class="small">${f(F, 1, "N")}</span>` : f(F, 1, "N");
-    const e = r.e_schein_gpa !== null ? `${f(r.e_schein_gpa, 1, "GPa")}${shrI("E", i)}${uncPm(r, "E")} <span class="badge warn" title="${esc(L("Weg aus der Traverse: enthält die Nachgiebigkeit von Einspannung und Rahmen (7.2)", "Displacement from the crosshead: includes the compliance of the grips and frame (7.2)"))}">${esc(L("scheinbar", "apparent"))}</span>` : `<span class="small">${esc(L("entfällt", "n/a"))}</span>`;
+    // die gewählte Messung trägt die Schlüssel ihres Berichts, die übrigen die des Vergleichs (<Probe>-<Schlüssel>)
+    const ck = (key) => i === S.sel ? key : spec ? `${spec[i]}-${key}` : "";
+    const V = (key, html) => ck(key) ? LK(ck(key), html) : rowBind(r, key, html);
+    const both = (F, y, ky, kF) => st ? `${V(ky, f(y, 0, "MPa"))}<br><span class="small">${V(kF, f(F, 1, "N"))}</span>` : V(ky, f(F, 1, "N"));
+    const e = r.e_schein_gpa !== null ? `${V("E", f(r.e_schein_gpa, 1, "GPa"))}${shrI("E", i)}${uncPm(r, "E", ck("E-pm"))} <span class="badge warn" title="${esc(L("Weg aus der Traverse: enthält die Nachgiebigkeit von Einspannung und Rahmen (7.2)", "Displacement from the crosshead: includes the compliance of the grips and frame (7.2)"))}">${esc(L("scheinbar", "apparent"))}</span>` : `<span class="small">${esc(L("entfällt", "n/a"))}</span>`;
     h += `<tr class="clk ${i === S.sel ? "sel" : ""}" data-i="${i}">
-      <td><span class="chip" style="padding:2px 8px;cursor:inherit"><span class="dot" style="background:${o.color}"></span>${esc(o.name)}</span></td>
-      <td>${esc(r.mode === "Spannung" ? L("Spannung", "Stress") : L("Kraft", "Force"))}</td><td class="n">${r.a0 ? f(r.a0, 4) : esc(L("fehlt", "missing"))}</td>
-      <td class="n">${kv.yield ? both(kv.yield.F, kv.yield.y) + `<br><span class="small">${esc(L("Schwelle", "threshold"))} ${f(kv.yield.schwelle * 100, 1)} %</span>` : "–"}</td>
-      <td class="n key">${both(kv.max.F, kv.max.y)}${shrI(st && r.a0 ? "Rm" : "Fmax", i)}${uncPm(r, st && r.a0 ? "Rm" : "Fmax")}</td>
-      <td class="n">${kv.break ? both(kv.break.F, kv.break.y) : esc(L("kein Bruch", "no fracture"))}</td>
-      <td class="n">${kv.drop ? `${f(kv.drop.abs_F, 1, "N")}<br><span class="small">${f(kv.drop.pct, 1, "%")} ${L("in", "in")} ${f(kv.drop.dauer, 1, "s")}</span>` : "–"}</td>
-      <td class="n">${f(kv.hold.dauer, 1)}</td><td class="n">${f(kv.ratio, 2)}</td><td class="n">${e}</td></tr>`;
+      <td data-lab-plain><span class="chip" style="padding:2px 8px;cursor:inherit"><span class="dot" style="background:${o.color}"></span>${esc(o.name)}</span></td>
+      <td>${esc(r.mode === "Spannung" ? L("Spannung", "Stress") : L("Kraft", "Force"))}</td><td class="n">${r.a0 ? V("A0", f(r.a0, 4)) : esc(L("fehlt", "missing"))}</td>
+      <td class="n">${kv.yield ? both(kv.yield.F, kv.yield.y, "yield", "yieldF") + `<br><span class="small">${esc(L("Schwelle", "threshold"))} ${KIND("input", f(kv.yield.schwelle * 100, 1))} %</span>` : "–"}</td>
+      <td class="n key">${both(kv.max.F, kv.max.y, st ? "Rm" : "Fmax", "Fmax")}${shrI(st && r.a0 ? "Rm" : "Fmax", i)}${uncPm(r, st && r.a0 ? "Rm" : "Fmax", ck(`${st && r.a0 ? "Rm" : "Fmax"}-pm`))}</td>
+      <td class="n">${kv.break ? both(kv.break.F, kv.break.y, "break", "breakF") : esc(L("kein Bruch", "no fracture"))}</td>
+      <td class="n">${kv.drop ? `${V(st ? "dropF" : "dropabs", f(kv.drop.abs_F, 1, "N"))}<br><span class="small">${V("drop", f(kv.drop.pct, 1, "%"))} ${L("in", "in")} ${V("dropdur", f(kv.drop.dauer, 1, "s"))}</span>` : "–"}</td>
+      <td class="n">${V("hold", f(kv.hold.dauer, 1))}</td><td class="n">${V("ratio", f(kv.ratio, 2))}</td><td class="n">${e}</td></tr>`;
   });
   t.innerHTML = h;
   t.querySelectorAll("tr.clk").forEach(tr => tr.addEventListener("click", () => select(+tr.dataset.i)));
@@ -1445,19 +1544,22 @@ function renderKV() {
   const cur = S.files[S.sel]; if (!cur || !cur.res) return;
   const r = cur.res, k = r.kv, u = r.unit, fit = k.fit;
   let g = `<tr><th>${esc(L("Grösse", "Quantity"))}</th><th class="n">${esc(L("Wert", "Value"))}</th></tr>
-    <tr><td>${esc(L("Fitfenster", "Fit window"))}</td><td class="n">${f(fit.t_von, 1)} – ${f(fit.t_bis, 1, "s")}, ${fit.n} ${esc(L("Messpunkte", "data points"))} (${esc(L("Index", "index"))} ${fit.lo}–${fit.hi})</td></tr>
-    <tr><td>${esc(L("Ausgleichsgerade", "Regression line"))}</td><td class="n">${r.mode === "Spannung" ? "σ" : "F"} = ${f(fit.k, 3)} t − ${f(-fit.q, 2)} (${u})</td></tr>
-    <tr><td>${esc(L("Steigung", "Slope"))}</td><td class="n">${f(fit.k_N_s, 3, "N/s")}${r.mode === "Spannung" ? " = " + f(fit.k, 2, "MPa/s") : ""}</td></tr>
-    <tr><td>R²</td><td class="n">${f(fit.r2, 5)}</td></tr>
-    <tr><td>${esc(L("Grösste Abweichung / Toleranz", "Largest deviation / tolerance"))}</td><td class="n">${f(fit.max_dev, 2, u)} / ${f(fit.tol, 2, u)}</td></tr>
-    <tr><td>${esc(L("Fusspunkt t₀", "Foot point t₀"))}</td><td class="n">${f(r.t0, 2, "s")}</td></tr>
-    <tr><td>${esc(L("Abtastrate", "Sampling rate"))}</td><td class="n">${f(k.rate_hz, 1, "Hz")} (${esc(L("Fenster der Steigung", "slope window"))} ${r.window_points} ${esc(L("Punkte", "points"))})</td></tr>
-    <tr><td>${esc(L("Plateau-Mittel 80–100 % der Zeit von t₀ bis Maximum", "Plateau mean 80–100 % of the time from t₀ to the maximum"))}</td><td class="n">${f(k.plateau.mittel, 1, u)}</td></tr>
-    <tr><td>${esc(L("Haltezeit (zusammenhängend um das Maximum)", "Hold time (contiguous around the maximum)"))}</td><td class="n">${f(k.hold.dauer, 1, "s")}${k.hold.abschnitte > 1 ? ` <span class="small">(${k.hold.abschnitte} ${esc(L("Abschnitte über der Schwelle, zusammen", "sections above the threshold, together"))} ${f(k.hold.summe, 1, "s")})</span>` : ""}</td></tr>
-    ${k.At_pct !== undefined && k.At_pct !== null ? `<tr><td>${esc(L("Dehnung", "Strain"))} Agt / Ag · At / A${r.config && r.config.displacement_source !== "probe" ? esc(L(" (scheinbar)", " (apparent)")) : ""}</td><td class="n">${f(k.Agt_pct, 2)} / ${f(k.Ag_pct, 2)} · ${f(k.At_pct, 2)} / ${f(k.A_pct, 2, "%")}</td></tr>` : ""}
-    <tr><td>${esc(L("Bruchdauer", "Fracture duration"))}</td><td class="n">${esc(k.break_duration_text)}</td></tr>`;
-  for (const y of r.yield_table) g += `<tr><td>${esc(L("Fliessbeginn bei", "Yield onset at"))} ${f(y.schwelle * 100, 1)} %</td><td class="n">${y.F === null ? "–" : f(y.F, 1, "N") + (r.mode === "Spannung" ? " / " + f(y.y, 0, "MPa") : "") + " " + L("bei", "at") + " " + f(y.t, 1, "s")}</td></tr>`;
-  g += `<tr><td>${esc(L("Phasen", "Phases"))}</td><td class="n">${k.phases.map(p => { const pn = PHASE_NAMES.find(n => n[0] === p.phase || n[0].startsWith(p.phase + " ")); return `${pn ? L(pn[0].replace(/ \(.*$/, ""), pn[1].replace(/ \(.*$/, "")) : p.phase} ${p.von}–${p.bis}`; }).join(" · ")}</td></tr>`;
+    <tr><td>${esc(L("Fitfenster", "Fit window"))}</td><td class="n">${LK("fitfrom", f(fit.t_von, 1))} – ${LK("fitto", f(fit.t_bis, 1, "s"))}, ${LK("fitn", String(fit.n))} ${esc(L("Messpunkte", "data points"))} (<span data-lab-plain>${esc(L("Index", "index"))} ${fit.lo}–${fit.hi}</span>)</td></tr>
+    <tr><td>${esc(L("Ausgleichsgerade", "Regression line"))}</td><td class="n">${r.mode === "Spannung" ? "σ" : "F"} = ${LK("fitk", f(fit.k, 3))} t − ${LK("fitq", f(-fit.q, 2))} (${u})</td></tr>
+    <tr><td>${esc(L("Steigung", "Slope"))}</td><td class="n">${LK(r.mode === "Spannung" ? "fitkN" : "fitk", f(fit.k_N_s, 3, "N/s"))}${r.mode === "Spannung" ? " = " + LK("fitk", f(fit.k, 2, "MPa/s")) : ""}</td></tr>
+    <tr><td>R²</td><td class="n">${LK("fitR2", f(fit.r2, 5))}</td></tr>
+    <tr><td>${esc(L("Grösste Abweichung / Toleranz", "Largest deviation / tolerance"))}</td><td class="n">${LK("fitdev", f(fit.max_dev, 2, u))} / ${LK("tol", f(fit.tol, 2, u))}</td></tr>
+    <tr><td>${esc(L("Fusspunkt t₀", "Foot point t₀"))}</td><td class="n">${LK("t0", f(r.t0, 2, "s"))}</td></tr>
+    <tr><td>${esc(L("Abtastrate", "Sampling rate"))}</td><td class="n">${LK("rate", f(k.rate_hz, 1, "Hz"))} (${esc(L("Fenster der Steigung", "slope window"))} ${LK("fitwin", String(r.window_points))} ${esc(L("Punkte", "points"))})</td></tr>
+    <tr><td data-lab-plain>${esc(L("Plateau-Mittel 80–100 % der Zeit von t₀ bis Maximum", "Plateau mean 80–100 % of the time from t₀ to the maximum"))}</td><td class="n">${LK("plateau", f(k.plateau.mittel, 1, u))}</td></tr>
+    <tr><td>${esc(L("Haltezeit (zusammenhängend um das Maximum)", "Hold time (contiguous around the maximum)"))}</td><td class="n">${LK("hold", f(k.hold.dauer, 1, "s"))}${k.hold.abschnitte > 1 ? ` <span class="small">(${LK("holdsec", String(k.hold.abschnitte))} ${esc(L("Abschnitte über der Schwelle, zusammen", "sections above the threshold, together"))} ${LK("holdsum", f(k.hold.summe, 1, "s"))})</span>` : ""}</td></tr>
+    ${k.At_pct !== undefined && k.At_pct !== null ? `<tr><td>${esc(L("Dehnung", "Strain"))} Agt / Ag · At / A${r.config && r.config.displacement_source !== "probe" ? esc(L(" (scheinbar)", " (apparent)")) : ""}</td><td class="n">${LK("Agt", f(k.Agt_pct, 2))} / ${LK("Ag", f(k.Ag_pct, 2))} · ${LK("At", f(k.At_pct, 2))} / ${LK("A", f(k.A_pct, 2, "%"))}</td></tr>` : ""}
+    <tr><td>${esc(L("Bruchdauer", "Fracture duration"))}</td><td class="n">${bindText(k.break_duration_text, [{ v: k.dt_s, key: "dt" }, { v: k.rate_hz, key: "rate" }])}</td></tr>`;
+  for (const y of r.yield_table) {
+    const yk = `yt${Math.round(y.schwelle * 1000)}-`;
+    g += `<tr><td>${esc(L("Fliessbeginn bei", "Yield onset at"))} ${KIND("input", f(y.schwelle * 100, 1))} %</td><td class="n">${y.F === null ? "–" : LK(yk + "F", f(y.F, 1, "N")) + (r.mode === "Spannung" ? " / " + LK(yk + "y", f(y.y, 0, "MPa")) : "") + " " + L("bei", "at") + " " + LK(yk + "t", f(y.t, 1, "s"))}</td></tr>`;
+  }
+  g += `<tr><td>${esc(L("Phasen", "Phases"))}</td><td class="n" data-lab-plain>${k.phases.map(p => { const pn = PHASE_NAMES.find(n => n[0] === p.phase || n[0].startsWith(p.phase + " ")); return `${pn ? L(pn[0].replace(/ \(.*$/, ""), pn[1].replace(/ \(.*$/, "")) : p.phase} ${p.von}–${p.bis}`; }).join(" · ")}</td></tr>`;
   $("#fitTable").innerHTML = g;
   if (window.LabTable) LabTable.enhance($("#fitTable"), { sort: false, tool: true, csv: "fitfenster.csv" });
 }
@@ -1511,7 +1613,9 @@ function renderPeaks() {
   $("#pkSum").textContent = [tr("zv.n_pk", { n: pk.n }), best ? tr("zv.pk_best", { m: tr("zv.pk_" + best) }) : ""].filter(Boolean).join(" · ");
   const ref = st ? "Rm" : "Fmax";
   const xl = LabCore.lang() === "en" && pk.x_label_en ? pk.x_label_en : pk.x_label;
-  $("#pkInfo").innerHTML = esc(L(`Lastspitze: lokales Maximum, nach dem die Last um mindestens Δ = ${f(pk.delta, pk.delta < 1 ? 3 : 2, u)} fällt` +
+  const pkInfoB = [pk.progressive ? { v: pk.delta, key: "pkdelta" } : { v: pk.delta, label: L("Mindestabfall Δ", "minimum drop Δ"), eq: `\\Delta = \\max(a_\\Delta\\,${st ? "R_m" : "F_{\\max}"},\\ 3\\,\\delta_{\\mathrm{res}})`, eqn: `\\Delta = ${texn(pk.delta, 3)}` },
+    pk.progressive ? { v: pk.frac * 100, key: "pkthr" } : { v: pk.frac * 100, kind: "input" }, { v: pk.dt, key: "dt", after: "±" }];
+  $("#pkInfo").innerHTML = bindText(L(`Lastspitze: lokales Maximum, nach dem die Last um mindestens Δ = ${f(pk.delta, pk.delta < 1 ? 3 : 2, u)} fällt` +
     ` (grösser von ${f(pk.frac * 100, 1)} % von ${ref} und 3 × Anzeigeauflösung${pk.delta_basis === "aufloesung" ? ", hier massgebend" : ""}),` +
     ` bevor sie wieder um Δ steigt. x: ${pk.x_label} [${xu}]${pk.x_apparent ? " (scheinbar, Weg der Traverse)" : ""}` +
     (pk.x_kind === "time" ? "; ohne Prüfgeschwindigkeit keine Verlängerung." : ".") +
@@ -1520,7 +1624,7 @@ function renderPeaks() {
     ` (the larger of ${f(pk.frac * 100, 1)} % of ${ref} and 3 × display resolution${pk.delta_basis === "aufloesung" ? ", governing here" : ""}),` +
     ` before it rises by Δ again. x: ${xl} [${xu}]${pk.x_apparent ? " (apparent, crosshead displacement)" : ""}` +
     (pk.x_kind === "time" ? "; without a test speed there is no extension." : ".") +
-    ` Times ±${pk.dt ? f(pk.dt, 3, "s") : "1 sampling interval"}.`));
+    ` Times ±${pk.dt ? f(pk.dt, 3, "s") : "1 sampling interval"}.`), pkInfoB);
   // Tabelle der Spitzen
   const hasX = pk.x_kind !== "time", hasW = pk.list.some(e => e.W_J !== null && e.W_J !== undefined);
   const kmm = pk.list.some(e => e.k_N_mm !== null && e.k_N_mm !== undefined);
@@ -1529,12 +1633,33 @@ function renderPeaks() {
     `<th class="n" title="${esc(L("Steigung des Wiederanstiegs zwischen 20 und 80 % des Anstiegs vom vorherigen Tal", "slope of the re-rise between 20 and 80 % of the rise from the previous valley"))}">${L("Steifigkeit", "Stiffness")} [${kmm ? "N/mm" : "N/s"}]</th>` +
     (hasW ? `<th class="n" title="${esc(L("∫F dx vom vorherigen Tal bis zum Tal nach der Spitze", "∫F dx from the previous valley to the valley after the peak"))} (${esc(pk.work_basis || "")})">${L("Arbeit", "Work")} [J]</th>` : "") +
     `<th>${L("Ausgleich", "Fit")}</th></tr>`;
+  // Ab 2 Spitzen sind die ersten 30 Werte des Katalogs (report_values.MAX_ITEMS); jede andere Zelle trägt ihre Gleichung selbst
+  const pkLabel = (e, de, en) => `${L("Lastspitze", "Load peak")} ${e.nr}: ${L(de, en)}`;
+  const pkCell = (e, suffix, html, label, kind, eq, eqn) => pk.n >= 2 && e.nr <= 30 ? LK(`pk${e.nr}-${suffix}`, html) : !/\d/.test(html) ? html : kind ? KIND(kind, html) : EQV(html, eq, eqn, label);
+  const texm = (v, nd) => (v < 0 ? "+ " : "- ") + texn(Math.abs(v), nd);   // „t − t₀“ mit dem Vorzeichen von t₀
+  const pkPrev = (e) => pk.list[e.nr - 2];
   for (const e of pk.list) {
-    h += `<tr${e.y === r.kv.max.y ? ' class="sel"' : ""}><td class="n"><b style="color:${PK_COL}">${e.nr}</b></td><td class="n">${f(e.t, 1)}</td>` +
-      (hasX ? `<td class="n">${f(e.x, xnd)}</td>` : "") +
-      `<td class="n">${f(e.y, nd)}${st ? `<br><span class="small">${f(e.F, 1, "N")}</span>` : ""}</td><td class="n">${f(e.valley_y, nd)}</td>` +
-      `<td class="n">${f(e.drop_pct, 1)}</td><td class="n">${f(e.dauer, 1)}</td><td class="n">${e.ratio === null ? "–" : f(e.ratio, 3)}</td>` +
-      `<td class="n">${kmm ? f(e.k_N_mm, 1) : f(e.k_N_s, 2)}</td>` + (hasW ? `<td class="n">${fsig(e.W_J, 3)}</td>` : "") +
+    const n = e.nr, Pn = L("S", "P"), Vn = L("T", "V");
+    const yCell = (v, fv, suffix, sub) => st
+      ? pkCell(e, suffix, f(v, nd), pkLabel(e, sub === Pn ? "Spitzenspannung" : "Talspannung", sub === Pn ? "peak stress" : "valley stress"), "",
+        `\\sigma_{${sub},${n}} = F_{${sub},${n}}/A_0`, `\\sigma_{${sub},${n}} = \\frac{${texn(fv, 1)}}{${texn(r.a0, 4)}} = ${texn(v, nd)}\\,\\mathrm{MPa}`)
+      : pkCell(e, suffix === "y" ? "F" : "Fv", f(v, nd), "", "measured");
+    const xEq = pk.x_kind === "strain" ? `x_{${n}} = 100\\,\\%\\cdot v\\,(t_{${Pn},${n}} - t_0)/L_0` : `x_{${n}} = v\\,(t_{${Pn},${n}} - t_0)`;
+    const xPut = !hasX ? "" : pk.x_kind === "strain"
+      ? `x_{${n}} = 100\\,\\%\\cdot\\frac{${texn(r.v_mm_s, 4)}\\cdot(${texn(e.t, 3)} ${texm(pk.x_origin, 3)})}{${texn(r.l0, 2)}} = ${texn(e.x, 2)}\\,\\%`
+      : `x_{${n}} = ${texn(r.v_mm_s, 4)}\\cdot(${texn(e.t, 3)} ${texm(pk.x_origin, 3)}) = ${texn(e.x, 2)}\\,\\mathrm{mm}`;
+    const kEq = `k_{${n}} = \\left.\\frac{\\mathrm{d}F}{\\mathrm{d}t}\\right|_{\\mathrm{LSQ}}`;
+    const stiff = kmm
+      ? pkCell(e, "kmm", f(e.k_N_mm, 1), pkLabel(e, "Steifigkeit des Wiederanstiegs", "stiffness of the reloading"), "", `k_{L,${n}} = k_{${n}}/v`, `k_{L,${n}} = \\frac{${texn(e.k_N_s, 3)}\\,\\mathrm{N/s}}{${texn(r.v_mm_s, 4)}\\,\\mathrm{mm/s}} = ${texn(e.k_N_mm, 2)}\\,\\mathrm{N/mm}`)
+      : pkCell(e, "k", f(e.k_N_s, 2), pkLabel(e, "Anstieg vor der Spitze", "rise before the peak"), "", kEq, `${kEq} = ${texn(e.k_N_s, 3)}\\,\\mathrm{N/s},\\quad n_{\\mathrm{Fit}} = ${e.k_points}`);
+    h += `<tr${e.y === r.kv.max.y ? ' class="sel"' : ""}><td class="n" data-lab-plain><b style="color:${PK_COL}">${e.nr}</b></td><td class="n">${pkCell(e, "t", f(e.t, 1), "", "measured")}</td>` +
+      (hasX ? `<td class="n">${pkCell(e, "x", f(e.x, xnd), pkLabel(e, "Weg oder Dehnung", "travel or strain"), "", xEq, xPut)}</td>` : "") +
+      `<td class="n">${yCell(e.y, e.F, "y", Pn)}${st ? `<br><span class="small">${pkCell(e, "F", f(e.F, 1, "N"), "", "measured")}</span>` : ""}</td><td class="n">${yCell(e.valley_y, e.valley_F, "yv", Vn)}</td>` +
+      `<td class="n">${pkCell(e, "pct", f(e.drop_pct, 1), pkLabel(e, "Abfall in Prozent", "percent decline"), "", `D_{${n}} = \\frac{F_{${Pn},${n}} - F_{${Vn},${n}}}{F_{${Pn},${n}}}\\cdot 100\\,\\%`,
+        e.drop_pct === null ? "" : `D_{${n}} = \\frac{${texn(e.F, 1)} - ${texn(e.valley_F, 1)}}{${texn(e.F, 1)}}\\cdot 100\\,\\% = ${texn(e.drop_pct, 1)}\\,\\%`)}</td>` +
+      `<td class="n">${pkCell(e, "dur", f(e.dauer, 1), pkLabel(e, "Dauer des Abfalls", "duration of the drop"), "", `\\tau_{${n}} = t_{${Vn},${n}} - t_{${Pn},${n}}`, `\\tau_{${n}} = ${texn(e.valley_t, 1)} - ${texn(e.t, 1)} = ${texn(e.dauer, 1)}\\,\\mathrm{s}`)}</td>` +
+      `<td class="n">${e.ratio === null ? "–" : pkCell(e, "ratio", f(e.ratio, 3), pkLabel(e, "Verhältnis zur vorigen Spitze", "ratio to the previous peak"), "", `\\rho_{${n}} = F_{${Pn},${n}}/F_{${Pn},${n - 1}}`, `\\rho_{${n}} = \\frac{${texn(e.F, 1)}}{${texn(pkPrev(e).F, 1)}} = ${texn(e.ratio, 3)}`)}</td>` +
+      `<td class="n">${stiff}</td>` + (hasW ? `<td class="n">${pkCell(e, "W", fsig(e.W_J, 3), pkLabel(e, "Arbeit im Abschnitt", "work in the section"), "", `W_{${n}} = \\frac{1}{1000}\\int F\\,\\mathrm{d}L`, `W_{${n}} = \\frac{${texn(e.W_J * 1000, 2)}\\,\\mathrm{N\\,mm}}{1000} = ${texn(e.W_J, 4)}\\,\\mathrm{J}`)}</td>` : "") +
       `<td><label title="${esc(L("Diese Spitze im Ausgleich verwenden", "Use this peak in the fit"))}"><input type="checkbox" data-pkfit="${e.nr}"${e.excluded ? "" : " checked"}> ${e.excluded ? `<span class="small">${L("nein", "no")}</span>` : L("ja", "yes")}</label></td></tr>`;
   }
   $("#pkTable").innerHTML = h;
@@ -1547,7 +1672,8 @@ function renderPeaks() {
   for (const m of ["line", "exp"]) {
     if (!fit[m] || !fit[m].ok || !cv || !cv[m]) continue;
     series.push({ x: cv.x, y: cv[m], color: PK_FIT[m], width: m === best ? 3 : 1.4, dash: m === best ? null : "6 4", opacity: m === best ? 1 : .8 });
-    legend.push({ label: `${PK_NAME[m]}, R² = ${f(fit[m].r2, 4)}${m === best ? L(" (besser)", " (better)") : ""}`, color: PK_FIT[m], dash: m === best ? null : "6 4" });
+    legend.push({ label: `${PK_NAME[m]}, R² = ${f(fit[m].r2, 4)}${m === best ? L(" (besser)", " (better)") : ""}`, color: PK_FIT[m], dash: m === best ? null : "6 4",
+      nums: [{ text: f(fit[m].r2, 4), key: `pk${m === "line" ? "L" : "E"}R2` }] });
   }
   series.push({ kind: "dots", x: inc.map(e => e.x), y: inc.map(e => e.y), color: PK_COL, r: 4, labels: inc.map(e => String(e.nr)) });
   legend.push({ label: L("Spitzen im Ausgleich", "Peaks in the fit"), color: PK_COL, kind: "dot" });
@@ -1567,22 +1693,25 @@ function renderPeaks() {
     const q = fit[m];
     if (!q) continue;
     if (!q.ok) { g += `<tr><td>${PK_NAME[m]}</td><td colspan="5" class="small">${esc(q.error || L("nicht angepasst", "not fitted"))}</td></tr>`; continue; }
-    const pm = (v, uu, ci, unit) => `${fsig(v)} ± ${fsig(uu, 2)}<br><span class="small">±95 %: ${fsig(ci, 2)} ${esc(unit || "")}</span>`;
+    const tag = m === "line" ? "L" : "E";
+    const pm = (p, v, uu, ci, unit) => `${LK(`pk${tag}${p}`, fsig(v))} ± ${LK(`pk${tag}${p}u`, fsig(uu, 2))}<br><span class="small">${PL("±95 %:")} ${LK(`pk${tag}${p}ci`, fsig(ci, 2))} ${esc(unit || "")}</span>`;
     g += `<tr${m === best ? ' class="key"' : ""}><td>${PK_NAME[m]}${m === best ? ` <span class="badge">${L("besser", "better")}</span>` : ""}</td>` +
-      `<td class="n">${pm(q.a, q.a_u, q.a_ci, q.a_unit)}</td><td class="n">${pm(q.b, q.b_u, q.b_ci, q.b_unit)}</td>` +
-      `<td class="n">${f(q.r2, 4)}</td><td class="n">${fsig(q.sse, 4)}</td><td class="n">${q.n}</td></tr>`;
+      `<td class="n">${pm("a", q.a, q.a_u, q.a_ci, q.a_unit)}</td><td class="n">${pm("b", q.b, q.b_u, q.b_ci, q.b_unit)}</td>` +
+      `<td class="n">${LK(`pk${tag}R2`, f(q.r2, 4))}</td><td class="n">${LK(`pk${tag}SSE`, fsig(q.sse, 4))}</td><td class="n">${KIND("count", String(q.n))}</td></tr>`;
   }
   ft.innerHTML = g;
   if (window.LabTable) LabTable.enhance(ft, { sort: false, tool: true, csv: "ausgleich.csv" });
   const q = fit[best];
-  note.textContent = L(`Beide Modelle direkt nach kleinsten Quadraten in y angepasst (Exponentialfunktion nicht linearisiert). Besser passend: ${PK_NAME[best]}` +
+  const bestTag = best === "line" ? "L" : "E";
+  note.innerHTML = bindText(L(`Beide Modelle direkt nach kleinsten Quadraten in y angepasst (Exponentialfunktion nicht linearisiert). Besser passend: ${PK_NAME[best]}` +
     ` (kleinere Summe der Fehlerquadrate, bei gleichen y und je 2 Parametern gleichbedeutend mit grösserem R²).` +
     ` ± ist die Standardunsicherheit, ±95 % das Vertrauensintervall mit Student-t (n − 2 = ${q.dof} Freiheitsgrade${q.t95 ? `, t = ${f(q.t95, 3)}` : ""}).` +
     ` x in ${xun}${exc.length ? `; nicht im Ausgleich: Nr. ${exc.map(e => e.nr).join(", ")}` : ""}.`,
     `Both models fitted directly by least squares in y (the exponential is not linearised). Better fit: ${PK_NAME[best]}` +
     ` (smaller sum of squared residuals, equivalent to a larger R² for the same y and 2 parameters each).` +
     ` ± is the standard uncertainty, ±95 % the confidence interval with Student t (n − 2 = ${q.dof} degrees of freedom${q.t95 ? `, t = ${f(q.t95, 3)}` : ""}).` +
-    ` x in ${xun}${exc.length ? `; not in the fit: no. ${exc.map(e => e.nr).join(", ")}` : ""}.`);
+    ` x in ${xun}${exc.length ? `; not in the fit: no. ${exc.map(e => e.nr).join(", ")}` : ""}.`),
+    [{ v: q.dof, key: `pk${bestTag}dof`, after: "n − 2" }, { v: q.t95, key: `pk${bestTag}t`, after: "t = " }]);
 }
 
 function refCard(r) {
@@ -1595,16 +1724,16 @@ function refCard(r) {
     return `<div class="bar"><i style="width:${(pct / scale * 100).toFixed(1)}%;background:${pct >= 80 && pct <= 120 ? "var(--m-yield)" : "var(--ph2)"}"></i><span class="ref" style="left:${(100 / scale * 100).toFixed(1)}%"></span></div>`;
   };
   if (st) {
-    cells.push([L("Rm gemessen / Soll", "Rm measured / nominal"), `${f(r.kv.Rm, 0)} / ${f(ref.Rm, 0)} MPa`, ref.d_rm_pct !== undefined ? `${f(ref.d_rm_pct, 1, "%")} · ${esc(srv(ref.rm_class) || "")}` : "", bar(r.kv.Rm, ref.Rm)]);
+    cells.push([L("Rm gemessen / Soll", "Rm measured / nominal"), `${LK("Rm", f(r.kv.Rm, 0))} / ${KIND("literature", f(ref.Rm, 0))} MPa`, ref.d_rm_pct !== undefined ? `${LK("refdRm", f(ref.d_rm_pct, 1, "%"))} · ${esc(srv(ref.rm_class) || "")}` : "", bar(r.kv.Rm, ref.Rm)]);
     const rpm = r.kv.Rp02 && !r.kv.Rp02.apparent && r.config && r.config.displacement_source === "probe" ? r.kv.Rp02.y : null;
-    if (ref.Rp && (rpm || r.kv.yield)) cells.push([rpm ? L("Rp0,2 / Rp Soll", "Rp0.2 / Rp nominal") : L("Fliessbeginn / Rp", "Yield onset / Rp"), `${f(rpm || r.kv.yield.y, 0)} / ${f(ref.Rp, 0)} MPa`, ref.d_rp_pct !== undefined ? `${f(ref.d_rp_pct, 1, "%")}${rpm ? "" : " · " + L("Schwelle ist keine Rp0,2", "threshold is not Rp0.2")}` : "", bar(rpm || r.kv.yield.y, ref.Rp)]);
+    if (ref.Rp && (rpm || r.kv.yield)) cells.push([rpm ? L("Rp0,2 / Rp Soll", "Rp0.2 / Rp nominal") : L("Fliessbeginn / Rp", "Yield onset / Rp"), `${LK(rpm ? "Rp02" : "yield", f(rpm || r.kv.yield.y, 0))} / ${KIND("literature", f(ref.Rp, 0))} MPa`, ref.d_rp_pct !== undefined ? `${LK("refdRp", f(ref.d_rp_pct, 1, "%"))}${rpm ? "" : " · " + L("Schwelle ist keine Rp0,2", "threshold is not Rp0.2")}` : "", bar(rpm || r.kv.yield.y, ref.Rp)]);
   } else if (ref.A_needed_mm2) {
-    cells.push([L("Ohne A₀: nötige Fläche", "Without A₀: required area"), f(ref.A_needed_mm2, 4, "mm²"), L(`Fmax bei Rm ${f(ref.Rm, 0)} MPa, Rund-Ø ${f(ref.d_equiv_mm, 2, "mm")}`, `Fmax at Rm ${f(ref.Rm, 0)} MPa, round diameter ${f(ref.d_equiv_mm, 2, "mm")}`), ""]);
+    cells.push([L("Ohne A₀: nötige Fläche", "Without A₀: required area"), LK("refAneed", f(ref.A_needed_mm2, 4, "mm²")), L(`Fmax bei Rm ${KIND("literature", f(ref.Rm, 0))} MPa, Rund-Ø ${LK("refdeq", f(ref.d_equiv_mm, 2, "mm"))}`, `Fmax at Rm ${KIND("literature", f(ref.Rm, 0))} MPa, round diameter ${LK("refdeq", f(ref.d_equiv_mm, 2, "mm"))}`), ""]);
   }
-  if (r.e_schein_gpa !== null && r.e_schein_gpa !== undefined) cells.push([L("E scheinbar / Soll", "E apparent / nominal"), `${f(r.e_schein_gpa, 1)} / ${f(ref.E, ref.E < 10 ? 2 : 0)} GPa`, L("Nachgiebigkeit des Aufbaus enthalten (7.2)", "includes the compliance of the set-up (7.2)"), bar(r.e_schein_gpa, ref.E)]);
-  cells.push([L("Bruchdehnung A (Soll)", "Elongation after fracture A (nominal)"), f(ref.A, 0, "%"), [ref.basis, ref.value_type ? L("Wertart: ", "value type: ") + srv(ref.value_type) : ""].filter(Boolean).map(esc).join(" · "), ""]);
-  return `<div class="small" style="margin-bottom:4px">${L("Referenzwerkstoff", "Reference material")} <b style="color:#9334e6">${esc(ref.name)}</b> (${esc(catLbl(ref.category))}) · ${L("Sollwerte, nicht gemessen", "nominal values, not measured")}${ref.check_note ? ` · <span class="badge warn" title="${esc(ref.check_note)}">${L("nicht geprüft", "not checked")}</span> ${esc(ref.check_note)}` : ""}</div>
-    <div class="refcard">${cells.map(([l, v, s, b]) => `<div class="c"><div class="l">${l}</div><div class="v">${v}</div>${b}<div class="s">${s}</div></div>`).join("")}</div>`;
+  if (r.e_schein_gpa !== null && r.e_schein_gpa !== undefined) cells.push([L("E scheinbar / Soll", "E apparent / nominal"), `${LK("E", f(r.e_schein_gpa, 1))} / ${KIND("literature", f(ref.E, ref.E < 10 ? 2 : 0))} GPa`, L("Nachgiebigkeit des Aufbaus enthalten (7.2)", "includes the compliance of the set-up (7.2)"), bar(r.e_schein_gpa, ref.E)]);
+  cells.push([L("Bruchdehnung A (Soll)", "Elongation after fracture A (nominal)"), KIND("literature", f(ref.A, 0, "%")), [ref.basis, ref.value_type ? L("Wertart: ", "value type: ") + srv(ref.value_type) : ""].filter(Boolean).map(esc).join(" · "), ""]);
+  return `<div class="small" data-lab-plain style="margin-bottom:4px">${L("Referenzwerkstoff", "Reference material")} <b style="color:#9334e6">${esc(ref.name)}</b> (${esc(catLbl(ref.category))}) · ${L("Sollwerte, nicht gemessen", "nominal values, not measured")}${ref.check_note ? ` · <span class="badge warn" title="${esc(ref.check_note)}">${L("nicht geprüft", "not checked")}</span> ${esc(ref.check_note)}` : ""}</div>
+    <div class="refcard">${cells.map(([l, v, s, b]) => `<div class="c"><div class="l" data-lab-plain>${l}</div><div class="v">${v}</div>${b}<div class="s" data-lab-plain>${s}</div></div>`).join("")}</div>`;
 }
 function renderCmp() {
   const cur = S.files[S.sel], body = $("#cmpBody");
@@ -1616,21 +1745,27 @@ function renderCmp() {
   $("#cmpSum").textContent = [r.reference ? `${tr("zv.ref")} ${r.reference.name}` : "", top ? `${tr("zv.top")} ${top.name}` : ""].filter(Boolean).join(" · ");
   if (r.mode !== "Spannung" || !r.comparison) {
     const w = r.warnings.find(w => w.code === "7.1");
-    body.innerHTML = refCard(r) + `<div class="w warn"><b>7.1</b>${esc(w ? w.text : L("A₀ fehlt.", "A₀ is missing."))}</div>`; return;
+    body.innerHTML = refCard(r) + `<div class="w warn"><b data-lab-plain>7.1</b>${bindText(w ? w.text : L("A₀ fehlt.", "A₀ is missing."))}</div>`; return;
   }
   const c = r.comparison, multi = new Set(c.rows.map(x => x.category)).size > 1, refName = r.reference ? r.reference.name : null;
-  let h = refCard(r) + `<div class="w info" style="margin-bottom:8px">${esc(c.hinweis)}${L("Gemessen: Rm", "Measured: Rm")} ${f(r.kv.Rm, 0, "MPa")}${c.measured_ratio ? `, ${c.ratio_like ? L("Verhältnis Rm/Rp0,2", "ratio Rm/Rp0.2") : L("Verhältnis Rm/Fliessbeginn", "ratio Rm/yield onset")} ${f(c.measured_ratio, 2)}` : ""}, Fmax ${f(r.kv.max.F, 1, "N")}.</div>
+  let h = refCard(r) + `<div class="w info" style="margin-bottom:8px">${esc(c.hinweis)}${L("Gemessen: Rm", "Measured: Rm")} ${LK("Rm", f(r.kv.Rm, 0, "MPa"))}${c.measured_ratio ? `, ${PL(c.ratio_like ? L("Verhältnis Rm/Rp0,2", "ratio Rm/Rp0.2") : L("Verhältnis Rm/Fliessbeginn", "ratio Rm/yield onset"))} ${c.ratio_like && r.kv.Rp02 ? EQV(f(c.measured_ratio, 2), "V = R_m/R_{p0,2}", `V = \\frac{${texn(r.kv.Rm, 1)}}{${texn(r.kv.Rp02.y, 1)}} = ${texn(c.measured_ratio, 2)}`, L("Verhältnis Rm/Rp0,2", "ratio Rm/Rp0.2")) : LK("ratio", f(c.measured_ratio, 2))}` : ""}, Fmax ${LK("Fmax", f(r.kv.max.F, 1, "N"))}.</div>
   <div class="tablewrap"><table id="cmpTable"><tr><th class="n">${L("Rang", "Rank")}</th><th>${L("Werkstoff", "Material")}</th>${multi ? `<th>${L("Kategorie", "Category")}</th>` : ""}<th class="n">Rm [MPa]</th><th>${L("Einordnung nach Rm", "Classification by Rm")}</th><th class="n">${L("Rp0,2", "Rp0.2")} [MPa]</th>
   <th class="n">Rm/Rp</th><th class="n">ΔRm</th><th class="n">${L("ΔVerh.", "Δratio")}</th><th>Status</th><th class="n">${L("A₀ nötig [mm²]", "A₀ needed [mm²]")}</th><th class="n">${L("d gleichw. [mm]", "d equiv. [mm]")}</th></tr>`;
   for (const row of c.rows) {
     const cls = row.status === "Kandidat" ? "status-k" : row.status.startsWith("zurück") ? "status-z" : "status-x";
     const isRef = row.name === refName;
-    h += `<tr${isRef ? ' style="box-shadow: inset 3px 0 0 #9334e6"' : ""}><td class="n">${row.rank}<span class="small"> (Rm: ${row.rank_rm})</span></td><td title="${esc(row.source)}${row.value_type ? L(" · Wertart: ", " · value type: ") + esc(srv(row.value_type)) : ""}${row.check_note ? L(" · nicht geprüft: ", " · not checked: ") + esc(row.check_note) : ""}">${esc(row.name)}${row.check_note ? ` <span class="badge warn">${L("nicht geprüft", "not checked")}</span>` : ""}${isRef ? ` <span class="badge" style="color:#9334e6">${L("Referenz", "Reference")}</span>` : ""}</td>
-      ${multi ? `<td class="small">${esc(catLbl(row.category))}</td>` : ""}<td class="n">${f(row.Rm, 0)}</td><td>${esc(srv(row.rm_class))} <span class="small">(${esc(srv(row.rm_basis))})</span></td><td class="n">${f(row.Rp, 0)}</td>
-      <td class="n">${f(row.ratio, 2)}</td><td class="n">${f(row.d_rm_pct, 1, "%")}</td><td class="n">${row.d_ratio_pct === null ? "–" : f(row.d_ratio_pct, 0, "%")}</td>
-      <td class="${cls}">${esc(srv(row.status))}</td><td class="n">${f(row.A_needed_mm2, 4)}</td><td class="n">${f(row.d_equiv_mm, 2)}</td></tr>`;
+    const lbl = (de, en) => `${row.name}: ${L(de, en)}`;
+    const dRm = EQV(f(row.d_rm_pct, 1, "%"), "\\Delta R_m = \\frac{R_m - R_{m,W}}{R_{m,W}}\\cdot 100\\,\\%", `\\Delta R_m = \\frac{${texn(r.kv.Rm, 1)} - ${texn(row.Rm, 1)}}{${texn(row.Rm, 1)}}\\cdot 100\\,\\% = ${texn(row.d_rm_pct, 1)}\\,\\%`, lbl("Abweichung von Rm", "deviation from Rm"));
+    const rRatio = row.ratio === null || row.ratio === undefined || !row.Rp ? f(row.ratio, 2) : EQV(f(row.ratio, 2), "V_W = R_{m,W}/R_{p,W}", `V_W = \\frac{${texn(row.Rm, 1)}}{${texn(row.Rp, 1)}} = ${texn(row.ratio, 2)}`, lbl("Verhältnis Rm/Rp", "ratio Rm/Rp"));
+    const dRatio = row.d_ratio_pct === null ? "–" : EQV(f(row.d_ratio_pct, 0, "%"), "\\Delta V = \\frac{V - V_W}{V_W}\\cdot 100\\,\\%", `\\Delta V = \\frac{${texn(c.measured_ratio, 2)} - ${texn(row.ratio, 2)}}{${texn(row.ratio, 2)}}\\cdot 100\\,\\% = ${texn(row.d_ratio_pct, 0)}\\,\\%`, lbl("Abweichung des Verhältnisses", "deviation of the ratio"));
+    const aNeed = EQV(f(row.A_needed_mm2, 4), "A_{\\mathrm{req}} = F_{\\max}/R_{m,W}", `A_{\\mathrm{req}} = \\frac{${texn(r.kv.max.F, 1)}\\,\\mathrm{N}}{${texn(row.Rm, 1)}\\,\\mathrm{MPa}} = ${texn(row.A_needed_mm2, 4)}\\,\\mathrm{mm}^2`, lbl("nötige Fläche", "required area"));
+    const dEq = EQV(f(row.d_equiv_mm, 2), "d_{\\mathrm{eq}} = \\sqrt{4\\,A_{\\mathrm{req}}/\\pi}", `d_{\\mathrm{eq}} = \\sqrt{\\frac{4\\cdot ${texn(row.A_needed_mm2, 4)}}{\\pi}} = ${texn(row.d_equiv_mm, 2)}\\,\\mathrm{mm}`, lbl("Durchmesser gleicher Fläche", "diameter of the same area"));
+    h += `<tr${isRef ? ' style="box-shadow: inset 3px 0 0 #9334e6"' : ""}><td class="n" data-lab-plain>${row.rank}<span class="small"> (Rm: ${row.rank_rm})</span></td><td data-lab-plain title="${esc(row.source)}${row.value_type ? L(" · Wertart: ", " · value type: ") + esc(srv(row.value_type)) : ""}${row.check_note ? L(" · nicht geprüft: ", " · not checked: ") + esc(row.check_note) : ""}">${esc(row.name)}${row.check_note ? ` <span class="badge warn">${L("nicht geprüft", "not checked")}</span>` : ""}${isRef ? ` <span class="badge" style="color:#9334e6">${L("Referenz", "Reference")}</span>` : ""}</td>
+      ${multi ? `<td class="small" data-lab-plain>${esc(catLbl(row.category))}</td>` : ""}<td class="n">${KIND("literature", f(row.Rm, 0))}</td><td data-lab-plain>${esc(srv(row.rm_class))} <span class="small">(${esc(srv(row.rm_basis))})</span></td><td class="n">${KIND("literature", f(row.Rp, 0))}</td>
+      <td class="n">${rRatio}</td><td class="n">${dRm}</td><td class="n">${dRatio}</td>
+      <td class="${cls}">${esc(srv(row.status))}</td><td class="n">${aNeed}</td><td class="n">${dEq}</td></tr>`;
   }
-  h += `</table></div><div class="small" style="margin-top:6px">${esc(c.criterion || "")} ${esc(L("In Klammern der Rang nach |ΔRm| allein. ΔRm und ΔVerh. = (Messung − Werkstoff) / Werkstoff.", "In brackets the rank by |ΔRm| alone. ΔRm and Δratio = (measurement − material) / material."))} ${esc(c.ratio_basis || "")} ${esc(L("Rückrechnung: Fläche, bei der die gemessene Fmax genau dem Rm der Legierung entspräche, und Durchmesser der gleichwertigen Rundprobe. Quellen je Zeile im Tooltip des Namens.", "Back-calculation: the area at which the measured Fmax would equal Rm of the alloy, and the diameter of the equivalent round specimen. Sources per row in the tooltip of the name."))}</div>`;
+  h += `</table></div><div class="small" data-lab-plain style="margin-top:6px">${esc(c.criterion || "")} ${esc(L("In Klammern der Rang nach |ΔRm| allein. ΔRm und ΔVerh. = (Messung − Werkstoff) / Werkstoff.", "In brackets the rank by |ΔRm| alone. ΔRm and Δratio = (measurement − material) / material."))} ${esc(c.ratio_basis || "")} ${esc(L("Rückrechnung: Fläche, bei der die gemessene Fmax genau dem Rm der Legierung entspräche, und Durchmesser der gleichwertigen Rundprobe. Quellen je Zeile im Tooltip des Namens.", "Back-calculation: the area at which the measured Fmax would equal Rm of the alloy, and the diameter of the equivalent round specimen. Sources per row in the tooltip of the name."))}</div>`;
   body.innerHTML = h;
   if (window.LabTable) LabTable.enhance($("#cmpTable"), { sort: true, tool: true, csv: "vergleich.csv" });
 }
@@ -1648,10 +1783,10 @@ function renderDev() {
     [L("Krafteinheit", "Force unit"), `${esc(d.force_unit)} (code ${d.force_unit_code})${unc(d.force_unit_confirmed)}`],
     [L("Wegeinheit", "Displacement unit"), `${esc(d.displacement_unit)} (code ${d.displacement_unit_code})${unc(d.displacement_unit_confirmed)}${d.displacement_all_zero ? L(" · Weg durchgehend 0", " · displacement 0 throughout") : ""}`],
     [L("Messpunkte", "Data points"), L(`${k.n_total} gesamt, ${k.n_active} aktiv, <b>${k.n_cut} Leerwerte nach dem Bruch abgeschnitten</b>`, `${k.n_total} in total, ${k.n_active} active, <b>${k.n_cut} blank values after the fracture cut off</b>`)],
-    [L("Abtastrate", "Sampling rate"), `${f(k.rate_hz, 1, "Hz")} ${L("(gerechnet)", "(calculated)")}`], [L("Versuchsart", "Type of test"), L(`${k.test_type}versuch (Vorzeichen der Maximalkraft)`, `${{ Zug: "tension", Druck: "compression" }[k.test_type] || k.test_type} test (sign of the maximum force)`)],
+    [L("Abtastrate", "Sampling rate"), `${LK("rate", f(k.rate_hz, 1, "Hz"))} ${L("(gerechnet)", "(calculated)")}`], [L("Versuchsart", "Type of test"), L(`${k.test_type}versuch (Vorzeichen der Maximalkraft)`, `${{ Zug: "tension", Druck: "compression" }[k.test_type] || k.test_type} test (sign of the maximum force)`)],
   ];
   $("#devGrid").innerHTML = rows.map(([a, b]) => `<div>${a}</div><div>${b}</div>`).join("");
-  $("#warnList").innerHTML = r.warnings.map(w => `<div class="w ${w.level}"><b>${w.code}</b>${esc(w.text)}</div>`).join("");
+  $("#warnList").innerHTML = r.warnings.map(w => wBox(w, r)).join("");
 }
 
 function renderChips() {
@@ -1755,7 +1890,7 @@ function uncCfg(fobj, create) {
   if (fobj.cfg.unc) fobj.uncOff = null;
   return fobj.cfg.unc || null;
 }
-function uncPm(r, name) {                       // ±U unter einem Kennwert der Tabelle (nur mit Messunsicherheit)
+function uncPm(r, name, key = "") {             // ±U unter einem Kennwert der Tabelle (nur mit Messunsicherheit); key: Wert im Katalog
   const x = r && r.unc && r.unc.results ? r.unc.results[name] : null;
   if (!x || x.error || !window.LabUnc) return "";
   let t;
@@ -1764,7 +1899,9 @@ function uncPm(r, name) {                       // ±U unter einem Kennwert der 
     const d = Math.max(0, LabUnc.roundPm(x.value, Math.max(x.hi - x.value, x.value - x.lo))[2]);
     t = `[${f(x.lo, d)}; ${f(x.hi, d)}]`;
   }
-  return `<br><span class="small" title="${esc(LabUnc.text(x))}">${esc(t)}</span>`;
+  const shown = key ? LK(key, esc(t)) : EQV(esc(t), x.method === "gum" || x.method === "gauss" ? "U = k\\,u_c" : "[y_{\\mathrm{lo}};\\ y_{\\mathrm{hi}}]",
+    x.U !== undefined && x.U !== null && x.k ? `U = ${texn(x.k, 2)}\\cdot ${texn(x.u, 4)} = ${texn(x.U, 4)}` : `y \\in [${texn(x.lo, 4)};\\ ${texn(x.hi, 4)}]`, `${r.name}: ${x.label || name}`);
+  return `<br><span class="small" title="${esc(LabUnc.text(x))}">${shown}</span>`;
 }
 async function uncInstr(force) {                 // Klassen der Kraft- und Längenänderungs-Messeinrichtung (eingebaut und eigene)
   if (!window.LabUnc) return;
@@ -1824,7 +1961,7 @@ function renderUnc() {
   const names = Object.keys(res);
   if (names.length && !res[UNC_SEL]) UNC_SEL = names.includes("Rm") ? "Rm" : names[0];
   $("#uncTable").innerHTML = names.length ? `<tr><th>${esc(tr("zv.unc_q"))}</th><th class="n">${esc(tr("zv.unc_r"))}</th></tr>` +
-    names.map(n => `<tr class="clk${n === UNC_SEL ? " sel" : ""}" data-n="${esc(n)}"><td>${esc(res[n].label || n)}</td><td class="n">${esc(LabUnc.text(res[n]))}</td></tr>`).join("") : "";
+    names.map(n => `<tr class="clk${n === UNC_SEL ? " sel" : ""}" data-n="${esc(n)}"><td data-lab-plain>${esc(res[n].label || n)}</td><td class="n">${LK(`${n}-pm`, esc(LabUnc.text(res[n])))}</td></tr>`).join("") : "";
   $("#uncTable").querySelectorAll("tr.clk").forEach(row => row.addEventListener("click", () => { UNC_SEL = row.dataset.n; renderUnc(); }));
   if (window.LabTable && names.length) LabTable.enhance($("#uncTable"), { sort: false, tool: true, csv: "unsicherheit.csv" });
   const cur = res[UNC_SEL];
@@ -1839,6 +1976,7 @@ function renderUnc() {
   $("#uncSrc").textContent = u ? tr("zv.unc_src") : "";
   const top = res.Rm || res.Fmax;
   $("#uncSum").textContent = !u ? "" : (top && !top.error ? LabUnc.text(top).split(" (")[0] : (u.method || "gum").toUpperCase());
+  if (u && top && !top.error) $("#uncSum").dataset.labKey = res.Rm ? "Rm-pm" : "Fmax-pm"; else delete $("#uncSum").dataset.labKey;
 }
 
 // ---------- Export ----------
@@ -2058,7 +2196,7 @@ function renderEq() {
   }));
   const res = TK ? TK.own(r && r.equations) : (r && r.equations) || [];
   if (TK) TK.render();
-  $("#eqRes").innerHTML = res.length ? `<table id="eqResTable"><tr><th>Name</th><th>${L("Bedeutung", "Meaning")}</th><th class="n">${L("Wert", "Value")}</th><th>${L("Einheit", "Unit")}</th></tr>${res.map(x => `<tr><td><code>${esc(x.sym)}</code></td><td>${esc(x.label || "")}</td><td class="n">${x.error ? `<span style="color:var(--err-ink)">${esc(x.error)}</span>` : `<b>${esc(x.text)}</b>${shrI(x.sym, S.sel)}`}</td><td>${esc(x.unit || "")}</td></tr>`).join("")}</table>`
+  $("#eqRes").innerHTML = res.length ? `<table id="eqResTable"><tr><th>Name</th><th>${L("Bedeutung", "Meaning")}</th><th class="n">${L("Wert", "Value")}</th><th>${L("Einheit", "Unit")}</th></tr>${res.map(x => `<tr><td><code>${esc(x.sym)}</code></td><td data-lab-plain>${esc(x.label || "")}</td><td class="n">${x.error ? `<span style="color:var(--err-ink)">${esc(x.error)}</span>` : `<b>${LK(eqKey(x.sym), esc(x.text))}</b>${shrI(x.sym, S.sel)}`}</td><td>${esc(x.unit || "")}</td></tr>`).join("")}</table>`
     : `<div class="small">${S.eqs.length ? L("Keine Gleichung aktiv.", "No equation active.") : L("Eigene Formeln über die Kennwerte der Messung, z. B. Verhältnis zur Referenz oder Arbeit je Volumen; sie gehen mit Quelle in den Bericht.", "Own formulas over the values of the measurement, e.g. ratio to the reference or work per volume; they go into the report with their source.")}</div>`;
   $("#eqVars").innerHTML = ((r && r.variables) || []).map(x => `<button type="button" title="${esc(x.label)}: ${f(x.value, 4)} ${esc(x.unit || "")}" data-v="${esc(x.name)}"${x.ext ? ' style="border-style:dashed"' : ""}>${x.ext ? "← " : ""}${esc(x.name)}</button>`).join("") || `<span class="small">${L("Erst eine Messung laden.", "Load a measurement first.")}</span>`;
   $("#eqVars").querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", async () => {
@@ -2100,7 +2238,37 @@ async function init() {
   if (window.Lab) {
     $("#labRow").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
     const zvState = () => { const o = S.files[S.sel]; return o ? { id: o.id, cfg: o.cfg, excl: !!o.excl } : null; };
-    Lab.figureView({ host: "#chartwrap", report: sendToReport, state: zvState,
+    const zp = $("#plot");
+    const zvUnits = () => {           // what the module's own plot shows now
+      const r = S.files[S.sel] && S.files[S.sel].res;
+      if (!r) return {};
+      const eps = S.tab === "feld" || (S.tab === "verlauf" && S.xaxis === "eps" && r.series.strain);
+      return { xunit: eps ? "%" : "s", yunit: S.tab === "feld" ? "MPa" : r.unit };
+    };
+    const zvLive = {
+      el: zp, band: () => true, units: zvUnits,
+      toClient: (x, y) => { const m = zp._map, b = zp.getBoundingClientRect(), k = b.width / 900; return m ? [b.left + m.X(x) * k, b.top + m.Y(y) * k] : [NaN, NaN]; },
+      rect: () => { const m = zp._map, b = zp.getBoundingClientRect(), k = b.width / 900; return m ? { l: b.left + m.m.l * k, t: b.top + m.m.t * k, r: b.left + (m.m.l + m.pw) * k, b: b.top + (m.m.t + m.ph) * k } : null; },
+      view: () => zp._zoom || zp._full || null,
+      setView: (v) => { zp._zoom = v; drawChart(); },
+      auto: () => !zp._zoom,
+      link: (a) => {                  // the figure may show the load in the other unit, or another x axis
+        const r = S.files[S.sel] && S.files[S.sel].res, u = zvUnits();
+        if (!r || (a.xunit && a.xunit !== u.xunit)) return null;
+        if (!a.yunit || a.yunit === u.yunit) return { x: 1, y: 1 };
+        if (r.a0 && u.yunit === "MPa" && a.yunit === "N") return { x: 1, y: r.a0 };
+        if (r.a0 && u.yunit === "N" && a.yunit === "MPa") return { x: 1, y: 1 / r.a0 };
+        return null;
+      },
+      sources: () => {                // the other measurements of this environment
+        const u = zvUnits(), xa = u.xunit === "%" ? "eps" : "t";
+        return S.files.filter((o, i) => i !== S.sel && o.res && (xa === "t" || o.res.series.strain)).map((o) => {
+          const d = seriesXY(o.res, xa);
+          return { name: o.name, xunit: u.xunit, yunit: o.res.unit, x: d.xs, y: d.ys };
+        });
+      },
+    };
+    Lab.figureView({ host: "#chartwrap", report: sendToReport, state: zvState, live: zvLive,
       figure: () => { const o = S.files[S.sel]; return (o && o.res && { verlauf: "verlauf", linear: "linear", feld: "feld" }[S.tab]) || ""; } });
     Lab.figureView({ host: "#pkWrap", report: sendToReport, state: zvState,
       figure: () => { const o = S.files[S.sel], pk = o && o.res && o.res.kv && o.res.kv.peaks; return pk && pk.fit ? "lastspitzen-ausgleich" : ""; } });

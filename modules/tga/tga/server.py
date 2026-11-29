@@ -36,6 +36,7 @@ from . import search as SR
 from . import steps as ST
 from . import synth as SY
 from . import uncert as UC
+from . import valuecat as VC
 from .analysis import run as analyse
 from .library import GRID, MODEL_ID, Libraries
 from .readers import ROLE_LABEL, ReadError, Run, load_bytes, to_csv
@@ -411,6 +412,7 @@ def run_payload(iid, state, lang="de") -> dict:
         "dtg_points": d["points"], "comp": a.comp, "reactions": a.reactions, "calib": a.calib, "deconv": a.deconv, "dsc": a.dsc,
         "equations": a.equations, "variables": [{"name": k, **v} for k, v in a.variables.items()],
         "decim": step, "unc": a.unc, "st_warn": a.st.get("warnings") or [], "dtg_width": a.st.get("width"),
+        "disclosure": VC.run_disclosure(a, lang if lang in ("de", "en") else "de"),   # Rechenwege für die Vergleichstabelle
     }
 
 
@@ -679,17 +681,21 @@ class Handler(labserve.ModuleHandler):
             res = SR.search(Q, libs_of(req.get("libs")), req.get("mode") or "both", int(req.get("shift", 20)),
                             int(req.get("n") or 25), req.get("category") or None, bool(req.get("same_atm")), w_curve=w,
                             lang="en" if req.get("lang") == "en" else "de")
+            res["disclosure"] = VC.search_disclosure(res, res["hits"], "en" if req.get("lang") == "en" else "de")
             return self._json(res)
         if p == "/api/mixture":
             req = self._req()
             Q = query_of(req)
-            return self._json(SR.mixture(Q, libs_of(req.get("libs")), int(req.get("max") or 3), int(req.get("shift", 20)),
-                                         lang="en" if req.get("lang") == "en" else "de"))
+            res = SR.mixture(Q, libs_of(req.get("libs")), int(req.get("max") or 3), int(req.get("shift", 20)),
+                             lang="en" if req.get("lang") == "en" else "de")
+            res["disclosure"] = [VC.mixture_disclosure(c, "en" if req.get("lang") == "en" else "de") for c in res.get("combos") or []]
+            return self._json(res)
         if p == "/api/kinetics":
             req = self._req()
             runs = [processed(i, (req.get("pipelines") or {}).get(i) or []) for i in req.get("ids") or []]
             res = KI.run_all(runs, float(req.get("T_lo")), float(req.get("T_hi")), req.get("opts"), "en" if req.get("lang") == "en" else "de")
             res["unc"] = UC.kinetics(res, {"unc_method": req.get("unc_method")}, req.get("lang") or "de")
+            res["disclosure"] = VC.kinetics_disclosure(res, "en" if req.get("lang") == "en" else "de")
             return self._json(res)
         if p == "/api/deconv_guess":
             req = self._req()

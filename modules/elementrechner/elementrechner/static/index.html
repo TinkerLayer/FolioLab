@@ -428,7 +428,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
         <div class="row"><label>Metallion <input data-spz="metal" style="width:70px" placeholder="Cu2+"></label><label>Ligand <input data-spz="ligand" style="width:90px" placeholder="NH3, EDTA, OH-"></label>
           <label>c(M) <input data-spz="c_M" style="width:60px" placeholder="0,001"> M</label><label>c(L) <input data-spz="c_L" style="width:60px" placeholder="0,1"> M</label>
           <label>pH <input data-spz="pH_from" style="width:36px" placeholder="0"> bis <input data-spz="pH_to" style="width:36px" placeholder="14"></label></div>
-        <div class="small">Stabilitätskonstanten NIST SRD 46, Protonierung des Liganden aus der Sammlung; pH vorgegeben (gepuffert). Bei OH⁻ entfällt c(L).</div>
+        <div class="small" data-lab-plain>Stabilitätskonstanten NIST SRD 46, Protonierung des Liganden aus der Sammlung; pH vorgegeben (gepuffert). Bei OH⁻ entfällt c(L).</div>
         <div id="spzOut"></div></div></details>
       <details class="fold lab-fold" data-fold="sat"><summary>Sättigungsindex (Fällung möglich?)</summary><div class="in">
         <div class="row"><label>Salz <input data-sat="salt" style="width:80px" placeholder="CaCO3"></label>
@@ -436,12 +436,35 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
           <label>Anion <input data-sat="anion" style="width:70px" placeholder="CO3^2-"></label><label>c <input data-sat="c_an" style="width:64px" placeholder="1e-5"> M</label></div>
         <div class="row"><label>weitere Ionenstärke <input data-sat="I_extra" style="width:56px" placeholder="0"> M</label>
           <select data-sat="model"><option value="davies">Aktivität: Davies</option><option value="edh">erw. Debye–Hückel</option><option value="">ideal (Konzentrationen)</option></select></div>
-        <div class="small">Freie Ionenkonzentrationen eingeben. SI = lg(IAP/K<sub>sp</sub>); SI &gt; 0 heisst „Fällung möglich“, keine Mengenvorhersage.</div>
+        <div class="small" data-lab-plain>Freie Ionenkonzentrationen eingeben. SI = lg(IAP/K<sub>sp</sub>); SI &gt; 0 heisst „Fällung möglich“, keine Mengenvorhersage.</div>
         <div id="satOut"></div></div></details>
       <details class="fold lab-fold" data-fold="tit"><summary>Titrationskurve</summary><div class="in">
+        <div class="row"><label>Aufgabe <select id="tiMode"><option value="">Bekannte Lösung: Kurve berechnen</option><option value="unknown">Unbekannte Probe auswerten</option></select></label></div>
+        <div id="tiKnownBox">
         <div class="row"><label>Vorlage V₀ <input id="tiV0" style="width:52px" placeholder="25"> mL</label><label>mit <input id="tiT" style="width:80px" placeholder="NaOH"></label>
           <label>c <input id="tiC" style="width:52px" placeholder="0,1"> mol/L</label><label>bis <input id="tiVmax" style="width:52px" placeholder="50"> mL</label></div>
         <div class="small">Vorlage ist die Lösung oben.</div>
+        <details class="fold" id="tiMore"><summary>Weitere Kurven und Messungen <span id="tiMoreN" class="small"></span></summary><div class="in">
+          <div id="tiCmpList"></div>
+          <div class="row"><button type="button" id="tiCmpAdd">+ Vergleichskurve</button><button type="button" id="tiMeasAdd">Messung importieren …</button></div>
+          <div id="tiMeasList"></div>
+          <div class="small">Vergleichskurven: andere Lösung, Konzentration oder Titrant, leere Felder wie oben. Messungen werden mit der berechneten Kurve verglichen.</div>
+        </div></details>
+        </div>
+        <div id="tiUnkBox" hidden>
+          <div class="row"><label>Bekannter Stoff <input id="tuK" style="width:88px" aria-label="Bekannter Stoff"></label><label>c <input id="tuC" style="width:56px"> mol/L</label>
+            <label>in der <select id="tuRole"><option value="titrant">Bürette</option><option value="sample">Vorlage</option></select></label><label>Vorlage V₀ <input id="tuV0" style="width:56px"> mL</label></div>
+          <div class="row"><button type="button" id="tuImport">Messreihe importieren …</button><span id="tuSeries" class="small"></span></div>
+          <details class="fold" id="tuRuns" hidden><summary>Weitere Läufe derselben Probe <span id="tuRunsN" class="small"></span></summary><div class="in">
+            <div id="tuRunList"></div>
+            <div class="row"><button type="button" id="tuRunAdd">Lauf importieren …</button></div>
+            <div class="small">Jeder Lauf wird wie der erste ausgewertet, mit den Wendepunkten seiner eigenen Kurve. Daraus Mittelwert, s und 95-%-Vertrauensbereich.</div>
+          </div></details>
+          <div class="row"><label>Wendepunkt V <input id="tuVeq" style="width:84px"> mL</label><label>pH dort <input id="tuPeq" style="width:64px"></label>
+            <label>pH₀ <input id="tuP0" style="width:52px"></label><label>pH<sub>f</sub> <input id="tuPf" style="width:52px"></label><label>bei V<sub>f</sub> <input id="tuVf" style="width:56px"> mL</label></div>
+          <div class="small" id="tuHint">Mindestens Stoff, c, V₀ und Wendepunkt, oder eine Messreihe. Mehrere Wendepunkte mit Semikolon trennen.</div>
+        </div>
+        <div id="tiPlot" style="position:relative;margin-top:8px;display:none"><svg id="tiSvg" data-lab-plain viewBox="0 0 420 250" style="width:100%;height:auto;display:block;touch-action:none;cursor:grab" role="img" aria-label="Titrationskurve pH gegen Volumen"></svg><div id="tiLegend" class="small" style="display:flex;flex-wrap:wrap;gap:4px 12px"></div></div>
         <div id="tiOut"></div></div></details>
       <details class="fold lab-fold" data-fold="buf"><summary>Puffer für einen Ziel-pH</summary><div class="in">
         <div class="row"><label>pH <input id="bfPH" style="width:56px" placeholder="7,4"></label><label>c gesamt <input id="bfC" style="width:56px" placeholder="0,1"> mol/L</label></div>
@@ -545,7 +568,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
         <div id="neOut"></div></div></details>
     </div>
     <div class="pane" data-pane="kinetik" hidden>
-      <div class="small">Kinetik aus eigenen Messwerten. Konvention: k über −d[A]/dt = k·[A]ⁿ. Zahlen durch Leerzeichen, Zeilenumbruch oder Semikolon trennen, Dezimalkomma erlaubt. Unsicherheiten: Standardfehler der Regression (1 σ).</div>
+      <div class="small" data-lab-plain>Kinetik aus eigenen Messwerten. Konvention: k über −d[A]/dt = k·[A]ⁿ. Zahlen durch Leerzeichen, Zeilenumbruch oder Semikolon trennen, Dezimalkomma erlaubt. Unsicherheiten: Standardfehler der Regression (1 σ).</div>
       <details class="fold lab-fold" data-fold="kf"><summary>Arrhenius und Eyring (k bei mehreren Temperaturen)</summary><div class="in">
         <div class="row"><select data-ki="f.method"><option value="arrhenius">Arrhenius: Eₐ, A</option><option value="eyring">Eyring: ΔH‡, ΔS‡</option></select>
           <select data-ki="f.T_unit"><option value="K">T in K</option><option value="C">T in °C</option></select>
@@ -576,7 +599,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
       <details class="fold lab-fold" data-fold="kad"><summary>Adiabate Flammentemperatur</summary><div class="in">
         <div class="row"><label>Brennstoff <input data-ki="a.fuel" style="width:90px" placeholder="CH4"></label><label>φ <input data-ki="a.phi" style="width:46px" placeholder="1"></label>
           <select data-ki="a.oxidant"><option value="air">Luft</option><option value="O2">reiner O₂</option></select><label>T₀ <input data-ki="a.T0" style="width:60px" placeholder="298,15"> K</label></div>
-        <div class="small">Vollständige Verbrennung, konstanter Druck, Cp(T) aus NASA-7-Polynomen; Dissoziation nicht berücksichtigt (Wert oberhalb ~2000 K zu hoch). Nur φ ≤ 1.</div>
+        <div class="small" data-lab-plain>Vollständige Verbrennung, konstanter Druck, Cp(T) aus NASA-7-Polynomen; Dissoziation nicht berücksichtigt (Wert oberhalb ~2000 K zu hoch). Nur φ ≤ 1.</div>
         <div id="kaOut"></div></div></details>
     </div>
     <div class="pane" data-pane="eigene" hidden>
@@ -602,7 +625,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
     <button id="ptClose" title="Schliessen (Esc)" aria-label="Periodensystem schliessen">✕</button></div>
   <div id="pt"></div>
   <div id="ptLegend" class="legend" style="margin-top:6px"></div>
-  <div id="ptInfo" class="small"></div>
+  <div id="ptInfo" class="small" data-lab-kind="literature"></div>
 </div>
 <div class="ptwin" id="molWin" data-size-win="mol" hidden role="dialog" aria-label="Moleküle">
   <div class="head" id="molHead" title="Zum Verschieben ziehen"><b>Moleküle</b>
@@ -707,6 +730,17 @@ function fmt(v, d = 4) {
   if (a >= 1e-3 && a < 1e6) { const k = Math.max(0, d - Math.floor(Math.log10(a)) - 1); return v.toFixed(Math.min(k, 10)).replace(".", DS()); }
   return v.toExponential(d - 1).replace(".", DS()).replace("e", "·10^");
 }
+// Result disclosure (docs/RULES.md, rule 11): what a number on this page is. A value of the report is named by its key or found
+// by the shared layer; a number worked out only here states its equation; one that is not calculated says what it is.
+const texNum = (v, d = 4) => fmt(v, d).replace(/[.,]/, EN() ? "." : "{,}").replace(/·10\^\+?(-?\d+)/, "\\cdot 10^{$1}");
+const labKey = (key, html) => `<span data-lab-key="${esc(key)}">${html}</span>`;
+const labKind = (kind, html) => `<span data-lab-kind="${kind}">${html}</span>`;
+const labEq = (de, en, eq, eqn, html) => `<span data-lab-label="${esc(L(de, en))}" data-lab-eq="${esc(eq)}" data-lab-eqn="${esc(eqn)}">${html}</span>`;
+const labCelsius = (T, d, html) => labEq("Temperatur in °C", "Temperature in °C", `\\vartheta = T - ${texNum(273.15, 5)}`,
+  `\\vartheta = ${texNum(T, 6)} - ${texNum(273.15, 5)} = ${texNum(T - 273.15, d)}`, html ?? fmt(T - 273.15, d));
+const labMilli = (de, en, sym, v, d) => labEq(de, en, `${sym}' = ${sym} \\cdot 1000`, `${sym}' = ${texNum(v, 6)} \\cdot 1000 = ${texNum(v * 1000, d)}`, fmt(v * 1000, d));
+const labCi = (bq, ci) => labEq("Aktivität in Ci", "Activity in Ci", `A_{\\mathrm{Ci}} = \\frac{A}{${texNum(3.7e10, 2)}}`, `A_{\\mathrm{Ci}} = \\frac{${texNum(bq, 5)}}{${texNum(3.7e10, 2)}} = ${texNum(ci, 4)}`, fmt(ci, 4));
+const stK = (x, q, html) => (x.side < 0 ? labKey(`st-${x.i + 1}-${q}`, html) : html);     // products are named in the report by their formula
 // A2: Arbeitsstand in der Umgebung des Projekts; localStorage nur, wenn der Server keine Umgebung hat
 const snapS = () => ({ ...S, last: null, lastPH: null, lastTit: null, lastChain: null });
 const save = () => {
@@ -756,8 +790,10 @@ function renderEq(j) {
   const r = j.equation; if (!r) { out.innerHTML = ""; return; }
   const [cls, label] = STATUS[r.status] || ["warn", r.status];
   let h = "";
-  if (r.text) h += `<div class="big">${esc(r.text)}</div>`;
-  else if (r.suggestion_text) h += `<div class="big">${esc(r.suggestion_text)}</div>`;
+  // Result disclosure: the coefficients are the value "gleichung" (catalogue._equation); the indices of a formula are not numbers
+  const eqKey = ` data-lab-key="${EN() ? "equation" : "gleichung"}"`;
+  if (r.text) h += `<div class="big"${eqKey}>${esc(r.text)}</div>`;
+  else if (r.suggestion_text) h += `<div class="big"${eqKey}>${esc(r.suggestion_text)}</div>`;
   h += spChips(r);
   h += `<div class="note ${cls}"><b>${esc(label)}</b>${r.reason ? " " + esc(r.reason) : ""}${r.status === "given_wrong" && r.suggestion_text ? ` Richtig wäre: ${esc(r.suggestion_text)}` : ""}${r.status === "given_wrong" && r.unbalanced ? ` (geht nicht auf: ${esc(r.unbalanced.join(", "))})` : ""}</div>`;
   h += renderTypes(r) + renderMedium(r);
@@ -767,11 +803,11 @@ function renderEq(j) {
     h += `<div class="small">Grundlösungen (jede Kombination mit positiven Koeffizienten ist ausgeglichen):</div><table class="res"><tr>${r.species.map(s => `<th>${esc(s.unicode)}</th>`).join("")}</tr>${r.basis.map(b => `<tr>${b.map(x => `<td>${x}</td>`).join("")}</tr>`).join("")}</table>`;
   }
   if (r.balance && S.detail === "steps") {
-    h += `<div class="steps"><div><b>Rechenweg.</b> ${r.nuclear ? "Erhaltung von Massenzahl A und Ordnungszahl Z." : "Für jedes Element (und die Ladung) muss links gleich viel stehen wie rechts."} Zusammensetzungsmatrix (Edukte negativ), Koeffizienten = ganzzahliger Nullraum:</div>
-      <table class="res"><tr><th class="l"></th>${r.species.map(s => `<th>${esc(s.unicode)}</th>`).join("")}</tr>${r.rows.map((n, i) => `<tr><td class="l">${esc(n)}</td>${r.matrix[i].map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}
-      <tr><td class="l"><b>ν</b></td>${r.coefs.map(c => `<td><b>${esc(c)}</b></td>`).join("")}</tr></table></div>`;
+    h += `<div class="steps" data-lab-plain><div><b>Rechenweg.</b> ${r.nuclear ? "Erhaltung von Massenzahl A und Ordnungszahl Z." : "Für jedes Element (und die Ladung) muss links gleich viel stehen wie rechts."} Zusammensetzungsmatrix (Edukte negativ), Koeffizienten = ganzzahliger Nullraum:</div>
+      <table class="res"><tr><th class="l"></th>${r.species.map(s => `<th>${esc(s.unicode)}</th>`).join("")}</tr>${r.rows.map((n, i) => `<tr><td class="l">${esc(n)}</td>${r.matrix[i].map(x => `<td data-lab-kind="count" data-lab-label="${esc(`${n}: ${EN() ? "atoms per formula (reactants negative)" : "Atome je Formel (Edukte negativ)"}`)}">${esc(x)}</td>`).join("")}</tr>`).join("")}
+      <tr><td class="l"><b>ν</b></td>${r.coefs.map(c => `<td${eqKey}><b>${esc(c)}</b></td>`).join("")}</tr></table></div>`;
   }
-  if (r.balance) h += `<table class="res"><tr><th class="l">Bilanz</th><th>links</th><th>rechts</th></tr>${r.balance.map(b => `<tr><td class="l">${esc(b.row)}</td><td>${b.left}</td><td>${b.right}</td></tr>`).join("")}</table>`;
+  if (r.balance) h += `<table class="res"><tr><th class="l">Bilanz</th><th>links</th><th>rechts</th></tr>${r.balance.map(b => `<tr><td class="l">${esc(b.row)}</td><td data-lab-key="bilanz-${esc(b.row)}-l">${b.left}</td><td data-lab-key="bilanz-${esc(b.row)}-r">${b.right}</td></tr>`).join("")}</table>`;
   h += renderIonic(r) + renderRedox(r);
   keepFocus(out, () => { out.innerHTML = h; });
   if (openSp != null) { const i = (r.cards || []).findIndex(c => c.text === openSp); if (i >= 0) renderSpCard(i); else openSp = null; }
@@ -817,7 +853,7 @@ async function renderSpCard(i) {
   add("CAS", m.cas && esc(m.cas));
   for (const k of ["mp", "bp", "density", "flash", "solubility"].filter(k => P[k] && P[k].length).slice(0, 4)) {
     const v = [...P[k]].sort((a, b) => !!a.est - !!b.est)[0];
-    add(PROP_LABEL[k] || k, `${fmtProp(v)}${v.est ? ` <span class="tag est">Schätzung</span>` : ""}`);
+    add(PROP_LABEL[k] || k, `${v.est ? fmtProp(v) : labKind("literature", fmtProp(v))}${v.est ? ` <span class="tag est">Schätzung</span>` : ""}`);
   }
   box.innerHTML = `<div class="spcard"><div>${structDiv(m.smiles)}</div>
     <div><div style="font-size:15px"><b>${esc(mName(m))}</b> <span class="small">${esc(c.unicode)}</span></div>${Mtxt}
@@ -927,14 +963,14 @@ function renderStoich(r) {
   if (st) {
     const lim = st.rows[st.limiting];
     h += `<div class="note ok">Limitierend: <b>${esc(lim.species)}</b>. Umsatz ξ = ${fmt(st.extent)} mol.</div>`;
-    h += `<table class="res"><tr><th class="l">Stoff</th><th>ν</th><th>n vorher</th><th>n umgesetzt / gebildet</th><th>n übrig</th><th>m umgesetzt / gebildet</th><th>m übrig</th><th>Ausbeute</th></tr>${st.rows.map(x => `<tr class="${x.limiting ? "lim" : ""}"><td class="l">${esc(x.species)}</td><td>${esc(x.nu)}</td><td>${x.n_start != null ? fmt(x.n_start) + " mol" : ""}</td><td>${fmt(x.side < 0 ? x.n_used : x.n_theor)} mol${shr(stSym("n", x.species))}</td><td>${x.n_left != null ? fmt(Math.max(0, x.n_left)) + " mol" : ""}</td><td>${(x.side < 0 ? x.m_used : x.m_theor) != null ? fmt(x.side < 0 ? x.m_used : x.m_theor) + " g" + shr(stSym("m", x.species)) : ""}</td><td>${x.m_left != null ? fmt(Math.max(0, x.m_left)) + " g" : ""}</td><td>${x.yield_pct != null ? fmt(x.yield_pct, 3) + " %" : ""}</td></tr>`).join("")}</table>`;
+    h += `<table class="res"><tr><th class="l">Stoff</th><th>ν</th><th>n vorher</th><th>n umgesetzt / gebildet</th><th>n übrig</th><th>m umgesetzt / gebildet</th><th>m übrig</th><th>Ausbeute</th></tr>${st.rows.map(x => `<tr class="${x.limiting ? "lim" : ""}"><td class="l">${esc(x.species)}</td><td>${labKey(`st-${x.i + 1}-nu`, esc(x.nu))}</td><td>${x.n_start != null ? stK(x, "n0", fmt(x.n_start) + " mol") : ""}</td><td>${stK(x, "n", fmt(x.side < 0 ? x.n_used : x.n_theor) + " mol")}${shr(stSym("n", x.species))}</td><td>${x.n_left != null ? stK(x, "nrest", fmt(Math.max(0, x.n_left)) + " mol") : ""}</td><td>${(x.side < 0 ? x.m_used : x.m_theor) != null ? stK(x, "m", fmt(x.side < 0 ? x.m_used : x.m_theor) + " g") + shr(stSym("m", x.species)) : ""}</td><td>${x.m_left != null ? stK(x, "mrest", fmt(Math.max(0, x.m_left)) + " g") : ""}</td><td>${x.yield_pct != null ? fmt(x.yield_pct, 3) + " %" : ""}</td></tr>`).join("")}</table>`;
     if (st.atom_economy && st.atom_economy.length) h += `<div class="small" style="margin-top:6px">Atomökonomie (Masse Produkt / Masse aller Edukte, nach Trost): ${st.atom_economy.map(a => `${esc(st.rows[a.i].species)} ${fmt(a.pct, 3)} %`).join(" · ")}</div>`;
     if (S.detail === "steps") {
       const lines = [];
       for (const x of st.rows) if (x.side < 0 && x.n_start != null) lines.push(`ξ(${esc(x.species)}) = n / ν = ${fmt(x.n_start)} mol / ${esc(x.nu)} = ${fmt(x.n_start / evalFrac(x.nu))} mol`);
       lines.push(`Kleinstes ξ bestimmt den Umsatz: ξ = ${fmt(st.extent)} mol (${esc(lim.species)} limitierend).`);
       for (const x of st.rows) if (x.side > 0) lines.push(`n(${esc(x.species)}) = ν · ξ = ${esc(x.nu)} · ${fmt(st.extent)} mol = ${fmt(x.n_theor)} mol${x.M ? `; m = n · M = ${fmt(x.n_theor)} mol · ${fmt(x.M, 6)} g/mol = ${fmt(x.m_theor)} g` : ""}`);
-      h += `<div class="steps">${lines.map(l => `<div>${l}</div>`).join("")}</div>`;
+      h += `<div class="steps" data-lab-plain>${lines.map(l => `<div>${l}</div>`).join("")}</div>`;
     }
     h += `<div id="stUnc"></div>`;                                   // Runde U: Ausbeute ± U
     h += `<div class="row" style="margin-top:8px"><button id="toRechner" title="Molare Massen und Mengen als Grössen in den Rechner übernehmen">In den Rechner übernehmen</button></div>`;
@@ -999,9 +1035,9 @@ function renderThermo(r) {
   h += `<dl class="kv" style="font-size:13.5px;margin-top:10px">`;
   if (t.dH != null) h += `<dt>Δ<sub>r</sub>H°</dt><dd><b>${sgn(t.dH, 6)} kJ/mol</b>${shr("dH_r")}${t.uH != null ? ` <span class="small">± ${fmt(t.uH, 2)}${t.u_complete ? "" : " (Unsicherheit nicht für alle Stoffe angegeben)"}</span>` : ""} · ${t.dH < 0 ? "exotherm" : t.dH > 0 ? "endotherm" : "thermoneutral"}</dd>`;
   if (t.dS != null) h += `<dt>Δ<sub>r</sub>S°</dt><dd><b>${sgn(t.dS, 6)} J/(mol·K)</b>${shr("dS_r")}</dd>`;
-  if (t.dG != null) h += `<dt>Δ<sub>r</sub>G°</dt><dd><b>${sgn(t.dG, 6)} kJ/mol</b>${shr("dG_r")} ·${t.dG < 0 ? "exergonisch" : "endergonisch"}${t.dG_f != null && t.dG_HS != null ? ` <span class="small">(Σ ν Δ<sub>f</sub>G° = ${sgn(t.dG_f, 6)}, Abweichung ${fmt(Math.abs(t.dG_diff), 2)} kJ/mol)</span>` : ""}</dd>`;
+  if (t.dG != null) h += `<dt>Δ<sub>r</sub>G°</dt><dd><b>${sgn(t.dG, 6)} kJ/mol</b>${shr("dG_r")} ·${t.dG < 0 ? "exergonisch" : "endergonisch"}${t.dG_f != null && t.dG_HS != null ? ` <span class="small">(Σ ν Δ<sub>f</sub>G° = ${sgn(t.dG_f, 6)}, Abweichung ${labEq("Abweichung der beiden Wege zu ΔrG°", "Difference between the two routes to ΔrG°", "\\delta = \\left|\\Delta_{\\mathrm{r}}H^\\circ - T^\\circ \\Delta_{\\mathrm{r}}S^\\circ - \\sum_i \\nu_i \\Delta_{\\mathrm{f}}G_i^\\circ\\right|", `\\delta = \\left|${texNum(t.dG_HS, 6)} - (${texNum(t.dG_f, 6)})\\right| = ${texNum(Math.abs(t.dG_diff), 2)}`, fmt(Math.abs(t.dG_diff), 2))} kJ/mol)</span>` : ""}</dd>`;
   if (t.lgK != null) h += `<dt>K (298,15 K)</dt><dd><b>${kText(t.lgK)}</b>${Math.abs(t.lgK) < 300 ? shr("K_298") : ""} <span class="small">lg K = ${sgn(t.lgK, 5)}${t.lgKc != null ? ` · K<sub>c</sub> = ${kText(t.lgKc)} (c° = 1 mol/L, Δn<sub>Gas</sub> = ${fx(t.dn_gas, Number.isInteger(t.dn_gas) ? 0 : 2)})` : ""}</span></dd>`;
-  if (t.T_star != null) h += `<dt>T* (Δ<sub>r</sub>G = 0)</dt><dd><b>${fmt(t.T_star, 5)} K</b>${shr("T_star")} <span class="small">(${fmt(t.T_star - 273.15, 5)} °C; Näherung mit konstantem ΔrH°, ΔrS°)</span></dd>`;
+  if (t.T_star != null) h += `<dt>T* (Δ<sub>r</sub>G = 0)</dt><dd><b>${fmt(t.T_star, 5)} K</b>${shr("T_star")} <span class="small">(${labCelsius(t.T_star, 5)} °C; Näherung mit konstantem ΔrH°, ΔrS°)</span></dd>`;
   const cT = t.cpT && !t.cpT.error ? t.cpT : null;
   const MODEL = { cp: "mit C<sub>p</sub>(T) aus NASA-7-Polynomen", cp298: "C<sub>p</sub> konstant (Wert bei 298 K)", const: "ΔrH, ΔrS konstant" };
   if (cT) h += `<dt>bei ${tl(cT.T)} K</dt><dd>Δ<sub>r</sub>H = ${sgn(cT.dH_T, 5)} kJ/mol · Δ<sub>r</sub>S = ${sgn(cT.dS_T, 5)} J/(mol·K) · Δ<sub>r</sub>G = <b>${sgn(cT.dG_T, 5)} kJ/mol</b> · K = <b>${kText(cT.lgK_T)}</b> <span class="small">(lg K = ${sgn(cT.lgK_T, 4)}; ${MODEL[cT.model]}${cT.T_eq ? `; Δ<sub>r</sub>G = 0 bei ${fmt(cT.T_eq, 4)} K` : ""})</span></dd>`;
@@ -1030,7 +1066,7 @@ function renderThermo(r) {
   }
   if (t.curve) h += dgPlot(t);
   if (steps && t.dH != null && t.dS != null) {
-    h += `<div class="steps"><div><b>Rechenweg</b> (Satz von Hess; ν negativ für Edukte):</div>
+    h += `<div class="steps" data-lab-plain><div><b>Rechenweg</b> (Satz von Hess; ν negativ für Edukte):</div>
       <div>Δ<sub>r</sub>H° = Σ ν<sub>i</sub> Δ<sub>f</sub>H°<sub>i</sub> = ${hess("H", 2)} = ${sgn(t.dH, 6)} kJ/mol</div>
       <div>Δ<sub>r</sub>S° = Σ ν<sub>i</sub> S°<sub>i</sub> = ${hess("S", 2)} = ${sgn(t.dS, 6)} J/(mol·K)</div>
       <div>Δ<sub>r</sub>G° = Δ<sub>r</sub>H° − T Δ<sub>r</sub>S° = ${sgn(t.dH, 6)} − 298,15 · ${par(t.dS / 1000, 5)} = ${sgn(t.dG_HS, 6)} kJ/mol${t.dG_f != null ? `; Kontrolle Σ ν Δ<sub>f</sub>G° = ${sgn(t.dG_f, 6)} kJ/mol` : ""}</div>
@@ -1038,7 +1074,7 @@ function renderThermo(r) {
       ${t.T_star != null ? `<div>T* = Δ<sub>r</sub>H° / Δ<sub>r</sub>S° = ${par(t.dH * 1000, 0)} J/mol / ${par(t.dS, 2)} J/(mol·K) = ${fx(t.T_star, 1)} K</div>` : ""}
       ${t.lgKc != null ? `<div>K<sub>c</sub> = K · (p° / (R T c°))<sup>Δn</sup> mit p° = 1 bar, c° = 1 mol/L, Δn<sub>Gas</sub> = ${fx(t.dn_gas, Number.isInteger(t.dn_gas) ? 0 : 2)}</div>` : ""}</div>`;
   }
-  h += `<div class="src">Bildungsdaten: ${esc(refsShort(t.refs))} · R: ${esc(srcShort("codata2022"))} · Beziehungen: ${esc(srcShort("atkins"))}</div>`;
+  h += `<div class="src" data-lab-plain>Bildungsdaten: ${esc(refsShort(t.refs))} · R: ${esc(srcShort("codata2022"))} · Beziehungen: ${esc(srcShort("atkins"))}</div>`;
   h += `<div class="row" style="margin-top:8px"><button id="thRechner" title="ΔrH°, ΔrS°, ΔrG° und K als Grössen in den Rechner übernehmen">In den Rechner übernehmen</button></div>`;
   $("#thOut").innerHTML = h;
   wireThermo();
@@ -1102,22 +1138,26 @@ function renderIonic(r) {
     ${(x.spectators || []).length ? `<div>Zuschauerionen (gekürzt): ${esc(x.spectators.join(", "))}</div>` : ""}
     <div class="small" style="margin-top:4px">Gelöste Salze, starke Säuren und Basen in Ionen zerlegt. Stehen bleiben: schwer lösliche Stoffe (Löslichkeit aus K<sub>sp</sub> unter 0,01 mol/L), Stoffe mit Phase (s), (l), (g), Wasser, schwache Säuren und Basen, Metalle.</div>
     ${x.text ? `<div class="row" style="margin-top:6px"><button data-med="${esc(x.text)}">Als Gleichung verwenden</button></div>` : ""}
-    <div class="src">${esc(srcShort("atkins"))}</div></div></details>`;
+    <div class="src" data-lab-plain>${esc(srcShort("atkins"))}</div></div></details>`;
 }
+// Result disclosure: oxidation numbers follow the IUPAC rules (Karen et al. 2016); their sum is the charge of the species
+const OX_EQ = "\\sum_i \\mathrm{OZ}_i = z", HALF_EQ = "\\sum_i \\nu_i\\,a_{ij} = 0,\\quad \\sum_i \\nu_i\\,z_i = 0";
+const oxAttr = (el) => ` data-lab-eq="${esc(OX_EQ)}" data-lab-label="${esc(`${el}: ${EN() ? "oxidation number" : "Oxidationszahl"}`)}"`;
 function oxCell(s, chg) {
   if (s.error) return `<span class="small">${esc(s.error)}</span>`;
   const by = {};
   for (const a of s.atoms || []) (by[a.el] = by[a.el] || []).push(a.ox);
-  return Object.entries(by).map(([el, v]) => { const t = `${el} ${[...new Set(v)].join(", ")}`; return chg.has(el) ? `<b>${esc(t)}</b>` : esc(t); }).join(" · ");
+  return Object.entries(by).map(([el, v]) => { const t = `${el} ${[...new Set(v)].join(", ")}`; return chg.has(el) ? `<b${oxAttr(el)}>${esc(t)}</b>` : `<span${oxAttr(el)}>${esc(t)}</span>`; }).join(" · ");
 }
 function renderRedox(r) {
   const x = r.redox; if (!x || x.skip) return "";
   const chg = new Set((x.changes || []).map(c => c.el));
   const steps = S.detail === "steps";
   const names = (ix) => (ix || []).map(i => esc((r.cards[i] || {}).unicode || "?")).join(", ");
-  const chgTxt = (els) => (x.changes || []).filter(c => els.includes(c.el)).map(c => `${esc(c.el)} (${esc(c.from.join(", "))} → ${esc(c.to.join(", "))})`).join(", ");
+  const chgTxt = (els) => (x.changes || []).filter(c => els.includes(c.el)).map(c => `<span${oxAttr(c.el)}>${esc(c.el)} (${esc(c.from.join(", "))} → ${esc(c.to.join(", "))})</span>`).join(", ");
+  const nE = `<span data-lab-key="n-e">${esc(x.n_frac)}</span>`;
   const tbl = `<table class="res"><tr><th class="l">Stoff</th><th class="l">Oxidationszahlen</th><th class="l">bestimmt</th></tr>${(x.species || []).map(s => `<tr><td class="l">${esc(s.species)}</td><td class="l wrap">${oxCell(s, chg)}${s.unusual ? ` <span class="tag est" title="ausserhalb der üblichen Oxidationsstufen des Elements">ungewöhnlich</span>` : ""}</td><td class="l small" title="${esc((s.rules || []).join("\n") || s.note || "")}">${s.method === "structure" ? "je Atom (Struktur)" : s.method ? "Mittelwert (Formel)" : ""}</td></tr>`).join("")}</table>`;
-  const oxSrc = `<div class="src">Oxidationszahl: ${esc(refsShort(x.refs || []))}</div>`;
+  const oxSrc = `<div class="src" data-lab-plain>Oxidationszahl: ${esc(refsShort(x.refs || []))}</div>`;
   let sum, body = "";
   if (x.redox == null) {
     sum = `Oxidationszahlen <span class="sum">${esc(x.error || "")}</span>`;
@@ -1127,23 +1167,23 @@ function renderRedox(r) {
     body = tbl + oxSrc;
   } else if (x.half) {
     const E = x.E_half || {};
-    sum = `Halbreaktion: ${esc(x.kind)} <span class="sum">${esc(x.n_frac)} e⁻${E.E0 != null ? ` · E°(${esc(x.couple)}) = ${fV(E.E0)}` : ""}</span>`;
-    body += `<div>${esc(x.kind)}: ${chgTxt([...chg])}, ${esc(x.n_frac)} e⁻.</div>`;
+    sum = `Halbreaktion: ${esc(x.kind)} <span class="sum">${nE} e⁻${E.E0 != null ? ` · E°(${esc(x.couple)}) = ${fV(E.E0)}` : ""}</span>`;
+    body += `<div>${esc(x.kind)}: ${chgTxt([...chg])}, ${nE} e⁻.</div>`;
     if (!x.balanced) body += `<div class="note warn">Die Zahl der Elektronen passt nicht zur Änderung der Oxidationszahlen.</div>`;
     if (E.E0 != null) {
       body += `<div style="margin-top:6px">Standardpotenzial E°(${esc(x.couple)}) = <b>${fV(E.E0)}</b> <span class="small">gegen die Standardwasserstoffelektrode, als Reduktion${E.written === "Oxidation" ? " (die Gleichung ist als Oxidation geschrieben)" : ""}</span></div>`;
-      if (steps) body += `<div class="steps"><div>Δ<sub>r</sub>G°(Reduktion) = Σ ν Δ<sub>f</sub>G° = ${(E.rows || []).map(w => `${fx(w.nu, 0)}·${par(w.G, 2)}`).join(" + ")} = ${sgn(E.dG_red)} kJ/mol (Δ<sub>f</sub>G°(e⁻) = 0, Δ<sub>f</sub>G°(H⁺, aq) = 0)</div><div>E° = −Δ<sub>r</sub>G° / (n F) = −${par(E.dG_red * 1000, 0)} J/mol / (${fx(E.n, 0)} · 96485,33 C/mol) = ${fV(E.E0, 4)}</div></div>`;
+      if (steps) body += `<div class="steps" data-lab-plain><div>Δ<sub>r</sub>G°(Reduktion) = Σ ν Δ<sub>f</sub>G° = ${(E.rows || []).map(w => `${fx(w.nu, 0)}·${par(w.G, 2)}`).join(" + ")} = ${sgn(E.dG_red)} kJ/mol (Δ<sub>f</sub>G°(e⁻) = 0, Δ<sub>f</sub>G°(H⁺, aq) = 0)</div><div>E° = −Δ<sub>r</sub>G° / (n F) = −${par(E.dG_red * 1000, 0)} J/mol / (${fx(E.n, 0)} · 96485,33 C/mol) = ${fV(E.E0, 4)}</div></div>`;
     } else if (E.error) body += `<div class="note warn">E° nicht berechenbar: ${esc(E.error)}</div>`;
     body += tbl + nernstFold(r, x, E.E0);
-    body += `<div class="src">${esc(refsShort([...(x.refs || []), ...(E.refs || []), "bard"]))}</div>`;
+    body += `<div class="src" data-lab-plain>${esc(refsShort([...(x.refs || []), ...(E.refs || []), "bard"]))}</div>`;
   } else {
     const hv = x.halves || {}, pot = x.potential || {};
     const Ecell = pot.E0_cell ?? pot.E0;
-    sum = `Redoxreaktion <span class="sum">${esc(x.n_frac)} e⁻${Ecell != null ? ` · E° = ${fV(Ecell)}` : ""}</span>`;
+    sum = `Redoxreaktion <span class="sum">${nE} e⁻${Ecell != null ? ` · E° = ${fV(Ecell)}` : ""}</span>`;
     body += `<div>Oxidiert: ${chgTxt(x.oxidized || [])} · reduziert: ${chgTxt(x.reduced || [])}</div>`;
-    body += `<div class="small">Oxidationsmittel ${names(x.oxidant) || "–"} · Reduktionsmittel ${names(x.reductant) || "–"} · übertragen n = ${esc(x.n_frac)} e⁻ je Formelumsatz</div>`;
+    body += `<div class="small">Oxidationsmittel ${names(x.oxidant) || "–"} · Reduktionsmittel ${names(x.reductant) || "–"} · übertragen n = ${nE} e⁻ je Formelumsatz</div>`;
     if (hv.note) body += `<div class="note">${esc(hv.note)}</div>`;
-    const half = (k, lab) => { const h = hv[k]; if (!h) return ""; return h.text ? `<tr><td class="l">${lab}</td><td class="l wrap">${esc(h.unicode)}</td><td class="l">${esc(h.couple)}</td><td>${h.E0 != null ? fV(h.E0) : `<span class="small" title="${esc(h.error || "")}">–</span>`}</td></tr>` : `<tr><td class="l">${lab}</td><td class="l wrap small" colspan="3">${esc(h.error)}</td></tr>`; };
+    const half = (k, lab) => { const h = hv[k]; if (!h) return ""; return h.text ? `<tr><td class="l">${lab}</td><td class="l wrap" data-lab-eq="${esc(HALF_EQ)}" data-lab-label="${esc(EN() ? "coefficients of the half-reaction" : "Koeffizienten der Halbreaktion")}">${esc(h.unicode)}</td><td class="l">${esc(h.couple)}</td><td${h.E0 != null ? ` data-lab-key="rx-E0-${k}"` : ""}>${h.E0 != null ? fV(h.E0) : `<span class="small" title="${esc(h.error || "")}">–</span>`}</td></tr>` : `<tr><td class="l">${lab}</td><td class="l wrap small" colspan="3">${esc(h.error)}</td></tr>`; };
     if (hv.oxidation || hv.reduction) {
       body += `<table class="res"><tr><th class="l">Halbreaktion</th><th class="l"></th><th class="l">Paar</th><th>E°</th></tr>${half("oxidation", "Oxidation (Anode)")}${half("reduction", "Reduktion (Kathode)")}</table>`;
       if (hv.from_ionic) body += `<div class="small">aus der Ionengleichung ${esc(hv.from_ionic)}</div>`;
@@ -1154,10 +1194,10 @@ function renderRedox(r) {
       body += `<div style="margin-top:6px">E°<sub>Zelle</sub> = E°(Kathode) − E°(Anode) = ${fV(hv.reduction.E0)} − ${hv.oxidation.E0 < 0 ? "(" + fV(hv.oxidation.E0) + ")" : fV(hv.oxidation.E0)} = <b>${fV(hv.E0_cell_halves)}</b> · Δ<sub>r</sub>G° = −nFE° = ${sgn(dG, 1)} kJ/mol · ${hv.E0_cell_halves > 0 ? "läuft unter Standardbedingungen freiwillig" : "läuft unter Standardbedingungen nicht freiwillig"}</div>`;
     }
     if (pot.E0 != null) body += `<div class="${hv.E0_cell_halves != null ? "small" : ""}" style="margin-top:4px">${hv.E0_cell_halves != null ? "Zum Vergleich: " : ""}E° aus Δ<sub>r</sub>G° der Gleichung wie geschrieben = ${hv.E0_cell_halves != null ? fV(pot.E0) : `<b>${fV(pot.E0)}</b>`}${pot.E_T != null ? ` (bei ${tl(pot.T)} K ≈ ${fV(pot.E_T)})` : ""}${hv.E0_cell_halves != null ? " – mit den Phasen der Thermochemie (z. B. Salze kristallin, HCl gasförmig), daher anders als in Lösung" : ""}</div>`;
-    if (steps && pot.E0 != null && r.thermo && r.thermo.dG != null) body += `<div class="steps"><div>E° = −Δ<sub>r</sub>G° / (n F) = −${par(r.thermo.dG * 1000, 0)} J/mol / (${esc(x.n_frac)} · 96485,33 C/mol) = ${fV(pot.E0, 4)}</div></div>`;
+    if (steps && pot.E0 != null && r.thermo && r.thermo.dG != null) body += `<div class="steps" data-lab-plain><div>E° = −Δ<sub>r</sub>G° / (n F) = −${par(r.thermo.dG * 1000, 0)} J/mol / (${esc(x.n_frac)} · 96485,33 C/mol) = ${fV(pot.E0, 4)}</div></div>`;
     body += `<details class="sub" data-fold="oxtab"${op("oxtab")}><summary>Oxidationszahlen aller Stoffe</summary>${tbl}${oxSrc}</details>`;
     body += nernstFold(r, x, Ecell) + faradayFold(r, x);
-    body += `<div class="src" style="margin-top:6px">Potenziale: ${esc(refsShort(pot.refs || ["bard", "atkins", "codata2022"]))}</div>`;
+    body += `<div class="src" data-lab-plain style="margin-top:6px">Potenziale: ${esc(refsShort(pot.refs || ["bard", "atkins", "codata2022"]))}</div>`;
     if (Ecell != null) body += `<div class="row" style="margin-top:6px"><button id="rxRechner" title="E°, n und (falls berechnet) E nach Nernst als Grössen in den Rechner übernehmen">In den Rechner übernehmen</button></div>`;
   }
   return `<details class="fold lab-fold" data-fold="redox"${op("redox")}><summary>${sum}</summary><div class="in">${body}</div></details>`;
@@ -1166,12 +1206,13 @@ function nernstFold(r, x, E0) {
   const ne = x.nernst; if (E0 == null || !ne) return "";
   if (ne.error) return `<div class="note warn">Nernst: ${esc(ne.error)}</div>`;
   const hasH = (ne.used || []).some(u => /^(H⁺|OH⁻|H₃O⁺)/.test(u.species));
-  const rows = (ne.used || []).map(u => `<tr><td class="l">${esc(u.species)}</td><td>${fx(u.nu, 0)}</td><td><input data-rx-act="${u.i}" value="${esc((S.rx.act || {})[u.i] ?? "")}" placeholder="${esc(fmt(u.a, 3))}"></td><td class="l small">${esc(u.how)}</td></tr>`).join("");
+  const nuAttr = x.half ? ` data-lab-eq="${esc(HALF_EQ)}" data-lab-label="${esc(EN() ? "coefficients of the half-reaction" : "Koeffizienten der Halbreaktion")}"` : ` data-lab-key="${EN() ? "equation" : "gleichung"}"`;
+  const rows = (ne.used || []).map(u => `<tr><td class="l">${esc(u.species)}</td><td${nuAttr}>${fx(u.nu, 0)}</td><td><input data-rx-act="${u.i}" value="${esc((S.rx.act || {})[u.i] ?? "")}" placeholder="${esc(fmt(u.a, 3))}"></td><td class="l small" data-lab-plain>${esc(u.how)}</td></tr>`).join("");
   return `<details class="sub" data-fold="nernst"${op("nernst")}><summary>Nernst: E bei anderen Aktivitäten${ne.lnQ ? ` · E = ${fV(ne.E)}` : ""}</summary>
     <table class="res"><tr><th class="l">Stoff</th><th>ν</th><th>Aktivität a</th><th class="l"></th></tr>${rows}</table>
     <div class="row" style="margin-top:6px">${hasH ? `<label>pH <input data-rx="pH" value="${esc(S.rx.pH)}" style="width:60px"></label>` : ""}<label>T <input data-rx="T" value="${esc(S.rx.T)}" placeholder="298,15" style="width:70px"> K</label></div>
-    <div style="margin-top:6px">E = E° − (R T / n F) · ln Q = ${fV(E0)} − (8,314 · ${tl(ne.T)} / (${fx(x.n, 0)} · 96485)) · ${fx(ne.lnQ, 3)} = <b>${fV(ne.E)}</b> <span class="small">(lg Q = ${fx(ne.lgQ, 3)})</span></div>
-    <div class="small">Aktivität ≈ c / (1 mol/L) bzw. p / (1 bar); Feststoffe, reine Flüssigkeiten und Wasser 1.</div></details>`;
+    <div style="margin-top:6px" data-lab-plain>E = E° − (R T / n F) · ln Q = ${fV(E0)} − (8,314 · ${tl(ne.T)} / (${fx(x.n, 0)} · 96485)) · ${fx(ne.lnQ, 3)} = <b>${fV(ne.E)}</b> <span class="small">(lg Q = ${fx(ne.lgQ, 3)})</span></div>
+    <div class="small" data-lab-plain>Aktivität ≈ c / (1 mol/L) bzw. p / (1 bar); Feststoffe, reine Flüssigkeiten und Wasser 1.</div></details>`;
 }
 function faradayFold(r, x) {
   const fa = x.faraday;
@@ -1229,7 +1270,7 @@ function dgPlot(t) {
   let y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys); const pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad;
   const X = (x) => L + (x - x0) / (x1 - x0) * (W - L - R), Y = (y) => T + (y1 - y) / (y1 - y0) * (H - T - B);
   const tick = (a, b, n) => { const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const st = [1, 2, 5, 10].map(k => k * s).find(k => (b - a) / k <= n) || s * 10; const o = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) o.push(+v.toPrecision(10)); return o; };
-  let g = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto;display:block;margin-top:10px" role="img" aria-label="ΔrG in Abhängigkeit von T">`;
+  let g = `<svg data-lab-plain viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto;display:block;margin-top:10px" role="img" aria-label="ΔrG in Abhängigkeit von T">`;
   for (const v of tick(y0, y1, 5)) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${tl(v)}</text>`;
   for (const v of tick(x0, x1, 7)) g += `<line x1="${X(v)}" x2="${X(v)}" y1="${H - B}" y2="${H - B + 4}" stroke="var(--muted)"/><text x="${X(v)}" y="${H - B + 16}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${tl(v)}</text>`;
   g += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink)" stroke-width="1"/>`;
@@ -1284,14 +1325,14 @@ async function runSpecies() {
   for (const x of j.hints || []) h += `<div class="note warn">${esc(x)}</div>`;
   if (mm) {
     h += `<div style="font-size:16px"><b>M = ${fmt(mm.M, 7)} g/mol</b> <span class="small">± ${fmt(mm.u, 2)} g/mol</span></div><div id="spUnc"></div>`;
-    h += `<dl class="kv"><dt>Hill-Formel</dt><dd class="mono">${esc(j.hill)}</dd>${j.dbe != null ? `<dt>Doppelbindungsäquivalente</dt><dd>${fmt(j.dbe, 3)}</dd>` : ""}${j.charge ? `<dt>Ladung</dt><dd>${j.charge > 0 ? "+" : ""}${j.charge}</dd>` : ""}</dl>`;
+    h += `<dl class="kv"><dt>Hill-Formel</dt><dd class="mono">${esc(j.hill)}</dd>${j.dbe != null ? `<dt>Doppelbindungsäquivalente</dt><dd>${fmt(j.dbe, 3)}</dd>` : ""}${j.charge ? `<dt>Ladung</dt><dd data-lab-kind="count">${j.charge > 0 ? "+" : ""}${j.charge}</dd>` : ""}</dl>`;
     const cols = ["#7c3aed", "#0891b2", "#d97706", "#16a34a", "#dc2626", "#2563eb", "#db2777", "#65a30d", "#9333ea", "#0d9488"];
     h += `<div class="bar">${mm.rows.map((r, i) => `<i style="width:${(r.frac * 100).toFixed(3)}%;background:${cols[i % cols.length]}" title="${esc(r.el)} ${fmt(r.frac * 100, 4)} %"></i>`).join("")}</div>`;
     h += `<div class="legend">${mm.rows.map((r, i) => `<span style="--c:${cols[i % cols.length]}">${esc(r.el)} ${fmt(r.frac * 100, 4)} %</span>`).join("")}</div>`;
-    h += `<table class="res"><tr><th class="l">Element</th><th>Anzahl</th><th>A<sub>r</sub></th><th>Masse [g/mol]</th><th>Anteil</th></tr>${mm.rows.map(r => `<tr><td class="l">${esc(r.el)}</td><td>${r.n}</td><td>${fmt(r.Ar, 6)}${r.no_standard ? " *" : ""}</td><td>${fmt(r.mass, 6)}</td><td>${fmt(r.frac * 100, 4)} %</td></tr>`).join("")}</table>`;
-    if (S.detail === "steps") h += `<div class="steps">M = Σ nᵢ · A<sub>r,i</sub> · M<sub>u</sub> = ${mm.rows.map(r => `${r.n} · ${fmt(r.Ar, 6)}`).join(" + ")} g/mol = ${fmt(mm.M, 7)} g/mol. Unsicherheit: gleiche Elemente voll korreliert (n · u), verschiedene unabhängig (Wurzel der Quadratsumme).</div>`;
+    h += `<table class="res"><tr><th class="l">Element</th><th>Anzahl</th><th>A<sub>r</sub></th><th>Masse [g/mol]</th><th>Anteil</th></tr>${mm.rows.map(r => `<tr><td class="l">${esc(r.el)}</td><td data-lab-kind="count">${r.n}</td><td data-lab-kind="literature">${fmt(r.Ar, 6)}${r.no_standard ? " *" : ""}</td><td>${fmt(r.mass, 6)}</td><td>${fmt(r.frac * 100, 4)} %</td></tr>`).join("")}</table>`;
+    if (S.detail === "steps") h += `<div class="steps" data-lab-plain>M = Σ nᵢ · A<sub>r,i</sub> · M<sub>u</sub> = ${mm.rows.map(r => `${r.n} · ${fmt(r.Ar, 6)}`).join(" + ")} g/mol = ${fmt(mm.M, 7)} g/mol. Unsicherheit: gleiche Elemente voll korreliert (n · u), verschiedene unabhängig (Wurzel der Quadratsumme).</div>`;
     for (const n of mm.notes || []) h += `<div class="note warn">${esc(n)}</div>`;
-    h += `<div class="src">Atomgewichte: ${esc(srcShort(mm.source || "ciaaw2024"))}, ${esc(srcShort("ciaaw2021"))}${mm.rows.some(r => r.isotope) ? ` · Isotopenmassen: ${esc(srcShort("ame2020"))}` : ""}</div>`;
+    h += `<div class="src" data-lab-plain>Atomgewichte: ${esc(srcShort(mm.source || "ciaaw2024"))}, ${esc(srcShort("ciaaw2021"))}${mm.rows.some(r => r.isotope) ? ` · Isotopenmassen: ${esc(srcShort("ame2020"))}` : ""}</div>`;
     h += `<div class="row" style="margin-top:8px"><button id="spRechner">Als M in den Rechner</button> <button id="spIndex" title="A7: als unveränderlichen Eintrag in den Projektindex">In den Projektindex …</button></div>`;
   }
   $("#spOut").innerHTML = h + card;
@@ -1328,7 +1369,7 @@ async function runEA() {
   if (e) { $("#eaOut").innerHTML = `<div class="note err">${esc(e.error)}</div>`; return; }
   const r = j.empirical; if (!r) return;
   let h = `<dl class="kv"><dt>Empirische Formel</dt><dd class="mono"><b>${esc(r.empirical)}</b></dd>${r.molecular ? `<dt>Molekülformel</dt><dd class="mono"><b>${esc(r.molecular)}</b> (Faktor ${fmt(r.factor, 3)})</dd>` : ""}<dt>Grösste Abweichung</dt><dd>${fmt(r.max_deviation, 2)} (Vielfaches ${r.multiplier})</dd></dl>`;
-  if (S.detail === "steps") h += `<div class="steps">Stoffmengenverhältnis nᵢ = wᵢ / A<sub>r,i</sub>, geteilt durch das kleinste: ${Object.entries(r.ratio).map(([k, v]) => `${esc(k)} ${fmt(v, 4)}`).join(" : ")}; mit dem kleinsten Faktor (1–12) multipliziert, der alle nahe an ganze Zahlen bringt.</div>`;
+  if (S.detail === "steps") h += `<div class="steps" data-lab-plain>Stoffmengenverhältnis nᵢ = wᵢ / A<sub>r,i</sub>, geteilt durch das kleinste: ${Object.entries(r.ratio).map(([k, v]) => `${esc(k)} ${fmt(v, 4)}`).join(" : ")}; mit dem kleinsten Faktor (1–12) multipliziert, der alle nahe an ganze Zahlen bringt.</div>`;
   for (const n of r.notes || []) h += `<div class="note warn">${esc(n)}</div>`;
   $("#eaOut").innerHTML = h;
 }
@@ -1366,7 +1407,7 @@ function renderPT() {
     return `var(--${e.block})`;
   };
   const cells = [];
-  for (const e of els) cells.push(`<div class="el" data-sym="${e.symbol}" style="grid-row:${e.row > 7 ? e.row + 1 : e.row};grid-column:${e.col};background:${color(e)}" title="${esc(e.name_de)} (${e.Z})"><span class="z">${e.Z}</span><span class="sy">${e.symbol}</span><span class="w">${e.Ar != null ? fmt(e.Ar, 5) : e.mass_number ? `[${e.mass_number}]` : ""}</span></div>`);
+  for (const e of els) cells.push(`<div class="el" data-sym="${e.symbol}" style="grid-row:${e.row > 7 ? e.row + 1 : e.row};grid-column:${e.col};background:${color(e)}" title="${esc(e.name_de)} (${e.Z})"><span class="z" data-lab-plain>${e.Z}</span><span class="sy">${e.symbol}</span><span class="w" data-lab-kind="literature">${e.Ar != null ? fmt(e.Ar, 5) : e.mass_number ? `[${e.mass_number}]` : ""}</span></div>`);
   cells.push(`<div class="ph" style="grid-row:6;grid-column:3">57–71</div><div class="ph" style="grid-row:7;grid-column:3">89–103</div><div class="gap" style="grid-row:8"></div>`);
   $("#pt").innerHTML = cells.join("");
   $("#pt").classList.toggle("mass", $("#ptMass").checked);
@@ -1392,8 +1433,8 @@ async function showElement(sym) {
   add("electron_configuration", "Elektronenkonfiguration"); add("electronegativity", "Elektronegativität (Pauling)"); add("oxidation_states", "Oxidationsstufen");
   if (P.oxidation_states) P.oxidation_states = P.oxidation_states.map(x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x));
   if (P.standard_state) P.standard_state = { Solid: "fest", Liquid: "flüssig", Gas: "gasförmig", "Expected to be a Solid": "vermutlich fest", "Expected to be a Gas": "vermutlich gasförmig" }[P.standard_state] || P.standard_state;
-  if ((P.ie_series || []).length) { const s = P.ie_series; h += `<dt>Ionisierungsenergien</dt><dd><details class="fold lab-fold" data-fold="elie"><summary>${s.length} Stufen (NIST ASD), 1.: ${fmt(s[0].eV, 6)} eV</summary><div class="in"><table class="res"><tr><th>n</th><th>eV</th><th>±</th><th>kJ/mol</th><th></th></tr>${s.map(x => `<tr><td>${x.n}</td><td>${fmt(x.eV, 7)}</td><td>${x.u != null ? fmt(x.u, 2) : "–"}</td><td>${fmt(x.kJmol, 6)}</td><td class="small">${x.flag === "theo" ? "theoretisch" : x.flag === "semi" ? "halbempirisch" : ""}</td></tr>`).join("")}</table><div class="src">Kramida et al., NIST Atomic Spectra Database (doi:10.18434/T4W30F); Rechner: IE("${esc(P.symbol)}", n) -> eV</div></div></details></dd>`; delete P.ionization_energy_eV; }
-  if ((P.radii || []).length) h += `<dt>Ionenradien</dt><dd><details class="fold lab-fold" data-fold="elra"><summary>${P.radii.map(r => esc(r.ion) + " " + fmt(r.r_ion, 3) + " Å").join(" · ")}</summary><div class="in"><table class="res"><tr><th>Ion</th><th>KZ</th><th>r (eff.) / Å</th><th>r (Krist.) / Å</th></tr>${P.radii.map(r => `<tr><td>${esc(r.ion)}${r.spin ? " (" + esc(r.spin) + ")" : ""}</td><td>${r.cn}</td><td>${fmt(r.r_ion, 3)}</td><td>${fmt(r.r_cryst, 3)}</td></tr>`).join("")}</table><div class="src">Shannon 1976, Acta Cryst. A32, 751 (doi:10.1107/S0567739476001551); ${esc(P.radii[0].check)}</div></div></details></dd>`;
+  if ((P.ie_series || []).length) { const s = P.ie_series; h += `<dt>Ionisierungsenergien</dt><dd><details class="fold lab-fold" data-fold="elie"><summary>${s.length} Stufen (NIST ASD), 1.: ${fmt(s[0].eV, 6)} eV</summary><div class="in"><table class="res"><tr><th>n</th><th>eV</th><th>±</th><th>kJ/mol</th><th></th></tr>${s.map(x => `<tr><td>${x.n}</td><td>${fmt(x.eV, 7)}</td><td>${x.u != null ? fmt(x.u, 2) : "–"}</td><td>${labEq("Ionisierungsenergie in kJ/mol", "Ionisation energy in kJ/mol", "E_{\\mathrm{kJ/mol}} = f\\,E_{\\mathrm{eV}}", `E_{\\mathrm{kJ/mol}} = ${texNum(x.kJmol / x.eV, 7)} \\cdot ${texNum(x.eV, 7)} = ${texNum(x.kJmol, 6)}`, fmt(x.kJmol, 6))}</td><td class="small">${x.flag === "theo" ? "theoretisch" : x.flag === "semi" ? "halbempirisch" : ""}</td></tr>`).join("")}</table><div class="src" data-lab-plain>Kramida et al., NIST Atomic Spectra Database (doi:10.18434/T4W30F); Rechner: IE("${esc(P.symbol)}", n) -> eV</div></div></details></dd>`; delete P.ionization_energy_eV; }
+  if ((P.radii || []).length) h += `<dt>Ionenradien</dt><dd><details class="fold lab-fold" data-fold="elra"><summary>${P.radii.map(r => esc(r.ion) + " " + fmt(r.r_ion, 3) + " Å").join(" · ")}</summary><div class="in"><table class="res"><tr><th>Ion</th><th>KZ</th><th>r (eff.) / Å</th><th>r (Krist.) / Å</th></tr>${P.radii.map(r => `<tr><td>${esc(r.ion)}${r.spin ? " (" + esc(r.spin) + ")" : ""}</td><td>${r.cn}</td><td>${fmt(r.r_ion, 3)}</td><td>${fmt(r.r_cryst, 3)}</td></tr>`).join("")}</table><div class="src" data-lab-plain>Shannon 1976, Acta Cryst. A32, 751 (doi:10.1107/S0567739476001551); ${esc(P.radii[0].check)}</div></div></details></dd>`;
   add("ionization_energy_eV", "1. Ionisierungsenergie", "eV"); add("electron_affinity_eV", "Elektronenaffinität", "eV"); add("atomic_radius_pm", "Van-der-Waals-Radius", "pm");
   add("melting_point_K", "Schmelzpunkt", "K"); add("boiling_point_K", "Siedepunkt", "K"); add("density_g_cm3", "Dichte", "g/cm³"); add("standard_state", "Zustand bei 25 °C");
   h += `</dl>`;
@@ -1412,9 +1453,9 @@ async function showElement(sym) {
       <table class="res"><tr><th class="l">Isotop</th><th>Masse [u]</th><th>Häufigkeit (Stoffmengenanteil)</th><th class="l">Halbwertszeit</th><th class="l">Zerfall</th></tr>${list.map(i => `<tr><td class="l">${esc(i.label)}</td><td>${i.mass_u != null ? (i.estimated ? "≈ " : "") + i.mass_u.toFixed(i.estimated ? 3 : 6).replace(".", DS()) : ""}</td><td>${esc(i.abundance_text ?? "")}</td><td class="l">${i.stable ? "stabil" : esc(hl(i.half_life))}</td><td class="l">${esc(decay(i))}</td></tr>`).join("")}</table>`;
   }
   const iso = d.isotope_sources || {};
-  h += `<div class="src">Atomgewicht: ${esc(srcShort(META.atomic_weights_source || "ciaaw2024"))}, ${esc(srcShort("ciaaw2021"))}${iso.mass ? ` · Isotopenmassen: ${esc(srcShort(iso.mass))} · Halbwertszeiten, Zerfall: ${esc(srcShort(iso.half_life))} · Häufigkeiten: ${esc(srcShort(iso.abundance))}` : ""}${d.source ? " · Eigenschaften: " + esc(d.source) : ""}</div>`;
+  h += `<div class="src" data-lab-plain>Atomgewicht: ${esc(srcShort(META.atomic_weights_source || "ciaaw2024"))}, ${esc(srcShort("ciaaw2021"))}${iso.mass ? ` · Isotopenmassen: ${esc(srcShort(iso.mass))} · Halbwertszeiten, Zerfall: ${esc(srcShort(iso.half_life))} · Häufigkeiten: ${esc(srcShort(iso.abundance))}` : ""}${d.source ? " · Eigenschaften: " + esc(d.source) : ""}</div>`;
   h += `<div class="row" style="margin-top:8px"><button id="elIns">„${esc(d.symbol)}“ einfügen</button><button id="elAr">A<sub>r</sub> in den Rechner</button>${w.value != null ? `<button id="elEnv" class="toenv" title="${esc(LabUI.t("er.v_to_t"))}">A<sub>r</sub> → ${esc(LabUI.t("er.v_env"))}</button>` : ""}${P.electronegativity != null ? `<button id="elEnvEN" class="toenv" title="${esc(LabUI.t("er.v_to_t"))}">χ → ${esc(LabUI.t("er.v_env"))}</button>` : ""}</div>`;
-  $("#elOut").innerHTML = h;
+  $("#elOut").innerHTML = `<div data-lab-kind="literature">${h}</div>`;
   $("#elIns").onclick = () => insertAtCursor(d.symbol);
   if ($("#elEnv")) $("#elEnv").onclick = () => toEnv([{ sym: `Ar_${d.symbol}`, value: String(w.value), unit: "", label: `Relative Atommasse ${d.name_de}`, source: srcRec(META.atomic_weights_source || "ciaaw2024"), dataset: "CIAAW" }]);
   if ($("#elEnvEN")) $("#elEnvEN").onclick = () => toEnv([{ sym: `chi_${d.symbol}`, value: String(P.electronegativity), unit: "", label: `Elektronegativität (Pauling) ${d.name_de}`, source: srcRec("pubchem_pt"), dataset: "PubChem-Periodensystem" }]);
@@ -1916,54 +1957,61 @@ function renderDesigner() {
   h += `<dt>PubChem</dt><dd>${pb ? (pb.found ? `${esc(pb.iupac || "")}${pb.title && pb.title !== pb.iupac ? ` · „${esc(pb.title)}“` : ""} · <a href="https://pubchem.ncbi.nlm.nih.gov/compound/${pb.cid}" target="_blank" rel="noopener">CID ${pb.cid}</a> <span class="small">(${esc(pb.note || "")})</span> <button id="desUsePub" class="small">übernehmen</button>` : `<span class="small">${esc(pb.note || pb.error || "")}</span>`)
     : `<button id="desPub" title="Sendet nur die Struktur (SMILES) an PubChem (NCBI, USA). Keine weiteren Daten.">Bei PubChem nachschlagen</button> <span class="small">sendet nur die Struktur (SMILES) an PubChem (NCBI)</span>`}</dd></dl>`;
   // Eigenschaften
-  const row = (lab, val, kind, src) => `<tr><td class="l">${lab}</td><td class="l">${val}</td><td class="l">${kind === "est" ? `<span class="tag est">Schätzung</span>` : kind === "calc" ? `<span class="tag">abgeleitet</span>` : `<span class="tag ok">exakt</span>`}</td><td class="l small wrap">${src}</td></tr>`;
+  const row = (lab, val, kind, src) => `<tr><td class="l" data-lab-plain>${lab}</td><td class="l">${val}</td><td class="l">${kind === "est" ? `<span class="tag est">Schätzung</span>` : kind === "calc" ? `<span class="tag">abgeleitet</span>` : `<span class="tag ok">exakt</span>`}</td><td class="l small wrap" data-lab-plain>${src}</td></tr>`;
+  const dk = (key, s) => `<span data-lab-key="${key}">${s}</span>`, deq = (eq, eqn, label, s) => `<span data-lab-eq="${esc(eq)}" data-lab-eqn="${esc(eqn)}" data-lab-label="${esc(label)}">${s}</span>`;
   let t = `<table class="res" style="margin-top:6px"><tr><th class="l">Grösse</th><th class="l">Wert</th><th class="l">Art</th><th class="l wrap">Methode / Quelle</th></tr><tr class="sep"><td colspan="4">Aus der Struktur</td></tr>`;
   t += row("Summenformel", `<span class="mono">${esc(r.hill)}</span>${r.formula && r.formula !== r.hill ? ` · Gleichung: <span class="mono">${esc(r.formula)}</span>` : ""}`, "x", "Hill-Schreibweise");
-  if (r.M != null) t += row("Molare Masse", `${fmt(r.M, 6)} g/mol${r.uM ? ` ± ${fmt(r.uM, 2)}` : ""}`, "x", esc(srcShort("ciaaw2024")));
+  if (r.M != null) t += row("Molare Masse", `${dk("molmasse-struktur", fmt(r.M, 6))} g/mol${r.uM ? ` ± ${dk("mol-uM", fmt(r.uM, 2))}` : ""}`, "x", esc(srcShort("ciaaw2024")));
   if (r.mono != null) t += row("Monoisotopische Masse", `${r.mono.toFixed(5).replace(".", DS())} u`, "x", `häufigstes Isotop je Element; Massen ${esc(srcShort("ame2020"))}`);
-  if (r.dbe != null) t += row("Doppelbindungsäquivalente", fmt(r.dbe, 3), "x", "C − H/2 + N/2 + 1 (Halogene wie H)");
-  if (r.charge) t += row("Ladung", String(r.charge), "x", "");
+  if (r.dbe != null) t += row("Doppelbindungsäquivalente", dk("mol-dbe", fmt(r.dbe, 3)), "x", "C − H/2 + N/2 + 1 (Halogene wie H)");
+  if (r.charge) t += row("Ladung", dk("mol-q", String(r.charge)), "x", "");
   if ((r.groups || []).length) t += row("Funktionelle Gruppen", r.groups.map(g => esc(g.de) + (g.n > 1 ? ` ×${g.n}` : "")).join(", "), "x", "Strukturerkennung");
   if (o.hbd != null) t += row("H-Brücken-Donoren / -Akzeptoren", `${o.hbd} / ${o.hba}`, "x", `Zählregel ${esc(srcShort("openchemlib"))}`);
   if (o.rot != null) t += row("Drehbare Bindungen", String(o.rot), "x", esc(srcShort("openchemlib")));
   if (o.stereo) t += row("Stereozentren", String(o.stereo), "x", esc(srcShort("openchemlib")));
   t += `<tr class="sep"><td colspan="4">Geschätzt (keine Messwerte)</td></tr>`;
-  if (o.logP != null) t += row("log P (Octanol/Wasser)", fx(o.logP, 2), "est", `Inkrementverfahren ${esc(srcShort("sander2015"))}, berechnet mit ${esc(srcShort("openchemlib"))}`);
-  if (o.logS != null) t += row("log S (Wasser, mol/L)", fx(o.logS, 2), "est", `${esc(srcShort("sander2015"))}, ${esc(srcShort("openchemlib"))}`);
-  if (o.tpsa != null) t += row("Polare Oberfläche TPSA", `${fx(o.tpsa, 1)} Å²`, "est", `${esc(srcShort("ertl2000"))}, berechnet mit ${esc(srcShort("openchemlib"))}`);
+  // increment methods: the sum is computed by OpenChemLib in the browser, so the window states the method, not the terms
+  const incr = (eq, label, s) => `<span data-lab-eq="${esc(eq)}" data-lab-label="${esc(label)}">${s}</span>`;
+  if (o.logP != null) t += row("log P (Octanol/Wasser)", incr("\\log P = \\sum_i n_i\\,a_i", LabCore.L("log P, Summe der Atom- und Gruppeninkremente", "log P, sum of atom and group increments"), fx(o.logP, 2)), "est", `Inkrementverfahren ${esc(srcShort("sander2015"))}, berechnet mit ${esc(srcShort("openchemlib"))}`);
+  if (o.logS != null) t += row("log S (Wasser, mol/L)", incr("\\log S = \\sum_i n_i\\,s_i", LabCore.L("log S, Summe der Atom- und Gruppeninkremente", "log S, sum of atom and group increments"), fx(o.logS, 2)), "est", `${esc(srcShort("sander2015"))}, ${esc(srcShort("openchemlib"))}`);
+  if (o.tpsa != null) t += row("Polare Oberfläche TPSA", incr("\\mathrm{TPSA} = \\sum_i n_i\\,\\mathrm{PSA}_i", LabCore.L("TPSA, Summe der Flächenbeiträge polarer Fragmente", "TPSA, sum of the surface contributions of polar fragments"), `${fx(o.tpsa, 1)} Å²`), "est", `${esc(srcShort("ertl2000"))}, berechnet mit ${esc(srcShort("openchemlib"))}`);
   const bn = r.benson || {}, BV = bn.values || {};
   const bs = `Benson-Gruppenadditivität, Gruppenwerte ${esc(srcShort("domalski1993"))}; Verfahren ${esc(srcShort("benson1969"))}`;
   if (bn.error) t += row("Benson-Verfahren", `<span class="small">nicht anwendbar: ${esc(bn.error)}</span>`, "est", bs);
   else {
     for (const [k, lab] of [["dfH_g", "Δ<sub>f</sub>H°(g, 298 K)"], ["S_g", "S°(g, 298 K)"], ["Cp_g", "C<sub>p</sub>°(g, 298 K)"]])
       if (BV[k] && BV[k].v != null) t += row(lab + " <span class=\"small\">Benson</span>", `${fK(BV[k].v, 1)} ${esc(BV[k].u)}`, "est", bs + (BV[k].note ? ` · ${esc(BV[k].note)}` : ""));
-    if ((bn.groups || []).length) t += `<tr><td colspan="4" class="l small">Benson-Gruppen: ${bn.groups.map(g => `${esc(g.group)}${g.n > 1 ? " ×" + g.n : ""}`).join(", ")}. Benson hat Vorrang vor Joback (veröffentlichte Genauigkeit etwa ±4 kJ/mol); Tabellenwerte haben Vorrang vor beiden.</td></tr>`;
-    for (const x of bn.notes || []) t += `<tr><td colspan="4" class="l small">${esc(x)}</td></tr>`;
+    if ((bn.groups || []).length) t += `<tr><td colspan="4" class="l small" data-lab-plain>Benson-Gruppen: ${bn.groups.map(g => `${esc(g.group)}${g.n > 1 ? " ×" + g.n : ""}`).join(", ")}. Benson hat Vorrang vor Joback (veröffentlichte Genauigkeit etwa ±4 kJ/mol); Tabellenwerte haben Vorrang vor beiden.</td></tr>`;
+    for (const x of bn.notes || []) t += `<tr><td colspan="4" class="l small" data-lab-plain>${esc(x)}</td></tr>`;
   }
   if (jb.error) t += row("Joback-Verfahren", `<span class="small">nicht anwendbar: ${esc(jb.error)}</span>`, "est", esc(srcShort("joback1987")));
   else {
     const js = `${esc(srcShort("joback1987"))}; Gruppenwerte: ${esc(srcShort("joback_wiki"))}`;
-    const TK = (k, lab) => J[k] && J[k].v != null ? row(lab, `${fK(J[k].v, 1)} K (${fK(J[k].v - 273.15, 1)} °C)`, "est", js + (J[k].note ? ` · ${esc(J[k].note)}` : "")) : "";
+    const TK = (k, lab) => J[k] && J[k].v != null ? row(lab, `${dk(`mol-joback-${k}`, fK(J[k].v, 1))} K (${deq(`\\vartheta = T - ${texNum(273.15, 5)}`, `\\vartheta = ${texNum(J[k].v, 5)} - ${texNum(273.15, 5)} = ${texNum(J[k].v - 273.15, 4)}`, `${lab} (Joback) in °C`, fK(J[k].v - 273.15, 1))} °C)`, "est", js + (J[k].note ? ` · ${esc(J[k].note)}` : "")) : "";
     t += TK("Tb", "Siedepunkt (1 atm)") + TK("Tm", "Schmelzpunkt") + TK("Tc", "Kritische Temperatur");
     const V = (k, lab, d, kind = "est", extra = "") => J[k] && J[k].v != null ? row(lab, `${fK(J[k].v, d)} ${esc(J[k].u)}`, kind, (kind === "est" ? js : "") + extra + (J[k].note ? ` · ${esc(J[k].note)}` : "")) : "";
     t += V("Pc", "Kritischer Druck", 1) + V("Vc", "Kritisches Volumen", 1) + V("dfH_g", "Δ<sub>f</sub>H°(g, 298 K)", 1) + V("dfG_g", "Δ<sub>f</sub>G°(g, 298 K)", 1)
       + V("S_g", "S°(g, 298 K)", 1, "calc", `aus den Joback-Werten; S° der Elemente: ${esc(srcShort("cox1989"))}`) + V("Cp_g", "C<sub>p</sub>°(g, 298 K)", 1) + V("Hvap", "Verdampfungsenthalpie bei T<sub>b</sub>", 1) + V("Hfus", "Schmelzenthalpie", 1);
-    if (J.eta_l && J.eta_l.v != null) t += row("Viskosität (flüssig, 298 K)", `${fK(J.eta_l.v * 1000, 3)} mPa·s`, "est", js);
+    if (J.eta_l && J.eta_l.v != null) t += row("Viskosität (flüssig, 298 K)", `${deq(String.raw`\eta_{\mathrm{l}} = M\,\exp\left(\frac{\sum_i n_i\,\eta_{a,i} - 597{.}82}{T} + \sum_i n_i\,\eta_{b,i} - 11{.}202\right)`.replace(/\{\.\}/g, EN() ? "." : "{,}"),
+      String.raw`\eta_{\mathrm{l}}(298\,\mathrm{K}) = ` + texNum(J.eta_l.v * 1000, 4) + String.raw`\,\mathrm{mPa\,s}`, LabCore.L("Viskosität der Flüssigkeit nach Joback", "Liquid viscosity by Joback"), fK(J.eta_l.v * 1000, 3))} mPa·s`, "est", js);
     if (jb.cp_poly) {
       const c = jb.cp_poly, tm = (v, p) => ` ${v < 0 ? "−" : "+"} ${Math.abs(v).toExponential(3).replace("-", "−").replace(".", DS())}·${p}`;
-      t += row("C<sub>p</sub>°(T), Gas", `<span class="small mono">${fx(c.A, 2)}${tm(c.B, "T")}${tm(c.C, "T²")}${tm(c.D, "T³")}</span>`, "est", js + " · 273–1000 K, J/(mol·K)");
+      const dot = (v) => String(v).replace(".", EN() ? "." : "{,}");
+      const cpEq = String.raw`C_p^\circ(T) = A + B\,T + C\,T^2 + D\,T^3,\quad A = \sum_i n_i a_i - ${dot(37.93)},\ B = \sum_i n_i b_i + ${dot(0.21)},\ C = \sum_i n_i c_i - ${dot(3.91)} \cdot 10^{-4},\ D = \sum_i n_i d_i + ${dot(2.06)} \cdot 10^{-7}`;
+      const cpEqn = String.raw`A = ${texNum(c.A, 4)},\ B = ${texNum(c.B, 4)},\ C = ${texNum(c.C, 4)},\ D = ${texNum(c.D, 4)}`;
+      t += row("C<sub>p</sub>°(T), Gas", `<span class="small mono" data-lab-eq="${esc(cpEq)}" data-lab-eqn="${esc(cpEqn)}" data-lab-label="${esc(LabCore.L("Koeffizienten von Cp°(T) nach Joback", "Coefficients of Cp°(T) by Joback"))}">${fx(c.A, 2)}${tm(c.B, "T")}${tm(c.C, "T²")}${tm(c.D, "T³")}</span>`, "est", js + " · 273–1000 K, J/(mol·K)");
     }
-    for (const x of jb.notes || []) t += `<tr><td colspan="4" class="l small">${esc(x)}</td></tr>`;
+    for (const x of jb.notes || []) t += `<tr><td colspan="4" class="l small" data-lab-plain>${esc(x)}</td></tr>`;
   }
   t += `</table>`;
   h += t;
   // pKa-Anhaltspunkt
-  if ((r.pka_hints || []).length) h += `<div class="note" style="margin-top:6px"><b>Säure/Base – nur Anhaltspunkt, keine Vorhersage:</b> ${r.pka_hints.map(p => `${esc(p.group)}: verwandte Verbindung <a href="#" data-des-pka="${esc(p.key)}">${esc(p.name)}</a>, pKa ${fmt(p.pka, 4)} (${esc(srcShort(p.source))}${p.T_C != null ? ", " + fmt(p.T_C, 3) + " °C" : ""})`).join("; ")}. Der pKa des gezeichneten Moleküls kann durch Nachbargruppen deutlich abweichen.</div>`;
-  if ((r.hints || []).length) h += `<details class="lab-fold" style="margin-top:6px"><summary><b>Typische Reaktionen</b> der erkannten Gruppen</summary><ul style="margin:4px 0 0 18px;padding:0">${r.hints.map(x => `<li><b>${esc(x.group)}:</b> ${esc(x.text)}</li>`).join("")}</ul><div class="src">Lehrbuchwissen nach ${esc(srcShort("clayden2012"))}</div></details>`;
+  if ((r.pka_hints || []).length) h += `<div class="note" style="margin-top:6px"><b>Säure/Base – nur Anhaltspunkt, keine Vorhersage:</b> ${r.pka_hints.map(p => `${esc(p.group)}: verwandte Verbindung <a href="#" data-des-pka="${esc(p.key)}">${esc(p.name)}</a>, pKa <span data-lab-kind="literature" data-lab-label="${esc("pKa " + p.name)}">${fmt(p.pka, 4)}</span> <span data-lab-plain>(${esc(srcShort(p.source))}${p.T_C != null ? ", " + fmt(p.T_C, 3) + " °C" : ""})</span>`).join("; ")}. Der pKa des gezeichneten Moleküls kann durch Nachbargruppen deutlich abweichen.</div>`;
+  if ((r.hints || []).length) h += `<details class="lab-fold" style="margin-top:6px"><summary><b>Typische Reaktionen</b> der erkannten Gruppen</summary><ul style="margin:4px 0 0 18px;padding:0">${r.hints.map(x => `<li><b>${esc(x.group)}:</b> ${esc(x.text)}</li>`).join("")}</ul><div class="src" data-lab-plain>Lehrbuchwissen nach ${esc(srcShort("clayden2012"))}</div></details>`;
   for (const x of r.notes || []) h += `<div class="note warn">${esc(x)}</div>`;
   if (DES.expect && r.hill && DES.expect.hill && DES.expect.hill !== r.hill) h += `<div class="note warn">Die Gleichung erwartet ${esc(DES.expect.text)} (${esc(DES.expect.hill)}); gezeichnet ist ${esc(r.hill)}.</div>`;
   h += `<div class="row" style="margin-top:8px">${r.formula ? `<button id="desIns" title="Formel an der Schreibmarke einfügen">Formel einfügen</button>` : ""}<button id="desSave" class="primary" title="Struktur, Name und Schätzwerte (gekennzeichnet) als eigenen Stoff speichern">Als eigenen Stoff speichern</button>${DES.onTake ? `<button id="desTake">${esc(DES.takeLabel || "Ins Formular übernehmen")}</button>` : ""}<button id="desCopy" title="SMILES in die Zwischenablage">SMILES kopieren</button></div>`;
-  h += `<div class="src" style="margin-top:6px">SMILES: <span class="mono">${esc(r.smiles)}</span> · Editor und Strukturbild: ${esc(srcShort("openchemlib"))} · Namensregeln: ${esc(srcShort("favre2014"))}</div>`;
+  h += `<div class="src" data-lab-plain style="margin-top:6px">SMILES: <span class="mono">${esc(r.smiles)}</span> · Editor und Strukturbild: ${esc(srcShort("openchemlib"))} · Namensregeln: ${esc(srcShort("favre2014"))}</div>`;
   $("#desOut").innerHTML = h;
 }
 async function desPubChem() {
@@ -2043,7 +2091,7 @@ function substanceCard(j) {
   const add = (l, v) => { if (v) h += `<dt>${l}</dt><dd>${v}</dd>`; };
   add("Name", `<b>${esc(m.de || m.name || m.en)}</b>`); if (m.de && m.en && m.de !== m.en) add("englisch", esc(m.en));
   add("IUPAC", m.iupac && esc(m.iupac)); add("Formel", m.formula && `<span class="mono">${esc(m.formula)}</span>`);
-  if (m.repeat_unit) add("Wiederholeinheit", `<span class="mono">${esc(m.repeat_unit)}</span>${m.M_repeat_unit ? ` · M = ${fmt(m.M_repeat_unit, 6)} g/mol je Einheit` : ""}`);
+  if (m.repeat_unit) add("Wiederholeinheit", `<span class="mono">${esc(m.repeat_unit)}</span>${m.M_repeat_unit ? ` · M = ${labEq("Molare Masse je Einheit", "Molar mass per unit", "M = \\sum_i n_i A_{\\mathrm{r},i}", "", fmt(m.M_repeat_unit, 6))} g/mol je Einheit` : ""}`);
   add("CAS-Nr.", m.cas && esc(m.cas));
   add("PubChem", m.cid && `<a href="https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}" target="_blank" rel="noopener">CID ${m.cid}</a>`);
   add("Klassen", (m.classes || []).map(clsLabel).map(esc).join(", "));
@@ -2055,7 +2103,7 @@ function substanceCard(j) {
   const rows = PROP_ORDER.filter(k => P[k] && P[k].length).map(k => {
     const vs = [...P[k]].sort((a, b) => !!a.est - !!b.est), first = vs[0];   // Messwerte vor Schätzwerten
     const all = vs.map(v => `${vsrc(v)}: ${v.txt || fmtProp(v)}${v.ref ? " [" + v.ref + "]" : ""}`).join("\n");
-    return `<tr><td class="l">${PROP_LABEL[k] || k}</td><td class="wrap" title="${esc(all)}">${fmtProp(first)}${first.est ? ` <span class="tag est">Schätzung</span>` : ""}${vs.length > 1 ? ` <span class="small">(+${vs.length - 1})</span>` : ""}</td><td class="l small">${esc(vsrc(first))}</td></tr>`;
+    return `<tr><td class="l">${PROP_LABEL[k] || k}</td><td class="wrap" title="${esc(all)}">${first.est ? fmtProp(first) : labKind("literature", fmtProp(first))}${first.est ? ` <span class="tag est">Schätzung</span>` : ""}${vs.length > 1 ? ` <span class="small">(+${vs.length - 1})</span>` : ""}</td><td class="l small">${esc(vsrc(first))}</td></tr>`;
   });
   if (rows.length) h += `<table class="res"><tr><th class="l">Eigenschaft</th><th class="wrap">Wert (erster von mehreren; alle im Tooltip)</th><th class="l">Quelle</th></tr>${rows.join("")}</table>`;
   const nP = (j.pka || []).length, nK = (j.ksp || []).length;
@@ -2066,7 +2114,7 @@ function substanceCard(j) {
   else srcs.push(`Struktur, Namen, CAS: ${srcShort("pubchem2025")}${m.de ? `; deutscher Name: ${srcShort("wikidata")}${m.qid ? " (" + esc(m.qid) + ")" : ""}` : ""}`);
   if (rows.length) srcs.push(m.own ? "Eigenschaften: Quelle je Wert (Spalte „Quelle“, Schätzungen gekennzeichnet)" : "Eigenschaften: je Wert angegeben (über PubChem, nur Quellen mit offenen Bedingungen; Primärquelle im Tooltip)");
   srcs.push(`Strukturbild: ${srcShort("openchemlib")}`);
-  h += `<div class="src">${srcs.join(" · ")}</div>`;
+  h += `<div class="src" data-lab-plain>${srcs.join(" · ")}</div>`;
   if (m.formula || m.smiles) h += `<div class="row" style="margin-top:8px">${m.formula ? `<button id="scIns">Formel einfügen</button>` : ""}${m.smiles ? `<button data-des-open="${esc(m.smiles)}" title="Struktur im Moleküldesigner öffnen (abwandeln, Eigenschaften schätzen)">Im Designer öffnen</button>` : ""}</div>`;
   return h;
 }
@@ -2093,7 +2141,7 @@ async function runLookup() {
   } else if (kind === "pkb") {
     if (!j.choice) { $("#lkOut").innerHTML = `<div class="note warn">${esc(j.error || "kein Wert")}</div>`; return; }
     const c = j.choice;
-    $("#lkOut").innerHTML = `<div class="big">pKb = ${fmt(c.value, 4)}</div><div class="steps">pKb = pK<sub>w</sub> − pKa(konjugierte Säure) = ${PKW} − ${fmt(c.derived_from.value, 4)} (bei 25 °C; pK<sub>w</sub> nach ${esc(srcShort("bandura2006"))}).<br>pKa der konjugierten Säure: ${esc(srcShort(c.derived_from.source))}${c.derived_from.T_C != null ? `, ${fmt(c.derived_from.T_C, 3)} °C` : ""}${c.derived_from.I != null ? `, I = ${fmt(c.derived_from.I, 3)} mol/L` : ""}. ${esc(c.derived_from.note || "")}</div>
+    $("#lkOut").innerHTML = `<div class="big">pKb = ${labEq("pKb aus der konjugierten Säure", "pKb from the conjugate acid", "\\mathrm{p}K_{\\mathrm{b}} = \\mathrm{p}K_{\\mathrm{w}} - \\mathrm{p}K_{\\mathrm{a}}", `\\mathrm{p}K_{\\mathrm{b}} = ${texNum(+PKW.replace(",", "."), 5)} - ${texNum(c.derived_from.value, 4)} = ${texNum(c.value, 4)}`, fmt(c.value, 4))}</div><div class="steps" data-lab-kind="literature">pKb = pK<sub>w</sub> − pKa(konjugierte Säure) = ${PKW} − ${fmt(c.derived_from.value, 4)} (bei 25 °C; pK<sub>w</sub> nach ${esc(srcShort("bandura2006"))}).<br>pKa der konjugierten Säure: ${esc(srcShort(c.derived_from.source))}${c.derived_from.T_C != null ? `, ${fmt(c.derived_from.T_C, 3)} °C` : ""}${c.derived_from.I != null ? `, I = ${fmt(c.derived_from.I, 3)} mol/L` : ""}. ${esc(c.derived_from.note || "")}</div>
       <div class="row" style="margin-top:6px"><button id="lkSend">In den Rechner</button><button id="lkEnv" class="toenv" title="${esc(LabUI.t("er.v_to_t"))}">→ ${esc(LabUI.t("er.v_env"))}</button></div>`;
     const it = { sym: `pKb_${symFor(q)}`, kind: "number", value: String(+c.value.toFixed(4)), unit: "", label: `pKb ${q} (${srcShort(c.derived_from.source)}, pKw ${srcShort("bandura2006")})` };
     $("#lkSend").onclick = () => sendRechner([it]);
@@ -2119,13 +2167,13 @@ async function runLookup() {
     h += `<h3>${esc(g.title)} <span class="small">${g.values.length} Wert${g.values.length > 1 ? "e" : ""}</span></h3>
       <table class="res"><tr><th></th><th>Wert</th>${kind === "ksp" ? "<th>Ksp</th>" : ""}<th>T [°C]</th><th>I [mol/L]</th><th class="l">Medium</th><th class="l">Bewertung</th><th class="l">Quelle</th><th class="wrap">Bemerkung</th><th></th></tr>
       ${shown.map((v, i) => { const s = sig(v), on = sel === s; return `<tr${on ? ' class="lim"' : ""}><td class="v"><input type="radio" name="lk${gi}" data-g="${esc(gk)}" data-s="${esc(s)}"${on ? " checked" : ""}${g.choice === null ? " disabled" : ""}></td>
-        <td><b>${v.value != null ? fmt(v.value, 5) : "–"}</b>${v.u != null && typeof v.u === "number" ? ` ± ${fmt(v.u, 2)}` : ""}${kind === "props" && v.u && typeof v.u === "string" && v.u !== "1" ? " " + esc(v.u) : ""}</td>
-        ${kind === "ksp" ? `<td>${v.plain ? fmt(Math.pow(10, v.value), 3) : ""}</td>` : ""}
-        <td>${v.T_C != null ? fmt(v.T_C, 4) : ""}</td><td>${v.I != null ? fmt(v.I, 3) : ""}</td><td class="l">${esc(v.medium || "")}</td><td class="l">${esc(QUAL[v.quality] || v.quality || "")}</td>
+        <td data-lab-kind="literature"><b>${v.value != null ? fmt(v.value, 5) : "–"}</b>${v.u != null && typeof v.u === "number" ? ` ± ${fmt(v.u, 2)}` : ""}${kind === "props" && v.u && typeof v.u === "string" && v.u !== "1" ? " " + esc(v.u) : ""}</td>
+        ${kind === "ksp" ? `<td>${v.plain ? labEq("Löslichkeitsprodukt", "Solubility product", "K_{\\mathrm{sp}} = 10^{\\lg K_{\\mathrm{sp}}}", `K_{\\mathrm{sp}} = 10^{${texNum(v.value, 5)}} = ${texNum(Math.pow(10, v.value), 3)}`, fmt(Math.pow(10, v.value), 3)) : ""}</td>` : ""}
+        <td data-lab-kind="literature">${v.T_C != null ? fmt(v.T_C, 4) : ""}</td><td data-lab-kind="literature">${v.I != null ? fmt(v.I, 3) : ""}</td><td class="l">${esc(v.medium || "")}</td><td class="l">${esc(QUAL[v.quality] || v.quality || "")}</td>
         <td class="l" title="${esc(v.ref || "")}">${esc(v.source === "own" ? "eigener Wert" : srcShort(v.source))}${v.ref ? " *" : ""}</td><td class="wrap small">${esc(v.note || "")}</td>
         <td>${v.value != null ? `<button type="button" class="toenv" data-lk-env="${gi}" data-s="${esc(s)}" title="${esc(LabUI.t("er.v_to_t"))}" aria-label="${esc(LabUI.t("er.v_to_t"))}">→</button>` : ""}</td></tr>`; }).join("")}</table>`;
   });
-  h += `<div class="src" style="margin-top:6px">* Primärliteratur im Tooltip der Quelle. ${kind === "pka" || kind === "ksp" || kind === "logk" ? `NIST SRD 46: ${esc(srcShort("srd46"))}; IUPAC-Datensatz: ${esc(srcShort("iupac_pka"))}, ${esc(srcShort("zheng2026"))} (CC BY-NC 4.0, „Reproduced by permission of International Union of Pure and Applied Chemistry“).` : ""}</div>`;
+  h += `<div class="src" data-lab-plain style="margin-top:6px">* Primärliteratur im Tooltip der Quelle. ${kind === "pka" || kind === "ksp" || kind === "logk" ? `NIST SRD 46: ${esc(srcShort("srd46"))}; IUPAC-Datensatz: ${esc(srcShort("iupac_pka"))}, ${esc(srcShort("zheng2026"))} (CC BY-NC 4.0, „Reproduced by permission of International Union of Pure and Applied Chemistry“).` : ""}</div>`;
   h += `<div class="row" style="margin-top:8px"><button id="lkSend">Gewählte Werte in den Rechner</button><button id="lkEnv" class="toenv" title="${esc(LabUI.t("er.v_to_t"))}">${esc(LabUI.t("er.v_chosen_env"))}</button></div>`;
   $("#lkOut").innerHTML = h;
   const chosen = (only) => {                                     // UI-13: dieselbe Auswahl für Rechner und Umgebung
@@ -2308,7 +2356,12 @@ function reportState() {
   const stale = {};
   if ((S.phMix || "").trim()) state.ph = { mixture: S.phMix, T: phTempC(), activity: S.phAct || "" };
   if (TIT_REQ) {
-    if (TIT_REQ.analyte === (S.phMix || "").trim()) { const t = TIT_REQ; state.titration = { analyte: t.analyte, V0: t.V0, titrant: t.titrant, c: t.c, Vmax: t.Vmax, T: t.T }; }
+    if (TIT_REQ.mode === "unknown") state.titration = { ...TIT_REQ };
+    else if (TIT_REQ.analyte === (S.phMix || "").trim()) {
+      const t = TIT_REQ; state.titration = { analyte: t.analyte, V0: t.V0, titrant: t.titrant, c: t.c, Vmax: t.Vmax, T: t.T };
+      if (t.compare) state.titration.compare = t.compare;
+      if (t.measured) state.titration.measured = t.measured;
+    }
     else stale.titration = LabCore.L("Die Titrationskurve gehört zur Lösung „" + TIT_REQ.analyte + "“, im pH-Rechner steht jetzt eine andere. Zum Aufnehmen die Titrationskurve neu berechnen.",
       "The titration curve belongs to the solution “" + TIT_REQ.analyte + "”, the pH calculator now holds another one. Recalculate the titration curve to include it.");
   }
@@ -2369,13 +2422,13 @@ async function runPH() {
   if (j.error) { $("#phOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; S.lastPH = null; return; }
   S.lastPH = j;
   renderPH(j);
-  if ($('details[data-fold="tit"]').open) runTit();
+  if ($('details[data-fold="tit"]').open && (S.ti || {}).mode !== "unknown") runTit();   // an unknown sample does not depend on the solution above
   if (RS_CUR === "ind" && !$("#rsWin").hidden) runInd();          // UI-13: Indikatoren im Nachschlagefenster
 }
 function renderPH(j) {
   let h = `<div class="phbig">pH ${fx(j.pH, 2)}${shr("pH_L")}</div><div id="phUncRes"></div><div class="small">pOH ${fx(j.pOH, 2)} · [H⁺] = ${fmt(j.H, 3)} mol/L · Ionenstärke ${fmt(j.I, 2)} mol/L</div>
     <div class="small">${tl(j.T_C)} °C: pK<sub>w</sub> = ${fx(j.pKw, 3)}, neutral bei pH ${fx(j.pH_neutral, 2)}${Math.abs(j.T_C - 25) > 1e-9 ? " (Bandura &amp; Lvov 2006)" : ""}</div>`;
-  if (j.activity) { const a = j.activity; h += `<div style="margin:4px 0">Mit Aktivitäten (${a.model === "edh" ? "erw. Debye–Hückel" : "Davies"}): <b>pH ${fx(a.pH, 2)}</b> = −lg a(H⁺) · ideal ${fx(a.pH_ideal, 2)} · Δ ${fx(a.dpH, 2)} · I = ${fmt(a.I, 3)} mol/L · γ(H⁺) = ${fx(a.gamma_H, 3)}, γ(z=1) = ${fx(a.gamma_1, 3)}, γ(z=2) = ${fx(a.gamma_2, 3)}</div>${a.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}<div class="src">${esc(refsShort(a.refs))}</div>`; }
+  if (j.activity) { const a = j.activity; h += `<div style="margin:4px 0">Mit Aktivitäten (${a.model === "edh" ? "erw. Debye–Hückel" : "Davies"}): <b>pH ${fx(a.pH, 2)}</b> = −lg a(H⁺) · ideal ${fx(a.pH_ideal, 2)} · Δ ${fx(a.dpH, 2)} · I = ${fmt(a.I, 3)} mol/L · γ(H⁺) = ${fx(a.gamma_H, 3)}, γ(z=1) = ${fx(a.gamma_1, 3)}, γ(z=2) = ${fx(a.gamma_2, 3)}</div>${a.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}<div class="src" data-lab-plain>${esc(refsShort(a.refs))}</div>`; }
   for (const n of j.notes || []) h += `<div class="note warn">${esc(n)}</div>`;
   // je Säure-Base-System eine Zeile (Säure und ihr Salz bilden ein System)
   const sys = {};
@@ -2395,50 +2448,370 @@ function renderPH(j) {
   }).join("");
   if (blocks) h += `<details class="sub" data-fold="phsp"${op("phsp")}><summary>Speziesverteilung und pK<sub>a</sub></summary>${blocks}
     <div class="small" style="margin-top:4px">A = vollständig deprotonierte Form. Konzentrationen statt Aktivitäten (ideal verdünnt).</div></details>`;
-  if (S.detail === "steps") h += `<div class="steps"><div><b>Rechenweg.</b> Protonenbilanz bezogen auf die eingesetzten Formen: [H⁺] − [OH⁻] = Σ c<sub>i</sub>(h<sub>i</sub> − n̄<sub>i</sub>) + c(starke Säure) − c(starke Base); n̄ = mittlere Zahl gebundener Protonen beim gesuchten pH, aus den pK<sub>a</sub>. Gelöst durch Intervallhalbierung; pK<sub>w</sub> = ${fx(j.pKw, 3)}.</div></div>`;
-  h += `<div class="src" style="margin-top:6px">${esc(refsShort([...(j.refs || []), ...new Set(Object.values(sys).flatMap(s => Object.values(s.src || {}).map(x => x.source)).filter(Boolean))]))}</div>`;
+  if (S.detail === "steps") h += `<div class="steps" data-lab-plain><div><b>Rechenweg.</b> Protonenbilanz bezogen auf die eingesetzten Formen: [H⁺] − [OH⁻] = Σ c<sub>i</sub>(h<sub>i</sub> − n̄<sub>i</sub>) + c(starke Säure) − c(starke Base); n̄ = mittlere Zahl gebundener Protonen beim gesuchten pH, aus den pK<sub>a</sub>. Gelöst durch Intervallhalbierung; pK<sub>w</sub> = ${fx(j.pKw, 3)}.</div></div>`;
+  h += `<div class="src" data-lab-plain style="margin-top:6px">${esc(refsShort([...(j.refs || []), ...new Set(Object.values(sys).flatMap(s => Object.values(s.src || {}).map(x => x.source)).filter(Boolean))]))}</div>`;
   h += `<div id="phUncIn"></div>`;                                    // Runde U: ± an c und pKa
   h += `<div class="row" style="margin-top:6px"><button id="phRechner" title="pH als Grösse in den Rechner übernehmen">In den Rechner übernehmen</button></div>`;
   $("#phOut").innerHTML = h;
   uncPH(j);
   $("#phRechner").onclick = () => sendRechner([{ sym: "pH_L", kind: "number", value: String(+j.pH.toPrecision(5)), unit: "", label: `pH von ${S.phMix}` }]);
 }
+let TIT_RUN = 0;
 async function runTit() {
+  const unk = (S.ti || {}).mode === "unknown";
+  $("#tiKnownBox").hidden = unk; $("#tiUnkBox").hidden = !unk;
+  if (unk) return runTitU();
+  TIT_RUN++;
   const m = (S.phMix || "").trim(); save();
-  if (!m) { $("#tiOut").innerHTML = `<div class="small">Zuerst oben eine Lösung eingeben.</div>`; TIT_REQ = null; return; }
+  if (!m) { $("#tiOut").innerHTML = `<div class="small">Zuerst oben eine Lösung eingeben.</div>`; TIT_REQ = null; titShow(null); return; }
   const basic = S.lastPH && S.lastPH.pH > 7;
   $("#tiT").placeholder = basic ? "HCl" : "NaOH";
   const ti = S.ti || {};
   const body = { analyte: m, V0: numIn(ti.V0) ?? 25, titrant: (ti.t || "").trim() || (basic ? "HCl" : "NaOH"), c: numIn(ti.c) ?? 0.1, Vmax: numIn(ti.Vmax) ?? 50, T: phTempC() };
+  // further curves and measurements only when there are any, so earlier states and reports stay as they were
+  const cmp = (ti.cmp || []).filter(x => [x.a, x.t, x.c, x.V0].some(v => String(v || "").trim()))
+    .map(x => ({ analyte: (x.a || "").trim() || m, titrant: (x.t || "").trim() || body.titrant, c: numIn(x.c) ?? body.c, V0: numIn(x.V0) ?? body.V0, label: (x.l || "").trim() }));
+  if (cmp.length) body.compare = cmp;
+  if ((ti.meas || []).length) { body.measured = ti.meas.map(r => ({ name: r.name || "", points: r.points })); body.lang = EN() ? "en" : "de"; }
+  tiListsRender();
   $("#tiOut").innerHTML = `<div class="small">rechne …</div>`;
   TIT_REQ = body;
+  const run = TIT_RUN;
   const j = await api("api/titration", body);
-  if (j.error) { $("#tiOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; S.lastTit = null; return; }
+  if (run !== TIT_RUN) return;
+  if (j.error) { $("#tiOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; S.lastTit = null; titShow(null); return; }
   S.lastTit = { ...body, result: j };
-  let h = titPlot(j);
-  h += (j.equivalence || []).length ? `<div>Äquivalenzpunkt${j.equivalence.length > 1 ? "e" : ""}: ${j.equivalence.map((e, i) => `<b>${fx(e.V, 2)} mL</b> bei pH ${fx(e.pH, 2)}`).join(" · ")}</div>` : `<div class="small">Kein Äquivalenzpunkt im Bereich – Endvolumen erhöhen.</div>`;
+  titShow(j);
+  let h = "";
+  h += (j.equivalence || []).length ? `<div>Äquivalenzpunkt${j.equivalence.length > 1 ? "e" : ""}: ${j.equivalence.map((e, i) => `<b data-lab-key="V-eq${i + 1}">${fx(e.V, 2)} mL</b> bei pH <span data-lab-key="ti-eq${i + 1}-pH">${fx(e.pH, 2)}</span>`).join(" · ")}</div>` : `<div class="small">Kein Äquivalenzpunkt im Bereich – Endvolumen erhöhen.</div>`;
   (j.equivalence || []).forEach((e, i) => {
     const l = e.indicators || [];
-    h += `<div style="margin-top:6px"><b>Indikator${j.equivalence.length > 1 ? ` für Äquivalenzpunkt ${i + 1}` : ""}</b>${l.length ? `<div style="overflow-x:auto"><table class="res"><tr><th class="l">Indikator</th><th class="l">Umschlag</th><th>Bereich</th><th>Titrierfehler</th><th class="l"></th></tr>${l.map(x => `<tr><td class="l">${swatch(x.hex)} ${esc(x.name)}</td><td class="l">${esc(x.change)}</td><td>${fx(x.low, 1)}–${fx(x.high, 1)}</td><td>${x.error_pct >= 0 ? "+" : "−"}${fx(Math.abs(x.error_pct), 2)} %</td><td class="l">${x.rating === "geeignet" ? `<span class="tag">geeignet</span>` : `<span class="small">bedingt</span>`}</td></tr>`).join("")}</table></div>`
+    h += `<div style="margin-top:6px"><b>Indikator${j.equivalence.length > 1 ? ` für Äquivalenzpunkt ${i + 1}` : ""}</b>${l.length ? `<div style="overflow-x:auto"><table class="res"><tr><th class="l">Indikator</th><th class="l">Umschlag</th><th>Bereich</th><th>Titrierfehler</th><th class="l"></th></tr>${l.map((x, ji) => `<tr><td class="l">${swatch(x.hex)} ${esc(x.name)}</td><td class="l">${esc(x.change)}</td><td data-lab-kind="literature">${fx(x.low, 1)}–${fx(x.high, 1)}</td><td data-lab-key="ti-eq${i + 1}-ind${ji + 1}-fehler">${x.error_pct >= 0 ? "+" : "−"}${fx(Math.abs(x.error_pct), 2)} %</td><td class="l">${x.rating === "geeignet" ? `<span class="tag">geeignet</span>` : `<span class="small">bedingt</span>`}</td></tr>`).join("")}</table></div>`
       : `<div class="small">Kein Indikator der Tabelle trifft diesen Punkt auf 1 % genau.</div>`}</div>`;
   });
   if ((j.equivalence || []).length) h += `<div class="small">Titrierfehler = (V bei Bereichsmitte − V<sub>eq</sub>) / V<sub>eq</sub>. Geeignet: Mitte ≤ 0,2 % und beide Bereichsgrenzen ≤ 1 %; bedingt: Mitte ≤ 1 %. Umschlagbereiche: ${esc(refsShort(j.indicator_refs || ["harris"]))}; Farbfelder nur zur Darstellung.</div>`;
-  for (const n of [...new Set(j.notes || [])]) h += `<div class="small">${esc(n)}</div>`;
-  h += `<div class="small">Äquivalenzpunkte = Wendepunkte der Kurve (grösste Steigung). Verdünnung durch die Massslösung berücksichtigt; ideal verdünnt.</div><div class="src">${esc(refsShort(j.refs || []))}</div>`;
+  for (const n of [...new Set(j.notes || [])]) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
+  h += `<div class="small">Äquivalenzpunkte = Wendepunkte der Kurve (grösste Steigung). Verdünnung durch die Massslösung berücksichtigt; ideal verdünnt.</div>`;
+  h += tiMoreHtml(j);
+  h += `<div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
   $("#tiOut").innerHTML = h;
 }
-function titPlot(j) {
-  const W = 400, H = 230, L = 34, R = 10, T = 10, B = 32, pts = j.points;
-  const x1 = pts[pts.length - 1][0];
-  const X = (x) => L + x / x1 * (W - L - R), Y = (y) => T + (14 - Math.max(0, Math.min(14, y))) / 14 * (H - T - B);
-  let g = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-top:8px" role="img" aria-label="Titrationskurve pH gegen Volumen">`;
-  for (let v = 0; v <= 14; v += 2) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${v}</text>`;
-  const st = [1, 2, 5, 10, 20, 25, 50, 100].find(s => x1 / s <= 8) || 100;
-  for (let v = 0; v <= x1 + 1e-9; v += st) g += `<text x="${X(v)}" y="${H - B + 14}" text-anchor="middle" font-size="10" fill="var(--muted)">${tl(v)}</text>`;
-  for (const e of j.equivalence || []) g += `<line x1="${X(e.V)}" x2="${X(e.V)}" y1="${T}" y2="${H - B}" stroke="var(--accent2)" stroke-dasharray="4 3"/><circle cx="${X(e.V)}" cy="${Y(e.pH)}" r="3.5" fill="var(--accent2)"/>`;
-  g += `<path d="${pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
-  g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" font-size="10.5" fill="var(--muted)">V(${esc(j.titrant)}) [mL]</text><text x="10" y="${(T + H - B) / 2}" text-anchor="middle" font-size="10.5" fill="var(--muted)" transform="rotate(-90 10 ${(T + H - B) / 2})">pH</text></svg>`;
-  return g;
+// ---- several runs in one plot: replicate runs of an unknown sample, comparison curves and measurements of a known solution
+const TI_RUN_COLORS = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#882255"];   // as RUN colours in bundle.py
+const tiRunCol = (i) => TI_RUN_COLORS[((i % 6) + 6) % 6];
+const tiLine = (col, dash) => `<span style="display:inline-block;width:14px;height:0;border-top:2px ${dash ? "dashed" : "solid"} ${col};vertical-align:middle"></span>`;
+const tiDot = (col) => `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${col};vertical-align:middle"></span>`;
+function tiPick(title, onPts) {
+  const L = LabCore.L;
+  if (!window.Lab || !Lab.pickData) { $("#tiOut").innerHTML = `<div class="note err">${esc(L("Der Import braucht den Folio-Lab-Hub.", "Importing needs the Folio Lab hub."))}</div>`; return; }
+  Lab.pickData({ title, add: L("Übernehmen", "Use"), xunit: "mL", yunit: "",
+    guess: { x: /vol|^v\b|\bml\b|zugabe|added|titrant/i, y: /(^|[^a-z])ph([^a-z]|$)/i },
+    onPick: (d) => {
+      const pts = [];
+      d.x.forEach((v, i) => { const p = d.y[i]; if (Number.isFinite(v) && Number.isFinite(p)) pts.push([+v.toFixed(5), +p.toFixed(4)]); });
+      const step = Math.max(1, Math.ceil(pts.length / 1000));
+      onPts(pts.filter((_, i) => i % step === 0), d.name || "");
+    } });
+}
+function tiListsRender() {
+  const ti = S.ti || {}, L = LabCore.L;
+  const cmp = ti.cmp || [], meas = ti.meas || [], runs = ti.runs || [];
+  const inp = (i, k, w, ph, lab) => `<label>${esc(lab)} <input data-cmp="${i}:${k}" value="${esc(cmp[i][k] || "")}" style="width:${w}px" placeholder="${esc(ph)}"></label>`;
+  const box = $("#tiCmpList");                             // typing in a field must not lose its focus when the curve is redrawn
+  if (!box.contains(document.activeElement) || box.children.length !== cmp.length) box.innerHTML = cmp.map((x, i) => `<div class="row">${tiLine(tiRunCol(i), true)}${inp(i, "a", 120, (S.phMix || "").trim() || L("Lösung", "solution"), L("Lösung", "Solution"))}${inp(i, "t", 64, L("wie oben", "as above"), L("mit", "with"))}${inp(i, "c", 48, L("wie oben", "as above"), "c")}${inp(i, "V0", 44, L("wie oben", "as above"), "V₀")}${inp(i, "l", 90, L("automatisch", "automatic"), L("Name", "Name"))}<button type="button" data-cmpdel="${i}" title="${esc(L("Kurve entfernen", "Remove the curve"))}">✕</button></div>`).join("");
+  const item = (r, i, col, del) => `<div class="row small">${tiDot(col)} <b>${esc(r.name || L("ohne Namen", "unnamed"))}</b> · <span data-lab-kind="count" data-lab-label="${esc(L("Punkte", "points"))}">${(r.points || []).length}</span> ${esc(L("Punkte", "points"))} <button type="button" data-${del}="${i}" title="${esc(L("Entfernen", "Remove"))}">✕</button></div>`;
+  $("#tiMeasList").innerHTML = meas.map((r, i) => item(r, i, tiRunCol(i + 2), "measdel")).join("");
+  $("#tuRunList").innerHTML = runs.map((r, i) => item(r, i, tiRunCol(i), "rundel")).join("");
+  const nm = cmp.length + meas.length;
+  $("#tiMoreN").textContent = nm ? `(${nm})` : "";
+  $("#tuRunsN").textContent = runs.length ? `(${runs.length})` : "";
+  $("#tuRuns").hidden = !(Array.isArray(ti.points) && ti.points.length) && !runs.length;
+  // open a fold when something was added to it (or on load with content), and leave it as the user set it otherwise
+  const was = tiListsRender.n || [0, 0];
+  if (nm > was[0]) $("#tiMore").open = true;
+  if (runs.length > was[1]) $("#tuRuns").open = true;
+  tiListsRender.n = [nm, runs.length];
+}
+function tiMoreHtml(j) {
+  const L = LabCore.L, nf = (x, d) => (x == null ? "–" : fx(x, d));
+  let h = "";
+  const cmp = j.compare || [];
+  if (cmp.length) {
+    h += `<div style="margin-top:8px"><b>${esc(L("Vergleichskurven", "Comparison curves"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Kurve", "Curve"))}</th><th class="l">${esc(L("Lösung / Titrant", "Solution / titrant"))}</th><th>c [mol/L]</th><th>V₀ [mL]</th><th class="l">${esc(L("Äquivalenzpunkt", "Equivalence point"))}</th></tr>`;
+    cmp.forEach((r, i) => {
+      const n = i + 1;
+      h += r.error ? `<tr><td class="l">${tiLine(tiRunCol(i), true)} ${esc(r.label)}</td><td class="l" colspan="4"><span class="note err" style="display:inline-block;margin:0">${esc(r.error)}</span></td></tr>`
+        : `<tr><td class="l">${tiLine(tiRunCol(i), true)} ${esc(r.label)}</td><td class="l">${esc(r.analyte)} / ${esc(r.titrant)}</td><td data-lab-key="ti-v${n}-c">${fx(r.c_t, 3)}</td><td data-lab-key="ti-v${n}-V0">${fx(r.V0, 1)}</td><td class="l">${(r.equivalence || []).map((e, k) => `<span data-lab-key="ti-v${n}-eq${k + 1}-V">${fx(e.V, 2)} mL</span> (pH <span data-lab-key="ti-v${n}-eq${k + 1}-pH">${fx(e.pH, 2)}</span>)`).join(" · ") || "–"}</td></tr>`;
+    });
+    h += `</table></div>`;
+  }
+  const m = j.measured;
+  if (m && (m.runs || []).length) {
+    const neq = (m.eqV || []).length;
+    h += `<div style="margin-top:8px"><b>${esc(L("Messung gegen Rechnung", "Measured vs calculated"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Messung", "Measurement"))}</th><th>n</th><th>${esc(L("mittl. ΔpH", "mean ΔpH"))}</th><th>RMS</th><th>${esc(L("grösste ΔpH", "largest ΔpH"))}</th>${Array.from({ length: neq }, (_, k) => `<th>V<sub>w${neq > 1 ? k + 1 : ""}</sub> [mL]</th><th>ΔV [mL]</th><th>ΔV [%]</th>`).join("")}</tr>`;
+    m.runs.forEach((r, i) => {
+      const n = i + 1;
+      if (r.error) { h += `<tr><td class="l">${tiDot(tiRunCol(i + 2))} ${esc(r.name)}</td><td class="l" colspan="${4 + 3 * neq}"><span class="note err" style="display:inline-block;margin:0">${esc(r.error)}</span></td></tr>`; return; }
+      h += `<tr><td class="l">${tiDot(tiRunCol(i + 2))} ${esc(r.name)}</td><td data-lab-key="ti-m${n}-n">${r.n || 0}</td><td data-lab-key="ti-m${n}-bias">${nf(r.bias, 3)}</td><td data-lab-key="ti-m${n}-rms">${nf(r.rms, 3)}</td><td data-lab-key="ti-m${n}-max">${nf(r.max, 3)}</td>`;
+      for (const t of r.turns || []) h += t.V_meas == null ? `<td>–</td><td>–</td><td>–</td>` : `<td data-lab-key="ti-m${n}-V${t.k}">${fx(t.V_meas, 2)}</td><td data-lab-key="ti-m${n}-dV${t.k}">${nf(t.dV, 2)}</td><td data-lab-key="ti-m${n}-dVp${t.k}">${nf(t.dV_pct, 1)}</td>`;
+      h += `</tr>`;
+    });
+    h += `</table></div><div class="small">${esc(L("ΔpH = gemessen − berechnet, ohne die steilen Bereiche (± 4 % um jeden berechneten Äquivalenzpunkt und um jeden Wendepunkt der Messung), wo ein kleiner Volumenfehler einen grossen pH-Fehler gibt. V_w: Wendepunkt der Messung (grösste Steigung).",
+      "ΔpH = measured − calculated, without the steep regions (± 4 % around each calculated equivalence point and around each turning point of the measurement), where a small volume error gives a large pH error. V_w: turning point of the measurement (steepest point)."))}</div>`;
+    for (const n of m.notes || []) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
+  }
+  return h;
+}
+function tiRepHtml(rep) {
+  const L = LabCore.L, nf = (x, d) => (x == null ? "–" : fx(x, d)), steps = rep.steps || 0;
+  const ok = rep.runs.filter(r => !r.error), npk = Math.max(0, ...ok.filter(r => r.matched).map(r => (r.pKa_fit || []).length));
+  let h = `<div style="margin-top:8px"><b>${esc(L("Wiederholte Läufe", "Replicate runs"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Lauf", "Run"))}</th>`;
+  for (let k = 1; k <= steps; k++) h += `<th>V<sub>eq${steps > 1 ? k : ""}</sub> [mL]</th>`;
+  h += `<th>n<sub>eq</sub> [mmol]</th><th>c<sub>eq</sub> [mol/L]</th>${Array.from({ length: npk }, (_, k) => `<th>pK<sub>a${npk > 1 ? k + 1 : ""}</sub></th>`).join("")}</tr>`;
+  rep.runs.forEach((r, i) => {
+    const n = i + 1, mark = i ? tiDot(tiRunCol(i - 1)) : tiDot("#D55E00");
+    if (r.error) { h += `<tr><td class="l">${mark} ${esc(r.name)}</td><td class="l" colspan="${steps + 2 + npk}"><span class="note err" style="display:inline-block;margin:0">${esc(r.error)}</span></td></tr>`; return; }
+    h += `<tr><td class="l">${mark} ${esc(r.name)}</td>`;
+    for (let k = 0; k < steps; k++) h += r.V_turn[k] == null ? `<td>–</td>` : `<td data-lab-key="ti-r${n}-V${k + 1}">${fx(r.V_turn[k], 3)}</td>`;
+    h += r.matched ? `<td data-lab-key="ti-r${n}-n">${nf(r.n_eq, 4)}</td><td data-lab-key="ti-r${n}-c">${nf(r.c_eq, 4)}</td>${Array.from({ length: npk }, (_, k) => r.pKa_fit[k] == null ? "<td>–</td>" : `<td data-lab-key="ti-r${n}-pka${k + 1}">${fx(r.pKa_fit[k], 2)}</td>`).join("")}`
+      : `<td>–</td><td>–</td>${"<td>–</td>".repeat(npk)}`;
+    h += `</tr>`;
+  });
+  const st = rep.stats || {};
+  if (ok.length >= 2) {
+    const cols = [...(st.V || []).map((x, k) => [x, `ti-r-V${k + 1}`, 3]), [st.n_eq, "ti-r-n", 4], [st.c_eq, "ti-r-c", 4], ...(st.pKa || []).slice(0, npk).map((x, k) => [x, `ti-r-pka${k + 1}`, 2])];
+    for (const [lab, f, suf, dd] of [[L("Mittelwert", "Mean"), "mean", "mittel", 0], ["s", "s", "s", 1], ["s_r [%]", "rsd", "rsd", -1], [L("VB 95 % (±)", "CI 95 % (±)"), "ci", "ki", 1]])
+      h += `<tr${f === "mean" ? ' style="border-top:2px solid var(--line)"' : ""}><td class="l"><i>${esc(lab)}</i></td>${cols.map(([x, key, d]) => x && x[f] != null ? `<td data-lab-key="${key}-${suf}">${fx(x[f], dd < 0 ? 2 : d + dd)}</td>` : "<td>–</td>").join("")}</tr>`;
+  }
+  h += `</table></div>`;
+  for (const n of rep.notes || []) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
+  return h;
+}
+// ---- evaluating an unknown sample: from a few key values or from a measured series
+const tiNums = (s) => String(s || "").split(";").map(x => { const n = numIn(x); return n == null ? "" : n; }).join(";").replace(/^;+$/, "");
+async function runTitU() {
+  const ti = S.ti, run = ++TIT_RUN, L = LabCore.L; save();
+  const pts = Array.isArray(ti.points) && ti.points.length ? ti.points : null;
+  $("#tuSeries").innerHTML = pts ? `<b>${esc(ti.series_name || L("Messreihe", "Series"))}</b> · <span data-lab-kind="count" data-lab-label="${esc(L("Punkte der Messreihe", "points of the series"))}">${pts.length}</span> ${L("Punkte", "points")} <button type="button" id="tuClear" title="${esc(L("Messreihe entfernen", "Remove the series"))}">✕</button>` : "";
+  for (const id of ["#tuVeq", "#tuPeq", "#tuP0", "#tuPf", "#tuVf"]) $(id).placeholder = pts ? L("aus Reihe", "from series") : "";
+  const known = (ti.k || "").trim(), c = numIn(ti.kc), V0 = numIn(ti.uV0), Veq = tiNums(ti.Veq);
+  const missing = [!known && L("bekannter Stoff", "known substance"), c == null && "c", V0 == null && "V₀", !pts && !Veq && L("Wendepunkt oder Messreihe", "turning point or series")].filter(Boolean);
+  if (missing.length) {
+    TIT_REQ = null; S.lastTit = null; titShow(null);
+    $("#tiOut").innerHTML = `<div class="small">${esc(L("Noch nötig: ", "Still needed: ") + missing.join(", "))}</div>`;
+    return;
+  }
+  const body = { mode: "unknown", known, c, V0, role: ti.role || "titrant", Veq, pHeq: tiNums(ti.pHeq), pH0: numIn(ti.pH0), pHf: numIn(ti.pHf), Vf: numIn(ti.Vf),
+    T: phTempC(), lang: EN() ? "en" : "de", points: pts, series_name: ti.series_name || "", show: ti.show || [] };
+  if ((ti.runs || []).length) body.runs = ti.runs.map(r => ({ name: r.name || "", points: r.points }));
+  tiListsRender();
+  $("#tiOut").innerHTML = `<div class="small">${esc(L("vergleiche mit der Stoffsammlung …", "comparing with the substance collection …"))}</div>`;
+  TIT_REQ = body;
+  const j = await api("api/titration", body);
+  if (run !== TIT_RUN) return;
+  if (j.error) { TIT_REQ = null; S.lastTit = null; titShow(null); $("#tiOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+  S.lastTit = { ...body, analyte: L("Unbekannte Probe", "Unknown sample"), titrant: j.titrant, result: j };
+  titShow(j);
+  $("#tiOut").innerHTML = titUnknownHtml(j);
+}
+const TI_COLORS = ["#009E73", "#CC79A7", "#E69F00", "#56B4E9"];
+// The candidate curves on the plot: those ticked; without a choice the best one that fits; ["-"] = none.
+function tiShown(u) {
+  const rows = (u.candidates || []).filter(r => r.curve), want = S.ti.show || [];
+  return want.length ? rows.filter(r => want.includes(r.id)) : rows.slice(0, 1).filter(r => r.rating !== "weak");
+}
+function titUnknownHtml(j) {
+  const u = j.unknown, L = LabCore.L, nf = (x, d) => (x == null ? "–" : fx(x, d));
+  let h = (u.checks || []).map(c => `<div class="note${c.level === "err" ? " err" : ""}">${esc(c.text)}</div>`).join("");
+  const turn = (j.equivalence || []).map((e, i) => `<b data-lab-key="V-eq${i + 1}">${fx(e.V, 2)} mL</b> (pH ${e.measured != null ? labKind("measured", fx(e.measured, 2)) : labKey(`ti-eq${i + 1}-pH`, fx(e.pH, 2))}${e.measured != null ? "" : ", " + esc(L("berechnet", "calculated"))})`).join(" · ");
+  h += `<div style="margin-top:6px">${esc(L("Wendepunkt", "Turning point"))}${u.turn_auto ? ` <span class="small">(${esc(L("aus der Messreihe", "from the series"))})</span>` : ""}: ${turn}</div>`;
+  h += `<div>${esc(u.unknown_type === "acid" ? L("Die Unbekannte wirkt als Säure", "The unknown acts as an acid") : L("Die Unbekannte wirkt als Base", "The unknown acts as a base"))}: <b data-lab-key="ti-u-n">${nf(u.n_eq, 3)} mmol</b> ${esc(L("Äquivalente", "equivalents"))}, c<sub>eq</sub> = <b data-lab-key="ti-u-c">${nf(u.c_eq, 4)} mol/L</b> <span class="small">(${esc(L("bei k Stufen je Formeleinheit c = c_eq/k", "with k steps per formula unit, c = c_eq/k"))})</span></div>`;
+  if (u.fit_rms != null) h += `<div>${esc(L("Angepasst", "Fitted"))}: ${u.strong_like ? esc(L("vollständig dissoziiert (stark)", "fully dissociated (strong)")) : u.pKa_fit.map((x, i) => `pK<sub>a${u.pKa_fit.length > 1 ? i + 1 : ""}</sub> = <b data-lab-key="ti-u-pka${i + 1}">${fx(x, 2)}</b>`).join(", ")} <span class="small">(± <span data-lab-key="ti-u-rms">${fx(u.fit_rms, 2)}</span> pH${u.series_n ? `, ${labKind("count", u.compared)} ${esc(L("Punkte verglichen", "points compared"))}` : ""})</span></div>`;
+  if ((u.half || []).length && !u.strong_like) h += `<div class="small">${esc(L("pH bei halbem Äquivalenzvolumen (≈ pKa schwacher Stufen)", "pH at half the equivalence volume (≈ pKa of weak steps)"))}: ${u.half.map(x => labKind("measured", fx(x.pH, 2))).join(", ")}</div>`;
+  for (const n of [...new Set(j.notes || [])]) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
+  if (j.replicates && (j.replicates.runs || []).length) h += tiRepHtml(j.replicates);
+  const rows = u.candidates || [], shown = new Set(tiShown(u).map(r => r.id));
+  if (rows.length) {
+    h += `<div style="margin-top:8px"><b>${esc(L("Mögliche Stoffe", "Possible substances"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Kurve", "Curve"))}</th><th class="l">${esc(L("Stoff", "Substance"))}</th><th class="l">${esc(L("Formel", "Formula"))}</th><th>pK<sub>a</sub></th><th>k</th><th>c [mol/L]</th><th>${esc(L("Abw. (pH)", "Dev. (pH)"))}</th><th class="l"></th></tr>`;
+    let col = 0;
+    for (const r of rows) {
+      const on = shown.has(r.id), swatchCol = on ? TI_COLORS[col++ % 4] : "";
+      h += `<tr><td class="l" style="white-space:nowrap">${r.curve ? `<input type="checkbox" data-tishow="${esc(r.id)}" ${on ? "checked" : ""} aria-label="${esc(L("Kurve zeigen: ", "Show curve: ") + r.name)}">${on ? ` <span style="display:inline-block;width:12px;height:3px;background:${swatchCol};vertical-align:middle"></span>` : ""}` : ""}</td><td class="l">${esc(r.name)}${r.form ? ` <span class="small">${esc(r.form)}</span>` : ""}${r.weak_jump ? ` <span class="small" title="${esc(L("Dieser Stoff zeigt hier keinen deutlichen pH-Sprung", "This substance shows no clear pH jump here"))}">⚠</span>` : ""}</td><td class="l">${esc(r.formula)}</td><td data-lab-kind="literature">${r.pKa.length ? r.pKa.map(x => fx(x, 2)).join("; ") : "–"}</td><td data-lab-kind="count">${r.k}</td><td data-lab-key="ti-u-k${r.rank}-c" data-lab-label="${esc(r.name)}: c" data-lab-eq="c = \\frac{c_{\\mathrm{eq}}}{k}" data-lab-eqn="c = \\frac{${esc(texNum(u.c_eq, 5))}}{${r.k}} = ${esc(texNum(r.c, 4))}">${fx(r.c, 4)}</td><td data-lab-key="ti-u-k${r.rank}-rms">${fx(r.rms, 2)}</td><td class="l">${r.rating === "good" ? `<span class="tag">${esc(r.rating_text)}</span>` : `<span class="small">${esc(r.rating_text)}</span>`}</td></tr>`;
+    }
+    h += `</table></div>`;
+  }
+  if (u.message) h += `<div class="small" style="margin-top:4px" data-lab-plain>${esc(u.message)}</div>`;
+  h += `<div class="small" style="margin-top:4px">${esc(u.caveat)}</div><div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
+  return h;
+}
+// ---- the titration plot: a live view (wheel zooms, dragging moves, double click resets)
+const TP = { j: null, view: null, drag: null, hover: null }, TB = { W: 420, H: 250, L: 36, R: 10, T: 10, B: 34 };
+const tbX = (x) => TB.L + (x - TP.view.x0) / (TP.view.x1 - TP.view.x0) * (TB.W - TB.L - TB.R);
+const tbY = (y) => TB.T + (TP.view.y1 - y) / (TP.view.y1 - TP.view.y0) * (TB.H - TB.T - TB.B);
+// every curve and run on the plot: [{pts, col, kind: "line"|"dash"|"dots"|"run", turns, label}]
+function tiExtras(j) {
+  const out = [], rep = j.unknown && j.replicates;
+  if (rep) (rep.runs || []).slice(1).forEach((r, i) => { if (r.series) out.push({ pts: r.series, col: tiRunCol(i), kind: "run", turns: (r.V_turn || []).filter(v => v != null), label: r.name }); });
+  (j.compare || []).forEach((r, i) => { if (r.points) out.push({ pts: r.points, col: tiRunCol(i), kind: "dash", eqs: r.equivalence || [], label: r.label }); });
+  ((j.measured || {}).runs || []).forEach((r, i) => { if (r.series) out.push({ pts: r.series, col: tiRunCol(i + 2), kind: "dots", label: r.name }); });
+  return out;
+}
+const tiFull = (j) => ({ x0: 0, x1: Math.max(j.points[j.points.length - 1][0] || 1, ...tiExtras(j).map(e => e.pts.length ? e.pts[e.pts.length - 1][0] : 0)), y0: 0, y1: 14 });
+const tiTick = (span) => { const b = 10 ** Math.floor(Math.log10(span / 6)); return [1, 2, 2.5, 5, 10].map(k => k * b).find(s => span / s <= 7) || 10 * b; };
+function titShow(j) {
+  TP.j = j; TP.hover = null;
+  TP.view = j ? tiFull(j) : null;
+  titDraw();
+  if (window.Lab) Lab.viewsChanged();
+}
+function titDraw() {
+  const host = $("#tiPlot"), svg = $("#tiSvg"), j = TP.j;
+  if (!j) { host.style.display = "none"; svg.innerHTML = ""; if ($("#tiLegend")) $("#tiLegend").innerHTML = ""; return; }
+  host.style.display = "";
+  const { W, H, L, R, T, B } = TB, v = TP.view, path = (pts) => { let d = "", pen = false; for (const p of pts) { d += (pen ? "L" : "M") + tbX(p[0]).toFixed(1) + "," + tbY(p[1]).toFixed(1); pen = true; } return d; };
+  let g = `<defs><clipPath id="tiClip"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs>`;
+  const ys = tiTick(v.y1 - v.y0), xs = tiTick(v.x1 - v.x0);
+  for (let t = Math.ceil(v.y0 / ys) * ys; t <= v.y1 + 1e-9; t += ys) g += `<line x1="${L}" x2="${W - R}" y1="${tbY(t)}" y2="${tbY(t)}" stroke="var(--line)"/><text x="${L - 5}" y="${tbY(t) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${tl(+t.toFixed(6))}</text>`;
+  for (let t = Math.ceil(v.x0 / xs) * xs; t <= v.x1 + 1e-9; t += xs) g += `<text x="${tbX(t)}" y="${H - B + 14}" text-anchor="middle" font-size="10" fill="var(--muted)">${tl(+t.toFixed(6))}</text>`;
+  g += `<g clip-path="url(#tiClip)">`;
+  for (const e of j.equivalence || []) g += `<line x1="${tbX(e.V)}" x2="${tbX(e.V)}" y1="${T}" y2="${H - B}" stroke="var(--accent2)" stroke-dasharray="4 3"/><circle cx="${tbX(e.V)}" cy="${tbY(e.pH)}" r="3.5" fill="var(--accent2)"/>`;
+  g += `<path d="${path(j.points)}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  const u = j.unknown;
+  if (u) {
+    tiShown(u).forEach((r, i) => { g += `<path d="${path(r.curve)}" fill="none" stroke="${TI_COLORS[i % 4]}" stroke-width="1.5" stroke-dasharray="5 3"/>`; });
+    const marks = u.series || [...(u.pH0 != null ? [[0, u.pH0]] : []), ...(j.equivalence || []).filter(e => e.measured != null).map(e => [e.V, e.measured]), ...(u.pHf != null && u.Vf != null && !u.Vf_derived ? [[u.Vf, u.pHf]] : [])];
+    for (const p of marks) g += u.series ? `<circle cx="${tbX(p[0]).toFixed(1)}" cy="${tbY(p[1]).toFixed(1)}" r="1.7" fill="#D55E00"/>` : `<rect x="${(tbX(p[0]) - 3).toFixed(1)}" y="${(tbY(p[1]) - 3).toFixed(1)}" width="6" height="6" fill="#D55E00"/>`;
+  }
+  const extras = tiExtras(j);
+  for (const e of extras) {
+    if (e.kind === "dash") {
+      g += `<path d="${path(e.pts)}" fill="none" stroke="${e.col}" stroke-width="1.5" stroke-dasharray="6 3"/>`;
+      for (const q of e.eqs) g += `<circle cx="${tbX(q.V)}" cy="${tbY(q.pH)}" r="3" fill="${e.col}"/>`;
+      continue;
+    }
+    if (e.kind === "run") {
+      g += `<path d="${path(e.pts)}" fill="none" stroke="${e.col}" stroke-width=".7"/>`;
+      for (const V of e.turns) g += `<line x1="${tbX(V)}" x2="${tbX(V)}" y1="${T}" y2="${H - B}" stroke="${e.col}" stroke-dasharray="1.5 2.5"/>`;
+    }
+    for (const p of e.pts) g += `<circle cx="${tbX(p[0]).toFixed(1)}" cy="${tbY(p[1]).toFixed(1)}" r="1.6" fill="${e.col}"/>`;
+  }
+  const leg = $("#tiLegend");
+  if (leg) {
+    const Lx = LabCore.L;
+    leg.innerHTML = extras.length ? [`${tiLine("var(--accent)")} ${esc(u ? Lx("berechnet", "calculated") : (j.titrant ? (S.phMix || "").trim() + " / " + j.titrant : ""))}`,
+      ...(u && u.series ? [`${tiDot("#D55E00")} ${esc((j.replicates && j.replicates.runs[0].name) || u.series_name || Lx("Messreihe", "Series"))}`] : []),
+      ...extras.map(e => `${e.kind === "dash" ? tiLine(e.col, true) : tiDot(e.col)} ${esc(e.label)}`)].map(s => `<span>${s}</span>`).join("") : "";
+  }
+  if (TP.hover) g += `<line x1="${tbX(TP.hover[0])}" x2="${tbX(TP.hover[0])}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width=".6"/><circle cx="${tbX(TP.hover[0])}" cy="${tbY(TP.hover[1])}" r="3" fill="var(--accent)"/>`;
+  g += `</g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="none" stroke="var(--line)"/>`;
+  if (TP.hover) g += `<text x="${W - R - 4}" y="${T + 13}" text-anchor="end" font-size="10.5" fill="var(--ink, currentColor)">V ${fx(TP.hover[0], 2)} mL · pH ${fx(TP.hover[1], 2)}</text>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" font-size="10.5" fill="var(--muted)">V(${esc(j.titrant)}) [mL]</text><text x="10" y="${(T + H - B) / 2}" text-anchor="middle" font-size="10.5" fill="var(--muted)" transform="rotate(-90 10 ${(T + H - B) / 2})">pH</text>`;
+  svg.innerHTML = g;
+}
+function titPointer() {
+  const svg = $("#tiSvg");
+  const at = (e) => { const b = svg.getBoundingClientRect(), k = TB.W / b.width; return [(e.clientX - b.left) * k, (e.clientY - b.top) * k]; };
+  const data = ([x, y]) => [TP.view.x0 + (x - TB.L) / (TB.W - TB.L - TB.R) * (TP.view.x1 - TP.view.x0), TP.view.y1 - (y - TB.T) / (TB.H - TB.T - TB.B) * (TP.view.y1 - TP.view.y0)];
+  svg.addEventListener("pointerdown", (e) => { if (!TP.j || e.button) return; TP.drag = { p: at(e), v: { ...TP.view } }; svg.setPointerCapture(e.pointerId); svg.style.cursor = "grabbing"; });
+  svg.addEventListener("pointermove", (e) => {
+    if (!TP.j) return;
+    if (TP.drag) {
+      const p = at(e), d = TP.drag, kx = (d.v.x1 - d.v.x0) / (TB.W - TB.L - TB.R), ky = (d.v.y1 - d.v.y0) / (TB.H - TB.T - TB.B);
+      const dx = (p[0] - d.p[0]) * kx, dy = (p[1] - d.p[1]) * ky;
+      TP.view = { x0: d.v.x0 - dx, x1: d.v.x1 - dx, y0: d.v.y0 + dy, y1: d.v.y1 + dy };
+      TP.hover = null;
+      return titDraw();
+    }
+    const [x] = data(at(e)), pts = TP.j.points;
+    if (x < pts[0][0] || x > pts[pts.length - 1][0]) { if (TP.hover) { TP.hover = null; titDraw(); } return; }
+    let best = pts[0]; for (const q of pts) if (Math.abs(q[0] - x) < Math.abs(best[0] - x)) best = q;
+    TP.hover = best; titDraw();
+  });
+  const end = () => { TP.drag = null; svg.style.cursor = "grab"; };
+  svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+  svg.addEventListener("pointerleave", () => { if (TP.hover && !TP.drag) { TP.hover = null; titDraw(); } });
+  svg.addEventListener("wheel", (e) => {
+    if (!TP.j) return;
+    e.preventDefault();
+    const [x, y] = data(at(e)), k = e.deltaY > 0 ? 1.18 : 1 / 1.18, v = TP.view;
+    TP.view = { x0: x - (x - v.x0) * k, x1: x + (v.x1 - x) * k, y0: y - (y - v.y0) * k, y1: y + (v.y1 - y) * k };
+    titDraw();
+  }, { passive: false });
+  svg.addEventListener("dblclick", () => { if (TP.j) { TP.view = tiFull(TP.j); titDraw(); } });
+  if (window.Lab) Lab.figureView({ host: "#tiPlot", report: () => quietly(sendToReport), figure: () => (TP.j && TIT_REQ ? "titration" : ""), state: () => ({ ti: TIT_REQ }), live: {
+    el: svg,
+    toClient: (x, y) => { const b = svg.getBoundingClientRect(), k = b.width / TB.W; return [b.left + tbX(x) * k, b.top + tbY(y) * k]; },
+    rect: () => { const b = svg.getBoundingClientRect(), k = b.width / TB.W; return { l: b.left + TB.L * k, t: b.top + TB.T * k, r: b.left + (TB.W - TB.R) * k, b: b.top + (TB.H - TB.B) * k }; },
+    view: () => (TP.view ? { ...TP.view } : null),
+    setView: (q) => { TP.view = { x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1 }; titDraw(); },
+    units: () => ({ xunit: "mL", yunit: "" }),
+  } });
+}
+function titBind() {
+  const set = (k, id, ev = "input") => $(id).addEventListener(ev, (e) => { S.ti = S.ti || {}; S.ti[k] = e.target.value; if (k !== "mode" && k !== "role") S.ti.show = []; clearTimeout(tiTm); tiTm = setTimeout(runTit, 500); });
+  for (const [k, id] of [["k", "#tuK"], ["kc", "#tuC"], ["uV0", "#tuV0"], ["Veq", "#tuVeq"], ["pHeq", "#tuPeq"], ["pH0", "#tuP0"], ["pHf", "#tuPf"], ["Vf", "#tuVf"]]) set(k, id);
+  set("role", "#tuRole", "change");
+  $("#tiMode").addEventListener("change", (e) => { S.ti = S.ti || {}; S.ti.mode = e.target.value; TIT_REQ = null; S.lastTit = null; titShow(null); $("#tiOut").innerHTML = ""; runTit(); });
+  const t = S.ti || {};
+  $("#tiMode").value = t.mode || ""; $("#tuK").value = t.k || ""; $("#tuC").value = t.kc || ""; $("#tuV0").value = t.uV0 || ""; $("#tuRole").value = t.role || "titrant";
+  $("#tuVeq").value = t.Veq || ""; $("#tuPeq").value = t.pHeq || ""; $("#tuP0").value = t.pH0 || ""; $("#tuPf").value = t.pHf || ""; $("#tuVf").value = t.Vf || "";
+  $("#tiKnownBox").hidden = t.mode === "unknown"; $("#tiUnkBox").hidden = t.mode !== "unknown";
+  $("#tuImport").addEventListener("click", () => tiPick(LabCore.L("Messreihe importieren", "Import measured series"), (pts, name) => {
+    S.ti = S.ti || {};
+    S.ti.points = pts;
+    S.ti.series_name = name; S.ti.show = [];
+    // key values typed for an earlier measurement would override the new curve: the series now provides them
+    for (const [k, id] of [["Veq", "#tuVeq"], ["pHeq", "#tuPeq"], ["pH0", "#tuP0"], ["pHf", "#tuPf"], ["Vf", "#tuVf"]]) { S.ti[k] = ""; $(id).value = ""; }
+    runTit();
+  }));
+  const MAX_RUNS = 11;                                    // labcalc.titration_runs.MAX_RUNS, the first run not counted
+  const addRun = (key, title) => tiPick(title, (pts, name) => {
+    S.ti = S.ti || {};
+    const list = S.ti[key] = S.ti[key] || [];
+    if (list.length >= (key === "runs" ? MAX_RUNS : MAX_RUNS + 1)) { $("#tiOut").insertAdjacentHTML("afterbegin", `<div class="note err">${esc(LabCore.L("Höchstens 12 Läufe in einer Abbildung.", "At most 12 runs in one figure."))}</div>`); return; }
+    list.push({ name: name || LabCore.L(`Lauf ${list.length + 2}`, `Run ${list.length + 2}`), points: pts });
+    runTit();
+  });
+  $("#tuRunAdd").addEventListener("click", () => addRun("runs", LabCore.L("Weiteren Lauf importieren", "Import a further run")));
+  $("#tiMeasAdd").addEventListener("click", () => addRun("meas", LabCore.L("Messung importieren", "Import measurement")));
+  $("#tiCmpAdd").addEventListener("click", () => {
+    S.ti = S.ti || {};
+    S.ti.cmp = S.ti.cmp || [];
+    if (S.ti.cmp.length >= 6) return;                     // labcalc.titration_runs.MAX_CURVES
+    S.ti.cmp.push({ a: "", t: "", c: "", V0: "", l: "" });
+    save(); tiListsRender();
+    const f = $(`[data-cmp="${S.ti.cmp.length - 1}:a"]`); if (f) f.focus();
+  });
+  $("#tiKnownBox").addEventListener("input", (e) => {
+    const k = e.target.dataset && e.target.dataset.cmp;
+    if (!k) return;
+    const [i, f] = k.split(":");
+    S.ti.cmp[+i][f] = e.target.value;
+    clearTimeout(tiTm); tiTm = setTimeout(runTit, 600);
+  });
+  $("#tiKnownBox").addEventListener("click", (e) => {
+    const d = e.target.dataset || {};
+    if (d.cmpdel != null) { S.ti.cmp.splice(+d.cmpdel, 1); runTit(); }
+    if (d.measdel != null) { S.ti.meas.splice(+d.measdel, 1); runTit(); }
+  });
+  $("#tiUnkBox").addEventListener("click", (e) => {
+    if (e.target.id === "tuClear") { delete S.ti.points; delete S.ti.series_name; S.ti.show = []; runTit(); }
+    if (e.target.dataset && e.target.dataset.rundel != null) { S.ti.runs.splice(+e.target.dataset.rundel, 1); runTit(); }
+  });
+  tiListsRender();
+  $("#tiOut").addEventListener("change", (e) => {
+    const id = e.target.dataset && e.target.dataset.tishow;
+    if (!id || !TP.j || !TP.j.unknown) return;
+    const now = new Set(tiShown(TP.j.unknown).map(r => r.id));
+    if (e.target.checked) now.add(id); else now.delete(id);
+    S.ti.show = now.size ? [...now].slice(0, 4) : ["-"];
+    if (TIT_REQ) TIT_REQ.show = S.ti.show;
+    save();
+    titDraw();
+    $("#tiOut").innerHTML = titUnknownHtml(TP.j);
+    if (window.Lab) Lab.viewsChanged();
+  });
+  titPointer();
 }
 const swatch = (hex) => `<span style="display:inline-flex;vertical-align:-2px;border:1px solid var(--line);border-radius:3px;overflow:hidden">${(hex || []).map(c => `<span style="width:9px;height:12px;background:${esc(c)}"></span>`).join("")}</span>`;
 let IND = null;
@@ -2473,11 +2846,11 @@ async function showBuf(key) {
   S.bfKey = key;
   const j = await api("api/buffer", { q: key, pH: numIn(bf.pH) ?? 7, c: numIn(bf.c) ?? 0.1, T: phTempC(), activity: S.phAct || "" });
   if (j.error) { $("#bfOne").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
-  $("#bfOne").innerHTML = `<div class="steps"><div><b>${esc(j.name || j.formula)}</b>, pK<sub>a${j.k}</sub> = ${fx(j.pKa, 2)} (${esc(srcShort(j.src.source || "srd46"))}${j.src.T_C != null ? `, ${tl(j.src.T_C)} °C` : ""}${j.src.I ? `, I = ${tl(j.src.I)} mol/L` : ""})</div>
-    <div>Henderson–Hasselbalch: c(Base) / c(Säure) = 10<sup>pH − pK<sub>a</sub></sup> = <b>${fmt(j.ratio_base_acid, 3)}</b></div>
-    <div>Säureform (${j.k}. Stufe, protoniert): <b>${fmt(j.acid_form_c, 3)} mol/L</b> · konjugierte Base: <b>${fmt(j.base_form_c, 3)} mol/L</b> (Summe ${fmt(numIn(bf.c) ?? 0.1, 3)} mol/L)</div>
-    ${j.activity ? `<div>Mit Aktivitäten (${j.activity.model === "edh" ? "erw. Debye–Hückel" : "Davies"}, I = ${fmt(j.activity.I, 3)} mol/L): c(Base)/c(Säure) = <b>${fmt(j.activity.ratio_base_acid, 3)}</b>, Säureform <b>${fmt(j.activity.acid_form_c, 3)}</b> · Base <b>${fmt(j.activity.base_form_c, 3)} mol/L</b></div>${j.activity.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}` : ""}
-    <div>Pufferkapazität β = ${fmt(j.beta, 3)} mol/(L·pH)</div>
+  $("#bfOne").innerHTML = `<div class="steps" data-lab-plain><div><b>${esc(j.name || j.formula)}</b>, pK<sub>a${j.k}</sub> = ${labKind("literature", fx(j.pKa, 2))} (${esc(srcShort(j.src.source || "srd46"))}${j.src.T_C != null ? `, ${tl(j.src.T_C)} °C` : ""}${j.src.I ? `, I = ${tl(j.src.I)} mol/L` : ""})</div>
+    <div>Henderson–Hasselbalch: c(Base) / c(Säure) = 10<sup>pH − pK<sub>a</sub></sup> = <b>${labEq("Puffer: c(Base)/c(Säure)", "Buffer: c(base)/c(acid)", "r = 10^{\\mathrm{pH} - \\mathrm{p}K_{\\mathrm{a}}}", `r = 10^{${texNum(numIn(bf.pH) ?? 7, 4)} - ${texNum(j.pKa, 4)}} = ${texNum(j.ratio_base_acid, 3)}`, fmt(j.ratio_base_acid, 3))}</b></div>
+    <div>Säureform (${j.k}. Stufe, protoniert): <b>${labEq("Säureform", "Acid form", "c_{\\mathrm{S}} = \\frac{c}{1 + r}", `c_{\\mathrm{S}} = \\frac{${texNum(numIn(bf.c) ?? 0.1, 4)}}{1 + ${texNum(j.ratio_base_acid, 4)}} = ${texNum(j.acid_form_c, 3)}`, fmt(j.acid_form_c, 3))} mol/L</b> · konjugierte Base: <b>${labEq("Konjugierte Base", "Conjugate base", "c_{\\mathrm{B}} = \\frac{c\\,r}{1 + r}", `c_{\\mathrm{B}} = \\frac{${texNum(numIn(bf.c) ?? 0.1, 4)} \\cdot ${texNum(j.ratio_base_acid, 4)}}{1 + ${texNum(j.ratio_base_acid, 4)}} = ${texNum(j.base_form_c, 3)}`, fmt(j.base_form_c, 3))} mol/L</b> (Summe ${labKind("input", fmt(numIn(bf.c) ?? 0.1, 3))} mol/L)</div>
+    ${j.activity ? `<div>Mit Aktivitäten (${j.activity.model === "edh" ? "erw. Debye–Hückel" : "Davies"}, I = ${fmt(j.activity.I, 3)} mol/L): c(Base)/c(Säure) = <b>${fmt(j.activity.ratio_base_acid, 3)}</b>, Säureform <b>${fmt(j.activity.acid_form_c, 3)}</b> · Base <b>${fmt(j.activity.base_form_c, 3)} mol/L</b></div>${j.activity.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}` : ""}
+    <div>Pufferkapazität β = ${labEq("Pufferkapazität", "Buffer capacity", "\\beta = \\ln 10\\left(c(\\mathrm{H^+}) + c(\\mathrm{OH^-}) + \\sum_j c\\,\\alpha_j\\left(j - \\bar{n}\\right)^2\\right)", "", fmt(j.beta, 3))} mol/(L·pH)</div>
     ${j.in_range ? "" : `<div class="note warn">pH liegt mehr als 1 vom pK<sub>a</sub> entfernt: schwacher Puffer.</div>`}
     ${(j.notes || []).map(n => `<div class="note warn">${esc(n)}</div>`).join("")}
     <div class="small">${esc(j.note)}</div></div>`;
@@ -2496,9 +2869,9 @@ async function runPrepBuffer() {
   $("#prbOut").innerHTML = `<div class="small">rechne …</div>`;
   const j = await api("api/prep/buffer", body);
   if (j.error) { $("#prbOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
-  let h = j.parts.map(p => `<div class="phbig" style="font-size:20px">${fmt(p.mass_g, 4)} g ${esc(p.substance)}</div><div class="small">${fmt(p.c * 1000, 4)} mmol/L im Puffer</div>`).join("");
-  if (j.titrant) h += `<div class="phbig" style="font-size:20px">${j.titrant.V_mL != null ? fmt(j.titrant.V_mL, 4) + " mL " + esc(fmt(numIn(b.ts), 3)) + " mol/L" : fmt(j.titrant.n_mol * 1000, 4) + " mmol"} ${esc(j.titrant.substance)}</div>`;
-  h += `<div class="small">auf ${fmt(j.V_L * 1000, 4)} mL auffüllen · Kontrolle: pH ${fx(j.check.pH, 3)}, I = ${fmt(j.check.I, 3)} mol/L bei ${tl(j.T_C)} °C · pH-Meter nachstellen</div>`;
+  let h = j.parts.map(p => `<div class="phbig" style="font-size:20px">${fmt(p.mass_g, 4)} g ${esc(p.substance)}</div><div class="small">${labMilli("Konzentration im Puffer", "Concentration in the buffer", "c", p.c, 4)} mmol/L im Puffer</div>`).join("");
+  if (j.titrant) h += `<div class="phbig" style="font-size:20px">${j.titrant.V_mL != null ? fmt(j.titrant.V_mL, 4) + " mL " + labKind("input", esc(fmt(numIn(b.ts), 3))) + " mol/L" : labMilli("Titrant: Stoffmenge", "Titrant: amount", "n", j.titrant.n_mol, 4) + " mmol"} ${esc(j.titrant.substance)}</div>`;
+  h += `<div class="small">auf ${labKind("input", fmt(j.V_L * 1000, 4))} mL auffüllen · Kontrolle: pH ${fx(j.check.pH, 3)}, I = ${fmt(j.check.I, 3)} mol/L bei ${labKind("input", tl(j.T_C))} °C · pH-Meter nachstellen</div>`;
   h += `<details class="sub" data-fold="prbws"${op("prbws")}><summary>Arbeitsblatt</summary>${worksheet(j)}<div class="row" style="margin-top:4px"><button id="prbPrint">Arbeitsblatt drucken</button></div></details>`;
   $("#prbOut").innerHTML = h;
   $("#prbPrint").onclick = () => printSheet(worksheet(j), `Pufferrezept pH ${fx(j.pH, 2)}`);
@@ -2516,10 +2889,10 @@ async function runPrepGas() {
   const U = { p: body.p_unit, V: body.V_unit, n: "mol", T: body.T_unit }, N = { p: "p", V: "V", n: "n", T: "T" };
   let h = "";
   if (j.ideal) h += `<div class="phbig" style="font-size:20px">${N[j.ideal.solved]} = ${fmt(j.ideal.value, 5)} ${esc(U[j.ideal.solved])}</div><div data-uncres="0"></div>`;
-  if (j.density) h += `<div>Dichte ${esc(body.formula)}: <b>${fmt(j.density.rho_g_L, 4)} g/L</b> <span class="small">(M = ${fmt(j.density.M, 6)} g/mol; Molvolumen ${fmt(8.314462618 * j.density.T_K / j.density.p_Pa * 1000, 5)} L/mol)</span></div>`;
+  if (j.density) h += `<div>Dichte ${esc(body.formula)}: <b>${fmt(j.density.rho_g_L, 4)} g/L</b> <span class="small">(M = ${fmt(j.density.M, 6)} g/mol; Molvolumen ${labEq("Molvolumen", "Molar volume", "V_{\\mathrm{m}} = \\frac{R\\,T}{p} \\cdot 1000", `V_{\\mathrm{m}} = \\frac{${texNum(8.314462618, 7)} \\cdot ${texNum(j.density.T_K, 5)}}{${texNum(j.density.p_Pa, 6)}} \\cdot 1000 = ${texNum(8.314462618 * j.density.T_K / j.density.p_Pa * 1000, 5)}`, fmt(8.314462618 * j.density.T_K / j.density.p_Pa * 1000, 5))} L/mol)</span></div>`;
   if (j.mixture) h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">Gas</th><th>x</th><th>p in ${esc(j.mixture.p_unit)}</th></tr>${Object.entries(j.mixture.components).map(([k, c]) => `<tr><td class="l">${esc(k)}</td><td>${fmt(c.x, 4)}</td><td>${fmt(c.p, 4)}</td></tr>`).join("")}</table></div>`;
   const notes = [...new Set([j.ideal, j.density, j.mixture].filter(Boolean).flatMap(x => x.notes))];
-  h += notes.map(n => `<div class="small">${esc(n)}</div>`).join("") + `<div class="src">R exakt (CODATA 2022)</div>`;
+  h += notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("") + `<div class="src" data-lab-plain>R exakt (CODATA 2022)</div>`;
   $("#prgOut").innerHTML = h;
   if (j.ideal) uncResults($("#prgOut"), j.unc, "prep:gas", body, () => ({ sym: `${N[j.ideal.solved]}_gas` }));
 }
@@ -2569,14 +2942,14 @@ async function runPrepReaction() {
   const p = j.plan, m = j.metrics;
   const amt = (x) => [x.m_g != null ? `${fmt(x.m_g, 4)} g` : "", x.V_mL != null ? `${fmt(x.V_mL, 4)} mL` : ""].filter(Boolean).join(" / ");
   let h = `<div style="overflow-x:auto"><table class="res"><tr><th class="l">Stoff</th><th class="l">Rolle</th><th>Äquiv.</th><th>n</th><th>abwiegen / abmessen</th><th class="l">beobachtet</th></tr>
-    ${p.reactants.map(x => `<tr><td class="l">${esc(x.species)}${x.limiting ? ` <span class="tag" title="begrenzender Stoff">lim.</span>` : ""}</td><td class="l">${ROLE_DE[x.role]}</td><td>${fmt(x.equiv, 3)}</td><td>${fmt(x.n_mol * 1000, 4)} mmol</td><td>${amt(x)}${x.purity < 1 ? ` <span class="small">(${fmt(100 * x.purity, 3)} %)</span>` : ""}</td><td class="l">${p.observed && p.observed[x.i] ? `${fmt(p.observed[x.i].m_g, 4)} g` : ""}</td></tr>`).join("")}
-    ${p.extras.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="l">${ROLE_DE[x.role]}</td><td>${x.unit === "mol%" ? fmt(x.value, 3) + " mol%" : ""}</td><td>${x.n_mol != null ? fmt(x.n_mol * 1000, 4) + " mmol" : ""}</td><td>${amt(x)}</td><td class="l small">ohne Stöchiometrie</td></tr>`).join("")}
-    ${p.products.map(x => `<tr><td class="l">${esc(x.species)}</td><td class="l">Produkt</td><td></td><td>${fmt(x.n_theor_mol * 1000, 4)} mmol</td><td>${x.m_theor_g != null ? `theor. ${fmt(x.m_theor_g, 4)} g` : ""}</td><td class="l">${p.observed && p.observed[x.i] ? `${fmt(p.observed[x.i].m_g, 4)} g · Ausbeute <b>${fmt(100 * p.observed[x.i].yield, 3)} %</b>` : ""}</td></tr>`).join("")}</table></div>`;
+    ${p.reactants.map(x => `<tr><td class="l">${esc(x.species)}${x.limiting ? ` <span class="tag" title="begrenzender Stoff">lim.</span>` : ""}</td><td class="l">${ROLE_DE[x.role]}</td><td>${labKind("input", fmt(x.equiv, 3))}</td><td>${labMilli("Stoffmenge", "Amount", "n", x.n_mol, 4)} mmol</td><td>${amt(x)}${x.purity < 1 ? ` <span class="small">(${labKind("input", fmt(100 * x.purity, 3))} %)</span>` : ""}</td><td class="l">${p.observed && p.observed[x.i] ? labKind("measured", `${fmt(p.observed[x.i].m_g, 4)} g`) : ""}</td></tr>`).join("")}
+    ${p.extras.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="l">${ROLE_DE[x.role]}</td><td>${x.unit === "mol%" ? labKind("input", fmt(x.value, 3) + " mol%") : ""}</td><td>${x.n_mol != null ? labMilli("Stoffmenge", "Amount", "n", x.n_mol, 4) + " mmol" : ""}</td><td>${amt(x)}</td><td class="l small">ohne Stöchiometrie</td></tr>`).join("")}
+    ${p.products.map(x => `<tr><td class="l">${esc(x.species)}</td><td class="l">Produkt</td><td></td><td>${labMilli("Theoretische Stoffmenge", "Theoretical amount", "n", x.n_theor_mol, 4)} mmol</td><td>${x.m_theor_g != null ? `theor. ${fmt(x.m_theor_g, 4)} g` : ""}</td><td class="l">${p.observed && p.observed[x.i] ? `${labKind("measured", fmt(p.observed[x.i].m_g, 4) + " g")} · Ausbeute <b>${fmt(100 * p.observed[x.i].yield, 3)} %</b>` : ""}</td></tr>`).join("")}</table></div>`;
   if (m) h += `<div style="margin-top:6px"><b>Grüne Kennzahlen</b> <span class="small">(${esc(m.product)}, Produktmasse ${esc(m.product_basis)})</span>
     <div style="overflow-x:auto"><table class="res"><tr><td class="l">E-Faktor</td><td>${fmt(m.E_factor, 3)}</td></tr><tr><td class="l">PMI</td><td>${fmt(m.PMI, 3)}</td></tr><tr><td class="l">RME</td><td>${fmt(100 * m.RME, 3)} %</td></tr><tr><td class="l">Atomökonomie</td><td>${m.atom_economy != null ? fmt(100 * m.atom_economy, 3) + " %" : "–"}</td></tr><tr><td class="l">Lösungsmittelanteil</td><td>${fmt(100 * m.solvent_share, 3)} %</td></tr></table></div>
     <div class="small">Zählgrenze – ${esc(m.boundary_text)}. ${esc(refsShort(m.refs))}</div></div>`;
   else if (j.metrics_error) h += `<div class="note warn">Kennzahlen: ${esc(j.metrics_error)}</div>`;
-  h += (p.notes || []).map(n => `<div class="small">${esc(n)}</div>`).join("");
+  h += (p.notes || []).map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("");
   h += `<div id="prrUnc"></div>`;                                   // Runde U
   if (m) h += `<div class="row" style="margin-top:4px"><input id="prrLabel" style="width:150px" placeholder="Name, z. B. Variante A"><button id="prrKeep" title="Diesen Ansatz für den Vergleich merken (höchstens 4)">Für Vergleich merken</button></div>`;
   $("#prrOut").innerHTML = h;
@@ -2631,8 +3004,8 @@ async function runPrepSeries() {
   const ures = Object.fromEntries((((j.unc || {}).results) || []).filter(uncOk).map(r => [r.name, r]));
   const hasU = Object.keys(ures).length > 0;
   const html = `<div style="overflow-x:auto"><table class="res"><tr><th>Stufe</th><th>c in ${esc(j.unit)}</th>${hasU ? `<th>± U</th>` : ""}<th>Übertrag aus vorheriger</th><th>auffüllen auf</th><th>LM ca.</th></tr>${j.rows.map(r => { const x = ures[`series-c${r.step}`];
-    return `<tr><td>${r.step}</td><td>${fmt(r.c, 4)}</td>${hasU ? `<td>${x ? fmt(x.U ?? (x.hi - x.lo) / 2, 2) : ""}</td>` : ""}<td>${fmt(r.transfer_mL, 4)} mL</td><td>${fmt(r.total_mL, 4)} mL</td><td>${fmt(r.diluent_approx_mL, 3)} mL</td></tr>`; }).join("")}</table></div>
-    ${j.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}`;
+    return `<tr><td data-lab-plain>${r.step}</td><td>${fmt(r.c, 4)}</td>${hasU ? `<td>${x ? fmt(x.U ?? (x.hi - x.lo) / 2, 2) : ""}</td>` : ""}<td>${fmt(r.transfer_mL, 4)} mL</td><td>${fmt(r.total_mL, 4)} mL</td><td>${labEq("Verdünnungsmittel", "Diluent", "V_{\\mathrm{d}} = V - V_{\\mathrm{t}}", `V_{\\mathrm{d}} = ${texNum(r.total_mL, 5)} - ${texNum(r.transfer_mL, 5)} = ${texNum(r.diluent_approx_mL, 3)}`, fmt(r.diluent_approx_mL, 3))} mL</td></tr>`; }).join("")}</table></div>
+    ${j.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}`;
   const cr = (j.unc || {}).corr, steps = j.rows.map(r => r.step);
   const corr = cr && cr.r && cr.r.length > 1 ? `<div class="small" style="margin-top:6px"><b>${esc(LabUI.t("er.u_corr"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th></th>${steps.map(s => `<th>${s}</th>`).join("")}</tr>${cr.r.map((row, a) => `<tr><td>${steps[a]}</td>${row.map(x => `<td>${fx(x, 3)}</td>`).join("")}</tr>`).join("")}</table></div><div class="small">${esc(cr.note || "")}</div>` : "";
   const fold = j.unc && (hasU || j.unc.error) ? `<details class="sub" data-fold="prvunc"${op("prvunc")}><summary>${esc(LabUI.t("er.u_series"))}</summary><div id="prvUnc"></div>${corr}</details>` : "";
@@ -2649,7 +3022,7 @@ async function runPrepMix() {
   if (j.error) { $("#prmOut").innerHTML = `<div class="note warn">${esc(j.error)}</div>`; return; }
   const s = j.solved, name = s.what === "cf" ? "c der Mischung" : s.what === "Vf" ? "Endvolumen" : `${s.what === "c" ? "c" : "V"} von Anteil ${s.index + 1}`;
   $("#prmOut").innerHTML = `<div class="phbig" style="font-size:20px">${esc(name)} = ${fmt(s.value, 5)}${s.what === "V" || s.what === "Vf" ? " mL" : ""}</div>
-    <div class="small">Bilanz: Σ c·V = ${fmt(j.balance.n_parts, 5)} = c·V ${fmt(j.balance.n_final, 5)} · auffüllen mit ca. ${fmt(j.fill_mL, 4)} mL</div>${j.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}`;
+    <div class="small">Bilanz: Σ c·V = ${fmt(j.balance.n_parts, 5)} = c·V ${fmt(j.balance.n_final, 5)} · auffüllen mit ca. ${fmt(j.fill_mL, 4)} mL</div>${j.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}`;
 }
 const PP = () => (S.prep = S.prep || { s: { rows: [{}] }, k: {} });
 const decComma = (t) => String(t).replace(/(\d)\.(\d)/g, "$1,$2");
@@ -2670,10 +3043,10 @@ function prepRows() {
 }
 function worksheet(r, title) {
   const rows = (r.steps || []).map(s => s.value == null ? `<tr><td class="l" colspan="3"><b>${esc(decComma(s.text))}</b></td></tr>`
-    : `<tr><td class="l">${esc(decComma(s.text))}</td><td class="l small">${esc(decComma(s.formula))}${s.source ? ` <span class="src">(${esc(srcShort(s.source))})</span>` : ""}</td><td>${typeof s.value === "number" ? fmt(s.value, 5) : esc(String(s.value))} ${esc(s.unit || "")}</td></tr>`).join("");
+    : `<tr><td class="l">${esc(decComma(s.text))}</td><td class="l small">${esc(decComma(s.formula))}${s.source ? ` <span class="src" data-lab-plain>(${esc(srcShort(s.source))})</span>` : ""}</td><td>${typeof s.value === "number" ? fmt(s.value, 5) : esc(String(s.value))} ${esc(s.unit || "")}</td></tr>`).join("");
   return `<div class="ws"><div style="overflow-x:auto"><table class="res"><tr><th class="l">Schritt</th><th class="l">Rechnung</th><th>Ergebnis</th></tr>${rows}</table></div>
     ${(r.notes || []).map(n => `<div class="note warn">${esc(n)}</div>`).join("")}
-    <div class="src">${esc(refsShort(r.refs || []))}</div></div>`;
+    <div class="src" data-lab-plain>${esc(refsShort(r.refs || []))}</div></div>`;
 }
 function printSheet(html, title) {
   const w = window.open("", "_blank"); if (!w) return toast("Druckfenster blockiert", true);
@@ -2694,9 +3067,9 @@ async function runPrepSolid() {
   const list = j.components || [j];
   list.forEach((r, ci) => { const el = $(`[data-pr="${use[ci][1]}.mw"]`); if (el) el.placeholder = fmt(r.mass_rounded_g ?? r.mass_g, 4); });
   let h = list.map((r, ci) => `<div class="phbig" style="font-size:20px">${fmt(r.mass_rounded_g ?? r.mass_g, 4)} g ${esc(r.form.formula)}</div>
-    <div class="small">für ${fmt(r.target.value, 4)} ${esc(r.target.unit)} ${esc(r.basis.formula)} in ${fmt(r.V_L * 1000, 4)} mL${r.purity < 1 ? ` · Reinheit ${fmt(100 * r.purity, 4)} %` : ""}${r.actual_value != null ? ` · tatsächlich ${fmt(r.actual_value, 4)} ${esc(r.target.unit)}` : ""}</div><div data-uncres="${ci}"></div>`).join("");
+    <div class="small">für ${labKind("input", fmt(r.target.value, 4))} ${esc(r.target.unit)} ${esc(r.basis.formula)} in ${labKind("input", fmt(r.V_L * 1000, 4))} mL${r.purity < 1 ? ` · Reinheit ${labKind("input", fmt(100 * r.purity, 4))} %` : ""}${r.actual_value != null ? ` · tatsächlich ${fmt(r.actual_value, 4)} ${esc(r.target.unit)}` : ""}</div><div data-uncres="${ci}"></div>`).join("");
   const mixNotes = j.components ? (j.notes || []) : [];
-  h += `<details class="sub" data-fold="prsws"${op("prsws")}><summary>Arbeitsblatt</summary>${list.map(r => (list.length > 1 ? `<div style="margin-top:6px"><b>${esc(r.form.formula)}</b></div>` : "") + worksheet(r)).join("")}${mixNotes.map(n => `<div class="small">${esc(n)}</div>`).join("")}
+  h += `<details class="sub" data-fold="prsws"${op("prsws")}><summary>Arbeitsblatt</summary>${list.map(r => (list.length > 1 ? `<div style="margin-top:6px"><b>${esc(r.form.formula)}</b></div>` : "") + worksheet(r)).join("")}${mixNotes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}
     <div class="row" style="margin-top:4px"><button id="prsPrint">Arbeitsblatt drucken</button></div></details>`;
   $("#prsOut").innerHTML = h;
   uncResults($("#prsOut"), j.unc, "prep:solid", body, (res, ci) => ({ sym: `c_${symFor(list[ci] ? list[ci].basis.formula : "")}_prep`, kind: "number" }));
@@ -2713,7 +3086,7 @@ async function runPrepStock() {
   if (j.error) { $("#prkOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
   const v1 = $('[data-pp="k.V1"]'); if (v1) v1.placeholder = fmt(j.V_stock_mL, 4);
   let h = `<div class="phbig" style="font-size:20px">${fmt(j.V_stock_mL, 4)} mL Stammlösung</div>
-    <div class="small">${j.m_stock_g != null ? `oder ${fmt(j.m_stock_g, 4)} g wägen · ` : ""}c(Stamm) = ${fmt(j.c_stock, 4)} mol/L ${esc(j.basis.formula)} · Verdünnung 1 : ${fmt(j.dilution, 4)} · auf ${fmt(j.V_L * 1000, 4)} mL auffüllen</div><div data-uncres="0"></div>`;
+    <div class="small">${j.m_stock_g != null ? `oder ${fmt(j.m_stock_g, 4)} g wägen · ` : ""}c(Stamm) = ${fmt(j.c_stock, 4)} mol/L ${esc(j.basis.formula)} · Verdünnung 1 : ${fmt(j.dilution, 4)} · auf ${labKind("input", fmt(j.V_L * 1000, 4))} mL auffüllen</div><div data-uncres="0"></div>`;
   h += `<details class="sub" data-fold="prkws"${op("prkws")}><summary>Arbeitsblatt</summary>${worksheet(j)}<div class="row" style="margin-top:4px"><button id="prkPrint">Arbeitsblatt drucken</button></div></details>`;
   $("#prkOut").innerHTML = h;
   uncResults($("#prkOut"), j.unc, "prep:stock", body, () => ({ sym: `c_${symFor(j.basis.formula)}_stamm` }));
@@ -2753,7 +3126,7 @@ function bindPrep() {
 const NU = () => (S.nuc = S.nuc || {});
 const nuT = {};
 const nuLater = (g) => { clearTimeout(nuT[g]); nuT[g] = setTimeout({ q: runNucQ, e: runNucEq, d: runNucD, c: runNucC, t: runNucT, i: runNucI }[g], 450); };
-const MEV = (v) => Math.abs(v) < 1 ? `${fmt(v * 1000, 6)} keV` : `${fmt(v, 6)} MeV`;
+const MEV = (v) => Math.abs(v) < 1 ? `${labMilli("Energie in keV", "Energy in keV", "E", v, 6)} keV` : `${fmt(v, 6)} MeV`;
 const TUN = { s: 1, min: 60, h: 3600, d: 86400, a: 365.2422 * 86400 };
 function tHuman(s) { for (const [u, f] of [["a", TUN.a], ["d", 86400], ["h", 3600], ["min", 60], ["s", 1]]) if (s >= f || u === "s") return `${fmt(s / f, 4)} ${u}`; }
 const nucErr = (id, j) => { $(id).innerHTML = `<div class="note err">${esc(j.error)}</div>`; };
@@ -2763,10 +3136,10 @@ async function runNucQ() {
   const [a, b] = await Promise.all([api("api/nuclear/q", { nuclide: q.nuclide, mode: q.mode || "A" }), api("api/nuclear/binding", { nuclide: q.nuclide })]);
   let h = "";
   if (a.error) h += `<div class="note err">${esc(a.error)}</div>`;
-  else h += `<div class="phbig" style="font-size:20px">Q = ${MEV(a.Q_MeV)} <span class="small">± ${fmt(a.u_MeV * 1000, 2)} keV</span></div>
-    <div class="small">${esc(a.parent)} → ${esc(a.daughter)} (${esc(a.mode_text)}) · Q = [${esc(a.formula)}]·c²${a.possible ? "" : " · <b>nicht möglich</b>"}</div>${a.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}`;
+  else h += `<div class="phbig" style="font-size:20px">Q = ${MEV(a.Q_MeV)} <span class="small">± ${labMilli("Unsicherheit in keV", "Uncertainty in keV", "u", a.u_MeV, 2)} keV</span></div>
+    <div class="small">${esc(a.parent)} → ${esc(a.daughter)} (${esc(a.mode_text)}) · Q = [${esc(a.formula)}]·c²${a.possible ? "" : " · <b>nicht möglich</b>"}</div>${a.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}`;
   if (!b.error) h += `<div style="margin-top:6px">Bindungsenergie ${fmt(b.B_MeV, 6)} MeV · je Nukleon <b>${fmt(b.B_per_A_MeV, 5)} MeV</b> · Massendefekt ${fmt(b.mass_defect_u, 6)} u <span class="small">(Z = ${b.Z}, N = ${b.N})</span></div>`;
-  $("#nqOut").innerHTML = h + `<div class="src">${esc(refsShort(["ame2020", "codata2022", "krane"]))}</div>`;
+  $("#nqOut").innerHTML = h + `<div class="src" data-lab-plain>${esc(refsShort(["ame2020", "codata2022", "krane"]))}</div>`;
 }
 async function runNucEq() {
   const q = NU().q || {}; save();
@@ -2774,8 +3147,8 @@ async function runNucEq() {
   const j = await api("api/nuclear/equation", { equation: q.equation });
   if (j.error) return nucErr("#nqEqOut", j);
   $("#nqEqOut").innerHTML = `<div style="margin-top:6px"><b>${esc(j.mode_text)}</b> · Z = ${j.Z}, A = ${j.A} auf beiden Seiten
-    ${j.Q_MeV != null ? ` · Q = <b>${MEV(j.Q_MeV)}</b> <span class="small">± ${fmt(j.u_MeV * 1000, 2)} keV · ${esc(j.formula)}</span>` : ""}</div>
-    ${j.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}<div class="src">${esc(refsShort(["ame2020", "codata2022", "krane"]))}</div>`;
+    ${j.Q_MeV != null ? ` · Q = <b>${MEV(j.Q_MeV)}</b> <span class="small">± ${labMilli("Unsicherheit in keV", "Uncertainty in keV", "u", j.u_MeV, 2)} keV · ${esc(j.formula)}</span>` : ""}</div>
+    ${j.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}<div class="src" data-lab-plain>${esc(refsShort(["ame2020", "codata2022", "krane"]))}</div>`;
 }
 async function runNucD() {
   const d = NU().d || {}; save();
@@ -2785,17 +3158,17 @@ async function runNucD() {
   if (j.error) return nucErr("#ndOut", j);
   let h = `<table class="res"><tr><th class="l"></th><th>t = 0</th><th>t = ${esc(tHuman(j.t_s))}</th></tr>
     <tr><td class="l">Kerne N</td><td>${fmt(j.N0, 4)}</td><td>${fmt(j.N, 4)}</td></tr>
-    <tr><td class="l">Aktivität A</td><td>${fmt(j.A0_Bq, 4)} Bq</td><td>${fmt(j.A_Bq, 4)} Bq <span class="small">(${fmt(j.A_Bq / 3.7e10, 4)} Ci)</span></td></tr>
+    <tr><td class="l">Aktivität A</td><td>${fmt(j.A0_Bq, 4)} Bq</td><td>${fmt(j.A_Bq, 4)} Bq <span class="small">(${labCi(j.A_Bq, j.A_Bq / 3.7e10)} Ci)</span></td></tr>
     ${j.m0_g != null ? `<tr><td class="l">Masse</td><td>${fmt(j.m0_g, 4)} g</td><td>${fmt(j.m_g, 4)} g</td></tr>` : ""}</table>
     <div class="small">T½ = ${esc(tHuman(j.T_half_s))} · λ = ${fmt(j.lambda_s, 4)} s⁻¹ · τ = ${esc(tHuman(j.tau_s))} · verbleibend ${fmt(100 * j.fraction, 4)} %</div>`;
-  if (j.specific) h += `<div>Spezifische Aktivität ${esc(j.specific.key)}: <b>${fmt(j.specific.a_Bq_g, 4)} Bq/g</b> (${fmt(j.specific.a_Ci_g, 4)} Ci/g)</div>`;
-  $("#ndOut").innerHTML = h + `<div class="src">${esc(refsShort(j.refs))}</div>`;
+  if (j.specific) h += `<div>Spezifische Aktivität ${esc(j.specific.key)}: <b>${fmt(j.specific.a_Bq_g, 4)} Bq/g</b> (${labCi(j.specific.a_Bq_g, j.specific.a_Ci_g)} Ci/g)</div>`;
+  $("#ndOut").innerHTML = h + `<div class="src" data-lab-plain>${esc(refsShort(j.refs))}</div>`;
 }
 function svgChain(times, N, names, unit) {
   const W = 520, H = 220, P = 40, cols = ["#6d28d9", "#0e7490", "#b45309", "#be123c", "#15803d", "#334155", "#a21caf", "#0369a1"];
   const tmax = times[times.length - 1] || 1, ymax = Math.max(...N.flat()) || 1;
   const X = (t) => P + (W - P - 10) * t / tmax, Y = (v) => H - 24 - (H - 34) * v / ymax;
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px"><line x1="${P}" y1="${H - 24}" x2="${W - 10}" y2="${H - 24}" stroke="currentColor" stroke-opacity=".4"/><line x1="${P}" y1="10" x2="${P}" y2="${H - 24}" stroke="currentColor" stroke-opacity=".4"/>`;
+  let s = `<svg data-lab-plain viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px"><line x1="${P}" y1="${H - 24}" x2="${W - 10}" y2="${H - 24}" stroke="currentColor" stroke-opacity=".4"/><line x1="${P}" y1="10" x2="${P}" y2="${H - 24}" stroke="currentColor" stroke-opacity=".4"/>`;
   names.forEach((nm, k) => { s += `<polyline fill="none" stroke="${cols[k % 8]}" stroke-width="1.6" points="${times.map((t, i) => `${X(t).toFixed(1)},${Y(N[i][k]).toFixed(1)}`).join(" ")}"/><text x="${W - 14}" y="${18 + 13 * k}" text-anchor="end" font-size="11" fill="${cols[k % 8]}">${esc(nm)}</text>`; });
   s += `<text x="${W - 10}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor">t in ${esc(unit)} (bis ${fmt(tmax / TUN[unit], 4)})</text><text x="4" y="14" font-size="11" fill="currentColor">N</text></svg>`;
   return s;
@@ -2808,7 +3181,7 @@ async function runNucC() {
   let h = `<div class="small">${j.members.map(m => `${esc(m.key)}${m.stable ? " (stabil)" : ` (${esc(String(m.half_life || "").replace(/\s*\([^)]*\)\s*$/, "").replace(/\.(?=\d)/, ",").replace(/ y$/, " a"))})`}${m.mode ? ` –${esc({ A: "α", "B-": "β⁻", "B+": "β⁺", EC: "EC" }[m.mode] || m.mode)}${m.branch < 1 ? ` ${fmt(100 * m.branch, 3)} %` : ""}→` : ""}`).join(" ")}</div>`;
   h += svgChain(j.times_s, j.N, j.members.map(m => m.key), j.t_unit);
   if (j.equilibrium) h += `<div class="note">${esc(j.equilibrium.text)}${j.equilibrium.A_ratio ? ` · A(T)/A(M) → ${fmt(j.equilibrium.A_ratio, 4)}, Maximum der Tochter nach ${esc(tHuman(j.equilibrium.t_max_s))}` : ""} <span class="small">(T½-Verhältnis ${fmt(j.equilibrium.ratio, 3)})</span></div>`;
-  $("#ncOut").innerHTML = h + `<div class="src">${esc(refsShort(j.refs))}</div>`;
+  $("#ncOut").innerHTML = h + `<div class="src" data-lab-plain>${esc(refsShort(j.refs))}</div>`;
 }
 async function runNucT() {
   const t = NU().t || {}; save();
@@ -2823,8 +3196,8 @@ async function runNucT() {
   else if (m === "upb") h = `${j.age_206_a != null ? `<div>²⁰⁶Pb/²³⁸U: <b>${ka(j.age_206_a)}</b></div>` : ""}${j.age_207_a != null ? `<div>²⁰⁷Pb/²³⁵U: <b>${ka(j.age_207_a)}</b></div>` : ""}`;
   else if (m === "rbsr") h = `<div class="phbig" style="font-size:20px">${ka(j.age_a)} <span class="small">± ${ka(j.u_age_a)}</span></div><div class="small">Steigung ${fmt(j.slope, 5)} ± ${fmt(j.u_slope, 2)} · (⁸⁷Sr/⁸⁶Sr)₀ = ${fmt(j.intercept, 6)} · λ = ${fmt(j.lambda, 5)} a⁻¹</div>`;
   else h = `<div class="phbig" style="font-size:20px">${ka(j.age_a)}</div>`;
-  h += dsSrc(j.dataset) + (j.notes || []).map(n => `<div class="small">${esc(n)}</div>`).join("");
-  $("#ntOut").innerHTML = h + `<div class="src">${esc(refsShort(j.refs))}</div>`;
+  h += dsSrc(j.dataset) + (j.notes || []).map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("");
+  $("#ntOut").innerHTML = h + `<div class="src" data-lab-plain>${esc(refsShort(j.refs))}</div>`;
 }
 async function runNucI() {
   const i = NU().i || {}; save();
@@ -2833,12 +3206,12 @@ async function runNucI() {
     if (j.error) nucErr("#niOut", j);
     else {
       const mx = Math.max(...j.peaks.map(p => p.rel));
-      $("#niOut").innerHTML = `<div style="overflow-x:auto"><table class="res"><tr><th>m/z (nominal)</th><th>exakte Masse</th><th>rel. Intensität</th><th class="l"></th></tr>${j.peaks.map(p => `<tr><td>${p.A}${j.charge ? "/" + Math.abs(j.charge) : ""}</td><td>${fmt(p.mass_u, 7)}</td><td>${fmt(p.rel, 4)}</td><td class="l"><span style="display:inline-block;height:8px;background:#6d28d9;width:${(120 * p.rel / mx).toFixed(0)}px"></span></td></tr>`).join("")}</table></div>${j.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}<div class="src">${esc(refsShort(j.refs))}</div>`;
+      $("#niOut").innerHTML = `<div style="overflow-x:auto"><table class="res"><tr><th>m/z (nominal)</th><th>exakte Masse</th><th>rel. Intensität</th><th class="l"></th></tr>${j.peaks.map(p => `<tr><td>${p.A}${j.charge ? "/" + Math.abs(j.charge) : ""}</td><td>${fmt(p.mass_u, 7)}</td><td>${fmt(p.rel, 4)}</td><td class="l"><span style="display:inline-block;height:8px;background:#6d28d9;width:${(120 * p.rel / mx).toFixed(0)}px"></span></td></tr>`).join("")}</table></div>${j.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}<div class="src" data-lab-plain>${esc(refsShort(j.refs))}</div>`;
     }
   } else { $("#niOut").innerHTML = ""; NUC_LAST.pattern = null; }
   if ((i.composition || "").trim()) {
     const j = await api("api/nuclear/enriched", { composition: i.composition });
-    $("#neOut").innerHTML = j.error ? `<div class="note err">${esc(j.error)}</div>` : `<div>Mittlere Atommasse ${esc(j.element)}: <b>${fmt(j.M, 7)} u</b></div>${j.notes.map(n => `<div class="small">${esc(n)}</div>`).join("")}<div class="src">${esc(refsShort(j.refs))}</div>`;
+    $("#neOut").innerHTML = j.error ? `<div class="note err">${esc(j.error)}</div>` : `<div>Mittlere Atommasse ${esc(j.element)}: <b>${fmt(j.M, 7)} u</b></div>${j.notes.map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}<div class="src" data-lab-plain>${esc(refsShort(j.refs))}</div>`;
   } else { $("#neOut").innerHTML = ""; NUC_LAST.enriched = null; }
 }
 function bindNuc() {
@@ -2889,7 +3262,7 @@ async function runKinA() {
   const a = KI().a || {}; save();
   if (!(a.fuel || "").trim()) { $("#kaOut").innerHTML = ""; KIN_LAST.flame = null; return; }
   const j = await kinApi("flame", { fuel: a.fuel, phi: a.phi || "", oxidant: a.oxidant || "air", T0: a.T0 || "" }, "#kaOut"); if (!j) return;
-  $("#kaOut").innerHTML = `<div style="font-size:1.15em">T<sub>ad</sub> = <b>${fmt(j.T_ad, 5)} K</b> (${fmt(j.T_ad - 273.15, 5)} °C)</div>
+  $("#kaOut").innerHTML = `<div style="font-size:1.15em">T<sub>ad</sub> = <b>${fmt(j.T_ad, 5)} K</b> (${labCelsius(j.T_ad, 5)} °C)</div>
     <div class="small">Verbrennungsenthalpie ${fmt(j.dH_comb, 5)} kJ/mol Brennstoff; O₂-Bedarf stöchiometrisch ${fmt(j.O2_stoich, 4)} mol/mol</div>
     <table class="res"><tr><th>Produkt</th><th>n [mol/mol Brennstoff]</th><th>Stoffmengenanteil</th></tr>${j.products.map(p => `<tr><td>${esc(p.species)}</td><td>${fmt(p.n, 4)}</td><td>${fmt(p.x, 4)}</td></tr>`).join("")}</table>` + kinNotes(j);
 }
@@ -2899,7 +3272,7 @@ function kinPlot(series, xl, yl, resid) {
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   if (x1 === x0) x1 = x0 + 1; const py = (y1 - y0) * 0.08 || 1; y0 -= py; y1 += py;
   const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => T + (y1 - y) / (y1 - y0) * (HM - T);
-  let g = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto;display:block;margin-top:8px" role="img" aria-label="${esc(yl)} über ${esc(xl)}">`;
+  let g = `<svg data-lab-plain viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto;display:block;margin-top:8px" role="img" aria-label="${esc(yl)} über ${esc(xl)}">`;
   g += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${HM - T}" fill="none" stroke="var(--line)"/>`;
   for (const v of [y0 + py, (y0 + y1) / 2, y1 - py]) g += `<text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmt(v, 3)}</text>`;
   for (const v of [x0, (x0 + x1) / 2, x1]) g += `<text x="${X(v)}" y="${H - B + 14 + (resid ? 0 : 0)}" text-anchor="middle" font-size="10" fill="var(--muted)">${fmt(v, 3)}</text>`;
@@ -2925,7 +3298,7 @@ async function kinApi(kind, body, out) {
   kinViews();
   return j.error ? null : j;
 }
-const kinNotes = j => `${(j.notes || []).map(n => `<div class="small">${esc(n)}</div>`).join("")}<div class="src">${esc(refsShort(j.refs || []))}</div>`;
+const kinNotes = j => `${(j.notes || []).map(n => `<div class="small" data-lab-plain>${esc(n)}</div>`).join("")}<div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
 async function runKinF() {
   const f = KI().f || {}; save();
   if (!(f.T || "").trim() || !(f.k || "").trim()) { kinPut("kf", ""); KIN_LAST.arrhenius = KIN_LAST.eyring = null; kinViews(); return; }
@@ -2963,7 +3336,7 @@ async function runKinS() {
   if (Object.keys(p).length < 2 && !body.Ea) { kinPut("ks", ""); KIN_LAST.sim = null; kinViews(); return; }
   const j = await kinApi("sim", body, "#ksOut"); if (!j) return;
   const sp = Object.keys(j.rows[0]).filter(k => k !== "t"), cols = ["var(--accent)", "var(--accent2)", "#b45309"];
-  let info = `<div>${esc(j.label)}; Kontrolle RK4 (${j.check.steps} Schritte): grösste Abweichung ${fmt(j.check.max_dev, 2)}</div>`;
+  let info = `<div>${esc(j.label)}; Kontrolle RK4 (${labKind("count", j.check.steps)} Schritte): grösste Abweichung ${fmt(j.check.max_dev, 2)}</div>`;
   if (j.t_half) info += `<div>Halbwertszeit t½ = <b>${fmt(j.t_half, 4)}</b></div>`;
   if (j.t_Bmax) info += `<div>Maximum von B bei t = <b>${fmt(j.t_Bmax, 4)}</b></div>`;
   if (j.K != null) info += `<div>K = k_hin/k_rück = ${fmt(j.K, 4)}</div>`;
@@ -2995,7 +3368,7 @@ const DS_INFO = {};                                                 // je Faltbe
 let DS_LIST = null;
 const DSO = () => (S.dsrc = S.dsrc || {});
 const dsMode = (o) => LabUI.t(o.mode === "pin" ? "er.ds_m_pin" : "er.ds_m_live");
-const dsSrc = (o) => o && o.id ? `<div class="src">${esc(LabUI.t("er.ds_res", { t: o.title || "", id: o.id, v: o.version, m: dsMode(o) }))}</div>` : "";
+const dsSrc = (o) => o && o.id ? `<div class="src" data-lab-plain>${esc(LabUI.t("er.ds_res", { t: o.title || "", id: o.id, v: o.version, m: dsMode(o) }))}</div>` : "";
 function dsTouched(path) { const f = DS_EDIT[path]; if (f && DSO()[f]) { delete DSO()[f]; delete DS_INFO[f]; dsLine(f); } }
 async function dsList() { const j = await api("api/dataset", { list: true }); if (j.error) throw new Error(j.error); DS_LIST = j.datasets || []; return DS_LIST; }
 function dsLine(fold) {
@@ -3187,8 +3560,8 @@ async function runVap() {
   const j = await api("api/vapor", body);
   if (j.error) { $("#vapOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
   let h = "";
-  if (j.pvap) { const v = j.pvap; h += `<div style="font-size:1.1em">p = <b>${fmt(v.p_kPa, 4)} kPa</b> <span class="small">(${fmt(v.p_bar, 4)} bar) bei ${fmt(v.T, 5)} K</span></div><div class="small">lg(p/bar) = ${fx(v.A, 5)} − ${fx(v.B, 3)}/(T/K ${v.C < 0 ? "−" : "+"} ${fx(Math.abs(v.C), 3)}), gültig ${fmt(v.range[0], 4)}–${fmt(v.range[1], 4)} K (${esc(v.orig)})</div>`; }
-  if (j.bp) { const v = j.bp; h += `<div>Siedetemperatur bei ${fmt(v.p_bar, 5)} bar: <b>${fx(v.T, 1)} K</b> (${fx(v.T - 273.15, 1)} °C)</div>`; }
+  if (j.pvap) { const v = j.pvap; h += `<div style="font-size:1.1em">p = <b>${fmt(v.p_kPa, 4)} kPa</b> <span class="small">(${fmt(v.p_bar, 4)} bar) bei ${fmt(v.T, 5)} K</span></div><div class="small" data-lab-kind="literature">lg(p/bar) = ${fx(v.A, 5)} − ${fx(v.B, 3)}/(T/K ${v.C < 0 ? "−" : "+"} ${fx(Math.abs(v.C), 3)}), gültig ${fmt(v.range[0], 4)}–${fmt(v.range[1], 4)} K (${esc(v.orig)})</div>`; }
+  if (j.bp) { const v = j.bp; h += `<div>Siedetemperatur bei ${labKind("input", fmt(v.p_bar, 5))} bar: <b>${fx(v.T, 1)} K</b> (${labCelsius(v.T, 4, fx(v.T - 273.15, 1))} °C)</div>`; }
   if (j.collig) { const v = j.collig; h += `<div>${v.dTf != null ? `ΔT<sub>f</sub> = <b>${fx(v.dTf, 3)} K</b> (K<sub>f</sub> = ${fx(v.Kf, 2)} K·kg/mol, T<sub>f</sub> = ${fx(v.Tf, 2)} K)` : ""}${v.dTf != null && v.dTb != null ? " · " : ""}${v.dTb != null ? `ΔT<sub>b</sub> = <b>${fx(v.dTb, 3)} K</b> (K<sub>b</sub> = ${fx(v.Kb, 2)} K·kg/mol, T<sub>b</sub> = ${fx(v.Tb, 2)} K)` : ""}</div>`; }
   // UI-13: Werte mit Quelle in die Umgebung
   const env = [], sv = symFor(q.solvent), wb = srcRec("nistwebbook"), at = srcRec("atkins");
@@ -3328,6 +3701,7 @@ function bind() {
     $(id).addEventListener("input", (e) => { S.ti = S.ti || {}; S.ti[k] = e.target.value; clearTimeout(tiTm); tiTm = setTimeout(runTit, 400); });
   for (const [id, k] of [["#bfPH", "pH"], ["#bfC", "c"]])
     $(id).addEventListener("input", (e) => { S.bf = S.bf || {}; S.bf[k] = e.target.value; clearTimeout(bfT); bfT = setTimeout(runBuf, 400); });
+  titBind();
   $('details[data-fold="tit"]').addEventListener("toggle", (e) => { if (e.target.open) runTit(); });
   $('details[data-fold="ind"]').addEventListener("toggle", (e) => { if (e.target.open) runInd(); });
   $('details[data-fold="buf"]').addEventListener("toggle", (e) => { if (e.target.open && !$("#bfOut").innerHTML) runBuf(); });
@@ -3410,7 +3784,7 @@ async function shareDialog() {
           html += `<p class="muted">Struktur: <code>${esc(smiles)}</code>. Erwartete Banden nach Socrates (2001); ein Hinweis, keine Identifizierung.</p>
             <table><tr><th>Gruppe</th><th>erwartete Banden (cm⁻¹)</th><th>gefunden</th><th>FTIR-Gruppenauswertung</th><th>Ergebnis</th></tr>` +
             c.rows.map(x => `<tr><td>${esc(x.name)}${x.n > 1 ? ` ×${x.n}` : ""}</td><td>${x.bands.map(bd => `${bd.range[0]}–${bd.range[1]}`).join("<br>") || "–"}</td>
-              <td>${x.bands.map(bd => bd.at != null ? bd.at.toFixed(0) : "–").join("<br>")}</td><td>${esc(x.ftir_verdict || "–")}</td>
+              <td data-lab-kind="measured">${x.bands.map(bd => bd.at != null ? bd.at.toFixed(0) : "–").join("<br>")}</td><td>${esc(x.ftir_verdict || "–")}</td>
               <td>${LabUI.chip(x.status === "bestätigt" ? "ok" : x.status === "fehlt" ? "err" : x.status === "ohne IR-Bande" ? "info" : "warn", x.status)}</td></tr>`).join("") + `</table>` +
             (c.extra.length ? `<p class="note warn">Im Spektrum wahrscheinlich, aber nicht in der Struktur: ${c.extra.map(x => esc(x.name)).join(", ")}.</p>` : "");
         }
@@ -3615,8 +3989,8 @@ function renderChain(j) {
   const hs = j.hess;
   if (hs && hs.rows.length) {
     o += `<h4>${esc(t("er.ch_hess"))}</h4><div class="tscroll"><table class="res"><tr><th class="l">${esc(t("er.ch_h_step"))}</th><th>${esc(t("er.ch_h_mult"))}</th><th>ΔrH° / kJ mol⁻¹</th><th>ΔrG° / kJ mol⁻¹</th><th>lg K</th></tr>`
-      + hs.rows.map(r => `<tr><td class="l">${r.n}</td><td>${esc(r.mult)}</td><td>${fq(r.dH, 5)}</td><td>${fq(r.dG, 5)}</td><td>${r.lgK == null ? "–" : fmt(r.lgK, 4)}</td></tr>`).join("")
-      + `<tr class="lim"><td class="l"><b>Σ</b></td><td></td><td><b>${fq(hs.dH, 5)}</b>${hs.dH != null ? shr("dH_kette") : ""}</td><td><b>${fq(hs.dG, 5)}</b>${hs.dG != null ? shr("dG_kette") : ""}</td><td><b>${hs.lgK == null ? "–" : fmt(hs.lgK, 4)}</b></td></tr></table></div>`
+      + hs.rows.map(r => `<tr><td class="l" data-lab-plain>${r.n}</td><td data-lab-key="ke-s${r.n}-f">${esc(r.mult)}</td><td data-lab-key="ke-s${r.n}-dH">${fq(r.dH, 5)}</td><td data-lab-key="ke-s${r.n}-dG">${fq(r.dG, 5)}</td><td data-lab-key="ke-s${r.n}-lgK">${r.lgK == null ? "–" : fmt(r.lgK, 4)}</td></tr>`).join("")
+      + `<tr class="lim"><td class="l"><b>Σ</b></td><td></td><td data-lab-key="kette-dh"><b>${fq(hs.dH, 5)}</b>${hs.dH != null ? shr("dH_kette") : ""}</td><td data-lab-key="ke-dG"><b>${fq(hs.dG, 5)}</b>${hs.dG != null ? shr("dG_kette") : ""}</td><td data-lab-key="ke-lgK"><b>${hs.lgK == null ? "–" : fmt(hs.lgK, 4)}</b></td></tr></table></div>`
       + `<div class="small">${esc(t("er.ch_hess_n"))}${hs.missing.length ? " " + esc(t("er.ch_hess_miss", { s: hs.missing.join(", ") })) : ""}</div>`;
   }
   const g = j.green || {};
@@ -3761,7 +4135,7 @@ const TOOL_OWNS = {
   ansetzen: () => { for (const k of Object.keys(PREP_LAST)) delete PREP_LAST[k]; S.plans = []; },
   kern: () => { for (const k of Object.keys(NUC_LAST)) delete NUC_LAST[k]; },
   kinetik: () => { for (const k of Object.keys(KIN_LAST)) delete KIN_LAST[k]; kinViews(); },
-  ph: () => { SPZ_LAST = null; SAT_LAST = null; TIT_REQ = null; S.lastTit = null; },
+  ph: () => { SPZ_LAST = null; SAT_LAST = null; TIT_REQ = null; S.lastTit = null; titShow(null); },
   thermo: () => { THEQ_REQ = null; },
 };
 const toolOn = (id) => (S.tools || []).includes(id);
@@ -5097,6 +5471,14 @@ const EN_GLOSS2 = {
   "Aktivität: Davies": "Activity: Davies",
   "heisst „Fällung möglich“": "means “precipitation possible”",
   "Vorlage ist die Lösung oben.": "The solution above is the template.",
+  "Weitere Kurven und Messungen": "Further curves and measurements", "+ Vergleichskurve": "+ Comparison curve", "Messung importieren …": "Import measurement …",
+  "Vergleichskurven: andere Lösung, Konzentration oder Titrant, leere Felder wie oben. Messungen werden mit der berechneten Kurve verglichen.": "Comparison curves: another solution, concentration or titrant; empty fields as above. Measurements are compared with the calculated curve.",
+  "Weitere Läufe derselben Probe": "Further runs of the same sample", "Lauf importieren …": "Import run …",
+  "Jeder Lauf wird wie der erste ausgewertet, mit den Wendepunkten seiner eigenen Kurve. Daraus Mittelwert, s und 95-%-Vertrauensbereich.": "Each run is evaluated like the first one, with the turning points of its own curve. From them: mean, s and 95 % confidence interval.",
+  "Aufgabe": "Task", "Bekannte Lösung: Kurve berechnen": "Known solution: calculate the curve", "Unbekannte Probe auswerten": "Evaluate an unknown sample",
+  "Bekannter Stoff": "Known substance", "in der": "in the", "Bürette": "burette", "Messreihe importieren …": "Import measured series …",
+  "Wendepunkt V": "Turning point V", "pH dort": "pH there", "bei V": "at V", "Vorlage V₀": "Sample V₀",
+  "Mindestens Stoff, c, V₀ und Wendepunkt, oder eine Messreihe. Mehrere Wendepunkte mit Semikolon trennen.": "At least substance, c, V₀ and turning point, or a measured series. Separate several turning points with semicolons.",
   "mit einer Lösung oben zusätzlich die Farbe bei deren pH.": "with a solution above, also the colour at its pH.",
   "Vorschläge für eine Titration stehen unter der Titrationskurve.": "Suggestions for a titration are below the titration curve.",
   "die Konzentration gilt für den Bezug": "the concentration refers to the basis",
@@ -5723,6 +6105,9 @@ async function init() {
   $("#eq").value = S.equation || ""; $("#sp").value = S.species || "";
   { const ft = (S.fold || {}).tasks; $("#taskFold").open = ft !== undefined ? !!ft : !(S.equation || "").trim(); }   // UI-02: beim ersten Besuch offen, danach wie zuletzt
   S.ti = S.ti || {}; S.bf = S.bf || {};
+  $("#tiMode").value = S.ti.mode || ""; $("#tiKnownBox").hidden = S.ti.mode === "unknown"; $("#tiUnkBox").hidden = S.ti.mode !== "unknown";
+  for (const [id, k] of [["#tuK", "k"], ["#tuC", "kc"], ["#tuV0", "uV0"], ["#tuVeq", "Veq"], ["#tuPeq", "pHeq"], ["#tuP0", "pH0"], ["#tuPf", "pHf"], ["#tuVf", "Vf"]]) $(id).value = S.ti[k] || "";
+  $("#tuRole").value = S.ti.role || "titrant";
   $("#phMix").value = S.phMix || ""; $("#phTemp").value = S.phTemp || ""; $("#tiV0").value = S.ti.V0 || ""; $("#tiT").value = S.ti.t || ""; $("#tiC").value = S.ti.c || ""; $("#tiVmax").value = S.ti.Vmax || "";
   $("#bfPH").value = S.bf.pH || ""; $("#bfC").value = S.bf.c || "";
   for (const k of ["tit", "buf", "ind"]) $(`details[data-fold="${k}"]`).open = !!(S.fold || {})[k];

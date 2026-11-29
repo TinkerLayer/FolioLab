@@ -286,8 +286,9 @@
           if (!p.isConnected) return;
           if (!j || j.error) { box.innerHTML = `<span class="lu-err">${esc((j && j.error) || "?")}</span>`; return; }
           (j.parts || []).forEach((q, i) => { if (st.parts[i] && st.parts[i].kind === "instrument") st.parts[i].u_cache = q.u; });
-          const rows = (j.parts || []).map((q) => `<div>${esc(q.label)}: u = ${fmtG(q.u)} <span style="opacity:.7">(${esc(t(q.dist) || q.dist)}${q.type === "A" ? ", Typ A" : ""})</span></div>`).join("");
-          box.innerHTML = `${rows}<div style="margin-top:3px"><b>u = ${fmtG(j.u)}</b> ${esc(o.unit || "")} · ${t("dof")} ν = ${fmtG(j.dof)} · ${t("type")} ${esc(j.type || "–")}</div>`;
+          const rows = (j.parts || []).map((q) => `<div>${esc(q.label)}: u = <span ${uAttr({ name: q.label, u: q.u, parts: [q] })}>${fmtG(q.u)}</span> <span style="opacity:.7">(${esc(t(q.dist) || q.dist)}${q.type === "A" ? ", Typ A" : ""})</span></div>`).join("");
+          const whole = { name: o.label || "x", u: j.u, dof: j.dof, parts: j.parts || [] };
+          box.innerHTML = `${rows}<div style="margin-top:3px"><b>u = <span ${uAttr(whole)}>${fmtG(j.u)}</span></b> ${esc(o.unit || "")} · ${t("dof")} ν = <span ${dofAttr(whole)}>${fmtG(j.dof)}</span> · ${t("type")} ${esc(j.type || "–")}</div>`;
         }, 180);
       };
       const finish = (val) => { p._done = null; closePop(); resolve(val); };
@@ -394,17 +395,66 @@
     return `<svg class="lu-hist" viewBox="0 0 300 42" preserveAspectRatio="none" role="img" aria-label="Histogramm">${bars}
       <line x1="${X(r.lo)}" x2="${X(r.lo)}" y1="0" y2="42" stroke="var(--accent,#2a6fdb)"/><line x1="${X(r.hi)}" x2="${X(r.hi)}" y1="0" y2="42" stroke="var(--accent,#2a6fdb)"/></svg>`;
   }
+  // ---- result disclosure (docs/RULES.md, rule 11): every number of a budget says how it came about
+  const texG = (v, sig = 3) => {
+    const s = fmtG(v, sig);
+    if (s === "∞") return "\\infty";
+    const m = s.match(/^(.*)·10\^(-?\d+)$/);
+    const body = (m ? m[1] : s).replace(",", "{,}");
+    return m ? `${body}\\cdot 10^{${m[2]}}` : body;
+  };
+  const texName = (s) => `\\mathrm{${String(s ?? "").replace(/[\\{}$^~%&#]/g, "").replace(/_/g, "\\_")}}`;
+  const eqAttr = (label, eq, eqn) => `data-lab-label="${esc(label)}" data-lab-eq="${esc(eq)}"${eqn ? ` data-lab-eqn="${esc(eqn)}"` : ""}`;
+  const inputAttr = (label) => `data-lab-kind="input" data-lab-label="${esc(label)}"`;
+  const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+  const DIV = { rect: ["\\sqrt{3}", Math.sqrt(3)], tri: ["\\sqrt{6}", Math.sqrt(6)], arcsine: ["\\sqrt{2}", Math.sqrt(2)], normal: ["3", 3] };
+  function uAttr(b) {
+    const label = `u(${b.name})`, parts = b.parts || [], res = texG(b.u);
+    if (parts.length > 1) return eqAttr(label, "u = \\sqrt{\\sum_j u_j^2}", `u = \\sqrt{${parts.map((p) => `(${texG(p.u)})^2`).join(" + ")}} = ${res}`);
+    const p = parts[0], d = p && DIV[p.dist];
+    if (d && +p.a > 0 && near(+p.a / d[1], +b.u)) return eqAttr(label, `u = \\frac{a}{${d[0]}}`, `u = \\frac{${texG(p.a, 6)}}{${d[0]}} = ${res}`);
+    if (p && p.type === "A" && Number.isFinite(+p.dof)) return eqAttr(label, "u = \\frac{s}{\\sqrt{n}}", `n = ${+p.dof + 1}\\;\\Rightarrow\\; u = ${res}`);
+    return inputAttr(label);
+  }
+  function dofAttr(b) {
+    const label = `ν(${b.name})`, parts = b.parts || [], dof = +b.dof;
+    if (!Number.isFinite(dof)) return inputAttr(label);
+    if (parts.length === 1 && parts[0].type === "A" && +parts[0].dof === dof) return eqAttr(label, "\\nu = n - 1", `\\nu = ${dof + 1} - 1 = ${dof}`);
+    const used = parts.filter((p) => Number.isFinite(+p.dof) && p.dof !== null && +p.u > 0);
+    const den = used.reduce((s, p) => s + p.u ** 4 / p.dof, 0);
+    if (parts.length > 1 && den > 0 && near(b.u ** 4 / den, dof)) {
+      return eqAttr(label, "\\nu = \\frac{u^4}{\\sum_j u_j^4/\\nu_j}", `\\nu = \\frac{(${texG(b.u)})^4}{${used.map((p) => `(${texG(p.u)})^4/${texG(p.dof)}`).join(" + ")}} = ${texG(dof)}`);
+    }
+    return inputAttr(label);
+  }
+  function rowCells(b) {
+    const n = texName(b.name);
+    const uc = b.share > 0 ? b.cu / Math.sqrt(b.share / 100) : null;
+    return {
+      c: eqAttr(`c(${b.name})`, "c_i = \\frac{\\partial f}{\\partial x_i}", `c_{${n}} = ${texG(b.c)}`),
+      cu: eqAttr(`|c|·u (${b.name})`, "u_i(y) = |c_i|\\,u(x_i)", `u_{${n}}(y) = |${texG(b.c)}|\\cdot ${texG(b.u)} = ${texG(b.cu)}`),
+      share: eqAttr(`${b.name}`, "p_i = \\frac{u_i(y)^2}{u_c^2}\\cdot 100\\,\\%", uc ? `p_{${n}} = \\frac{(${texG(b.cu)})^2}{(${texG(uc)})^2}\\cdot 100\\,\\% = ${texG(b.share)}\\,\\%` : ""),
+    };
+  }
+  /** The equation of the result line and of the comparison rows, as the method calculated it. */
+  function resultEq(r) {
+    const cus = (r.budget || []).filter((b) => !b.exact).map((b) => `(${texG(b.cu)})^2`).join(" + ");
+    if (r.method === "gum") return ["U = k\\,u_c", `U = ${texG(r.k)}\\cdot ${texG(r.u)} = ${texG(r.U)}`];
+    if (r.method === "gauss") return ["u_c = \\sqrt{\\sum_i (c_i\\,u_i)^2}", `u_c = \\sqrt{${cus || "0"}} = ${texG(r.u)}`];
+    if (r.method === "mc") return ["P(y_{\\mathrm{lo}} \\le Y \\le y_{\\mathrm{hi}}) = p", `P(${texG(r.lo, 5)} \\le Y \\le ${texG(r.hi, 5)}) = ${texG(r.p)},\\ M = ${r.M}`];
+    return [`[y_{\\min};\\,y_{\\max}] = \\text{${lang() === "de" ? "Extremwerte von" : "extremes of"} } f(x_i \\pm a_i)`, `[${texG(r.lo, 5)};\\,${texG(r.hi, 5)}]`];
+  }
   function budgetHtml(r) {
-    const rows = (r.budget || []).map((b) => b.exact
-      ? `<tr><td>${esc(b.name)}${b.label && b.label !== b.name ? ` <small>${esc(b.label)}</small>` : ""}</td><td>${fmtG(b.value, 6)} ${esc(b.unit || "")}</td><td colspan="7" style="text-align:left;opacity:.7">${esc(t("exact"))}</td></tr>`
-      : `<tr><td>${esc(b.name)}${b.label && b.label !== b.name ? ` <small>${esc(b.label)}</small>` : ""}</td><td>${fmtG(b.value, 6)} ${esc(b.unit || "")}</td><td>${esc(b.type || "")}</td>
-        <td>${esc(t(b.dist) || b.dist || "")}</td><td>${fmtG(b.u)}</td><td>${fmtG(b.dof)}</td><td>${fmtG(b.c)}</td><td>${fmtG(b.cu)}</td>
-        <td>${fmtG(b.share, 3)} %<span class="lu-bar" style="width:${Math.max(1, Math.min(60, b.share * 0.6))}px"></span></td></tr>`).join("");
+    const rows = (r.budget || []).map((b) => { const q = b.exact ? null : rowCells(b); const name = `<td>${esc(b.name)}${b.label && b.label !== b.name ? ` <small>${esc(b.label)}</small>` : ""}</td><td ${inputAttr(b.label || b.name)}>${fmtG(b.value, 6)} ${esc(b.unit || "")}</td>`; return b.exact
+      ? `<tr>${name}<td colspan="7" style="text-align:left;opacity:.7">${esc(t("exact"))}</td></tr>`
+      : `<tr>${name}<td>${esc(b.type || "")}</td>
+        <td>${esc(t(b.dist) || b.dist || "")}</td><td ${uAttr(b)}>${fmtG(b.u)}</td><td ${dofAttr(b)}>${fmtG(b.dof)}</td><td ${q.c}>${fmtG(b.c)}</td><td ${q.cu}>${fmtG(b.cu)}</td>
+        <td ${q.share}>${fmtG(b.share, 3)} %<span class="lu-bar" style="width:${Math.max(1, Math.min(60, b.share * 0.6))}px"></span></td></tr>`; }).join("");
     return `<table><thead><tr>${t("h").map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
   }
   function refsHtml(r) {
     const refs = (r.refs_full || []);
-    return refs.length ? `<ul style="margin:3px 0 0 16px;padding:0">${refs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+    return refs.length ? `<ul style="margin:3px 0 0 16px;padding:0" data-lab-plain>${refs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   }
   function result(el, r, o) {
     ensureCss(); o = o || {};
@@ -414,7 +464,8 @@
     const fold = (id, sum, inner) => `<details class="lab-fold" data-fold="${id}"><summary>${esc(sum)}</summary>${inner}</details>`;
     el.classList.add("lu-res");
     const lab = o.label === true ? (r.label || r.name || "") : (o.label || "");
-    el.innerHTML = `<div class="lu-main">${lab ? `<b>${esc(lab)}</b> = ` : ""}${esc(text(r))}</div>
+    const [mainEq, mainEqn] = resultEq(r);
+    el.innerHTML = `<div class="lu-main">${lab ? `<b>${esc(lab)}</b> = ` : ""}<span ${eqAttr(lab || t(r.method), mainEq, mainEqn)}>${esc(text(r))}</span></div>
       <div class="lu-note">${esc(r.method_name || t(r.method))}${meta}</div>
       ${r.method === "mc" ? hist(r) : ""}
       ${(r.note_texts || []).map((n) => `<div class="lu-note">⚠ ${esc(n)}</div>`).join("")}
@@ -436,7 +487,11 @@
       const r = cmp && cmp[m]; if (!r) return "";
       if (r.error) return `<tr><td>${esc(t(m))}</td><td colspan="4" class="lu-err">${esc(r.error)}</td></tr>`;
       const pm = r.method === "gum" || r.method === "gauss" ? "± " + fmtG(r.U) : `[${fmtG(r.lo, 5)}; ${fmtG(r.hi, 5)}]`;
-      return `<tr><td>${esc(t(m))}</td><td>${fmtG(r.value, 6)}</td><td>${r.u != null ? fmtG(r.u) : "–"}</td><td>${pm}</td><td style="text-align:left">${esc(r.method === "gum" ? "k = " + fmtG(r.k) : r.method === "mc" ? "M = " + r.M : r.method === "worst" ? "Σ|c|a = " + fmtG(r.linear) : "k = 1")}</td></tr>`;
+      const [eq, eqn] = resultEq(r), name = t(m);
+      const yEq = r.method === "mc" ? eqAttr(name, "\\bar{y} = \\frac{1}{M}\\sum_j y_j", `\\bar{y} = \\frac{1}{${r.M}}\\sum_j y_j = ${texG(r.value, 6)}`) : eqAttr(name, "y = f(x_1, \\dots, x_n)", `y = ${texG(r.value, 6)}`);
+      const uEq = r.method === "mc" ? eqAttr(name, "u = \\sqrt{\\frac{1}{M-1}\\sum_j (y_j - \\bar{y})^2}", `u = ${texG(r.u)}\\quad (M = ${r.M})`) : r.u != null ? eqAttr(name, "u_c = \\sqrt{\\sum_i (c_i\\,u_i)^2}", `u_c = ${texG(r.u)}`) : "data-lab-plain";
+      const last = r.method === "gum" ? eqAttr(name, "k = t_{(1+p)/2,\\,\\nu_{\\mathrm{eff}}}", `k = t_{(1+${texG(r.p)})/2,\\,${texG(r.dof)}} = ${texG(r.k)}`) : r.method === "mc" ? `data-lab-kind="count" data-lab-label="M"` : r.method === "worst" ? eqAttr(name, "\\sum_i |c_i|\\,a_i", `\\sum_i |c_i|\\,a_i = ${texG(r.linear)}`) : inputAttr(name);
+      return `<tr><td>${esc(t(m))}</td><td ${yEq}>${fmtG(r.value, 6)}</td><td ${uEq}>${r.u != null ? fmtG(r.u) : "–"}</td><td ${eqAttr(name, eq, eqn)}>${pm}</td><td style="text-align:left" ${last}>${esc(r.method === "gum" ? "k = " + fmtG(r.k) : r.method === "mc" ? "M = " + r.M : r.method === "worst" ? "Σ|c|a = " + fmtG(r.linear) : "k = 1")}</td></tr>`;
     }).join("");
     el.innerHTML = `<table><thead><tr>${t("cmpH").map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
   }

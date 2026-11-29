@@ -9,7 +9,7 @@
   "color": "#5b6b3a",
   "status": "ready",
   "order": 5,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "accepts": [".json"],
   "produces": [],
   "runtime": {

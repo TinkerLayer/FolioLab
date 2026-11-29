@@ -1202,6 +1202,7 @@ def _metal(mid: str, r: dict, T: float, de: bool, rng, hist_override=None, n: in
     e = GT._data()["elemente"].get(host, {})
     Tm = e.get("Tm", 1500)
     trans = []
+    steel = {}
     lat_title = "Gitter bei T" if de else "Lattice at T"
     sk = None
     seed = int(rng.integers(1, 10 ** 6))
@@ -1215,6 +1216,7 @@ def _metal(mid: str, r: dict, T: float, de: bool, rng, hist_override=None, n: in
         comp = {k: zus.get(k, 0.0) for k in ("C", "Si", "Mn", "Cr", "Mo", "V", "Ni", "Cu", "B")}
         rep = STL.composition_report({**comp, "C": min(comp["C"], 0.9)})
         Ac1, Ac3, Ms = rep["Ac1"], rep["Ac3"], rep["Ms"]
+        steel = {"comp": {k: float(v) for k, v in rep["comp"].items()}, "Ac1": Ac1, "Ac3": Ac3, "Ms": Ms}   # für die Werte der Seite
         refs += ["andrews1965"]
         C = zus.get("C", 0.0)
         hist = hist_override if hist_override is not None else (
@@ -1289,6 +1291,7 @@ def _metal(mid: str, r: dict, T: float, de: bool, rng, hist_override=None, n: in
                 st.append(L(("Gehärtet und angelassen" if hist["kind"] == "qt" else "Gehärtet") + f": {STAGE_TXT[stage][0]}.",
                             ("Quenched and tempered" if hist["kind"] == "qt" else "Quenched") + f": {STAGE_TXT[stage][1]}."))
                 if hist["kind"] == "qt":
+                    steel["temper"] = {"T": Tt, "t": tt, "T1": T1, "stage": stage}
                     st.append(L(f"Gleichwertige Anlasstemperatur für 1 h nach Hollomon–Jaffe: {T1:.0f} °C.",
                                 f"Equivalent tempering temperature for 1 h (Hollomon–Jaffe): {T1:.0f} °C."))
                     refs += ["hollomonjaffe1945"]
@@ -1562,7 +1565,9 @@ def _metal(mid: str, r: dict, T: float, de: bool, rng, hist_override=None, n: in
         panels.insert(0, {"kind": "sketch", "id": "gefuege", "title": L("Gefüge", "Microstructure"), "sketch": sk,
                        "caption": L("Schematisch, nicht massstäblich: Kornform, Anteile und Lage der Phasen sind angedeutet.",
                                     "Schematic, not to scale: grain shape, fractions and position of phases are indicated.")})
-    return {"panels": panels, "statements": st, "notes": notes, "refs": refs, "q": q, "transitions": trans}
+    if rule != "stahl":                                  # Gusseisen: Ac1 ist dort der Richtwert, nicht Andrews
+        steel = {"temper": steel["temper"]} if "temper" in steel else {}
+    return {"panels": panels, "statements": st, "notes": notes, "refs": refs, "q": q, "transitions": trans, "steel": steel}
 
 
 # ============================================================================ übrige Werkstoffarten
@@ -1984,7 +1989,7 @@ def build(mid: str, T: float = 20.0, lang: str = "de", seed: int = 1, n: int = 5
                          "regel": r.get("regel")},
             "T": T, "lang": lang, "range": [lo, hi], "transitions": trans, "panels": out["panels"], "no_change": no_change,
             "statements": statements, "notes": notes, "refs_keys": list(dict.fromkeys(refs + ["cordero2008"] + (["grazulis2012"] if any(str(k).startswith("cod") for k in q) else []))),
-            "q": list(dict.fromkeys(q)), "temper": temper_presets(mid, lang)}
+            "q": list(dict.fromkeys(q)), "temper": temper_presets(mid, lang), **({"steel": out["steel"]} if out.get("steel") else {})}
 
 
 # ============================================================================ Wärmebehandlung

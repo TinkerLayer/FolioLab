@@ -114,8 +114,8 @@
       if (c.break_fall_pct) bits.push(L("Bruch bei ", "fracture at ") + fm(c.break_fall_pct, 0, "%"));
       $("#zvIsoSum").textContent = bits.join(" · ");
       const r = o.res && o.res.kv;
-      $("#zvAfterSum").textContent = r && r.Z_pct !== null && r.Z_pct !== undefined ? "Z " + fm(r.Z_pct, 1, "%") : "";
-      $("#zvRSum").textContent = r && r.r_value ? "r " + fm(r.r_value.r, 2) : "";
+      $("#zvAfterSum").innerHTML = r && r.Z_pct !== null && r.Z_pct !== undefined ? "Z " + LK("Z", fm(r.Z_pct, 1, "%")) : "";
+      $("#zvRSum").innerHTML = r && r.r_value ? "r " + LK("rval", fm(r.r_value.r, 2)) : "";
     }
   };
 
@@ -131,11 +131,11 @@
       <details class="lab-fold ph" data-fold="isores"><summary><span>${esc(L("Kennwerte nach ISO 6892-1", "Values after ISO 6892-1"))}</span> <span class="small" id="isoSum"></span></summary>
         <div class="tablewrap"><table id="isoTable"></table></div>
         <div class="notes" id="isoNotes"></div>
-        <div class="small" id="isoSrc" style="margin-top:6px"></div>
+        <div class="small" id="isoSrc" data-lab-plain style="margin-top:6px"></div>
       </details>
     </div>
     <div class="panel" id="protPanel">
-      <details class="lab-fold ph" data-fold="prot"><summary><span>${esc(L("Protokoll und manuelle Auswertung", "Protocol and manual evaluation"))}</span> <span class="small" id="protSum"></span></summary>
+      <details class="lab-fold ph" data-fold="prot"><summary><span>${esc(L("Protokoll und manuelle Auswertung", "Protocol and manual evaluation"))}</span> <span class="small" id="protSum" data-lab-kind="count"></span></summary>
         <div class="small">${esc(L("Zuschneiden, Fitfenster und Bruchpunkt im Diagramm wählen. Jeder Schritt steht im Protokoll, geht in den Bericht und lässt sich zurücknehmen.", "Trim, fit window and fracture point are picked in the chart. Every step is in the protocol, goes into the report and can be undone."))}</div>
         <div class="btnrow" id="protBtns" style="margin-top:6px">
           <button type="button" data-pick="trim_start">${esc(L("Anfang zuschneiden", "Trim start"))}</button>
@@ -149,15 +149,15 @@
           <button type="button" id="protReset">${esc(L("Original", "Original"))}</button>
         </div>
         <div class="small" id="protHint" style="margin:6px 0"></div>
-        <ol id="protList" style="margin:6px 0 0 18px;padding:0"></ol>
+        <ol id="protList" data-lab-plain style="margin:6px 0 0 18px;padding:0"></ol>
       </details>
     </div>
     <div class="panel" id="seriesPanel" hidden>
-      <details class="lab-fold ph" data-fold="series"><summary><span>${esc(L("Serie: Mittelwert und Streuung", "Series: mean and scatter"))}</span> <span class="small" id="serSum"></span></summary>
-        <div class="small">${esc(L("Mittelwert, Standardabweichung s (n − 1), Variationskoeffizient und Vertrauensbereich (Student-t, 95 %) der gewählten Proben. Der Grubbs-Test markiert einen Ausreisser nur; ausgeschlossen wird nur, was hier abgewählt ist (die Messung bleibt im Bericht).", "Mean, standard deviation s (n − 1), coefficient of variation and confidence interval (Student t, 95 %) of the selected specimens. The Grubbs test only flags an outlier; only what is unticked here is excluded (the measurement stays in the report)."))}</div>
-        <div class="xlist" id="serChips" style="margin:6px 0"></div>
+      <details class="lab-fold ph" data-fold="series"><summary><span>${esc(L("Serie: Mittelwert und Streuung", "Series: mean and scatter"))}</span> <span class="small" id="serSum" data-lab-kind="count"></span></summary>
+        <div class="small" data-lab-plain>${esc(L("Mittelwert, Standardabweichung s (n − 1), Variationskoeffizient und Vertrauensbereich (Student-t, 95 %) der gewählten Proben. Der Grubbs-Test markiert einen Ausreisser nur; ausgeschlossen wird nur, was hier abgewählt ist (die Messung bleibt im Bericht).", "Mean, standard deviation s (n − 1), coefficient of variation and confidence interval (Student t, 95 %) of the selected specimens. The Grubbs test only flags an outlier; only what is unticked here is excluded (the measurement stays in the report)."))}</div>
+        <div class="xlist" id="serChips" data-lab-plain style="margin:6px 0"></div>
         <div class="tablewrap"><table id="serTable"></table></div>
-        <div class="small" id="serSrc" style="margin-top:6px"></div>
+        <div class="small" id="serSrc" data-lab-plain style="margin-top:6px"></div>
         <div class="btnrow" style="margin-top:6px"><button type="button" id="serExport">${esc(L("Serie als eine Mappe speichern (xlsx + csv)", "Save series as one workbook (xlsx + csv)"))}</button></div>
         <div class="small" id="serExportMsg" style="margin-top:4px"></div>
       </details>
@@ -186,32 +186,44 @@
     if (!r) { tb.innerHTML = ""; notes.innerHTML = ""; $("#isoSum").textContent = ""; return; }
     const k = r.kv, st = r.mode === "Spannung", app = !(o.cfg.displacement_source === "probe");
     const badge = (x) => (x && x.apparent) || (app && x) ? ` <span class="badge warn" title="${esc(L("Weg nicht an der Probe gemessen: scheinbar", "displacement not measured on the specimen: apparent"))}">${esc(L("scheinbar", "apparent"))}</span>` : "";
-    const row = (a, b, c) => `<tr><td>${a}</td><td class="n">${b}</td><td>${c || ""}</td></tr>`;
+    const row = (a, b, c) => `<tr><td data-lab-plain>${a}</td><td class="n">${b}</td><td>${c || ""}</td></tr>`;
+    const rv = k.r_value, nv = k.n_value;
+    const rvLabel = (de, en) => L(de, en);
+    const eT = rv && (rv.method === "thickness"
+      ? ["\\varepsilon_t = \\ln(t_1/t_0)", `\\varepsilon_t = \\ln\\frac{${texn(rv.t1, 3)}}{${texn(rv.t0, 3)}} = ${texn(rv.eps_t, 4)}`]
+      : ["\\varepsilon_t = -(\\varepsilon_l + \\varepsilon_b)", `\\varepsilon_t = -(${texn(rv.eps_l, 4)} ${rv.eps_b < 0 ? "-" : "+"} ${texn(Math.abs(rv.eps_b), 4)}) = ${texn(rv.eps_t, 4)}`]);
+    const hiAuto = nv && (o.cfg.n_hi_pct === null || o.cfg.n_hi_pct === undefined) && k.true_max && k.E_fit;   // ohne Eingabe: wahre plastische Dehnung bei Fmax
     let h = `<tr><th>${esc(L("Grösse", "Quantity"))}</th><th class="n">${esc(L("Wert", "Value"))}</th><th>${esc(L("Angabe", "Note"))}</th></tr>`;
     if (st) {
       const rp = k.Rp02, rt = k.Rt05, yp = k.ReH_ReL;
-      h += row(`R<sub>p${fm(o.cfg.rp_offset_pct || 0.2, 1)}</sub>`, rp ? `<b>${fm(rp.y, 0, "MPa")}</b>` : "–", rp ? `ε = ${fm(rp.strain * 100, 3, "%")}${badge(rp)}` : esc(L("keine Dehngrenze", "no proof strength")));
-      h += row(`R<sub>t${fm(o.cfg.rt_strain_pct || 0.5, 1)}</sub>`, rt ? `<b>${fm(rt.y, 0, "MPa")}</b>` : "–", rt ? badge(rt) : "");
-      h += row("R<sub>eH</sub>", yp ? `<b>${fm(yp.ReH, 0, "MPa")}</b>` : "–", yp ? badge(yp) : esc(L("keine ausgeprägte Streckgrenze", "no distinct yield point")));
-      h += row("R<sub>eL</sub>", yp ? `<b>${fm(yp.ReL, 0, "MPa")}</b>` : "–", "");
-      h += row("R<sub>m</sub>", `<b>${fm(k.Rm, 0, "MPa")}</b>`, "");
+      h += row(`R<sub>p${fm(o.cfg.rp_offset_pct || 0.2, 1)}</sub>`, rp ? `<b>${LK("Rp02", fm(rp.y, 0, "MPa"))}</b>` : "–", rp ? `ε = ${EQV(fm(rp.strain * 100, 3, "%"), "\\sigma(\\varepsilon^*) = E\\,(\\varepsilon^* - \\varepsilon_p)", `\\varepsilon^* = ${texn(rp.strain * 100, 3)}\\,\\%`, L("Dehnung bei der Dehngrenze", "strain at the proof strength"))}${badge(rp)}` : esc(L("keine Dehngrenze", "no proof strength")));
+      h += row(`R<sub>t${fm(o.cfg.rt_strain_pct || 0.5, 1)}</sub>`, rt ? `<b>${LK("Rt05", fm(rt.y, 0, "MPa"))}</b>` : "–", rt ? badge(rt) : "");
+      h += row("R<sub>eH</sub>", yp ? `<b>${LK("ReH", fm(yp.ReH, 0, "MPa"))}</b>` : "–", yp ? badge(yp) : esc(L("keine ausgeprägte Streckgrenze", "no distinct yield point")));
+      h += row("R<sub>eL</sub>", yp ? `<b>${LK("ReL", fm(yp.ReL, 0, "MPa"))}</b>` : "–", "");
+      h += row("R<sub>m</sub>", `<b>${LK("Rm", fm(k.Rm, 0, "MPa"))}</b>`, "");
     }
-    if (r.e_schein_gpa !== null && r.e_schein_gpa !== undefined) h += row("E", fm(r.e_schein_gpa, 1, "GPa"), badge(k) + (k.compliance_mm_kn ? " " + esc(L("mit Nachgiebigkeitskorrektur", "compliance corrected")) : ""));
+    if (r.e_schein_gpa !== null && r.e_schein_gpa !== undefined) h += row("E", LK("E", fm(r.e_schein_gpa, 1, "GPa")), badge(k) + (k.compliance_mm_kn ? " " + esc(L("mit Nachgiebigkeitskorrektur", "compliance corrected")) : ""));
     if (k.Agt_pct !== undefined && k.Agt_pct !== null) {
-      h += row("A<sub>gt</sub> / A<sub>g</sub>", `${fm(k.Agt_pct, 2)} / ${fm(k.Ag_pct, 2, "%")}`, badge(k));
-      h += row("A<sub>t</sub> / A", `${fm(k.At_pct, 2)} / ${fm(k.A_pct, 2, "%")}`, badge(k));
+      h += row("A<sub>gt</sub> / A<sub>g</sub>", `${LK("Agt", fm(k.Agt_pct, 2))} / ${LK("Ag", fm(k.Ag_pct, 2, "%"))}`, badge(k));
+      h += row("A<sub>t</sub> / A", `${LK("At", fm(k.At_pct, 2))} / ${LK("A", fm(k.A_pct, 2, "%"))}`, badge(k));
     }
-    if (k.A_lu_pct !== null && k.A_lu_pct !== undefined) h += row(esc(L("A aus Lu", "A from Lu")), fm(k.A_lu_pct, 1, "%"), esc(L("von Hand gemessen", "measured by hand")));
-    if (k.Z_pct !== null && k.Z_pct !== undefined) h += row("Z", `<b>${fm(k.Z_pct, 1, "%")}</b>`, `S<sub>u</sub> = ${fm(k.Su_mm2, 3, "mm²")}`);
-    if (k.r_value) h += row("r", `<b>${fm(k.r_value.r, 3)}</b>`, `ε<sub>b</sub> = ${fm(k.r_value.eps_b, 4)}, ε<sub>t</sub> = ${fm(k.r_value.eps_t, 4)}${k.r_value.method === "thickness" ? ", " + esc(L("Dicke gemessen", "thickness measured")) : ", " + esc(L("Dicke aus Volumenkonstanz", "thickness from constancy of volume"))}${k.r_value.elong_pct !== undefined ? ", " + esc(L("bei Dehnung", "at strain")) + " " + fm(k.r_value.elong_pct, 1, "%") : ""}`);
-    if (k.n_value) h += row("n", `<b>${fm(k.n_value.n, 3)}</b>`, `R² = ${fm(k.n_value.r2, 4)}, ${esc(L("wahre plast. Dehnung", "true plastic strain"))} ${fm(k.n_value.lo_pct, 1)}–${fm(k.n_value.hi_pct, 1, "%")}${badge(k.n_value)}`);
-    if (k.true_max) h += row(esc(L("wahre Spannung / Dehnung bei Fmax", "true stress / strain at Fmax")), `${fm(k.true_max.stress, 0, "MPa")} / ${fm(k.true_max.strain * 100, 2, "%")}`, esc(L("nur bis zur Höchstkraft gültig", "valid up to the maximum force only")));
+    if (k.A_lu_pct !== null && k.A_lu_pct !== undefined) h += row(esc(L("A aus Lu", "A from Lu")), LK("Alu", fm(k.A_lu_pct, 1, "%")), esc(L("von Hand gemessen", "measured by hand")));
+    if (k.Z_pct !== null && k.Z_pct !== undefined) h += row("Z", `<b>${LK("Z", fm(k.Z_pct, 1, "%"))}</b>`, `S<sub>u</sub> = ${KIND("measured", fm(k.Su_mm2, 3, "mm²"))}`);
+    if (rv) h += row("r", `<b>${LK("rval", fm(rv.r, 3))}</b>`, `ε<sub>b</sub> = ${EQV(fm(rv.eps_b, 4), "\\varepsilon_b = \\ln(b_1/b_0)", `\\varepsilon_b = \\ln\\frac{${texn(rv.b1, 3)}}{${texn(rv.b0, 3)}} = ${texn(rv.eps_b, 4)}`, rvLabel("wahre Breitendehnung", "true width strain"))}, ε<sub>t</sub> = ${EQV(fm(rv.eps_t, 4), eT[0], eT[1], rvLabel("wahre Dickendehnung", "true thickness strain"))}${rv.method === "thickness" ? ", " + esc(L("Dicke gemessen", "thickness measured")) : ", " + esc(L("Dicke aus Volumenkonstanz", "thickness from constancy of volume"))}${rv.elong_pct !== undefined ? ", " + esc(L("bei Dehnung", "at strain")) + " " + EQV(fm(rv.elong_pct, 1, "%"), "\\varepsilon_l = \\left(\\frac{l_1}{l_0} - 1\\right)\\cdot 100\\,\\%", `\\varepsilon_l = ${texn(rv.elong_pct, 1)}\\,\\%`, rvLabel("Dehnung bei der Messung des r-Werts", "strain at the r-value measurement")) : ""}`);
+    if (nv) {
+      const b2 = nR2Bind(nv, "");
+      const hi = hiAuto
+        ? EQV(fm(nv.hi_pct, 1, "%"), "\\varepsilon_{w,\\mathrm{pl}}(F_{\\max}) = \\varepsilon_w - \\sigma_w/E", `\\varepsilon_{w,\\mathrm{pl}} = ${texn(k.true_max.strain * 100, 3)}\\,\\% - 100\\,\\%\\cdot\\frac{${texn(k.true_max.stress, 1)}}{${texn(k.E_fit, 0)}} = ${texn(nv.hi_pct, 1)}\\,\\%`, L("obere Grenze des Bereichs für n", "upper limit of the range for n"))
+        : KIND("input", fm(nv.hi_pct, 1, "%"));
+      h += row("n", `<b>${LK("nhard", fm(nv.n, 3))}</b>`, `R² = ${EQV(fm(nv.r2, 4), b2.eq, b2.eqn, b2.label)}, ${esc(L("wahre plast. Dehnung", "true plastic strain"))} ${KIND("input", fm(nv.lo_pct, 1))}–${hi}${badge(nv)}`);
+    }
+    if (k.true_max) h += row(esc(L("wahre Spannung / Dehnung bei Fmax", "true stress / strain at Fmax")), `${LK("sigt", fm(k.true_max.stress, 0, "MPa"))} / ${LK("epst", fm(k.true_max.strain * 100, 2, "%"))}`, esc(L("nur bis zur Höchstkraft gültig", "valid up to the maximum force only")));
     tb.innerHTML = h;
     if (g.LabTable) LabTable.enhance(tb, { sort: true, tool: true, csv: "iso6892.csv" });
     const codes = ["6.1", "6.2", "4.2", "4.6", "8.1", "8.2", "8.3"];
-    notes.innerHTML = r.warnings.filter((w) => codes.includes(w.code)).map((w) => `<div class="w ${w.level}"><b>${w.code}</b>${esc(w.text)}</div>`).join("");
+    notes.innerHTML = r.warnings.filter((w) => codes.includes(w.code)).map((w) => wBox(w, r)).join("");
     const rp = k.Rp02;
-    $("#isoSum").textContent = [rp ? `Rp ${fm(rp.y, 0, "MPa")}` : "", k.Z_pct !== null && k.Z_pct !== undefined ? `Z ${fm(k.Z_pct, 1, "%")}` : ""].filter(Boolean).join(" · ");
+    $("#isoSum").innerHTML = [rp ? `Rp ${LK("Rp02", fm(rp.y, 0, "MPa"))}` : "", k.Z_pct !== null && k.Z_pct !== undefined ? `Z ${LK("Z", fm(k.Z_pct, 1, "%"))}` : ""].filter(Boolean).join(" · ");
     $("#isoSrc").textContent = L("Verfahren nach ISO 6892-1:2019 (ISO 10275 für n), Angaben nicht am Original geprüft. Dehnungsbasierte Werte stehen nur im Bericht, wenn der Weg an der Probe gemessen wurde.", "Procedures after ISO 6892-1:2019 (ISO 10275 for n), details not checked against the original. Strain-based values appear in the report only if the displacement was measured on the specimen.");
   }
 
@@ -305,9 +317,19 @@
     const st = j.n_used;
     $("#serSum").textContent = L(`n = ${st}`, `n = ${st}`);
     let h = `<tr><th>${esc(L("Kennwert", "Property"))}</th><th class="n">n</th><th class="n">${esc(L("Mittelwert", "Mean"))}</th><th class="n">s</th><th class="n">${esc(L("VK [%]", "CV [%]"))}</th><th class="n">±&nbsp;CI95</th><th class="n">Min</th><th class="n">Max</th><th>${esc(L("Ausreisser (Grubbs)", "Outlier (Grubbs)"))}</th></tr>`;
+    // Im Vergleichsbericht steht jede Statistik als serie-<Kennwert>-…; ohne gemeinsamen Vergleich (Kraft und Spannung gemischt) und für „sy“ steht die Gleichung am Wert
+    const shared = !!specKeys();
     for (const x of j.rows) {
-      const d = x.digits, u = x.unit ? " " + x.unit : "";
-      h += `<tr><td>${esc(x.label)}${u ? ` <span class="small">[${esc(x.unit)}]</span>` : ""}</td><td class="n">${x.n}</td><td class="n"><b>${fm(x.mean, d)}</b></td><td class="n">${fm(x.s, d + 1)}</td><td class="n">${fm(x.cv, 1)}</td><td class="n">${fm(x.ci, d + 1)}</td><td class="n">${fm(x.min, d)}</td><td class="n">${fm(x.max, d)}</td><td>${x.outlier !== null && x.outlier !== undefined ? `<span class="badge warn">${esc(j.names[x.outlier])}</span>` : ""}</td></tr>`;
+      const d = x.digits, u = x.unit ? " " + x.unit : "", n = x.n, ut = x.unit ? `\\,\\mathrm{${x.unit === "%" ? "\\%" : x.unit.replace("²", "^2")}}` : "";
+      const cell = (suffix, html, de, en, eq, eqn) => !/\d/.test(html) ? html
+        : shared && x.key !== "sy" ? LK(`serie-${x.key}-${suffix}`, html) : EQV(html, eq, eqn, `${x.label}: ${L(de, en)}`);
+      const mean = cell("mean", fm(x.mean, d), "Mittelwert", "mean", "\\bar{x} = \\frac{1}{n}\\sum_{j=1}^{n} x_j", `\\bar{x} = \\frac{${texn(x.mean * n, d)}}{${n}} = ${texn(x.mean, d)}${ut}`);
+      const sd = cell("s", fm(x.s, d + 1), "Standardabweichung", "standard deviation", "s = \\sqrt{\\frac{1}{n-1}\\sum_{j=1}^{n} (x_j - \\bar{x})^2}", `s = \\sqrt{\\frac{${texn(x.s * x.s * (n - 1), d + 2)}}{${n - 1}}} = ${texn(x.s, d + 1)}${ut}`);
+      const cv = cell("cv", fm(x.cv, 1), "Variationskoeffizient", "coefficient of variation", "\\mathrm{CV} = \\frac{s}{|\\bar{x}|}\\cdot 100\\,\\%", `\\mathrm{CV} = \\frac{${texn(x.s, d + 1)}}{${texn(Math.abs(x.mean), d)}}\\cdot 100\\,\\% = ${texn(x.cv, 1)}\\,\\%`);
+      const ci = cell("ci", fm(x.ci, d + 1), "95-Prozent-Bereich", "95 percent range", "U_{95} = t_{0{,}975,\\,n-1}\\,\\frac{s}{\\sqrt{n}}", `U_{95} = t_{0{,}975,\\,${n - 1}}\\cdot\\frac{${texn(x.s, d + 1)}}{\\sqrt{${n}}} = ${texn(x.ci, d + 1)}${ut}`);
+      const lo = cell("vmin", fm(x.min, d), "Minimum", "minimum", "x_{\\min} = \\min_j x_j", `x_{\\min} = ${texn(x.min, d)}${ut}`);
+      const hi = cell("vmax", fm(x.max, d), "Maximum", "maximum", "x_{\\max} = \\max_j x_j", `x_{\\max} = ${texn(x.max, d)}${ut}`);
+      h += `<tr><td data-lab-plain>${esc(x.label)}${u ? ` <span class="small">[${esc(x.unit)}]</span>` : ""}</td><td class="n">${KIND("count", String(x.n))}</td><td class="n"><b>${mean}</b></td><td class="n">${sd}</td><td class="n">${cv}</td><td class="n">${ci}</td><td class="n">${lo}</td><td class="n">${hi}</td><td data-lab-plain>${x.outlier !== null && x.outlier !== undefined ? `<span class="badge warn">${esc(j.names[x.outlier])}</span>` : ""}</td></tr>`;
     }
     $("#serTable").innerHTML = h;
     if (g.LabTable) LabTable.enhance($("#serTable"), { sort: true, tool: true, csv: "serie.csv" });

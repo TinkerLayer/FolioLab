@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 
 from labcalc import chem as C
 from labcalc import expr as E
@@ -421,6 +422,116 @@ def calibration_due(date, months, today: dt.date | None = None) -> dict | None:
     due = dt.date(y, mo, min(d.day, last))
     today = today or dt.date.today()
     return {**out, "months": m, "due": due.isoformat(), "days_left": (due - today).days, "expired": due < today}
+
+
+# ------------------------------------------------------------------------------------ Result disclosure (docs/RULES.md, rule 11)
+_SYM = {"rho": r"\rho", "density": r"\rho", "nu": r"\nu", "lambda": r"\lambda", "cp": "c_p", "Rp": "R_p", "Rm": "R_m", "Vm": "V_m",
+        "pka": r"\mathrm{p}K_a", "pkb": r"\mathrm{p}K_b", "Ka": "K_a", "ant_A": "A", "ant_B": "B", "ant_C": "C", "value": "x",
+        "res": "d", "mpe": "a", "U_cal": "U", "k_cal": "k", "u_res": r"u_{\mathrm{res}}", "u_mpe": r"u_{\mathrm{mpe}}",
+        "u_cal": r"u_{\mathrm{cal}}", "alpha": r"\alpha", "beta": r"\beta", "gamma": r"\gamma", "lam": r"\lambda",
+        "d0": "d_0", "t0": "t_0", "a0": "a_0", "b0": "b_0", "S0": "S_0"}
+_TEX_WORD = {"pKa": r"\mathrm{p}K_a", "pKb": r"\mathrm{p}K_b", "pKw": r"\mathrm{p}K_w", "Rm": "R_m", "Rp": "R_p", "Vm": "V_m", "Ka": "K_a",
+             "lg": r"\lg ", "ln": r"\ln ", "cos": r"\cos "}
+_TEX_GLYPH = (("ν̃", r"\tilde{\nu}"), ("ν", r"\nu "), ("ρ", r"\rho "), ("λ", r"\lambda "), ("ε", r"\varepsilon "), ("π", r"\pi "),
+              ("α", r"\alpha "), ("β", r"\beta "), ("γ", r"\gamma "), ("Σ", r"\sum "), ("·", r"\cdot "), ("−", "-"), ("²", "^2"),
+              ("⁴", "^4"), ("₀", "_0"), ("ᵢ", "_i"), ("°", r"{}^{\circ}"))
+
+
+def _group(s: str, mark: str, make) -> str:
+    """``√(…)`` and ``^(…)`` with nested brackets become TeX groups."""
+    while True:
+        i = s.find(mark + "(")
+        if i < 0:
+            return s
+        depth, j = 0, i + len(mark)
+        for j in range(i + len(mark), len(s)):
+            depth += {"(": 1, ")": -1}.get(s[j], 0)
+            if depth == 0:
+                break
+        s = s[:i] + make(s[i + len(mark) + 1:j]) + s[j + 1:]
+
+
+def _tex(text: str, lang: str = "de") -> str:
+    """A formula as the entry form writes it, in LaTeX."""
+    s = str(text).split(", ohne")[0].replace(" °C", r"\,{}^{\circ}\mathrm{C}")
+    s = re.sub(r"(?<=\d),(?=\d)", "{,}" if lang == "de" else ".", s)
+    words = {**_TEX_WORD, "von": r"\mathrm{%s}" % ("von" if lang == "de" else "from"), "bis": r"\mathrm{%s}" % ("bis" if lang == "de" else "to")}
+    s = re.sub(r"(?<![\\A-Za-z{])[A-Za-z]{2,}", lambda m: words.get(m.group(0), m.group(0)), s)
+    for a, b in _TEX_GLYPH:
+        s = s.replace(a, b)
+    s = _group(s, "√", lambda x: r"\sqrt{%s}" % x)
+    s = _group(s, "^", lambda x: "^{%s}" % x)
+    return re.sub(r"√([\w\\]+)", r"\\sqrt{\1}", s)
+
+
+def _sym(ltype: str, key: str, lang: str = "de") -> str:
+    if ltype == "irband" and key == "nu":
+        return r"\tilde{\nu}"
+    if ltype == "irband" and key in ("low", "high"):
+        return r"\mathrm{%s}" % {"low": ("von", "from"), "high": ("bis", "to")}[key][lang != "de"]
+    return _SYM.get(key, key)
+
+
+def _with_unit(v: float, unit: str, lang: str) -> str:
+    u = R.unit_tex(unit)
+    return R.num_tex(v, lang, 6) + (r"\," + u if u else "")
+
+
+def _inserted(ltype, formula, needs, known, fields, v, unit, lang) -> str:
+    """The numbers that went in, then the result. It holds for every relation, whatever its shape."""
+    left = _tex(formula, lang).split("=")[0].strip()
+    given = [f"{_sym(ltype, k, lang)} = {_with_unit(known[k], fields[k]['unit'] if k in fields else '', lang)}" for k in needs if k in known]
+    return r",\ ".join(given) + (r"\;\Rightarrow\;" if given else "") + f"{left} = {_with_unit(v, unit, lang)}"
+
+
+def disclosure(ltype: str, res: dict, text: dict | None = None, lang: str = "de") -> dict:
+    """The equations behind the numbers of ``assist``: ``{"derived": {key: {eq, eqn}}, "conflicts": ..., "M_check": ...,
+    "composition": {element: {eq, eqn}}}``. Kept apart from the result of ``assist`` because that one is stored with an entry."""
+    fields = {f["key"]: f for f in FIELDS.get(ltype, [])}
+    known = {**res.get("entered", {}), **{k: d["v"] for k, d in res.get("derived", {}).items()}}
+    out = {"derived": {}, "conflicts": {}, "composition": {}}
+    mm = None
+    if ltype == "substance" and str((text or {}).get("formula") or "").strip():
+        try:
+            mm = C.molar_mass(str(text["formula"]))
+        except (C.ChemError, ValueError):
+            mm = None
+    n = lambda v, d=5: R.num_tex(v, lang, d)
+    if mm:
+        sum_tex = " + ".join(rf"{n(float(r['n']))}\cdot {n(r['Ar'], 6)}" for r in mm["rows"])
+        molar = {"eq": r"M = \sum_i n_i\,A_{r,i}", "eqn": f"M = {sum_tex} = {_with_unit(mm['M'], 'g/mol', lang)}"}
+        for r in mm["rows"]:
+            out["composition"][r["el"]] = {"eq": r"w_i = \frac{n_i\,A_{r,i}}{M}",
+                                           "eqn": rf"w_{{\mathrm{{{r['el']}}}}} = \frac{{{n(float(r['n']))}\cdot {n(r['Ar'], 6)}}}{{{n(mm['M'], 6)}}} = {n(r['frac'] * 100, 4)}\,\%"}
+    for k, d in res.get("derived", {}).items():
+        formula = d.get("formula") or ""
+        if k == "M" and mm:
+            out["derived"][k] = molar
+            continue
+        if ltype == "phase" and k in ("a", "b", "c", "alpha", "beta", "gamma") and " (" in formula:
+            right, system = formula.split(" = ", 1)[1].rsplit(" (", 1)
+            rhs = _sym(ltype, right, lang) if right in _SYM or right in fields else _tex(right, lang)
+            eq = rf"{_sym(ltype, k, lang)} = {rhs}\ (\mathrm{{{system.rstrip(')')}}})"
+            out["derived"][k] = {"eq": eq, "eqn": f"{_sym(ltype, k, lang)} = {_with_unit(d['v'], d.get('unit') or '', lang)}"}
+            continue
+        out["derived"][k] = {"eq": _tex(formula, lang), "eqn": _inserted(ltype, formula, d.get("from") or (), known, fields, d["v"], d.get("unit") or "", lang)}
+    for c in res.get("conflicts", []):
+        out["conflicts"][c["key"]] = {
+            "eq": _tex(c["formula"], lang),
+            "eqn": _inserted(ltype, c["formula"], c.get("from") or (), res.get("entered", {}), fields, c["calculated"], c.get("unit") or "", lang),
+            "dev_eq": r"\Delta = \frac{|x_{\mathrm{calc}} - x|}{\max(|x_{\mathrm{calc}}|,\,|x|)}",
+            "dev_eqn": rf"\Delta = \frac{{|{n(c['calculated'], 6)} - {n(c['entered'], 6)}|}}{{{n(max(abs(c['calculated']), abs(c['entered'])), 6)}}} = {n(c['dev_pct'], 3)}\,\%"}
+    if res.get("M_check") and mm:
+        e = res["entered"]["M"]
+        out["M_check"] = {**molar, "dev_eq": r"\Delta = \frac{|M - M_{\mathrm{calc}}|}{M_{\mathrm{calc}}}",
+                          "dev_eqn": rf"\Delta = \frac{{|{n(e, 6)} - {n(mm['M'], 6)}|}}{{{n(mm['M'], 6)}}} = {n(res['M_check']['dev_pct'], 3)}\,\%"}
+    cal = res.get("cal") or {}
+    if cal.get("due") and "days_left" in cal:
+        due = dt.date.fromisoformat(cal["due"])
+        today = due - dt.timedelta(days=cal["days_left"])
+        out["cal"] = {"eq": r"t = t_{\mathrm{due}} - t_{\mathrm{today}}",
+                      "eqn": rf"t = \mathrm{{{due.isoformat()}}} - \mathrm{{{today.isoformat()}}} = {cal['days_left']}\,\mathrm{{d}}"}
+    return out
 
 
 def device_parts(values: dict | None, unit: str = "", lang: str = "de") -> list[dict]:

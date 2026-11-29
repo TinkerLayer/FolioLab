@@ -169,6 +169,10 @@ const typeName = (t) => { const x = S.meta.types.find((y) => y.id === t); return
 const fnum = (v) => (v == null || v === "" ? "" : typeof v === "string" ? v : Number.isFinite(v) ? num.fmt(v, { sig: 6, expStyle: "e" }) : "");
 const KINDS = () => S.meta.value_kinds;
 const kindOf = (v) => (!v || v === "typ" ? "" : v);
+// Result disclosure (docs/RULES.md, rule 11). This page has no report values: every calculated number names its equation itself.
+Promise.all([import("/lab/disclose.mjs"), import("/js/editor/mathview.mjs")])
+  .then(([{ attach }, math]) => attach({ lang: LabCore.lang, math, source: async () => ({ values: [], more: false }) }))
+  .catch(() => {});                    // started without the hub: the fields still show their ƒ formula
 
 // ------------------------------------------------------------------ Liste
 function renderNav() {
@@ -377,23 +381,32 @@ async function runAssist() {
     fx.hidden = !dv;
     fx.dataset.formula = dv ? dv.formula : "";
     fx.dataset.src = dv && dv.ref ? dv.ref.short : "";
+    const eq = dv && r.disclosure && r.disclosure.derived[k];       // result disclosure (docs/RULES.md, rule 11)
+    if (eq) Object.assign(inp.dataset, { labEq: eq.eq, labEqn: eq.eqn, labLabel: en() ? d.en : d.de, labUnit: dv.unit || "" });
+    else ["labEq", "labEqn", "labLabel", "labUnit"].forEach((a) => delete inp.dataset[a]);
     if (dv && row.closest("details") && !row.closest("details").open && !d.calc) row.closest("details").open = true;
   });
-  const notes = [];
+  const notes = [], dis = r.disclosure || {};
+  const shown = (text, eq, eqn, label) => (eq ? `<span data-lab-eq="${esc(eq)}" data-lab-eqn="${esc(eqn || "")}" data-lab-label="${esc(label)}">${text}</span>` : text);
+  const devLabel = T("Abweichung", "Difference");
   for (const c of r.conflicts || []) {
-    const lab = (S.meta.fields[ed.t].find((f) => f.key === c.key) || {})[en() ? "en" : "de"];
-    notes.push(`<div class="note warn">${esc(lab)}: ${T("eingetragen", "entered")} ${fnum(c.entered)}, ${T("aus den anderen Werten folgt", "the other values give")} ${fnum(c.calculated)} ${esc(c.unit)} (${esc(c.formula)}, ${num.fmt(c.dev_pct, { dec: 1 })} %).<button type="button" data-fix="${c.key}" data-v="${c.calculated}">${T("Übernehmen", "Use")}</button></div>`);
+    const lab = (S.meta.fields[ed.t].find((f) => f.key === c.key) || {})[en() ? "en" : "de"], q = (dis.conflicts || {})[c.key] || {};
+    notes.push(`<div class="note warn">${esc(lab)}: ${T("eingetragen", "entered")} <span data-lab-kind="input" data-lab-label="${esc(lab)}">${fnum(c.entered)}</span>, ${T("aus den anderen Werten folgt", "the other values give")} ${shown(fnum(c.calculated), q.eq, q.eqn, lab)} ${esc(c.unit)} (${esc(c.formula)}, ${shown(`${num.fmt(c.dev_pct, { dec: 1 })}`, q.dev_eq, q.dev_eqn, devLabel)} %).<button type="button" data-fix="${c.key}" data-v="${c.calculated}">${T("Übernehmen", "Use")}</button></div>`);
   }
-  if (r.M_check) notes.push(`<div class="note warn">${T("Aus der Formel folgt", "The formula gives")} M = ${fnum(r.M_check.calculated)} g/mol (${num.fmt(r.M_check.dev_pct, { dec: 1 })} % ${T("Abweichung", "difference")}).<button type="button" data-fix="M" data-v="${r.M_check.calculated}">${T("Übernehmen", "Use")}</button></div>`);
+  if (r.M_check) { const q = dis.M_check || {}; notes.push(`<div class="note warn">${T("Aus der Formel folgt", "The formula gives")} M = ${shown(fnum(r.M_check.calculated), q.eq, q.eqn, T("Molare Masse", "Molar mass"))} g/mol (${shown(`${num.fmt(r.M_check.dev_pct, { dec: 1 })}`, q.dev_eq, q.dev_eqn, devLabel)} % ${T("Abweichung", "difference")}).<button type="button" data-fix="M" data-v="${r.M_check.calculated}">${T("Übernehmen", "Use")}</button></div>`); }
   for (const [k, msg] of Object.entries(r.errors || {})) notes.push(`<div class="note err">${esc(k)}: ${esc(msg)}</div>`);
   for (const n of r.notes || []) notes.push(`<div class="note">${esc(n[en() ? "en" : "de"])}</div>`);
-  if (r.composition) notes.push(`<div class="comp">${esc(r.formula)}: ${r.composition.map((c) => `${esc(c.el)} ${num.fmt(c.frac * 100, { dec: 2 })} %`).join(" · ")}</div>`);
+  if (r.composition) notes.push(`<div class="comp">${esc(r.formula)}: ${r.composition.map((c) => { const q = (dis.composition || {})[c.el] || {}; return `${esc(c.el)} ${shown(num.fmt(c.frac * 100, { dec: 2 }), q.eq, q.eqn, T(`Massenanteil ${c.el}`, `Mass fraction ${c.el}`))} %`; }).join(" · ")}</div>`);
   const box = $("#vNotes"); if (box) box.innerHTML = notes.join("");
   const cn = $("#calNote");
   if (cn) {
     const c = r.cal;
     cn.hidden = !(c && (c.due || c.error));
-    if (c) { cn.className = "w2 note" + (c.expired || c.error ? " err" : ""); cn.textContent = c.error || (c.expired ? `${T("Kalibrierung abgelaufen am", "Calibration expired on")} ${c.due}` : `${T("Gültig bis", "Valid until")} ${c.due} (${c.days_left} ${T("Tage", "days")})`); }
+    if (c) {
+      cn.className = "w2 note" + (c.expired || c.error ? " err" : "");
+      const q = dis.cal || {}, days = shown(esc(String(c.days_left)), q.eq, q.eqn, T("Verbleibende Tage", "Days left"));
+      cn.innerHTML = c.error ? esc(c.error) : c.expired ? `${T("Kalibrierung abgelaufen am", "Calibration expired on")} ${esc(c.due)}` : `${T("Gültig bis", "Valid until")} ${esc(c.due)} (${days} ${T("Tage", "days")})`;
+    }
   }
 }
 async function eqPreview() {

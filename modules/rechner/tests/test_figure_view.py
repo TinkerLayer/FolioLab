@@ -97,7 +97,7 @@ class FigureView(unittest.TestCase):
     def test_page_registers_the_view(self):
         html = (ROOT / "rechner" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('build: ({ lang, include, title, view }) => api("api/bundle", { ...reportBody(), lang, include, title, ...view }, !!view)', html)
-        self.assertIn('Lab.figureView({ host: "#stage", report: sendToReport, state: figureState, figure: plotFigure })', html)
+        self.assertIn('Lab.figureView({ host: "#stage", report: sendToReport, state: figureState, figure: plotFigure, live: {', html)
 
 
 if __name__ == "__main__":

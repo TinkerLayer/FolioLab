@@ -102,6 +102,8 @@ export function buildSpec(st, { noCrop = false } = {}) {
     return o;
   });
   if (axes.some((a) => Object.keys(a).length)) s.axes = axes;
+  // reference curves: an emptied list stays in the spec, so that whoever stores it knows they were removed
+  if (Array.isArray(st.overlays) && (st.overlays.length || st.hadOverlays)) s.overlays = st.overlays.map((c) => ({ ...c }));
   return s;
 }
 
@@ -116,6 +118,8 @@ export function stateFrom(spec = {}) {
     combine: spec.combine ? { ...spec.combine, parts: cleanChoice(spec.combine.parts), options: { ...(spec.combine.options || {}) } } : null,
   };
   if (typeof spec.spread === 'boolean') st.spread = spec.spread;
+  st.overlays = Array.isArray(spec.overlays) ? spec.overlays.map((c) => ({ ...c })) : [];
+  st.hadOverlays = st.overlays.length > 0;
   for (const [k, d] of Object.entries(spec.series || {})) st.series[k] = { ...d };
   for (const [k, d] of Object.entries(spec.elements || {})) st.elements[k] = { ...d };
   for (const [k, d] of Object.entries(spec.groups || {})) if (GROUP_PROPS[k]) st.groups[k] = { ...d };
