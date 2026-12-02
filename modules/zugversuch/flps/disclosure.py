@@ -275,7 +275,12 @@ def _linear(s: _Sheet, r) -> None:
     s.kind("count", "fitn")
     s.eqn("fitfrom", _t(r"t_{\mathrm{fit},1} = t_{@i@} = @t@", i=lo, t=s.n(fit["t_von"], 1, "s")), r"t_{\mathrm{fit},1} = t_{i_{\mathrm{lo}}}")
     s.eqn("fitto", _t(r"t_{\mathrm{fit},2} = t_{@i@} = @t@", i=hi, t=s.n(fit["t_bis"], 1, "s")), r"t_{\mathrm{fit},2} = t_{i_{\mathrm{hi}}}")
-    j = int(np.argmax(np.abs(res)))
+    # Point of largest deviation. Residuals within rounding noise of the maximum count as ties and the first one wins:
+    # on an (almost) exactly linear window every residual is ~1 ulp, and a plain argmax would pick a point that depends
+    # on the BLAS/LAPACK build behind polyfit (v0.8.1 hotfix: golden bundle differed between machines).
+    ares = np.abs(res)
+    noise = 1e-9 * max(1.0, float(np.max(np.abs(y))))
+    j = int(np.flatnonzero(ares >= float(ares.max()) - noise)[0])
     s.eqn("fitdev", _t(r"d_{\max} = \max_i |@Y@_i - (k\,t_i + q)| = |@y@ - (@k@\cdot @t@ + @q@)| = @d@", Y=Y, y=s.sg(float(y[j]), 5),
                        k=s.p(fit["k"], 3), t=s.sp(float(x[j]), 5), q=s.p(fit["q"], 2), d=s.n(fit["max_dev"], 2, u)))
     t0 = s.n(r.t0, 2, "s")

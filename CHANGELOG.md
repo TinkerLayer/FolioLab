@@ -8,6 +8,23 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.8.1] – 2026-12-02
+
+Hotfix for the failing test run of 0.8.0.
+
+- **Zugversuch, largest deviation in the fit window:** the worked equation names the point with the largest deviation.
+  If several points deviate by the same amount within rounding noise (on an exactly straight section every deviation
+  is about 10⁻¹⁴), the first of them is now named. Before, the point depended on the numerical library of the
+  computer, so the same data could name a different point on another machine. The value of the deviation itself does
+  not change.
+- **Tests:** the Werkstoffe page test closes the file it reads (no more ResourceWarning).
+
+| Component | Version |
+|---|---|
+| Zugversuch | 1.9.1 |
+
+All other modules are unchanged from 0.8.0.
+
 ## [0.8.0] – 2026-11-28
 
 ### Result disclosure

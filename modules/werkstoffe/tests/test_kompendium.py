@@ -290,7 +290,8 @@ class Compendium(unittest.TestCase):
             for r in rows:
                 self.assertTrue(r[1] and r[2])
                 self.assertIn(r[2], text)
-        page = open(PAGE, encoding="utf-8").read()
+        with open(PAGE, encoding="utf-8") as f:
+            page = f.read()
         for ex in (x["id"] for xs in KP.data()["examples"].values() for x in xs if x["id"] != "gitter"):
             self.assertRegex(page, rf'k === "{ex}"', ex)
 
@@ -313,7 +314,8 @@ class Compendium(unittest.TestCase):
                     self.assertTrue(VW.figure_keys(tool, vid) or sp[0], (tool, vid))
 
     def test_page_shows_results_first(self):
-        page = open(PAGE, encoding="utf-8").read()
+        with open(PAGE, encoding="utf-8") as f:
+            page = f.read()
         for gone in ("Was passiert hier", "data-ex=", "data-gex", "viewInfoHtml", 'class="vinfo"', "data-gefstep", '["mech", L('):
             self.assertNotIn(gone, page)
         for here in ('id="findQ"', 'id="kpWin"', "kpOpen", "api/tool/finden", "api/tool/kompendium", 'data-kp="'):

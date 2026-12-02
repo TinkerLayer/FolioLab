@@ -635,7 +635,7 @@
     "\\labset{zugversuch-synthetische-kurve}{fitto-eqn}{t_{\\mathrm{fit},2} = t_{60} = 0{,}9\\,\\mathrm{s}}% eqn: Fitfenster bis",
     "\\labset{zugversuch-synthetische-kurve}{fitdev}{0,00\\,MPa}% Grösste Abweichung im Fitfenster",
     "\\labset{zugversuch-synthetische-kurve}{fitdev-eq}{d_{\\max} = \\max_i |\\sigma_i - (k\\,t_i + q)|}% eq: Grösste Abweichung im Fitfenster",
-    "\\labset{zugversuch-synthetische-kurve}{fitdev-eqn}{d_{\\max} = \\max_i |\\sigma_i - (k\\,t_i + q)| = |64{,}750 - (116{,}667\\cdot 0{,}55500 + 0{,}00)| = 0{,}00\\,\\mathrm{MPa}}% eqn: Grösste Abweichung im Fitfenster",
+    "\\labset{zugversuch-synthetische-kurve}{fitdev-eqn}{d_{\\max} = \\max_i |\\sigma_i - (k\\,t_i + q)| = |0{,}00 - (116{,}667\\cdot 0{,}00 + 0{,}00)| = 0{,}00\\,\\mathrm{MPa}}% eqn: Grösste Abweichung im Fitfenster",
     "\\labset{zugversuch-synthetische-kurve}{t0}{0,00\\,s}% Fusspunkt $t_0$",
     "\\labset{zugversuch-synthetische-kurve}{t0-eq}{t_0 = -q/k}% eq: Fusspunkt $t_0$",
     "\\labset{zugversuch-synthetische-kurve}{t0-eqn}{t_0 = -\\frac{q}{k} = -\\frac{0{,}00}{116{,}667} = 0{,}00\\,\\mathrm{s}}% eqn: Fusspunkt $t_0$",
