@@ -4643,6 +4643,7 @@ function boardBoxes() {
   for (const e of info.envs) {
     const sm = e.id === info.active ? envSummary() : (e.summary || {});                      // UI-18: Grafiken im Kasten
     out.push({ id: "env:" + e.id, col: 1, in: true, out: info.envs.length > 1, active: e.id === info.active,   // UI-15: Werte weitergeben
+      del: e.id !== "standard" && !!(ENVS && ENVS.remove), delLabel: tB("er.b_del", { n: e.name }),            // × wie in den anderen Modulen
       kind: tB("er.b_k_env") + (e.id === info.active ? " · " + tB("er.b_open") : ""), title: e.name, html: envBoxHtml(e, e.id === info.active),
       label: `${tB("er.b_k_env")} ${e.name}`, plots: Array.isArray(sm.plots) && sm.plots.length ? sm.plots : null });
   }
@@ -4665,6 +4666,7 @@ function renderBoard() {
     boxes: boardBoxes, pos: BOARD.data.pos, links: boardLinks(),
     onOpen: onBoardOpen, onLink: onBoardLink, onUnlink: onBoardUnlink,
     onMove: (pos) => { BOARD.data.pos = pos; saveBoard(); },
+    onDelete: (box) => deleteBoardEnv(box),
     wireLabel: (l) => l.mode === "own" ? "" : l.kind === EVK ? `${modeTxt(l)} · ${LabUI.t("er.ev_n", { n: (l.keys || []).length })}`
       : tB("er.b_mode_" + l.mode) + (l.mode !== "live" && l.version ? " v" + l.version : ""),
     wireHint: (l) => l.kind === EVK ? LabUI.t("er.ev_wire_t") : "",
@@ -4705,6 +4707,26 @@ async function onBoardUnlink(l) {
   BOARD.data.links = BOARD.data.links.filter(x => !(x.from === l.from && x.to === l.to && x.kind === l.kind));
   saveBoard();
   if (ENVS && ENVS.info && l.to === "env:" + ENVS.info.active) applyBoardToState();
+  renderBoard();
+}
+// × am Umgebungskasten (wie laboverview.deleteEnv): Warnung, dann in den Papierkorb des Projekts. Das Löschen lädt die Seite
+// neu (ENVS.done), darum werden Verbindungen und Lage des Kastens vorher gespeichert und bei einer Ablehnung zurückgesetzt.
+async function deleteBoardEnv(box) {
+  const id = String(box.id).slice(4), info = ENVS && ENVS.info, e = info && info.envs.find(x => x.id === id);
+  if (!e || id === "standard" || !ENVS.remove) return;
+  const open = id === info.active;
+  const yes = await LabDialog.confirm(tB("er.b_del_x") + (open ? "\n\n" + tB("er.b_del_open") : ""),
+    { title: tB("er.b_del_q", { n: e.name }), okLabel: L("Löschen", "Delete"), cancelLabel: L("Abbrechen", "Cancel"), danger: true });
+  if (!yes) { boxEl(box.id)?.focus({ preventScroll: true }); return; }
+  const before = JSON.parse(JSON.stringify(BOARD.data));
+  BOARD.data.links = BOARD.data.links.filter(l => l.from !== box.id && l.to !== box.id);
+  if (BOARD.data.pos) delete BOARD.data.pos[box.id];
+  clearTimeout(BOARD.saveT);
+  await api("api/env/board", { board: BOARD.data });
+  history.replaceState(null, "", "#uebersicht");                  // nach dem Neuladen wieder die Übersicht
+  if (await ENVS.remove(id)) return;                              // die Seite lädt neu
+  BOARD.data = before;                                            // abgelehnt (z. B. Version im Bericht benutzt)
+  await api("api/env/board", { board: BOARD.data });
   renderBoard();
 }
 async function onBoardOpen(box) {
@@ -4867,6 +4889,9 @@ LabUI.strings({
         "er.b_hint": "Kasten anklicken: Umgebung öffnen · Kasten ziehen: anordnen · vom Punkt einer Freigabe auf eine Umgebung ziehen: verbinden · Verbindung anklicken: lösen",
         "er.b_k_index": "Projekt", "er.b_index_s": "Kuratierte Werte, aus jedem Modul lesbar", "er.b_k_share": "Freigabe", "er.b_k_env": "Umgebung", "er.b_open": "offen",
         "er.b_k_own": "Geteilt", "er.b_empty": "noch leer", "er.b_new_env": "Umgebung", "er.b_new_q": "Name der neuen Umgebung:",
+        "er.b_del": "Umgebung „{n}“ löschen", "er.b_del_q": "Umgebung „{n}“ löschen?",
+        "er.b_del_x": "Sie wandert mit Arbeitsstand und Dateien in den Papierkorb des Projekts (Ordner _papierkorb) und lässt sich dort von Hand zurückholen. Verbindungen zu ihr werden gelöst.",
+        "er.b_del_open": "Sie ist gerade offen; danach ist die Standardumgebung offen.",
         "er.b_mode_pin": "Gepinnt", "er.b_mode_live": "Live", "er.b_mode_copy": "Kopie",
         "er.b_mode_pin_t": "Feste Version; neuere Versionen werden nur angezeigt", "er.b_mode_live_t": "Folgt jeder neuen gültigen Version; die benutzte Version wird festgehalten",
         "er.b_mode_copy_t": "Inhalt wird in diese Umgebung kopiert und ändert sich nie mehr",
@@ -4894,6 +4919,9 @@ LabUI.strings({
         "er.b_hint": "Click a box: open the environment · drag a box: arrange · drag from a share's dot onto an environment: connect · click a wire: disconnect",
         "er.b_k_index": "Project", "er.b_index_s": "Curated values, readable from every module", "er.b_k_share": "Share", "er.b_k_env": "Environment", "er.b_open": "open",
         "er.b_k_own": "Shared", "er.b_empty": "empty", "er.b_new_env": "Environment", "er.b_new_q": "Name of the new environment:",
+        "er.b_del": "Delete environment \"{n}\"", "er.b_del_q": "Delete environment \"{n}\"?",
+        "er.b_del_x": "It moves, with its working state and files, to the project's trash (folder _papierkorb), where it can be restored by hand. Connections to it are removed.",
+        "er.b_del_open": "It is open right now; afterwards the standard environment is open.",
         "er.b_mode_pin": "Pinned", "er.b_mode_live": "Live", "er.b_mode_copy": "Copy",
         "er.b_mode_pin_t": "Fixed version; newer versions are only flagged", "er.b_mode_live_t": "Follows every new valid version; the version used is recorded",
         "er.b_mode_copy_t": "The content is copied into this environment and never changes again",

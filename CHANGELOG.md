@@ -8,6 +8,20 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.8.3] – 2026-12-02
+
+- **Elementrechner, deleting environments from the overview:** the environment boxes on the Elementrechner's overview had
+  no × (the module draws its own board, which never offered it). They now have the same × and warning as the other
+  modules: the environment moves to the project's trash (folder `_papierkorb`), its connections on the board are removed
+  and the page opens on the overview again. If the hub refuses (for example because a report uses a version of the
+  environment), the connections stay as they were. The standard environment keeps no ×, as in every module.
+
+| Component | Version |
+|---|---|
+| Elementrechner | 0.17.2 |
+
+All other modules are unchanged from 0.8.2.
+
 ## [0.8.2] – 2026-12-02
 
 Fixes found with measured titration curves from a lab sheet.
