@@ -132,6 +132,63 @@ class Table(unittest.TestCase):
         with self.assertRaises(ValueError):
             O.read_table("x.txt", b"nur\nworte\n")
 
+    @staticmethod
+    def xlsx(rows):
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        for r, row in enumerate(rows, start=1):
+            for c, v in enumerate(row, start=1):
+                if v is not None:
+                    ws.cell(r, c, v)
+        buf = __import__("io").BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    @staticmethod
+    def pairs(t, xname, yname):
+        col = {c["name"]: c for c in t["columns"]}
+        return [(a, b) for a, b in zip(col[xname]["values"], col[yname]["values"]) if a is not None and b is not None]
+
+    def test_excel_single_table_keeps_its_keys(self):
+        t = O.read_table("p.xlsx", self.xlsx([["Zeit [s]", "Kraft [N]"], [0, 1.5], [1, 2.5], [2, 3.5]]))
+        self.assertEqual([(c["key"], c["name"], c["unit"]) for c in t["columns"]], [("c0", "Zeit", "s"), ("c1", "Kraft", "N")])
+        self.assertEqual(self.pairs(t, "Zeit", "Kraft"), [(0, 1.5), (1, 2.5), (2, 3.5)])
+
+    def test_excel_sheet_with_several_tables(self):
+        """Lab sheet: end points of two trials with their mean below, then three titration curves side by side, each with
+        a title row and a row of column heads ("mL", "pH"); one column of the curves is empty."""
+        rows = [[], [],
+                [None, "Trial 1", None, None, "Trial 2"],
+                [None, "mL", "pH", None, "mL", "pH"],
+                [None, 5.0, 8.2, None, 4.5, 8.2], [None, 5.2, 8.2, None, 4.4, 8.2], [None, 4.9, 8.2, None, 4.6, 8.2],
+                [],
+                [None, "=AVERAGE(B5:B7)", None, None, "=AVERAGE(E5:E7)"],
+                [None, "=_xlfn.STDEV.P(B5:B7)", None, None, "=_xlfn.STDEV.P(E5:E7)"],
+                [], [],
+                [None, "Curve 1", None, None, None, "Curve 2", None, None, "Curve 3"],
+                [None, "mL", "pH", "LF", None, "mL", "pH", None, "mL", "pH"]]
+        for k in range(8):
+            rows.append([None, k * 0.5, 3 + k * 0.4, None, None] + ([k * 0.25, 3.1 + k * 0.5] if k < 5 else [None, None])
+                        + [None, 2 + k * 0.1, 3.2 + k * 0.3])
+        t = O.read_table("lab.xlsx", self.xlsx(rows))
+        names = [(c["name"], c["unit"]) for c in t["columns"]]
+        self.assertEqual(names, [("Trial 1", "mL"), ("Trial 1 · pH", ""), ("Trial 2", "mL"), ("Trial 2 · pH", ""),
+                                 ("Curve 1", "mL"), ("Curve 1 · pH", ""), ("Curve 2", "mL"), ("Curve 2 · pH", ""),
+                                 ("Curve 3", "mL"), ("Curve 3 · pH", "")])
+        self.assertEqual(len({c["key"] for c in t["columns"]}), len(names))
+        self.assertEqual(self.pairs(t, "Trial 1", "Trial 1 · pH"), [(5.0, 8.2), (5.2, 8.2), (4.9, 8.2)])   # no mean, no SD
+        self.assertEqual(self.pairs(t, "Curve 1", "Curve 1 · pH")[0], (0.0, 3.0))                        # no end point mixed in
+        self.assertEqual(len(self.pairs(t, "Curve 1", "Curve 1 · pH")), 8)
+        self.assertEqual(len(self.pairs(t, "Curve 2", "Curve 2 · pH")), 5)
+        self.assertEqual(self.pairs(t, "Trial 1", "Curve 1 · pH"), [])                                   # blocks never pair
+        self.assertTrue(all(len(c["values"]) == t["rows"] for c in t["columns"]))
+
+    def test_excel_empty_row_inside_a_table_keeps_the_columns(self):
+        t = O.read_table("g.xlsx", self.xlsx([["V [mL]", "pH"], [0, 3.0], [1, 3.5], [], [2, 4.0], [3, 4.6]]))
+        self.assertEqual([c["key"] for c in t["columns"]], ["c0", "c1"])
+        self.assertEqual(self.pairs(t, "V", "pH"), [(0, 3.0), (1, 3.5), (2, 4.0), (3, 4.6)])
+
 
 class Report(unittest.TestCase):
     def test_style_keeps_curves(self):

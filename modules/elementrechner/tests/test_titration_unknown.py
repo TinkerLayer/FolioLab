@@ -1,6 +1,7 @@
 """Titration of an unknown sample: from key values or a measured series to candidates. The measurements are generated with
 the forward model, so the right answer is known."""
 import base64
+import math
 import random
 import re
 import sys
@@ -130,6 +131,28 @@ class Series(unittest.TestCase):
 
     def test_flat_series_has_no_turning_point(self):
         self.assertEqual(U.turning_points([(float(i), 3 + 0.01 * i) for i in range(30)]), [])
+
+    @staticmethod
+    def _sig(V, v0, w):
+        return 1 / (1 + math.exp(-(V - v0) / w))
+
+    def test_additions_made_densely_around_the_jump(self):
+        """Lab practice: 0.1 mL steps only around the end point. The median slope is then high (the jump is only 1.9 times
+        it), which once hid the turning point."""
+        pts = [(round(2 + 0.1 * k, 2), 3.3 + 3 * self._sig(2 + 0.1 * k, 3.4, 0.3)) for k in range(22)]
+        tp = U.turning_points(pts)
+        self.assertEqual(len(tp), 1)
+        self.assertAlmostEqual(tp[0]["V"], 3.4, delta=0.05)
+        r = U.analyse("NaOH", 0.1, 25, "", points=[list(p) for p in pts])
+        self.assertAlmostEqual(r["unknown"]["V_turn"][0], 3.4, delta=0.05)
+
+    def test_coarse_steps_with_two_soft_jumps(self):
+        """0.5 mL steps over two gentle jumps (a measured curve of a two-step acid): both turning points, none in between."""
+        pts = [(0.5 * k, 2.7 + 2.6 * self._sig(0.5 * k, 3.7, 0.6) + 5.5 * self._sig(0.5 * k, 8.8, 1.0)) for k in range(25)]
+        tp = [t["V"] for t in U.turning_points(pts)]
+        self.assertEqual(len(tp), 2)
+        self.assertAlmostEqual(tp[0], 3.7, delta=0.15)
+        self.assertAlmostEqual(tp[1], 8.8, delta=0.15)
 
 
 class Names(unittest.TestCase):

@@ -251,6 +251,127 @@ def _columns(header, units, rows) -> dict:
     return {"columns": cols, "rows": len(rows)}
 
 
+# A header cell that is only a unit ("mL" under the title "Trial 1"): it becomes the column's unit, not part of its name.
+_UNIT_HEAD = re.compile(r"^(?:[pnµum]?[LlgsVAN]|min|h|K|°C|%|m?M|kN|[kMG]?Pa|m?bar|[mµu]?S/cm|S/m|m?mol/L|[mµ]?g/L|"
+                        r"nm|µm|mm|cm|m|k?J|m?W|Hz|rpm)$")
+# Excel functions of a summary row under the measurements (mean, standard deviation, ...): such a row is no data point.
+_AGGREGATE = re.compile(r"^=\s*(?:_xlfn\.)?(?:AVERAGEA?|MEDIAN|STDEVP?A?|STDEV\.[PS]|VARP?A?|VAR\.[PS]|SUM|MIN|MAX|COUNTA?|MODE(?:\.SNGL)?)\s*\(",
+                        re.I)
+
+
+def _blank(row) -> bool:
+    return all(c in (None, "") for c in row)
+
+
+def _is_number(c) -> bool:
+    return isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(float(c))
+
+
+def _is_head(row) -> bool:
+    """A header row: mostly text (the rule the importer always used for the first row)."""
+    filled = [c for c in row if c not in (None, "")]
+    return bool(filled) and sum(isinstance(c, str) for c in filled) >= max(1, len(filled) / 2)
+
+
+def _summary_rows(raw: bytes, sheet: str, n: int) -> set:
+    """Rows whose numbers are all Excel aggregates (=AVERAGE(...), =STDEV.P(...)): statistics under a table, no data."""
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=False)
+    except Exception:  # noqa: BLE001 - without the formulas every row counts as data, as before
+        return set()
+    out = set()
+    try:
+        for i, row in enumerate(wb[sheet].iter_rows(values_only=True)):
+            if i >= n:
+                break
+            formulas = [c for c in row if isinstance(c, str) and c.startswith("=")]
+            if formulas and all(_AGGREGATE.match(c) for c in formulas) and not any(_is_number(c) for c in row):
+                out.add(i)
+    except Exception:  # noqa: BLE001
+        return set()
+    finally:
+        wb.close()
+    return out
+
+
+def _head_names(heads: list, width: int) -> list[tuple[str, str]]:
+    """(name, unit) per column from a block's header rows. The last row names the columns; rows above it are titles that
+    reach to the right up to the next title ("Trial 1" over the columns mL and pH)."""
+    if not heads:
+        return [("", "")] * width
+    *titles, last = heads
+    spans = []
+    for t in titles:
+        cur, row = "", []
+        for j in range(width):
+            v = t[j] if j < len(t) else None
+            if v not in (None, ""):
+                cur = " ".join(str(v).split())
+            row.append(cur)
+        spans.append(row)
+    out = []
+    for j in range(width):
+        parts = [r[j] for r in spans if r[j]]
+        head = last[j] if j < len(last) and last[j] not in (None, "") else ""
+        name, unit = _column_head(head)
+        if parts and name and not unit and _UNIT_HEAD.match(name):
+            name, unit = "", name
+        words = list(dict.fromkeys(parts + ([name] if name else [])))
+        out.append((" · ".join(words)[:120], unit))
+    return out
+
+
+def _sheet_columns(grid: list, summary=frozenset()) -> dict:
+    """Numeric columns of a sheet that may hold several tables: blocks one below the other (separated by empty rows) and
+    side by side (separated by titles), each with its own header rows. A column of one block has values only in that
+    block's rows, so x and y taken from one block stay paired and never mix with another block's numbers. Rows of
+    statistics (=AVERAGE, =STDEV) are left out."""
+    width = max(len(r) for r in grid)
+    rows = [[None] * width if i in summary else list(r) + [None] * (width - len(r)) for i, r in enumerate(grid)]
+    segments, cur = [], []
+    for i, r in enumerate(rows):
+        if _blank(r):
+            if cur:
+                segments.append(cur)
+            cur = []
+        else:
+            cur.append(i)
+    if cur:
+        segments.append(cur)
+    blocks, pending = [], []
+    for seg in segments:
+        k = 0
+        while k < len(seg) and _is_head(rows[seg[k]]):
+            k += 1
+        heads, data = pending + [rows[i] for i in seg[:k]], seg[k:]
+        if not data:
+            pending = heads                     # a title above an empty row belongs to the table below it
+            continue
+        pending = []
+        if not heads and blocks:
+            blocks[-1][1].extend(data)          # an empty row inside a table: the same columns go on
+        else:
+            blocks.append((heads, list(data)))
+    one = len(blocks) == 1
+    cols = []
+    for b, (heads, data) in enumerate(blocks):
+        names = _head_names(heads, width)
+        for j in range(width):
+            vals = [None] * len(rows)
+            for i in data:
+                if _is_number(rows[i][j]):
+                    vals[i] = float(rows[i][j])
+            if sum(v is not None for v in vals) < 2:
+                continue
+            name, unit = names[j]
+            cols.append({"key": f"c{j}" if one else f"b{b + 1}c{j}", "name": name or f"Spalte {j + 1}", "unit": unit[:40],
+                         "values": vals})
+    if not cols:
+        raise ValueError("Keine Zahlenspalte gefunden")
+    return {"columns": cols, "rows": len(rows)}
+
+
 def read_table(name: str, raw: bytes, *, sep=None, decimal=None, sheet=None) -> dict:
     """A CSV, TSV, TXT, DAT or Excel file as numeric columns: {name, columns: [{key, name, unit, values}], rows}."""
     stem = Path(str(name or "Daten")).stem[:120] or "Daten"
@@ -270,16 +391,15 @@ def read_table(name: str, raw: bytes, *, sep=None, decimal=None, sheet=None) -> 
             for row in ws.iter_rows(values_only=True):
                 if len(grid) > MAX_ROWS:
                     break
-                if any(c not in (None, "") for c in row):
-                    grid.append(list(row))
+                grid.append(list(row))
         finally:
             wb.close()
+        while grid and _blank(grid[-1]):
+            grid.pop()
         if not grid:
             raise ValueError("Das Blatt ist leer")
-        first = grid[0]
-        has_head = sum(isinstance(c, str) for c in first) >= max(1, sum(c is not None for c in first) / 2)
-        out = _columns(first if has_head else None, None, grid[1:] if has_head else grid)
-        return {"name": stem, **out, "sheets": names, "sheet": title}
+        summary = _summary_rows(raw, title, len(grid))
+        return {"name": stem, **_sheet_columns(grid, summary), "sheets": names, "sheet": title}
     import labtable
     rows, header, info = labtable.read_numeric_table(labtable.decode(raw), sep=sep or None, decimal=decimal or None, min_numeric=1)
     if not rows:

@@ -159,7 +159,12 @@ def turning_points(series: list, rising: bool | None = None, limit: int = 4) -> 
     span = series[-1][0] - series[0][0]
     peaks = []
     for i in range(1, len(y) - 1):
-        if y[i] < y[i - 1] or y[i] < y[i + 1] or y[i] < 0.15 * top or y[i] < 3 * typical:
+        if y[i] < y[i - 1] or y[i] < y[i + 1] or y[i] < 0.15 * top:
+            continue
+        # A peak must stand out from the typical slope. Measured curves with coarse additions, or with additions made
+        # densely around the jump only, have a high median slope, so a tall peak (at least half the tallest) needs less;
+        # the flank test below still applies. Small peaks keep the strict rule, so noise on a plateau stays out.
+        if y[i] < 3 * typical and (y[i] < 0.5 * top or y[i] < 1.4 * typical):
             continue
         if min(y[:i]) > 0.5 * y[i] or min(y[i + 1:]) > 0.5 * y[i]:     # the falling slope right after the start is no turning point
             continue

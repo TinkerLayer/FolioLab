@@ -8,6 +8,28 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.8.2] – 2026-12-02
+
+Fixes found with measured titration curves from a lab sheet.
+
+- **Elementrechner, titration of an unknown sample: turning points of measured curves.** A jump in the measured pH
+  counted only if its slope was at least three times the median slope of the series. With coarse additions (0.5 mL
+  steps) or with additions made densely around the end point, the median is high, and real jumps were refused with
+  "no turning point". A tall jump (at least half the tallest) now needs less. The test that the slope falls to half on
+  both sides still applies, so noise on a plateau stays out.
+- **Importing a series from an Excel sheet (titration measurements and "+ Reference" in every module):** a sheet with
+  several tables is now read table by table: tables one below the other (separated by empty rows) and side by side
+  (each under its own title, such as "Trial 1" over the columns mL and pH). A column is named by its title and its
+  heading, a heading that is only a unit ("mL") becomes the unit, and x and y from different tables are never paired.
+  Rows that only hold statistics (=AVERAGE, =STDEV, ...) are left out. Before, the tables were merged column by column,
+  so end-point readings and their mean ended up in a titration curve. Sheets with one table read as before.
+
+| Component | Version |
+|---|---|
+| Elementrechner | 0.17.1 |
+
+All other modules are unchanged from 0.8.1. The Excel import is shared code (`sdk/python/laboverlay.py`).
+
 ## [0.8.1] – 2026-12-02
 
 Hotfix for the failing test run of 0.8.0.
