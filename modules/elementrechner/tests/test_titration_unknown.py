@@ -216,6 +216,7 @@ class Report(unittest.TestCase):
                 self.assertIn(("figure", "titration"), by)
         r, by = self.pieces({**ti, "ends": None, "points": pts, "series_name": "1J"})
         self.assertIn(("data", "titration-messreihe"), by)
+        self.assertIn("pK$_{\\mathrm{a}2}$", self.text(r, by["text", "titration"]))      # pKa from the buffer region
 
     def test_unknown_end_points(self):
         """Unknown sample, indicator end points only: equivalents per run, candidates, report text and values."""

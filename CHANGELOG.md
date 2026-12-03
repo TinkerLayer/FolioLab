@@ -8,6 +8,26 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.8.5] – 2026-12-03
+
+- **Elementrechner, pKa (and pKb) from a measured titration curve** (task "Known substance: determine the
+  concentration", measured pH curve): for each titrated step, every measured point in the middle of its buffer region
+  (15–85 % of the step) is solved for the pKa that makes the charge balance, with the concentration found, pass
+  through it. The median is the step's pKa; the spread shows how well the curve follows one pKa. The pH at half
+  equivalence is shown beside it: it equals the pKa only in concentrated solution and for weak steps (for dilute
+  phosphoric acid it is far above pKa₁). Replicate series give the mean per step. For a base titrated with an acid,
+  pKb = pKw − pKa is given too, and the candidates of an unknown base (end points only) show their pKb. Steps too
+  close to the end of the pH scale (pKa₃ of phosphoric acid) are left out; measured pKa values more than 0.5 away from
+  the literature are flagged as pointing to the pH measurement. Page table, report text and values are included.
+- Typed pKa values with an acid in the burette now describe a base (B, BH⁺, …), so a base can be evaluated without
+  the optional pKa data. A sample written as an acid (H3PO4, HCl …) stays an acid.
+
+| Component | Version |
+|---|---|
+| Elementrechner | 0.19.0 |
+
+All other modules are unchanged from 0.8.4.
+
 ## [0.8.4] – 2026-12-02
 
 Found with titrations recorded on a lab sheet: pH curves of phosphoric acid with sodium hydroxide, and phenolphthalein

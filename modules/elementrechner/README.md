@@ -119,7 +119,8 @@ You get:
   * **pH curve measured**: c is fitted to the whole curve (weighted least squares), each turning point gives c on its
     own as a check, and further series give mean, s and 95 % confidence interval. If the fit misses the measurement
     by more than 0.15 pH (e.g. a slow electrode), the first turning point gives c, with an uncertainty from the step
-    size there; or
+    size there. The **pKa of each step** (and pKb for a base) is solved from the measured buffer region and shown
+    with the pH at half equivalence and the literature value; or
   * **end points with an indicator only** (titration stopped at the colour change): each end volume gives c at the
     end pH of the indicator (or a typed pH), with mean, s, s_r and 95 % confidence interval.
     **Leave the sample empty** for an unknown sample: you get the equivalents n = c·V per run (no assumption about the

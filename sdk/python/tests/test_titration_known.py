@@ -102,6 +102,40 @@ class SlowElectrode(unittest.TestCase):
         self.assertGreater(k["u_c"], 0)
 
 
+class MeasuredPka(unittest.TestCase):
+    """pKa (pKb) of each step from the buffer region of the measured curve, with c known."""
+
+    def test_exact_curve_gives_back_the_pka(self):
+        k = TK.analyse_known("H3PO4", "NaOH", 0.1, 20, points=curve(step=0.25), pka=PK, lang="en")["known"]
+        got = {p["step"]: p for p in k["pka_meas"]}
+        self.assertEqual(sorted(got), [1, 2])                         # pKa3 = 12.35 shows no buffer below pH 12
+        self.assertAlmostEqual(got[1]["pKa"], 2.15, delta=0.01)
+        self.assertAlmostEqual(got[2]["pKa"], 7.20, delta=0.01)
+        self.assertGreater(got[1]["pH_half"] - 2.15, 0.1)               # half equivalence is not pKa1 here
+        self.assertNotIn("pKb", got[1])                                # an acid: no pKb
+
+    def test_shifted_ph_is_flagged(self):
+        pts = [[V, p + 0.7] for V, p in curve(step=0.25)]
+        k = TK.analyse_known("H3PO4", "NaOH", 0.1, 20, points=pts, pka=PK, lang="en")["known"]
+        self.assertTrue(any("literature" in c["text"] for c in k["checks"]))
+
+    def test_base_gives_pkb(self):
+        m, *_ = TK._setup("NH3", "HCl", 0.1, 20, "9.25", 25, "en")
+        at = m.pH_at(0.05)
+        pts = [[0.2 * i, round(at(0.2 * i), 4)] for i in range(80)]
+        k = TK.analyse_known("NH3", "HCl", 0.1, 20, points=pts, pka="9.25", lang="en")["known"]
+        p = k["pka_meas"][0]
+        self.assertAlmostEqual(p["pKa"], 9.25, delta=0.01)
+        self.assertAlmostEqual(p["pKb"], m.kw - 9.25, delta=0.01)
+
+    def test_runs_give_a_mean_per_step(self):
+        k = TK.analyse_known("H3PO4", "NaOH", 0.1, 20, points=curve(step=0.25), runs=[{"name": "b", "points": curve(step=0.25, noise=0.01, seed=3)}],
+                             pka=PK, lang="en")["known"]
+        st = {p["step"]: p for p in k["pka_stats"]}
+        self.assertEqual(st[2]["n"], 2)
+        self.assertAlmostEqual(st[2]["mean"], 7.20, delta=0.05)
+
+
 class UnknownEnds(unittest.TestCase):
     """Unknown sample (empty sample field), titrated with HCl to the phenolphthalein end point."""
 

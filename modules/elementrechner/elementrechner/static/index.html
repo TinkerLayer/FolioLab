@@ -2713,6 +2713,7 @@ function titKnownHtml(j) {
     if (st && st.s != null) h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>${esc(L("Mittelwert", "Mean"))}</i></td><td data-lab-key="ti-probe-reihen-mittel"><b>${cf(st.mean)}</b></td><td colspan="5" class="l">s = <span data-lab-key="ti-probe-reihen-s">${cf(st.s)}</span> · s<sub>r</sub> = ${fx(st.s_r * 100, 2)} % · ${esc(L("VB 95 %", "CI 95 %"))} ± <span data-lab-key="ti-probe-reihen-ki95">${cf(st.ci95)}</span></td></tr>`;
     h += `</table></div><div class="small">${esc(L("Ganze Kurve: gewichtete Anpassung von V(pH) mit Lesefehlern 0,03 mL und 0,03 pH. Jeder Wendepunkt wird dem Äquivalenzpunkt mit dem nächsten berechneten pH zugeordnet und gibt c für sich. Weicht die Anpassung um mehr als 0,15 pH ab, gilt der erste Wendepunkt: das Äquivalenzvolumen hängt nicht von Kalibrierung und Ansprechen der Elektrode ab. u(c) dann aus der Schrittweite am Wendepunkt.",
       "Whole curve: weighted fit of V(pH) with reading errors of 0.03 mL and 0.03 pH. Each turning point is assigned to the equivalence point with the nearest calculated pH and gives c on its own. If the fit deviates by more than 0.15 pH, the first turning point counts: the equivalence volume does not depend on the electrode's calibration and response. u(c) is then from the step at the turning point."))}</div>`;
+    h += tkPkaHtml(k, runs);
   }
   if (k.ends) {
     const e = k.ends, st = e.stats;
@@ -2728,6 +2729,22 @@ function titKnownHtml(j) {
   h += `<div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
   return h;
 }
+// pKa (and pKb for a base) of each titrated step from the measured buffer regions, per series and as mean.
+function tkPkaHtml(k, runs) {
+  const L = LabCore.L, nf = (x, d) => (x == null ? "–" : fx(x, d));
+  const rows = [];
+  runs.forEach((r, i) => (r.pka || (i ? [] : k.pka_meas) || []).forEach(p => rows.push({ r, i, p })));
+  if (!rows.length) return "";
+  const base = rows.some(x => x.p.pKb != null || x.p.pKb_lit != null);
+  let h = `<div style="margin-top:8px"><b>${esc(L("pKa aus der Messkurve", "pKa from the measured curve"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Reihe", "Series"))}</th><th>${esc(L("Stufe", "Step"))}</th><th>pK<sub>a</sub></th><th>s</th><th>n</th><th>${esc(L("pH bei halber Äquivalenz", "pH at half equivalence"))}</th><th>${esc(L("Literatur", "Literature"))}</th>${base ? "<th>pK<sub>b</sub></th>" : ""}</tr>`;
+  rows.forEach(({ r, i, p }) => {
+    h += `<tr><td class="l">${tiDot(i ? tiRunCol(i - 1) : "#D55E00")} ${esc(r.name || k.series_name || L("Messreihe", "Series"))}</td><td>${p.step}</td><td${i ? "" : ` data-lab-key="ti-probe-pka${p.step}"`}><b>${nf(p.pKa, 2)}</b></td><td>${nf(p.s, 2)}</td><td>${p.n}</td><td>${nf(p.pH_half, 2)}</td><td>${labKind("literature", fx(p.lit, 2))}</td>${base ? `<td>${nf(p.pKb, 2)}</td>` : ""}</tr>`;
+  });
+  for (const p of k.pka_stats || []) if (p.n > 1)
+    h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>${esc(L("Mittelwert", "Mean"))}</i></td><td>${p.step}</td><td data-lab-key="ti-probe-pka${p.step}-mittel"><b>${nf(p.mean, 2)}</b></td><td>${nf(p.s, 2)}</td><td>${p.n}</td><td></td><td>${labKind("literature", fx(p.lit, 2))}</td>${base ? `<td>${nf(p.pKb, 2)}</td>` : ""}</tr>`;
+  return h + `</table></div><div class="small">${esc(L("Je Messpunkt im mittleren Pufferbereich (15–85 % der Stufe) wird der pKa der Stufe so gelöst, dass die Ladungsbilanz mit dem gefundenen c genau durch den Punkt geht; angegeben ist der Median, s zeigt, wie gut die Kurve einem pKa folgt. Der pH bei halber Äquivalenz gleicht dem pKa nur in konzentrierter Lösung und bei schwachen Stufen. Bei einer Base: pKb = pKw − pKa. Konzentrationskonstanten ohne Aktivitätskorrektur.",
+    "For each measured point in the middle of the buffer region (15–85 % of the step), the step's pKa is solved so that the charge balance with the c found passes exactly through the point; the median is given, s shows how well the curve follows one pKa. The pH at half equivalence equals the pKa only in concentrated solution and for weak steps. For a base: pKb = pKw − pKa. Concentration constants without activity correction."))}</div>`;
+}
 // Unknown sample, indicator end points only: equivalents per run (no assumption about the sample) and the substances that fit.
 function titEpUnkHtml(j) {
   const k = j.known, e = k.ends, sn = e.n_stats, L = LabCore.L, um = (x) => (x == null ? "–" : fx(x, 5));
@@ -2739,11 +2756,12 @@ function titEpUnkHtml(j) {
   if (sn.s != null) h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>s</i></td><td></td><td data-lab-key="ti-ep-n-s">${um(sn.s)}</td><td></td></tr><tr><td class="l"><i>s<sub>r</sub></i></td><td></td><td>${fx(sn.s_r * 100, 2)} %</td><td></td></tr><tr><td class="l"><i>${esc(L("VB 95 % (±)", "CI 95 % (±)"))}</i></td><td></td><td data-lab-key="ti-ep-n-ki">${um(sn.ci95)}</td><td></td></tr>`;
   h += `</table></div>`;
   const rows = k.candidates || [];
+  const pkb = rows.some(r => r.pKb);
   if (rows.length) {
-    h += `<div style="margin-top:8px"><b>${esc(L("Passende Stoffe", "Substances that fit"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">#</th><th class="l">${esc(L("Stoff", "Substance"))}</th><th>pK<sub>a</sub></th><th>k</th><th>c [mol/L]</th><th class="l">${esc(L("Bewertung", "Rating"))}</th><th class="l">${esc(L("gleich verlaufend", "alike"))}</th></tr>`;
+    h += `<div style="margin-top:8px"><b>${esc(L("Passende Stoffe", "Substances that fit"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">#</th><th class="l">${esc(L("Stoff", "Substance"))}</th><th>pK<sub>a</sub></th>${pkb ? "<th>pK<sub>b</sub></th>" : ""}<th>k</th><th>c [mol/L]</th><th class="l">${esc(L("Bewertung", "Rating"))}</th><th class="l">${esc(L("gleich verlaufend", "alike"))}</th></tr>`;
     for (const r of rows.slice(0, 8)) {
       const al = r.alike || [];
-      h += `<tr><td class="l">${r.rank}</td><td class="l">${esc(r.name)} <span class="small">${esc(r.formula)}${r.form ? ", " + esc(r.form) : ""}</span></td><td>${(r.pKa || []).map(x => fx(x, 2)).join("; ") || "–"}</td><td>${r.k}</td><td>${fx(r.c, 5)}</td><td class="l">${esc({ good: L("passt", "fits"), possible: L("möglich", "possible"), weak: L("schwach", "weak") }[r.rating] || r.rating)}</td><td class="l small" title="${esc(al.join("; "))}">${al.length ? labKind("count", al.length) : ""}</td></tr>`;
+      h += `<tr><td class="l">${r.rank}</td><td class="l">${esc(r.name)} <span class="small">${esc(r.formula)}${r.form ? ", " + esc(r.form) : ""}</span></td><td>${(r.pKa || []).map(x => fx(x, 2)).join("; ") || "–"}</td>${pkb ? `<td>${(r.pKb || []).map(x => fx(x, 2)).join("; ") || "–"}</td>` : ""}<td>${r.k}</td><td>${fx(r.c, 5)}</td><td class="l">${esc({ good: L("passt", "fits"), possible: L("möglich", "possible"), weak: L("schwach", "weak") }[r.rating] || r.rating)}</td><td class="l small" title="${esc(al.join("; "))}">${al.length ? labKind("count", al.length) : ""}</td></tr>`;
     }
     h += `</table></div>`;
   }

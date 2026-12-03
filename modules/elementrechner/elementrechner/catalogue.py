@@ -955,6 +955,17 @@ def _titration(cat, ti):
                 cat.add(f"ti-probe-{key}-ki95", cat.tr("95-%-Vertrauensbereich (±)", "95 % confidence interval (±)"), st["ci95"], "mol/L", gk, r"\Delta c", digits=2)
         if kn.get("c_orig") is not None:
             cat.add("ti-probe-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", digits=4)
+        for p in kn.get("pka_meas") or []:
+            if p.get("pKa") is not None:
+                cat.add(f"ti-probe-pka{p['step']}", cat.tr(f"pKa Stufe {p['step']} (Messkurve)", f"pKa step {p['step']} (measured curve)"), p["pKa"], "", gk,
+                        rf"\mathrm{{p}}K_{{\mathrm{{a}},{p['step']}}}", r"\mathrm{median}_i\;\mathrm{p}K_{\mathrm{a}}(V_i, \mathrm{pH}_i, c)", digits=3)
+                if p.get("pKb") is not None:
+                    cat.add(f"ti-probe-pkb{p['step']}", cat.tr(f"pKb Stufe {p['step']}", f"pKb step {p['step']}"), p["pKb"], "", gk,
+                            rf"\mathrm{{p}}K_{{\mathrm{{b}},{p['step']}}}", r"\mathrm{p}K_{\mathrm{b}} = \mathrm{p}K_{\mathrm{w}} - \mathrm{p}K_{\mathrm{a}}", digits=3)
+        for p in kn.get("pka_stats") or []:
+            if p.get("n", 0) > 1:
+                cat.add(f"ti-probe-pka{p['step']}-mittel", cat.tr(f"pKa Stufe {p['step']}, Mittel der Reihen", f"pKa step {p['step']}, mean of runs"), p["mean"], "", gk,
+                        rf"\overline{{\mathrm{{p}}K_{{\mathrm{{a}},{p['step']}}}}}", digits=3)
     if not u:
         return
     _ti_replicates(cat, ti.get("replicates"), u, ti.get("V0"))

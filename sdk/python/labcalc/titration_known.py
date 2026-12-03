@@ -20,6 +20,7 @@ base). V is linear in the unknown concentration c:
 from __future__ import annotations
 
 import math
+import re
 
 from . import acidbase as AB
 from . import titration_unknown as TU
@@ -53,12 +54,14 @@ def _g(u: dict, pH: float, kw: float) -> float:
     return D - AB._balance([u], pH, kw)
 
 
-def _acid_unit(pka: list[float]) -> dict:
-    """An acid HₙA with the given pKa values (lowest first), at 1 mol/L."""
+def _acid_unit(pka: list[float], base: bool = False) -> dict:
+    """An acid HₙA with the given pKa values (lowest first), at 1 mol/L. base: the neutral base B instead (pKa of BH⁺,
+    BH₂²⁺, …), for a base titrated with an acid."""
     n = len(pka)
     steps = {n - i: float(p) for i, p in enumerate(sorted(pka))}
-    return {"text": "HnA", "c": 1.0, "name": "", "key": None, "strong_acid": 0.0, "strong_base": 0.0, "ions": [], "notes": [],
-            "systems": [{"c": 1.0, "h": n, "steps": steps, "key": None, "label": "HnA", "charge_h": -n, "how": "", "src": {}}]}
+    h, ch, lab = (0, 0, "B") if base else (n, -n, "HnA")
+    return {"text": lab, "c": 1.0, "name": "", "key": None, "strong_acid": 0.0, "strong_base": 0.0, "ions": [], "notes": [],
+            "systems": [{"c": 1.0, "h": h, "steps": steps, "key": None, "label": lab, "charge_h": ch, "how": "", "src": {}}]}
 
 
 class Model:
@@ -96,8 +99,14 @@ def _setup(sample: str, titrant: str, c_t, V0, pka, T_C, lang: str):
     kw = AB.pkw(25.0 if T_C is None else float(T_C))
     pk = TU._list(pka, "pKa", lang, -3, 17) if pka not in (None, "", []) else []
     if pk:
-        u_s = _acid_unit(pk)
-        label = str(sample or "").strip() or _t(lang, "Säure", "Acid")
+        try:                                                # typed pKa with an acid in the burette: the sample is a base
+            t_acid = TU._is_base(AB.component(str(titrant or "").strip() or "NaOH", 1.0), kw) is False
+        except AB.AcidBaseError:
+            t_acid = False
+        if re.match(r"H[0-9A-Z]", str(sample or "").strip()):   # written as an acid (H3PO4, HCl, H2SO4): stays an acid
+            t_acid = False
+        u_s = _acid_unit(pk, base=t_acid)
+        label = str(sample or "").strip() or (_t(lang, "Base", "Base") if t_acid else _t(lang, "Säure", "Acid"))
     else:
         sample = str(sample or "").strip()
         if not sample:
@@ -220,7 +229,94 @@ def _series_eval(model: Model, series, rising: bool, lang: str) -> dict:
     if turns and fit.get("rms_pH") is not None and fit["rms_pH"] > RMS_FIT:
         t = min(turns, key=lambda x: (x["k"], -x["V"]))
         use = {"method": "turn", "c_use": t["c"], "u_use": t["u_c"], "k_use": t["k"]}
-    return {**fit, "eps": eps, "turns": turns, **use}
+    return {**fit, "eps": eps, "turns": turns, **use, "pka": measured_pka(model, series, use["c_use"], rising)}
+
+
+def _median(xs: list[float]) -> float:
+    s = sorted(xs)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def measured_pka(model: Model, series, c: float, rising: bool) -> list[dict]:
+    """pKa of each titrated step from the measured buffer region, with the concentration c already known.
+
+    For every measured point in the middle of a step (15–85 % of its volume) the pKa of that step is solved so that the
+    charge balance passes exactly through the point; the other pKa values stay as given. The median over the points is
+    the step's pKa, their spread shows how well the curve follows one pKa. The half-equivalence pH (pH = pKa in the
+    Henderson–Hasselbalch approximation) is given beside it: in dilute solution or for a strong step it differs from the
+    pKa, as the acid is already partly dissociated before any titrant is added. For a base titrated with an acid, the
+    pKa is that of the protonated base and pKb = pKw − pKa. Concentration constants (no activity correction)."""
+    u = model.u_s
+    if len(u["systems"]) != 1 or u["strong_acid"] or u["strong_base"] or not c or c <= 0:
+        return []
+    y = u["systems"][0]
+    keys = sorted((j for j in y["steps"] if (j <= y["h"] if rising else j > y["h"])), key=lambda j: y["steps"][j], reverse=not rising)
+    seen = set(_steps(model, rising))                     # a step whose pKa is too near the end of the pH scale shows no buffer
+    keys = [j for j in keys if y["steps"][j] in seen]
+    z_t = TU._equivalents(model.u_t, rising)
+    dV = c * model.V0 / (model.c_t * z_t)                 # volume of titrant per step
+    if dV <= 0:
+        return []
+    out = []
+    for i, j in enumerate(keys):
+        lit = y["steps"][j]
+        lo, hi = (i + 0.15) * dV, (i + 0.85) * dV
+
+        def V_of(pk, pH):
+            sys_ = {**y, "steps": {**y["steps"], j: pk}}
+            m = Model({**u, "systems": [sys_]}, model.u_t, model.c_t, model.V0, model.kw)
+            return m.V(pH, c)
+
+        used = []
+        for V, pH in series:
+            if not lo <= V <= hi:
+                continue
+            a, b = lit - 6.0, lit + 6.0
+            fa, fb = V_of(a, pH), V_of(b, pH)
+            if fa is None or fb is None or (fa - V) * (fb - V) > 0:
+                continue
+            for _ in range(60):
+                mid = (a + b) / 2
+                fm = V_of(mid, pH)
+                if fm is None:
+                    break
+                if (fa - V) * (fm - V) <= 0:
+                    b = mid
+                else:
+                    a, fa = mid, fm
+            used.append([round(V, 4), round(pH, 4), round((a + b) / 2, 4)])
+        Vh = (i + 0.5) * dV
+        near = [V for V, _ in series if abs(V - Vh) <= 0.25 * dV]
+        pH_half = TU._interp(series, Vh) if near and series[0][0] <= Vh <= series[-1][0] else None
+        if not used and pH_half is None:
+            continue
+        pks = [p for _, _, p in used]
+        row = {"step": i + 1, "lit": lit, "n": len(pks), "pKa": _median(pks) if pks else None,
+               "s": stats(pks)["s"] if len(pks) > 1 else None, "pH_half": pH_half, "V_half": Vh,
+               "range": [round(lo, 4), round(hi, 4)], "points": used}
+        if not rising:
+            row["pKb"] = model.kw - row["pKa"] if row["pKa"] is not None else None
+            row["pKb_lit"] = model.kw - lit
+        out.append(row)
+    return out
+
+
+def pka_stats(runs: list[dict]) -> list[dict]:
+    """Mean pKa (and pKb) per step over the runs that cover the step."""
+    by: dict[int, list] = {}
+    for r in runs:
+        for p in r.get("pka") or []:
+            if p.get("pKa") is not None:
+                by.setdefault(p["step"], []).append(p)
+    out = []
+    for k in sorted(by):
+        ps = by[k]
+        row = {"step": k, "lit": ps[0]["lit"], **{f"{key}": v for key, v in stats([p["pKa"] for p in ps]).items()}}
+        if "pKb" in ps[0]:
+            row["pKb"] = stats([p["pKb"] for p in ps])["mean"]
+        out.append(row)
+    return out
 
 
 def _end_pH(pH_end, indicator: str, rising: bool, lang: str):
@@ -281,6 +377,7 @@ def endpoints_unknown(titrant: str, c_t, V0, ends, pH_end=None, indicator: str =
             rows.append({"id": cand["id"], "key": cand.get("key"), "name": cand["en"] if lang == "en" else cand["de"],
                          "formula": TU._pretty_formula(cand["formula"]), "form": TU._form(cand, lang), "strong": bool(cand.get("strong")),
                          "pKa": [round(x, 3) for x in cand["pk"]], "k": k, "c": c_x, "dev": dev, "sharp": sharp, "score": score,
+                         **({} if t_base else {"pKb": [round(kw - x, 3) for x in cand["pk"]]}),     # a base: pKb = pKw − pKa(BH⁺)
                          "_unit": cand["unit"], "_shape": [Vp, lo, hi]})
             break                                             # the first step that fits is the one the indicator shows
     rows.sort(key=lambda r: (not r["strong"], r["score"]))
@@ -384,6 +481,7 @@ def analyse_known(sample: str, titrant: str, c_t, V0, points=None, runs=None, en
         V_end = series[-1][0]
         c_main = ev["c_use"]
         known["method"], known["u_c"], known["k_use"] = ev["method"], ev["u_use"], ev.get("k_use")
+        known["pka_meas"] = ev["pka"]
         reps = []
         for i, r in enumerate([{"name": series_name, "points": points}] + list(runs or [])):
             try:
@@ -391,7 +489,7 @@ def analyse_known(sample: str, titrant: str, c_t, V0, points=None, runs=None, en
                 e = ev if i == 0 else _series_eval(model, s, rising, lang)
                 reps.append({"name": str((r.get("name") if isinstance(r, dict) else "") or f"#{i + 1}")[:80], "c": e["c_use"], "u_c": e["u_use"],
                              "method": e["method"], "k_use": e.get("k_use"), "c_fit": e["c"], "u_fit": e["u_c"],
-                             "rms_pH": e["rms_pH"], "turns": e["turns"],
+                             "rms_pH": e["rms_pH"], "turns": e["turns"], "pka": e["pka"],
                              **({"series": [[round(a, 4), round(b, 4)] for a, b in TU._thin(s, 300)]} if i else {})})
                 V_end = max(V_end, s[-1][0])
             except AB.AcidBaseError as err:
@@ -400,10 +498,17 @@ def analyse_known(sample: str, titrant: str, c_t, V0, points=None, runs=None, en
             known["runs"] = reps
             ok = [r for r in reps if "c" in r]
             known["runs_stats"] = stats([r["c"] for r in ok])
+            known["pka_stats"] = pka_stats(ok)
             c_main = known["runs_stats"]["mean"]
             if len({(r["method"], r.get("k_use")) for r in ok}) > 1:
                 checks.append({"level": "warn", "text": _t(lang, "Die Reihen sind nicht auf dieselbe Weise ausgewertet (Anpassung oder Wendepunkt, verschiedene Äquivalenzpunkte); der Mittelwert vermischt sie.",
                                                            "The runs are not evaluated the same way (fit or turning point, different equivalence points); the mean mixes them.")})
+        pst = known.get("pka_stats") or [{"step": p["step"], "lit": p["lit"], "mean": p["pKa"]} for p in ev["pka"] if p.get("pKa") is not None]
+        off = [p for p in pst if p.get("mean") is not None and abs(p["mean"] - p["lit"]) > 0.5]
+        if off:
+            lst = ", ".join(f"pKa{p['step']} {TU._c(p['mean'], lang, 2)} ({TU._c(p['lit'], lang, 2)})" for p in off)
+            checks.append({"level": "warn", "text": _t(lang, f"Gemessene pKa weichen um mehr als 0,5 von der Literatur ab (in Klammern): {lst}. Das spricht eher für die pH-Messung (Kalibrierung, Ansprechzeit) als für den Stoff; die Äquivalenzvolumen und damit c sind davon nicht betroffen.",
+                                                       f"Measured pKa values differ from the literature (in brackets) by more than 0.5: {lst}. This points to the pH measurement (calibration, response time) rather than to the substance; the equivalence volumes, and so c, are not affected.")})
         if any(r.get("method") == "turn" for r in reps):
             notes.append(_t(lang, f"Wo die berechnete Kurve die Messung nicht beschreibt (mittlere Abweichung über {TU._c(RMS_FIT, lang, 2)} pH), gibt der Wendepunkt am ersten gemessenen Äquivalenzpunkt c: das Äquivalenzvolumen hängt nicht von der Kalibrierung und dem Ansprechen der pH-Elektrode ab, die Kurvenform schon. Unsicherheit aus der Schrittweite am Wendepunkt (Schritt/√12) und dem Ablesefehler 0,03 mL.",
                             f"Where the calculated curve does not describe the measurement (mean deviation above {TU._c(RMS_FIT, lang, 2)} pH), the turning point at the first measured equivalence point gives c: the equivalence volume does not depend on the calibration and response of the pH electrode, the shape of the curve does. Uncertainty from the step at the turning point (step/√12) and the reading error 0.03 mL."))

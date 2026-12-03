@@ -1487,6 +1487,25 @@ def _tk_text(lang, ti) -> str:
                     f"95-\\%-Vertrauensbereich $\\pm {f(s['ci95'], 2)}$\\,mol/L.") if de else
                    (f"Over {s['n']} runs: $\\bar c = {f(s['mean'])}$\\,mol/L, $s = {f(s['s'], 2)}$\\,mol/L, "
                     f"95\\,\\% confidence interval $\\pm {f(s['ci95'], 2)}$\\,mol/L."))
+    pk_rows = []
+    for r in (k.get("runs") or [{"name": k.get("series_name") or "", "pka": k.get("pka_meas")}]):
+        for p in r.get("pka") or []:
+            if p.get("pKa") is not None:
+                nm = tex_escape(r.get("name") or "")
+                pk_rows.append((f"{nm + ' ' if nm else ''}pK$_{{\\mathrm{{a}}{p['step']}}}$ = {_fx(p['pKa'], 2, lang)}"
+                                + (f" ($s = {_fx(p['s'], 2, lang)}$, $n = {p['n']}$)" if p.get("s") is not None else "")
+                                + (f", pK$_\\mathrm{{b}}$ = {_fx(p['pKb'], 2, lang)}" if p.get("pKb") is not None else "")
+                                + (f", {'pH bei halber Äquivalenz' if de else 'pH at half equivalence'} {_fx(p['pH_half'], 2, lang)}" if p.get("pH_half") is not None else "")
+                                + f" ({'Literatur' if de else 'literature'} {_fx(p['lit'], 2, lang)})"))
+    if pk_rows:
+        out.append(("Aus dem Pufferbereich jeder Stufe (15–85 \\% ihres Volumens) wird für jeden Messpunkt der pK$_\\mathrm{a}$ dieser Stufe so gelöst, "
+                    "dass die Ladungsbilanz mit dem gefundenen $c$ durch den Punkt geht (Median, Konzentrationskonstanten): " if de else
+                    "From the buffer region of each step (15–85 \\% of its volume), the step's pK$_\\mathrm{a}$ is solved for every measured point so that "
+                    "the charge balance with the $c$ found passes through it (median, concentration constants): ") + "; ".join(pk_rows) + ".")
+        for p in k.get("pka_stats") or []:
+            if p.get("n", 0) > 1:
+                out.append((f"Mittel Stufe {p['step']}: pK$_\\mathrm{{a}}$ = {_fx(p['mean'], 2, lang)}, $s = {_fx(p['s'], 2, lang)}$ ($n = {p['n']}$).") if de else
+                           (f"Mean of step {p['step']}: pK$_\\mathrm{{a}}$ = {_fx(p['mean'], 2, lang)}, $s = {_fx(p['s'], 2, lang)}$ ($n = {p['n']}$)."))
     if k.get("ends"):
         e, s = k["ends"], k["ends"]["stats"]
         ind = tex_escape(e.get("indicator_name") or e.get("indicator") or "")
@@ -1528,6 +1547,8 @@ def _tk_unknown_text(lang, k, f) -> str:
         items = []
         for c in cands[:5]:
             nm = tex_escape(f"{c['name']} ({c['formula']}{', ' + c['form'] if c['form'] else ''})")
+            if c.get("pKb"):
+                nm += ", pK$_\\mathrm{b}$ " + "; ".join(_fx(x, 2, lang) for x in c["pKb"])
             more = len(c.get("alike") or [])
             items.append(nm + ((f" und {more} gleich verlaufende" if de else f" and {more} alike") if more else ""))
         out.append(("Stoffe, deren berechnete Kurve den End-pH beim gemessenen Volumen scharf erreicht: " if de else
