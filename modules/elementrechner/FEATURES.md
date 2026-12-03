@@ -151,6 +151,11 @@ estimates and calculated values are always labelled.
   not extrapolated.
 - Titration curve with equivalence points (chart), and for each equivalence point suitable indicators with their
   colour change and titration error (0.6.0). Example: acetic acid with NaOH gives phenolphthalein, not methyl orange.
+- Known substance, unknown concentration (0.18.0): the charge balance is linear in the concentrations, so V(pH) has a
+  closed form. A measured curve gives c by weighted least squares (reading errors 0.03 mL, 0.03 pH), turning points
+  give c per equivalence point as a check (ratio 1 : 2 : … checked), replicate series give mean, s and CI95. Indicator
+  end volumes give c at the end pH (titration error corrected). With an empty sample field: unknown sample, equivalents
+  n = c·V per run, c_eq and the collection's substances consistent with the end pH, grouped where they behave alike.
 - Indicator look-up: 22 common acid–base indicators with transition range and colours (Harris 2016), plus the colour
   each shows at the pH of the current solution.
 - Buffer finder: acid–base pairs with pKa within pH ± 1, common lab buffers first (phosphate, Tris, HEPES, MES, MOPS,

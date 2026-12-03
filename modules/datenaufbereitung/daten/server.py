@@ -590,8 +590,9 @@ def recipe_route(action: str, req: dict) -> dict:
     iid, k = req.get("id"), int(req.get("sheet") or 0)
     sh = sheet_of(iid, k)
     if action == "guess":
-        steps = RC.guess(sh, loose=bool(sh.meta.get("manual")))
-        return {"steps": steps, "describe": [describe_step(s) for s in steps]}
+        region = str(req.get("range") or "")[:40] or None        # DP-11: read only the selected area (a block lower down)
+        steps = RC.guess(sh, loose=bool(sh.meta.get("manual")), region=region)
+        return {"steps": steps, "describe": [describe_step(s) for s in steps], "title": RC.title_of(sh, steps)}
     steps = req.get("steps") or []
     if not isinstance(steps, list) or len(steps) > 500:
         raise ValueError("Rezept ungültig")

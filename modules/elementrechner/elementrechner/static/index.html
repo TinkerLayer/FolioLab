@@ -439,7 +439,22 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
         <div class="small" data-lab-plain>Freie Ionenkonzentrationen eingeben. SI = lg(IAP/K<sub>sp</sub>); SI &gt; 0 heisst „Fällung möglich“, keine Mengenvorhersage.</div>
         <div id="satOut"></div></div></details>
       <details class="fold lab-fold" data-fold="tit"><summary>Titrationskurve</summary><div class="in">
-        <div class="row"><label>Aufgabe <select id="tiMode"><option value="">Bekannte Lösung: Kurve berechnen</option><option value="unknown">Unbekannte Probe auswerten</option></select></label></div>
+        <div class="row"><label>Aufgabe <select id="tiMode"><option value="">Bekannte Lösung: Kurve berechnen</option><option value="unknown">Unbekannte Probe auswerten</option><option value="known">Bekannter Stoff: Konzentration bestimmen</option></select></label></div>
+        <div id="tiConcBox" hidden>
+          <div class="row"><label>Probe <input id="tkS" style="width:84px" placeholder="H3PO4" aria-label="Probe (bekannter Stoff)"></label><label>pK<sub>a</sub> <input id="tkPk" style="width:110px" placeholder="aus der Sammlung"></label></div>
+          <div class="row"><label>Bürette <input id="tkT" style="width:64px" placeholder="NaOH"></label><label>c <input id="tkC" style="width:56px"> mol/L</label>
+            <label>V₀ im Gefäss <input id="tkV0" style="width:56px"> mL</label><label>davon Probe <input id="tkVa" style="width:52px" placeholder="–"> mL</label></div>
+          <div class="row"><label>Messung <select id="tkHow"><option value="curve">pH-Kurve gemessen</option><option value="ends">nur Endpunkte mit Indikator</option></select></label></div>
+          <div id="tkCurveBox">
+            <div class="row"><button type="button" id="tkImport">Messreihe importieren …</button><button type="button" id="tkRunAdd">Weitere Reihe …</button></div>
+            <div id="tkSeries" class="small"></div>
+          </div>
+          <div id="tkEndsBox" hidden>
+            <div class="row"><label>Endvolumina <input id="tkEnds" style="width:160px" placeholder="5,6; 5,6; 5,3"> mL</label><button type="button" id="tkEndsImport">aus Datensatz …</button></div>
+            <div class="row"><label>Indikator <select id="tkInd"><option value="phenolphthalein">Phenolphthalein</option><option value="thymolphthalein">Thymolphthalein</option><option value="bromothymol_blue">Bromthymolblau</option><option value="methyl_red">Methylrot</option><option value="methyl_orange">Methylorange</option><option value="bromocresol_green">Bromkresolgrün</option><option value="">pH selbst eingeben</option></select></label><label>pH am Endpunkt <input id="tkPe" style="width:52px"></label></div>
+          </div>
+          <div class="small" id="tkHint">V₀ = Volumen im Gefäss zu Beginn (Probe + Wasser). „davon Probe“: pipettiertes Probevolumen, wenn verdünnt wurde – dann auch c vor der Verdünnung. Mehrere Endvolumen mit Semikolon trennen. Probe leer lassen (nur Endpunkte): unbekannte Probe, Äquivalente und passende Stoffe der Sammlung.</div>
+        </div>
         <div id="tiKnownBox">
         <div class="row"><label>Vorlage V₀ <input id="tiV0" style="width:52px" placeholder="25"> mL</label><label>mit <input id="tiT" style="width:80px" placeholder="NaOH"></label>
           <label>c <input id="tiC" style="width:52px" placeholder="0,1"> mol/L</label><label>bis <input id="tiVmax" style="width:52px" placeholder="50"> mL</label></div>
@@ -2356,7 +2371,7 @@ function reportState() {
   const stale = {};
   if ((S.phMix || "").trim()) state.ph = { mixture: S.phMix, T: phTempC(), activity: S.phAct || "" };
   if (TIT_REQ) {
-    if (TIT_REQ.mode === "unknown") state.titration = { ...TIT_REQ };
+    if (TIT_REQ.mode === "unknown" || TIT_REQ.mode === "known") state.titration = { ...TIT_REQ };
     else if (TIT_REQ.analyte === (S.phMix || "").trim()) {
       const t = TIT_REQ; state.titration = { analyte: t.analyte, V0: t.V0, titrant: t.titrant, c: t.c, Vmax: t.Vmax, T: t.T };
       if (t.compare) state.titration.compare = t.compare;
@@ -2422,7 +2437,7 @@ async function runPH() {
   if (j.error) { $("#phOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; S.lastPH = null; return; }
   S.lastPH = j;
   renderPH(j);
-  if ($('details[data-fold="tit"]').open && (S.ti || {}).mode !== "unknown") runTit();   // an unknown sample does not depend on the solution above
+  if ($('details[data-fold="tit"]').open && !(S.ti || {}).mode) runTit();   // unknown sample and known substance do not depend on the solution above
   if (RS_CUR === "ind" && !$("#rsWin").hidden) runInd();          // UI-13: Indikatoren im Nachschlagefenster
 }
 function renderPH(j) {
@@ -2457,9 +2472,14 @@ function renderPH(j) {
   $("#phRechner").onclick = () => sendRechner([{ sym: "pH_L", kind: "number", value: String(+j.pH.toPrecision(5)), unit: "", label: `pH von ${S.phMix}` }]);
 }
 let TIT_RUN = 0;
+function tiBoxes() {
+  const m = (S.ti || {}).mode || "";
+  $("#tiKnownBox").hidden = m !== ""; $("#tiUnkBox").hidden = m !== "unknown"; $("#tiConcBox").hidden = m !== "known";
+}
 async function runTit() {
   const unk = (S.ti || {}).mode === "unknown";
-  $("#tiKnownBox").hidden = unk; $("#tiUnkBox").hidden = !unk;
+  tiBoxes();
+  if ((S.ti || {}).mode === "known") return runTitK();
   if (unk) return runTitU();
   TIT_RUN++;
   const m = (S.phMix || "").trim(); save();
@@ -2614,6 +2634,124 @@ async function runTitU() {
   titShow(j);
   $("#tiOut").innerHTML = titUnknownHtml(j);
 }
+// ---- known substance, unknown concentration: a measured pH curve, or end volumes of indicator titrations
+const TK_FIELDS = [["tkS", "#tkS"], ["tkPk", "#tkPk"], ["tkT", "#tkT"], ["tkC", "#tkC"], ["tkV0", "#tkV0"], ["tkVa", "#tkVa"], ["tkEnds", "#tkEnds"], ["tkPe", "#tkPe"]];
+function tkFill() {
+  const t = S.ti || {};
+  for (const [k, id] of TK_FIELDS) $(id).value = t[k] || "";
+  $("#tkHow").value = t.tkHow || "curve";
+  $("#tkInd").value = t.tkInd === undefined ? "phenolphthalein" : t.tkInd;
+}
+function tkBind(set, addRun) {
+  for (const [k, id] of TK_FIELDS) set(k, id);
+  set("tkHow", "#tkHow", "change"); set("tkInd", "#tkInd", "change");
+  const L = LabCore.L;
+  $("#tkImport").addEventListener("click", () => tiPick(L("Messreihe importieren", "Import measured series"), (pts, name) => {
+    S.ti = S.ti || {}; S.ti.points = pts; S.ti.series_name = name; runTit();
+  }));
+  $("#tkRunAdd").addEventListener("click", () => addRun("runs", L("Weitere Messreihe importieren", "Import a further series")));
+  $("#tkEndsImport").addEventListener("click", () => tiPick(L("Endvolumina importieren", "Import end volumes"), (pts) => {
+    S.ti = S.ti || {};
+    S.ti.tkEnds = pts.map(p => String(p[0]).replace(".", EN() ? "." : ",")).join("; ");
+    $("#tkEnds").value = S.ti.tkEnds; runTit();
+  }));
+  $("#tkSeries").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tkdel]"); if (!b) return;
+    const i = +b.dataset.tkdel, ti = S.ti;
+    if (i === 0) { const nx = (ti.runs || []).shift(); ti.points = nx ? nx.points : null; ti.series_name = nx ? nx.name : ""; }
+    else ti.runs.splice(i - 1, 1);
+    runTit();
+  });
+}
+async function runTitK() {
+  const ti = S.ti, run = ++TIT_RUN, L = LabCore.L; save();
+  const how = ti.tkHow || "curve", ind = ti.tkInd === undefined ? "phenolphthalein" : ti.tkInd;
+  $("#tkCurveBox").hidden = how !== "curve"; $("#tkEndsBox").hidden = how !== "ends";
+  $("#tkPe").placeholder = ind ? L("vom Indikator", "from indicator") : "";
+  const pts = Array.isArray(ti.points) && ti.points.length ? ti.points : null;
+  const series = (pts ? [{ name: ti.series_name || L("Messreihe", "Series"), points: pts }] : []).concat(pts ? ti.runs || [] : []);
+  $("#tkSeries").innerHTML = series.map((r, i) => `<div class="row small">${tiDot(i ? tiRunCol(i - 1) : "#D55E00")} <b>${esc(r.name || L("ohne Namen", "unnamed"))}</b> · ${labKind("count", (r.points || []).length)} ${esc(L("Punkte", "points"))} <button type="button" data-tkdel="${i}" title="${esc(L("Entfernen", "Remove"))}">✕</button></div>`).join("");
+  const sample = (ti.tkS || "").trim(), pka = tiNums(ti.tkPk), c = numIn(ti.tkC), V0 = numIn(ti.tkV0), ends = tiNums(ti.tkEnds), pe = numIn(ti.tkPe);
+  const missing = [!sample && !pka && how !== "ends" && L("Probe", "sample"), c == null && "c", V0 == null && "V₀",
+    how === "curve" ? !pts && L("Messreihe", "measured series") : !ends && L("Endvolumina", "end volumes"),
+    how === "ends" && !ind && pe == null && L("pH am Endpunkt", "end point pH")].filter(Boolean);
+  if (missing.length) {
+    TIT_REQ = null; S.lastTit = null; titShow(null);
+    $("#tiOut").innerHTML = `<div class="small">${esc(L("Noch nötig: ", "Still needed: ") + missing.join(", "))}</div>`;
+    return;
+  }
+  const body = { mode: "known", sample, pka: pka || undefined, titrant: (ti.tkT || "").trim() || "NaOH", c, V0, Va: numIn(ti.tkVa) ?? undefined,
+    T: phTempC(), lang: EN() ? "en" : "de" };
+  if (how === "curve") { body.points = pts; body.series_name = ti.series_name || ""; if ((ti.runs || []).length) body.runs = ti.runs.map(r => ({ name: r.name || "", points: r.points })); }
+  else { body.ends = ends; body.indicator = ind; if (pe != null) body.pHend = pe; }
+  $("#tiOut").innerHTML = `<div class="small">${esc(L("rechne …", "calculating …"))}</div>`;
+  TIT_REQ = body;
+  const j = await api("api/titration", body);
+  if (run !== TIT_RUN) return;
+  if (j.error) { TIT_REQ = null; S.lastTit = null; titShow(null); $("#tiOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+  S.lastTit = { ...body, analyte: sample || L("Unbekannte Probe", "Unknown sample"), titrant: j.titrant, result: j };
+  titShow(j);
+  $("#tiOut").innerHTML = titKnownHtml(j);
+}
+function titKnownHtml(j) {
+  const k = j.known, L = LabCore.L, nf = (x, d) => (x == null ? "–" : fx(x, d)), cf = (x) => (x == null ? "–" : fx(x, x >= 0.1 ? 4 : x >= 0.01 ? 5 : 6));
+  let h = (k.checks || []).map(c => `<div class="note${c.level === "err" ? " err" : ""}">${esc(c.text)}</div>`).join("");
+  if (k.unknown) return h + titEpUnkHtml(j);
+  h += `<div style="margin-top:6px">${esc(L("Konzentration der Probe", "Sample concentration"))} (${esc(k.sample)}): <b data-lab-key="ti-probe-c">${cf(k.c)} mol/L</b>`;
+  if (k.c_orig != null) h += ` · ${esc(L("vor der Verdünnung", "before dilution"))} (×${fx(k.dilution, 3)}): <b data-lab-key="ti-probe-c-orig">${cf(k.c_orig)} mol/L</b>`;
+  h += `</div><div class="small">pK<sub>a</sub> ${k.pKa.map(x => labKind("literature", fx(x, 2))).join("; ")}${k.pKa_typed ? " " + esc(L("(eingegeben)", "(entered)")) : ""} · ${esc(L("Äquivalenzpunkte bei dieser c", "equivalence points at this c"))}: ${(j.equivalence || []).map((e, i) => `<span data-lab-key="V-eq${i + 1}">${fx(e.V, 2)} mL</span> (pH <span data-lab-key="ti-eq${i + 1}-pH">${fx(e.pH, 2)}</span>)`).join(" · ") || "–"}</div>`;
+  if (k.fit) {
+    const runs = k.runs || [{ name: k.series_name || L("Messreihe", "Series"), c: k.c, u_c: k.u_c, method: k.method, k_use: k.k_use, c_fit: k.fit.c, rms_pH: k.fit.rms_pH, turns: k.turns }];
+    const how = (r) => r.method === "turn" ? L(`Wendepunkt ÄP ${r.k_use}`, `turning point EP ${r.k_use}`) : L("ganze Kurve", "whole curve");
+    h += `<div style="margin-top:8px"><b>${esc(L("Auswertung der Messkurve", "Evaluation of the measured curve"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Reihe", "Series"))}</th><th>c [mol/L]</th><th>u(c)</th><th class="l">${esc(L("aus", "from"))}</th><th>${esc(L("c Anpassung", "c fit"))}</th><th>${esc(L("Abw. (pH)", "Dev. (pH)"))}</th><th class="l">${esc(L("Wendepunkte (Schritt) → Äquivalenzpunkt: c", "Turning points (step) → equivalence point: c"))}</th></tr>`;
+    runs.forEach((r, i) => {
+      const mark = tiDot(i ? tiRunCol(i - 1) : "#D55E00");
+      h += r.error ? `<tr><td class="l">${mark} ${esc(r.name)}</td><td class="l" colspan="6"><span class="note err" style="display:inline-block;margin:0">${esc(r.error)}</span></td></tr>`
+        : `<tr><td class="l">${mark} ${esc(r.name)}</td><td><b>${cf(r.c)}</b></td><td>${cf(r.u_c)}</td><td class="l small">${esc(how(r))}</td><td${i ? "" : ' data-lab-key="ti-probe-c-fit"'}>${cf(r.c_fit)}</td><td>${nf(r.rms_pH, 2)}</td><td class="l">${(r.turns || []).map((t, q) => `${fx(t.V, 2)} mL (${fx(t.step, 2)}) → ${esc(L("ÄP", "EP"))} ${t.k}: <span${i ? "" : ` data-lab-key="ti-probe-c-wp${q + 1}"`}>${cf(t.c)}</span>`).join(" · ") || "–"}</td></tr>`;
+    });
+    const st = k.runs_stats;
+    if (st && st.s != null) h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>${esc(L("Mittelwert", "Mean"))}</i></td><td data-lab-key="ti-probe-reihen-mittel"><b>${cf(st.mean)}</b></td><td colspan="5" class="l">s = <span data-lab-key="ti-probe-reihen-s">${cf(st.s)}</span> · s<sub>r</sub> = ${fx(st.s_r * 100, 2)} % · ${esc(L("VB 95 %", "CI 95 %"))} ± <span data-lab-key="ti-probe-reihen-ki95">${cf(st.ci95)}</span></td></tr>`;
+    h += `</table></div><div class="small">${esc(L("Ganze Kurve: gewichtete Anpassung von V(pH) mit Lesefehlern 0,03 mL und 0,03 pH. Jeder Wendepunkt wird dem Äquivalenzpunkt mit dem nächsten berechneten pH zugeordnet und gibt c für sich. Weicht die Anpassung um mehr als 0,15 pH ab, gilt der erste Wendepunkt: das Äquivalenzvolumen hängt nicht von Kalibrierung und Ansprechen der Elektrode ab. u(c) dann aus der Schrittweite am Wendepunkt.",
+      "Whole curve: weighted fit of V(pH) with reading errors of 0.03 mL and 0.03 pH. Each turning point is assigned to the equivalence point with the nearest calculated pH and gives c on its own. If the fit deviates by more than 0.15 pH, the first turning point counts: the equivalence volume does not depend on the electrode's calibration and response. u(c) is then from the step at the turning point."))}</div>`;
+  }
+  if (k.ends) {
+    const e = k.ends, st = e.stats;
+    h += `<div style="margin-top:8px"><b>${esc(L("Indikator-Endpunkte", "Indicator end points"))}</b> <span class="small">${esc(e.indicator_name || "")} · pH ${fx(e.pH_end, 2)}${e.k ? ` · ${esc(L("nächster Äquivalenzpunkt", "nearest equivalence point"))} ${e.k} (pH ${fx(e.pH_eq, 2)})` : ""}</span></div>`;
+    h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">#</th><th>V [mL]</th><th>c [mol/L]</th>${e.c_naive.length ? `<th>${esc(L("c ohne Korrektur", "c uncorrected"))}</th>` : ""}</tr>`;
+    e.V.forEach((V, i) => { h += `<tr><td class="l">${i + 1}</td><td>${labKind("measured", fx(V, 2))}</td><td>${cf(e.c[i])}</td>${e.c_naive.length ? `<td>${cf(e.c_naive[i])}</td>` : ""}</tr>`; });
+    h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>${esc(L("Mittelwert", "Mean"))}</i></td><td>${fx(e.V.reduce((a, b) => a + b, 0) / e.V.length, 3)}</td><td${st.s != null ? ' data-lab-key="ti-probe-endpunkte-mittel"' : ""}>${cf(st.mean)}</td>${e.c_naive.length ? `<td>${cf(e.c_naive_mean)}</td>` : ""}</tr>`;
+    if (st.s != null) h += `<tr><td class="l"><i>s</i></td><td></td><td data-lab-key="ti-probe-endpunkte-s">${cf(st.s)}</td></tr><tr><td class="l"><i>s<sub>r</sub></i></td><td></td><td>${fx(st.s_r * 100, 2)} %</td></tr><tr><td class="l"><i>${esc(L("VB 95 % (±)", "CI 95 % (±)"))}</i></td><td></td><td data-lab-key="ti-probe-endpunkte-ki95">${cf(st.ci95)}</td></tr>`;
+    h += `</table></div><div class="small">${esc(L(`Jedes Endvolumen gibt c direkt beim End-pH (Titrierfehler des Indikators damit korrigiert). Läge der End-pH 0,2 höher oder tiefer, wäre c ${cf(e.c_pm02[1])} bzw. ${cf(e.c_pm02[0])} mol/L.`,
+      `Each end volume gives c directly at the end pH (so the indicator's titration error is corrected). With the end pH 0.2 higher or lower, c would be ${cf(e.c_pm02[1])} or ${cf(e.c_pm02[0])} mol/L.`))}</div>`;
+  }
+  for (const n of [...new Set([...(k.notes || []), ...(j.notes || [])])]) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
+  h += `<div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
+  return h;
+}
+// Unknown sample, indicator end points only: equivalents per run (no assumption about the sample) and the substances that fit.
+function titEpUnkHtml(j) {
+  const k = j.known, e = k.ends, sn = e.n_stats, L = LabCore.L, um = (x) => (x == null ? "–" : fx(x, 5));
+  let h = `<div style="margin-top:6px">${esc(L("Äquivalente (Mittel)", "Equivalents (mean)"))}: <b data-lab-key="ti-ep-n-mittel">${um(sn.mean)} mmol</b> · c<sub>eq</sub> = n̄/V₀ = <b data-lab-key="ti-ep-c">${fx(k.c, 5)} mol/L</b>`;
+  if (k.c_orig != null) h += ` · ${esc(L("vor der Verdünnung", "before dilution"))}: <b data-lab-key="ti-ep-c-orig">${fx(k.c_orig, 5)} mol/L</b>`;
+  h += `</div><div class="small">${esc(e.indicator_name || "")} · pH ${fx(e.pH_end, 2)}</div>`;
+  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">#</th><th>V [mL]</th><th>n = c·V [mmol]</th><th>c<sub>eq</sub> [mol/L]</th></tr>`;
+  e.V.forEach((V, i) => { h += `<tr><td class="l">${i + 1}</td><td>${labKind("measured", fx(V, 2))}</td><td data-lab-key="ti-ep${i + 1}-n">${um(e.n[i])}</td><td>${fx(e.c[i], 5)}</td></tr>`; });
+  if (sn.s != null) h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>s</i></td><td></td><td data-lab-key="ti-ep-n-s">${um(sn.s)}</td><td></td></tr><tr><td class="l"><i>s<sub>r</sub></i></td><td></td><td>${fx(sn.s_r * 100, 2)} %</td><td></td></tr><tr><td class="l"><i>${esc(L("VB 95 % (±)", "CI 95 % (±)"))}</i></td><td></td><td data-lab-key="ti-ep-n-ki">${um(sn.ci95)}</td><td></td></tr>`;
+  h += `</table></div>`;
+  const rows = k.candidates || [];
+  if (rows.length) {
+    h += `<div style="margin-top:8px"><b>${esc(L("Passende Stoffe", "Substances that fit"))}</b></div><div style="overflow-x:auto"><table class="res"><tr><th class="l">#</th><th class="l">${esc(L("Stoff", "Substance"))}</th><th>pK<sub>a</sub></th><th>k</th><th>c [mol/L]</th><th class="l">${esc(L("Bewertung", "Rating"))}</th><th class="l">${esc(L("gleich verlaufend", "alike"))}</th></tr>`;
+    for (const r of rows.slice(0, 8)) {
+      const al = r.alike || [];
+      h += `<tr><td class="l">${r.rank}</td><td class="l">${esc(r.name)} <span class="small">${esc(r.formula)}${r.form ? ", " + esc(r.form) : ""}</span></td><td>${(r.pKa || []).map(x => fx(x, 2)).join("; ") || "–"}</td><td>${r.k}</td><td>${fx(r.c, 5)}</td><td class="l">${esc({ good: L("passt", "fits"), possible: L("möglich", "possible"), weak: L("schwach", "weak") }[r.rating] || r.rating)}</td><td class="l small" title="${esc(al.join("; "))}">${al.length ? labKind("count", al.length) : ""}</td></tr>`;
+    }
+    h += `</table></div>`;
+  }
+  h += `<div class="small" data-lab-plain>${esc(k.caveat || "")}</div>`;
+  for (const n of [...new Set([...(k.notes || []), ...(j.notes || [])])]) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
+  h += `<div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
+  return h;
+}
 const TI_COLORS = ["#009E73", "#CC79A7", "#E69F00", "#56B4E9"];
 // The candidate curves on the plot: those ticked; without a choice the best one that fits; ["-"] = none.
 function tiShown(u) {
@@ -2652,6 +2790,7 @@ const tbY = (y) => TB.T + (TP.view.y1 - y) / (TP.view.y1 - TP.view.y0) * (TB.H -
 function tiExtras(j) {
   const out = [], rep = j.unknown && j.replicates;
   if (rep) (rep.runs || []).slice(1).forEach((r, i) => { if (r.series) out.push({ pts: r.series, col: tiRunCol(i), kind: "run", turns: (r.V_turn || []).filter(v => v != null), label: r.name }); });
+  if (j.known) (j.known.runs || []).slice(1).forEach((r, i) => { if (r.series) out.push({ pts: r.series, col: tiRunCol(i), kind: "run", turns: (r.turns || []).map(t => t.V), label: r.name }); });
   (j.compare || []).forEach((r, i) => { if (r.points) out.push({ pts: r.points, col: tiRunCol(i), kind: "dash", eqs: r.equivalence || [], label: r.label }); });
   ((j.measured || {}).runs || []).forEach((r, i) => { if (r.series) out.push({ pts: r.series, col: tiRunCol(i + 2), kind: "dots", label: r.name }); });
   return out;
@@ -2682,6 +2821,11 @@ function titDraw() {
     const marks = u.series || [...(u.pH0 != null ? [[0, u.pH0]] : []), ...(j.equivalence || []).filter(e => e.measured != null).map(e => [e.V, e.measured]), ...(u.pHf != null && u.Vf != null && !u.Vf_derived ? [[u.Vf, u.pHf]] : [])];
     for (const p of marks) g += u.series ? `<circle cx="${tbX(p[0]).toFixed(1)}" cy="${tbY(p[1]).toFixed(1)}" r="1.7" fill="#D55E00"/>` : `<rect x="${(tbX(p[0]) - 3).toFixed(1)}" y="${(tbY(p[1]) - 3).toFixed(1)}" width="6" height="6" fill="#D55E00"/>`;
   }
+  const kn = j.known;
+  if (kn) {
+    for (const p of kn.series || []) g += `<circle cx="${tbX(p[0]).toFixed(1)}" cy="${tbY(p[1]).toFixed(1)}" r="1.7" fill="#D55E00"/>`;
+    if (kn.ends) for (const V of kn.ends.V) g += `<rect x="${(tbX(V) - 3).toFixed(1)}" y="${(tbY(kn.ends.pH_end) - 3).toFixed(1)}" width="6" height="6" fill="#D55E00"/>`;
+  }
   const extras = tiExtras(j);
   for (const e of extras) {
     if (e.kind === "dash") {
@@ -2698,8 +2842,9 @@ function titDraw() {
   const leg = $("#tiLegend");
   if (leg) {
     const Lx = LabCore.L;
-    leg.innerHTML = extras.length ? [`${tiLine("var(--accent)")} ${esc(u ? Lx("berechnet", "calculated") : (j.titrant ? (S.phMix || "").trim() + " / " + j.titrant : ""))}`,
+    leg.innerHTML = extras.length ? [`${tiLine("var(--accent)")} ${esc(u || kn ? Lx("berechnet", "calculated") : (j.titrant ? (S.phMix || "").trim() + " / " + j.titrant : ""))}`,
       ...(u && u.series ? [`${tiDot("#D55E00")} ${esc((j.replicates && j.replicates.runs[0].name) || u.series_name || Lx("Messreihe", "Series"))}`] : []),
+      ...(kn && kn.series ? [`${tiDot("#D55E00")} ${esc(kn.series_name || Lx("Messreihe", "Series"))}`] : []),
       ...extras.map(e => `${e.kind === "dash" ? tiLine(e.col, true) : tiDot(e.col)} ${esc(e.label)}`)].map(s => `<span>${s}</span>`).join("") : "";
   }
   if (TP.hover) g += `<line x1="${tbX(TP.hover[0])}" x2="${tbX(TP.hover[0])}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width=".6"/><circle cx="${tbX(TP.hover[0])}" cy="${tbY(TP.hover[1])}" r="3" fill="var(--accent)"/>`;
@@ -2755,7 +2900,7 @@ function titBind() {
   const t = S.ti || {};
   $("#tiMode").value = t.mode || ""; $("#tuK").value = t.k || ""; $("#tuC").value = t.kc || ""; $("#tuV0").value = t.uV0 || ""; $("#tuRole").value = t.role || "titrant";
   $("#tuVeq").value = t.Veq || ""; $("#tuPeq").value = t.pHeq || ""; $("#tuP0").value = t.pH0 || ""; $("#tuPf").value = t.pHf || ""; $("#tuVf").value = t.Vf || "";
-  $("#tiKnownBox").hidden = t.mode === "unknown"; $("#tiUnkBox").hidden = t.mode !== "unknown";
+  tiBoxes(); tkFill();
   $("#tuImport").addEventListener("click", () => tiPick(LabCore.L("Messreihe importieren", "Import measured series"), (pts, name) => {
     S.ti = S.ti || {};
     S.ti.points = pts;
@@ -2774,6 +2919,7 @@ function titBind() {
   });
   $("#tuRunAdd").addEventListener("click", () => addRun("runs", LabCore.L("Weiteren Lauf importieren", "Import a further run")));
   $("#tiMeasAdd").addEventListener("click", () => addRun("meas", LabCore.L("Messung importieren", "Import measurement")));
+  tkBind(set, addRun);
   $("#tiCmpAdd").addEventListener("click", () => {
     S.ti = S.ti || {};
     S.ti.cmp = S.ti.cmp || [];
@@ -4111,7 +4257,11 @@ function rerunLang() {
   if (S.species) T(runSpecies);
   T(runEA);
   if (Array.isArray(S.steps) && S.steps.length > 1) T(runChain);
-  if (toolOn("ph")) { if (S.phMix) T(runPH); T(runSpz); T(runSat); }
+  if (toolOn("ph")) {
+    if (S.phMix) T(runPH); T(runSpz); T(runSat);
+    // unknown sample / known substance do not follow the solution above (runPH skips them): their texts come from the server
+    if ((S.ti || {}).mode && (TIT_REQ || $('details[data-fold="tit"]').open)) T(runTit);
+  }
   if (toolOn("ansetzen")) [runPrepSolid, runPrepStock, runPrepSeries, runPrepMix, runPrepGas, runPrepBuffer, runPrepReaction].forEach(T);
   T(runVap);
   if (toolOn("kern")) [runNucQ, runNucEq, runNucD, runNucC, runNucT, runNucI].forEach(T);
@@ -5504,6 +5654,12 @@ const EN_GLOSS2 = {
   "Weitere Läufe derselben Probe": "Further runs of the same sample", "Lauf importieren …": "Import run …",
   "Jeder Lauf wird wie der erste ausgewertet, mit den Wendepunkten seiner eigenen Kurve. Daraus Mittelwert, s und 95-%-Vertrauensbereich.": "Each run is evaluated like the first one, with the turning points of its own curve. From them: mean, s and 95 % confidence interval.",
   "Aufgabe": "Task", "Bekannte Lösung: Kurve berechnen": "Known solution: calculate the curve", "Unbekannte Probe auswerten": "Evaluate an unknown sample",
+  "Bekannter Stoff: Konzentration bestimmen": "Known substance: determine the concentration", "Probe": "Sample", "V₀ im Gefäss": "V₀ in the flask",
+  "davon Probe": "of it sample", "Messung": "Measurement", "pH-Kurve gemessen": "pH curve measured", "nur Endpunkte mit Indikator": "end points with an indicator only",
+  "Weitere Reihe …": "Further series …", "Endvolumina": "End volumes", "aus Datensatz …": "from a dataset …", "pH selbst eingeben": "enter the pH",
+  "pH am Endpunkt": "pH at the end point", "Phenolphthalein": "Phenolphthalein", "Thymolphthalein": "Thymolphthalein", "Bromthymolblau": "Bromothymol blue",
+  "Methylrot": "Methyl red", "Methylorange": "Methyl orange", "Bromkresolgrün": "Bromocresol green",
+  "V₀ = Volumen im Gefäss zu Beginn (Probe + Wasser). „davon Probe“: pipettiertes Probevolumen, wenn verdünnt wurde – dann auch c vor der Verdünnung. Mehrere Endvolumen mit Semikolon trennen. Probe leer lassen (nur Endpunkte): unbekannte Probe, Äquivalente und passende Stoffe der Sammlung.": "V₀ = volume in the flask at the start (sample + water). “Of it sample”: the pipetted sample volume when it was diluted – then also c before dilution. Separate several end volumes with semicolons. Leave the sample empty (end points only): unknown sample, equivalents and the substances of the collection that fit.",
   "Bekannter Stoff": "Known substance", "in der": "in the", "Bürette": "burette", "Messreihe importieren …": "Import measured series …",
   "Wendepunkt V": "Turning point V", "pH dort": "pH there", "bei V": "at V", "Vorlage V₀": "Sample V₀",
   "Mindestens Stoff, c, V₀ und Wendepunkt, oder eine Messreihe. Mehrere Wendepunkte mit Semikolon trennen.": "At least substance, c, V₀ and turning point, or a measured series. Separate several turning points with semicolons.",
@@ -6133,7 +6289,7 @@ async function init() {
   $("#eq").value = S.equation || ""; $("#sp").value = S.species || "";
   { const ft = (S.fold || {}).tasks; $("#taskFold").open = ft !== undefined ? !!ft : !(S.equation || "").trim(); }   // UI-02: beim ersten Besuch offen, danach wie zuletzt
   S.ti = S.ti || {}; S.bf = S.bf || {};
-  $("#tiMode").value = S.ti.mode || ""; $("#tiKnownBox").hidden = S.ti.mode === "unknown"; $("#tiUnkBox").hidden = S.ti.mode !== "unknown";
+  $("#tiMode").value = S.ti.mode || ""; tiBoxes(); tkFill();
   for (const [id, k] of [["#tuK", "k"], ["#tuC", "kc"], ["#tuV0", "uV0"], ["#tuVeq", "Veq"], ["#tuPeq", "pHeq"], ["#tuP0", "pH0"], ["#tuPf", "pHf"], ["#tuVf", "Vf"]]) $(id).value = S.ti[k] || "";
   $("#tuRole").value = S.ti.role || "titrant";
   $("#phMix").value = S.phMix || ""; $("#phTemp").value = S.phTemp || ""; $("#tiV0").value = S.ti.V0 || ""; $("#tiT").value = S.ti.t || ""; $("#tiC").value = S.ti.c || ""; $("#tiVmax").value = S.ti.Vmax || "";

@@ -922,6 +922,39 @@ def _titration(cat, ti):
           r"\mathrm{pH}", "V")
     _ti_compare(cat, ti.get("compare"))
     _ti_measured(cat, ti.get("measured"))
+    kn = ti.get("known") if isinstance(ti.get("known"), dict) else None
+    if kn and kn.get("unknown"):                          # unknown sample, indicator end points only
+        gk = cat.g("ti", cat.tr("unbekannte Probe, Endpunkte", "unknown sample, end points"))
+        e = kn.get("ends") or {}
+        for j, (V, n) in enumerate(zip(e.get("V") or [], e.get("n") or []), 1):
+            if j > MAX_ITEMS:
+                break
+            cat.add(f"ti-ep{j}-n", cat.tr(f"Äquivalente, Versuch {j}", f"Equivalents, run {j}"), n, "mmol", gk, r"n_{\mathrm{eq}}",
+                    r"n_{\mathrm{eq}} = c_{\mathrm{t}}\,V", E(r"<c> \cdot <V>", c=ti.get("c_t"), V=V), digits=4)
+        rep_stats(cat, "ti-ep-n", cat.tr("Äquivalente", "Equivalents"), e.get("n"), "mmol", r"n", gk)
+        cat.add("ti-ep-c", cat.tr("Äquivalentkonzentration der Unbekannten", "Equivalent concentration of the unknown"), kn.get("c"), "mol/L", gk,
+                r"c_{\mathrm{eq}}", r"c_{\mathrm{eq}} = \frac{\bar n}{V_0}", E(r"\frac{<n>}{<V>}", n=(e.get("n_stats") or {}).get("mean"), V=ti.get("V0")), digits=4)
+        if kn.get("c_orig") is not None:
+            cat.add("ti-ep-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", digits=4)
+    elif kn:                                              # known substance, unknown concentration
+        gk = cat.g("ti", cat.tr("Probe bekannter Stoff", "sample of known substance"))
+        cat.add("ti-probe-c", cat.tr("Konzentration der Probe", "Sample concentration"), kn.get("c"), "mol/L", gk, "c", digits=4)
+        if kn.get("u_c") and not kn.get("runs"):
+            cat.add("ti-probe-u", cat.tr("Standardunsicherheit", "Standard uncertainty"), kn["u_c"], "mol/L", gk, r"u(c)", digits=2)
+        ft = kn.get("fit") or {}
+        if ft:
+            cat.add("ti-probe-c-fit", cat.tr("Konzentration aus der Kurve", "Concentration from the curve"), ft.get("c"), "mol/L", gk, r"c_{\mathrm{fit}}", digits=4)
+            cat.add("ti-probe-u-fit", cat.tr("Standardunsicherheit (Anpassung)", "Standard uncertainty (fit)"), ft.get("u_c"), "mol/L", gk, r"u(c)", digits=2)
+        for j, t in enumerate(kn.get("turns") or [], 1):
+            cat.add(f"ti-probe-c-wp{j}", cat.tr(f"Konzentration aus Wendepunkt {j} (ÄP {t['k']})", f"Concentration from turning point {j} (EP {t['k']})"),
+                    t.get("c"), "mol/L", gk, r"c_{\mathrm{WP}}", digits=4)
+        for key, st in (("reihen", kn.get("runs_stats")), ("endpunkte", (kn.get("ends") or {}).get("stats"))):
+            if st and st.get("s") is not None:
+                cat.add(f"ti-probe-{key}-mittel", cat.tr(f"Mittelwert ({key})", f"Mean ({'runs' if key == 'reihen' else 'end points'})"), st["mean"], "mol/L", gk, r"\bar c", digits=4)
+                cat.add(f"ti-probe-{key}-s", cat.tr("Standardabweichung", "Standard deviation"), st["s"], "mol/L", gk, "s", digits=2)
+                cat.add(f"ti-probe-{key}-ki95", cat.tr("95-%-Vertrauensbereich (±)", "95 % confidence interval (±)"), st["ci95"], "mol/L", gk, r"\Delta c", digits=2)
+        if kn.get("c_orig") is not None:
+            cat.add("ti-probe-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", digits=4)
     if not u:
         return
     _ti_replicates(cat, ti.get("replicates"), u, ti.get("V0"))

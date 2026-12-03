@@ -51,7 +51,12 @@ In the **Mark** section (Markieren, side panel) start with **First guess** (Erst
 a range and assign it with a right-click:
 
 * **Data block** (Datenblock), **Header row(s)** (Kopfzeile(n)), **Units row** (Einheitenzeile), skip rows; a units
-  row with only one unit ("t | c" over " | mg/L") is recognised.
+  row with only one unit ("t | c" over " | mg/L") is recognised. A row of units only ("mL | pH") is the units row; a
+  single cell above it ("Trial 1J") is the table's title, and the columns are named after their quantity (mL → V).
+* **Several tables on one sheet:** select an area (e.g. a block further down, with its title and units row) and choose
+  **Read selection as its own table** (side panel or right-click). Only that area is read; it gets its own recipe and
+  its own dataset. The tables of a sheet show as chips above the preview; × removes one (saved datasets are kept).
+  **Read only the selection (guess)** reads the selection into the table that is open.
 * **Column role** (Rolle der Spalten): x, y, uncertainty (of the column to its left), group, label, ignore.
 * **Symbol and quantity …** (Symbol und Grösse …): symbol, quantity kind, the **type of uncertainty** of the column's
   ± values (not stated, standard uncertainty u, expanded uncertainty U with k, standard deviation, standard error,

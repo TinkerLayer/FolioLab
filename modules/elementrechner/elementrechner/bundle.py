@@ -1302,8 +1302,16 @@ def _titration_figure(L, F, lang, ti, eqs, bands, rows, main_label=""):
         labstyle.use_agg()
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(figsize=(5.6, 3.4))
+        kn = ti.get("known")
         ax.plot([p[0] for p in ti["points"]], [p[1] for p in ti["points"]], color="#6d28d9", lw=1.8,
-                label=T["fit"] if u else (_mpl(main_label) if more and main_label else None))
+                label=T["fit"] if u or kn else (_mpl(main_label) if more and main_label else None))
+        if kn:                                            # known substance: measured curve and/or indicator end points
+            if kn.get("series"):
+                _part(ax.plot([p[0] for p in kn["series"]], [p[1] for p in kn["series"]], "o", color="#D55E00", ms=2.6, zorder=5,
+                              label=_mpl(kn.get("series_name") or T["meas"])), "messwerte")
+            if kn.get("ends"):
+                e_ = kn["ends"]
+                _part(ax.plot(e_["V"], [e_["pH_end"]] * len(e_["V"]), "s", color="#D55E00", ms=5, zorder=5, label=T["meas"]), "messwerte")
         for e in eqs:
             _part(ax.axvline(e["V"], color="#0e7490", ls="--", lw=1), "aequivalenz")
             _part(ax.plot([e["V"]], [e["pH"]], "o", color="#0e7490", ms=4), "aequivalenz")
@@ -1340,7 +1348,7 @@ def _titration_figure(L, F, lang, ti, eqs, bands, rows, main_label=""):
                 labstyle.layer(ax.annotate(f"{_fxp(e['V'], 2, lang)} mL\npH {_fxp(e['pH'], 2, lang)}", (e["V"], e["pH"]),
                                            textcoords="offset points", xytext=(6, -16), fontsize=7.5, color="#0e7490"),
                                "aequivalenz.werte")
-        if _key_rows(ax, rows, show) or extra or u or more:
+        if _key_rows(ax, rows, show) or extra or u or more or kn:
             _rows_legend(ax)
         fig.tight_layout()
         return fig
@@ -1433,11 +1441,113 @@ def _tu_table(b, lang: str, ti: dict, cite) -> None:
                 cites=[",".join(cite(k) for k in keys)] if keys else None, steps=[])
 
 
+def _tk_text(lang, ti) -> str:
+    """Known substance, unknown concentration: method and result in one paragraph."""
+    k, de = ti["known"], lang != "en"
+    def f(x, n=4):                                                          # n significant digits
+        x = float(x or 0)
+        return _fx(x, max(0, n - 1 - int(math.floor(math.log10(abs(x))))) if x else 0, lang)
+    sm, tt = tex_escape(k.get("sample") or ""), tex_escape(k.get("titrant") or "")
+    if k.get("unknown"):
+        return _tk_unknown_text(lang, k, f)
+    pk = "; ".join(_fx(x, 2, lang) for x in k.get("pKa") or [])
+    out = [(f"Titration von {sm} ($V_0 = {f(k['V0'], 4)}$\\,mL) mit {tt} ($c_{{\\mathrm{{t}}}} = {f(k['c_t'])}$\\,mol/L); "
+            f"gerechnet mit der Ladungsbilanz und den pK$_\\mathrm{{a}}$-Werten {pk}. Weil die Bilanz in den Konzentrationen linear ist, "
+            f"folgt für jeden pH das Volumen $V(\\mathrm{{pH}}) = V_0\\,(c\\,g_\\mathrm{{s}} - D)/(D - c_\\mathrm{{t}}\\,g_\\mathrm{{t}})$ mit "
+            f"$D = [\\mathrm{{H^+}}] - [\\mathrm{{OH^-}}]$.") if de else
+           (f"Titration of {sm} ($V_0 = {f(k['V0'], 4)}$\\,mL) with {tt} ($c_{{\\mathrm{{t}}}} = {f(k['c_t'])}$\\,mol/L), "
+            f"calculated with the charge balance and the pK$_\\mathrm{{a}}$ values {pk}. As the balance is linear in the concentrations, "
+            f"each pH gives the volume $V(\\mathrm{{pH}}) = V_0\\,(c\\,g_\\mathrm{{s}} - D)/(D - c_\\mathrm{{t}}\\,g_\\mathrm{{t}})$ with "
+            f"$D = [\\mathrm{{H^+}}] - [\\mathrm{{OH^-}}]$.")]
+    if k.get("fit"):
+        ft = k["fit"]
+        out.append((f"Die gewichtete Anpassung an {ft['n']} Messpunkte ergibt $c = {f(ft['c'])} \\pm {f(ft['u_c'], 2)}$\\,mol/L "
+                    f"(mittlere Abweichung {_fx(ft['rms_pH'] or 0, 2, lang)} pH).") if de else
+                   (f"The weighted fit to {ft['n']} measured points gives $c = {f(ft['c'])} \\pm {f(ft['u_c'], 2)}$\\,mol/L "
+                    f"(mean deviation {_fx(ft['rms_pH'] or 0, 2, lang)} pH)."))
+        for t in k.get("turns") or []:
+            out.append((f"Wendepunkt bei {f(t['V'], 3)}\\,mL (pH {_fx(t['pH'], 2, lang)}, Schritt {_fx(t.get('step') or 0, 2, lang)}\\,mL) als Äquivalenzpunkt {t['k']}: $c = {f(t['c'])}$\\,mol/L.") if de else
+                       (f"Turning point at {f(t['V'], 3)}\\,mL (pH {_fx(t['pH'], 2, lang)}, step {_fx(t.get('step') or 0, 2, lang)}\\,mL) as equivalence point {t['k']}: $c = {f(t['c'])}$\\,mol/L."))
+        if k.get("method") == "turn" or any(r.get("method") == "turn" for r in k.get("runs") or []):
+            out.append((f"Wo die berechnete Kurve um mehr als {_fx(0.15, 2, lang)} pH abweicht, gilt der Wendepunkt am ersten gemessenen Äquivalenzpunkt: "
+                        "das Äquivalenzvolumen hängt nicht von Kalibrierung und Ansprechen der pH-Elektrode ab, die Kurvenform schon. "
+                        "Seine Unsicherheit folgt aus der Schrittweite am Wendepunkt (Schritt$/\\sqrt{12}$) und dem Ablesefehler 0,03\\,mL.") if de else
+                       (f"Where the calculated curve deviates by more than {_fx(0.15, 2, lang)} pH, the turning point at the first measured equivalence point counts: "
+                        "the equivalence volume does not depend on the calibration and response of the pH electrode, the shape of the curve does. "
+                        "Its uncertainty follows from the step at the turning point (step$/\\sqrt{12}$) and the reading error 0.03\\,mL."))
+            if not k.get("runs") and k.get("u_c"):
+                out.append((f"Ergebnis: $c = {f(k['c'])} \\pm {f(k['u_c'], 2)}$\\,mol/L.") if de else (f"Result: $c = {f(k['c'])} \\pm {f(k['u_c'], 2)}$\\,mol/L."))
+    if k.get("runs_stats") and k["runs_stats"].get("s") is not None:
+        s = k["runs_stats"]
+        per = "; ".join(f"{tex_escape(r['name'])}: {f(r['c'])}" + ((f" (ÄP {r['k_use']})" if de else f" (EP {r['k_use']})") if r.get("method") == "turn" else "")
+                        for r in k.get("runs") or [] if "c" in r)
+        if per:
+            out.append((f"Je Reihe in mol/L: {per}.") if de else (f"Per run in mol/L: {per}."))
+        out.append((f"Über {s['n']} Messreihen: $\\bar c = {f(s['mean'])}$\\,mol/L, $s = {f(s['s'], 2)}$\\,mol/L, "
+                    f"95-\\%-Vertrauensbereich $\\pm {f(s['ci95'], 2)}$\\,mol/L.") if de else
+                   (f"Over {s['n']} runs: $\\bar c = {f(s['mean'])}$\\,mol/L, $s = {f(s['s'], 2)}$\\,mol/L, "
+                    f"95\\,\\% confidence interval $\\pm {f(s['ci95'], 2)}$\\,mol/L."))
+    if k.get("ends"):
+        e, s = k["ends"], k["ends"]["stats"]
+        ind = tex_escape(e.get("indicator_name") or e.get("indicator") or "")
+        out.append((f"Indikator-Endpunkte{(' (' + ind + ')') if ind else ''} bei pH {_fx(e['pH_end'], 2, lang)}: "
+                    + ", ".join(f"{f(v, 3)}" for v in e["V"]) + f"\\,mL. Jedes Endvolumen gibt $c$ direkt am End-pH (Titrierfehler korrigiert): "
+                    f"$\\bar c = {f(s['mean'])}$\\,mol/L" + (f", $s = {f(s['s'], 2)}$\\,mol/L, 95-\\%-Vertrauensbereich $\\pm {f(s['ci95'], 2)}$\\,mol/L" if s.get("s") is not None else "")
+                    + (f"; gleichgesetzt mit Äquivalenzpunkt {e['k']} wären es {f(e['c_naive_mean'])}\\,mol/L." if e.get("c_naive_mean") else ".")) if de else
+                   (f"Indicator end points{(' (' + ind + ')') if ind else ''} at pH {_fx(e['pH_end'], 2, lang)}: "
+                    + ", ".join(f"{f(v, 3)}" for v in e["V"]) + f"\\,mL. Each end volume gives $c$ directly at the end pH (titration error corrected): "
+                    f"$\\bar c = {f(s['mean'])}$\\,mol/L" + (f", $s = {f(s['s'], 2)}$\\,mol/L, 95\\,\\% confidence interval $\\pm {f(s['ci95'], 2)}$\\,mol/L" if s.get("s") is not None else "")
+                    + (f"; taken as equivalence point {e['k']} it would be {f(e['c_naive_mean'])}\\,mol/L." if e.get("c_naive_mean") else ".")))
+    if k.get("c_orig") is not None:
+        out.append((f"Vor der Verdünnung ({f(k['Va'], 4)}\\,mL Probe auf {f(k['V0'], 4)}\\,mL): $c = {f(k['c_orig'])}$\\,mol/L.") if de else
+                   (f"Before dilution ({f(k['Va'], 4)}\\,mL sample made up to {f(k['V0'], 4)}\\,mL): $c = {f(k['c_orig'])}$\\,mol/L."))
+    for c in k.get("checks") or []:
+        out.append(tex_escape(c["text"]))
+    return " ".join(out)
+
+
+def _tk_unknown_text(lang, k, f) -> str:
+    """Unknown sample titrated to an indicator end point: equivalents per run and the substances that fit."""
+    de, e = lang != "en", k["ends"]
+    s, sn = e["stats"], e["n_stats"]
+    tt, ind = tex_escape(k.get("titrant") or ""), tex_escape(e.get("indicator_name") or e.get("indicator") or "")
+    vs = ", ".join(f(v, 3) for v in e["V"])
+    ns = ", ".join(f(n * 1000, 3) for n in e["n"])
+    spread = (f", $s = {f(sn['s'] * 1000, 2)}$\\,$\\mu$mol, 95-\\%-Vertrauensbereich $\\pm {f(sn['ci95'] * 1000, 2)}$\\,$\\mu$mol" if de else
+              f", $s = {f(sn['s'] * 1000, 2)}$\\,$\\mu$mol, 95\\,\\% confidence interval $\\pm {f(sn['ci95'] * 1000, 2)}$\\,$\\mu$mol") if sn.get("s") is not None else ""
+    out = [(f"Unbekannte Probe ($V_0 = {f(k['V0'], 4)}$\\,mL), titriert mit {tt} ($c_{{\\mathrm{{t}}}} = {f(k['c_t'])}$\\,mol/L) bis zum Umschlag"
+            f"{(' von ' + ind) if ind else ''} bei pH {_fx(e['pH_end'], 2, lang)}. Endvolumen {vs}\\,mL. Die Stoffmenge der Äquivalente "
+            f"$n = c_\\mathrm{{t}}\\,V$ braucht keine Annahme über die Probe: {ns}\\,$\\mu$mol, $\\bar n = {f(sn['mean'] * 1000)}$\\,$\\mu$mol{spread}. "
+            f"Daraus $c_\\mathrm{{eq}} = \\bar n/V_0 = {f(s['mean'])}$\\,mol/L; für einen Stoff, der bis zum Endpunkt $k$ Protonen aufnimmt (abgibt), ist $c = c_\\mathrm{{eq}}/k$.") if de else
+           (f"Unknown sample ($V_0 = {f(k['V0'], 4)}$\\,mL) titrated with {tt} ($c_{{\\mathrm{{t}}}} = {f(k['c_t'])}$\\,mol/L) to the colour change"
+            f"{(' of ' + ind) if ind else ''} at pH {_fx(e['pH_end'], 2, lang)}. End volumes {vs}\\,mL. The amount of equivalents "
+            f"$n = c_\\mathrm{{t}}\\,V$ needs no assumption about the sample: {ns}\\,$\\mu$mol, $\\bar n = {f(sn['mean'] * 1000)}$\\,$\\mu$mol{spread}. "
+            f"Hence $c_\\mathrm{{eq}} = \\bar n/V_0 = {f(s['mean'])}$\\,mol/L; for a substance taking up (giving off) $k$ protons up to the end point, $c = c_\\mathrm{{eq}}/k$.")]
+    cands = k.get("candidates") or []
+    if cands:
+        items = []
+        for c in cands[:5]:
+            nm = tex_escape(f"{c['name']} ({c['formula']}{', ' + c['form'] if c['form'] else ''})")
+            more = len(c.get("alike") or [])
+            items.append(nm + ((f" und {more} gleich verlaufende" if de else f" and {more} alike") if more else ""))
+        out.append(("Stoffe, deren berechnete Kurve den End-pH beim gemessenen Volumen scharf erreicht: " if de else
+                     "Substances whose calculated curve reaches the end pH sharply at the measured volume: ") + "; ".join(items) + ". "
+                   + tex_escape(k.get("caveat") or ""))
+    if k.get("c_orig") is not None:
+        out.append((f"Vor der Verdünnung ({f(k['Va'], 4)}\\,mL Probe auf {f(k['V0'], 4)}\\,mL): $c_\\mathrm{{eq}} = {f(k['c_orig'])}$\\,mol/L.") if de else
+                   (f"Before dilution ({f(k['Va'], 4)}\\,mL sample made up to {f(k['V0'], 4)}\\,mL): $c_\\mathrm{{eq}} = {f(k['c_orig'])}$\\,mol/L."))
+    for c in k.get("checks") or []:
+        out.append(tex_escape(c["text"]))
+    return " ".join(out)
+
+
 def _titration_section(b, L, lang, state, ti, cite, vals):
     st = state.get("titration") or {}
     eqs = ti.get("equivalence") or []
     u = ti.get("unknown")
-    if u:
+    if ti.get("known"):
+        parts = [_cite_end(_tk_text(lang, ti), ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS))]
+    elif u:
         parts = [_cite_end(_tu_text(lang, ti, cite), ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS and k not in ("srd46", "iupac_pka", "hsdb"))).replace("}~\\cite{", ",")]
     else:
         pts = "; ".join(f"$V = {_fx(e['V'], 2, lang)}$\\,mL (pH ${_fx(e['pH'], 2, lang)}$)" for e in eqs) or "--"
@@ -1453,11 +1563,15 @@ def _titration_section(b, L, lang, state, ti, cite, vals):
     b.add_text("titration", "\n\n".join(parts) + "\n", L["ti"], steps=[])
     F = CF["en" if lang == "en" else "de"]
     fig_parts, bands, rows, presets = _titration_parts(L, F, lang, ti, eqs, cite)
-    main_label = "" if u else _fill(RUN_TEXT["en" if lang == "en" else "de"]["main"], a=f"{st.get('analyte') or ''} / {ti.get('titrant') or ''}")
+    main_label = "" if u or ti.get("known") else _fill(RUN_TEXT["en" if lang == "en" else "de"]["main"], a=f"{st.get('analyte') or ''} / {ti.get('titrant') or ''}")
     b.add_figure(_titration_figure(L, F, lang, ti, eqs, bands, rows, main_label), "titration",
                  TU_TEXT["en" if lang == "en" else "de"]["fig"] if u else L["ti_fig"],
                  cites=[",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)],
                  parts_lead=L["ti_lead"], parts=fig_parts, presets=presets, spread=True, steps=[])
+    kn = ti.get("known")
+    if kn and kn.get("series"):
+        b.add_data_csv("titration-messreihe", ["V_mL", "pH"], kn["series"], TU_TEXT["en" if lang == "en" else "de"]["meas"], nd=4,
+                       labels={"V_mL": "$V$ [mL]", "pH": "pH"}, plot={"x": "V_mL", "y": "pH", "style": "marks"})
     if u:
         _tu_table(b, lang, ti, cite)
         if u.get("series"):

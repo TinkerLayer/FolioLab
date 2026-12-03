@@ -353,6 +353,9 @@ const DP_T = {
     "st.cells": "{n} Zellen", "st.loaded": "{n} Datei(en) geladen", "st.rows": "{r} Zeilen × {c} Spalten",
     "q.remove": "Datei aus der Umgebung entfernen?", "q.rename": "Neuer Name:", "e.goto": "Bezug nicht erkannt (z. B. B3 oder B3:D200)",
     "mk.title": "Markieren", "mk.intro": "Die Tabelle wird zu einer langen Tabelle mit Namen, Einheiten und Rollen. Mit „Erste Vermutung“ beginnen und korrigieren – oder einen Bereich wählen und mit Rechtsklick zuordnen.",
+    "pt.h": "Tabellen in diesem Blatt – jede wird ein eigener Datensatz", "pt.n": "Tabelle {n}", "pt.new": "Auswahl als eigene Tabelle lesen",
+    "pt.new_t": "Den markierten Bereich (Titel, Einheitenzeile und Zahlen) als weitere Tabelle dieses Blatts lesen – z. B. einen Block weiter unten. Sie bekommt ein eigenes Rezept und einen eigenen Datensatz.",
+    "pt.guesssel": "Nur die Auswahl lesen (Vermutung)", "pt.rm": "Tabelle entfernen", "pt.rm_q": "Tabelle {n} aus diesem Blatt entfernen? Ein schon gespeicherter Datensatz bleibt erhalten, wird aber nicht mehr nachgeführt.",
     "mk.guess": "Erste Vermutung", "mk.assign": "Auswahl zuordnen …", "mk.reset": "Zurücksetzen", "mk.reset_q": "Alle Markierungen dieses Blatts entfernen?",
     "mk.sum": "{r} Zeilen · {c} Spalten · {b} Block/Blöcke", "mk.more_rows": "{n} weitere Zeilen", "mk.recipe": "Rezept ({n} Schritte)", "mk.rm": "Schritt entfernen",
     "mk.check": "Als Datensatz prüfen", "mk.check_b": "Prüfen", "mk.ok": "Datensatz gültig: {r} Zeilen, {c} Spalten", "mk.flags": "{n} Zellen als „keine Zahl“ markiert (im Schritt Bereinigen auflösen)",
@@ -478,6 +481,9 @@ const DP_T = {
     "st.cells": "{n} cells", "st.loaded": "{n} file(s) loaded", "st.rows": "{r} rows × {c} columns",
     "q.remove": "Remove the file from the environment?", "q.rename": "New name:", "e.goto": "Reference not recognised (e.g. B3 or B3:D200)",
     "mk.title": "Mark", "mk.intro": "The sheet becomes a long table with names, units and roles. Start with “First guess” and correct it – or select a range and assign it with a right-click.",
+    "pt.h": "Tables on this sheet – each becomes its own dataset", "pt.n": "Table {n}", "pt.new": "Read selection as its own table",
+    "pt.new_t": "Read the selected area (title, units row and numbers) as another table of this sheet – e.g. a block further down. It gets its own recipe and its own dataset.",
+    "pt.guesssel": "Read only the selection (guess)", "pt.rm": "Remove table", "pt.rm_q": "Remove table {n} from this sheet? A dataset already saved is kept but no longer updated.",
     "mk.guess": "First guess", "mk.assign": "Assign selection …", "mk.reset": "Reset", "mk.reset_q": "Remove all marks of this sheet?",
     "mk.sum": "{r} rows · {c} columns · {b} block(s)", "mk.more_rows": "{n} more rows", "mk.recipe": "Recipe ({n} steps)", "mk.rm": "Remove step",
     "mk.check": "Check as dataset", "mk.check_b": "Check", "mk.ok": "Valid dataset: {r} rows, {c} columns", "mk.flags": "{n} cells flagged as “not a number” (resolve in the cleaning step)",
@@ -789,7 +795,7 @@ function paint() {
     }
   }
   // Markierungen (DP-05): Datenblock, Kopf, Einheiten, Metadaten, Beschriftung, übersprungen, ignoriert
-  const pv = f.prev[k];
+  const pv = f.prev[rk(f, k)];
   if (pv && pv.marks) {
     for (const m of pv.marks) {
       const g = m._g || (m._g = parseRange(m.range));
@@ -1025,8 +1031,18 @@ function fileObj(d, saved = {}) {
   return { id: d.id, name: saved.name || d.name, file: d.file, bytes: d.bytes, sha256: d.sha256, sheets: d.sheets,
            sheet: Math.min(saved.sheet || 0, d.sheets.length - 1), selByS: {}, colW: saved.colW || {},
            recipes: saved.recipes || {}, prev: {}, manual: !!d.manual, text: !!d.text, import: d.import || {}, rev: d.rev || 0, undo: [], redo: [],
-           datasets: saved.datasets || {}, dataset: d.dataset || null, repeats: Array.isArray(saved.repeats) ? saved.repeats : [] };
+           datasets: saved.datasets || {}, dataset: d.dataset || null, repeats: Array.isArray(saved.repeats) ? saved.repeats : [],
+           parts: saved.parts || {}, part: saved.part || {}, ptitle: saved.ptitle || {} };
 }
+// DP-11: one sheet may hold several tables ("parts"), each with its own reading recipe and dataset.
+// Part 0 keeps the plain sheet index as key (older environments), part p of sheet k is "k~p".
+function rk(f, k, p) {
+  if (k === undefined) k = f.sheet || 0;
+  if (p === undefined) p = (f.part && f.part[k]) || 0;
+  return p ? `${k}~${p}` : String(k);
+}
+const sheetOfKey = (key) => parseInt(key, 10) || 0;
+const nParts = (f, k) => Math.max(1, (f.parts && f.parts[k]) || 1);
 function addFile(d, saved) { S.files.push(fileObj(d, saved)); }
 async function loadFiles(list) {
   for (const file of list) {
@@ -1080,7 +1096,7 @@ function selectSheet(k) { const f = cur(); if (!f) return; f.sheet = k; gs.scrol
 function afterChange() {
   renderChips(); renderTabs(); layout(); selChanged(); renderSide(); buildMenus();
   const f = cur();
-  if (f && (f.recipes[f.sheet || 0] || []).length && f.prev[f.sheet || 0] === undefined) reextract(true);
+  if (f && (f.recipes[rk(f)] || []).length && f.prev[rk(f)] === undefined) reextract(true);
   if (ENVS_READY()) window.ENVS.save();
 }
 const ENVS_READY = () => window.ENVS && window.ENVS.ready;
@@ -1332,7 +1348,11 @@ async function sheetOp(op) {
   if (op === "remove" && !(await LabDialog.confirm(tr("mt.rmsheet_q", { n: f.sheets[k].name }), { danger: true, okLabel: tr("mt.rmsheet") }))) return;
   const j = await api("api/manual/sheet", req);
   if (j.error) return toast(j.error, true);
-  if (op === "remove") { const r = f.recipes; f.recipes = {}; Object.keys(r).forEach((x) => { if (+x < k) f.recipes[x] = r[x]; else if (+x > k) f.recipes[+x - 1] = r[x]; }); f.prev = {}; f.undo = []; f.redo = []; }
+  if (op === "remove") {
+    const shift = (o) => { const n = {}; Object.keys(o || {}).forEach((x) => { const s = sheetOfKey(x); if (s !== k) n[s < k ? x : x.replace(/^\d+/, String(s - 1))] = o[x]; }); return n; };
+    f.recipes = shift(f.recipes); f.datasets = shift(f.datasets); f.parts = shift(f.parts); f.part = shift(f.part);
+    f.prev = {}; f.undo = []; f.redo = [];
+  }
   for (let i = 0; i < j.sheets.length; i++) dropCache(f, i);
   f.sheets = j.sheets;
   f.sheet = j.sheet;
@@ -1349,7 +1369,7 @@ async function autoGuess(f, k) {
   if (j.error) return;
   const user = (f.recipes[k] || []).filter((s) => !s.auto);
   f.recipes[k] = [...j.steps.map((s) => ({ ...s, auto: true })), ...user];
-  if (f === cur() && (f.sheet || 0) === k) await reextract(true); else f.prev[k] = undefined;
+  if (f === cur() && rk(f) === String(k)) await reextract(true); else f.prev[k] = undefined;
   if (ENVS_READY()) window.ENVS.save();
   if (window.dsAfterChange) window.dsAfterChange(f, k);
 }
@@ -1569,17 +1589,17 @@ const MARK = { data: "rgba(15,118,110,.08)", header: "rgba(37,99,235,.14)", unit
   label: "rgba(219,39,119,.16)", skip: "rgba(100,116,139,.25)", ignore: "rgba(100,116,139,.16)" };
 const MARKLINE = "rgba(15,118,110,.75)";
 const ROLES = ["x", "y", "uncertainty", "group", "label", "ignore"];
-const steps = () => { const f = cur(); if (!f) return []; const k = f.sheet || 0; return (f.recipes[k] = f.recipes[k] || []); };
-const prev = () => { const f = cur(); return f ? f.prev[f.sheet || 0] : null; };
+const steps = () => { const f = cur(); if (!f) return []; const k = rk(f); return (f.recipes[k] = f.recipes[k] || []); };
+const prev = () => { const f = cur(); return f ? f.prev[rk(f)] : null; };
 let exT = 0;
 async function reextract(now) {
   const f = cur();
   if (!f) return;
-  const k = f.sheet || 0, st = f.recipes[k] || [];
+  const k = rk(f), st = f.recipes[k] || [];
   clearTimeout(exT);
   const run = async () => {
     if (!st.length) { f.prev[k] = null; draw(); renderSide(); return; }
-    const j = await api("api/recipe/extract", { id: f.id, sheet: k, steps: st, n: 15 });
+    const j = await api("api/recipe/extract", { id: f.id, sheet: sheetOfKey(k), steps: st, n: 15 });
     f.prev[k] = j;
     draw(); renderSide();
   };
@@ -1601,20 +1621,62 @@ function addStep(s) {
   if (ENVS_READY()) window.ENVS.save();
   dsTouch();
 }
-async function guessRecipe() {
+// `range` (DP-11): read only the selected area – a table lower down or beside another one
+async function guessRecipe(range) {
   const f = cur();
   if (!f || !f.id) return;
-  if (f.manual) return autoGuess(f, f.sheet || 0);
-  const j = await withBusy(() => api("api/recipe/guess", { id: f.id, sheet: f.sheet || 0 }));
+  if (f.manual && !range && rk(f) === String(f.sheet || 0)) return autoGuess(f, f.sheet || 0);
+  const k = rk(f);
+  const j = await withBusy(() => api("api/recipe/guess", { id: f.id, sheet: f.sheet || 0, range: range || undefined }));
   if (j.error) return toast(j.error, true);
   if (!j.steps.length) return toast(tr("mk.noguess"), true);
-  f.recipes[f.sheet || 0] = j.steps;
+  f.recipes[k] = j.steps;
+  if (j.title) (f.ptitle || (f.ptitle = {}))[k] = j.title;
   await reextract(true);
   if (ENVS_READY()) window.ENVS.save();
+  dsTouch();
 }
-function resetRecipe() { const f = cur(); if (!f) return; f.recipes[f.sheet || 0] = []; reextract(true); if (ENVS_READY()) window.ENVS.save(); }
+function resetRecipe() { const f = cur(); if (!f) return; f.recipes[rk(f)] = []; reextract(true); if (ENVS_READY()) window.ENVS.save(); }
 function removeStep(i) { steps().splice(i, 1); reextract(); if (ENVS_READY()) window.ENVS.save(); dsTouch(); }
-const dsTouch = () => { const f = cur(); if (f && window.dsAfterChange) window.dsAfterChange(f, f.sheet || 0); };
+const dsTouch = () => { const f = cur(); if (f && window.dsAfterChange) window.dsAfterChange(f, rk(f)); };
+// DP-11: parts of a sheet
+function selRange() { const s = sel(); return s ? rangeRef(norm(s.ranges[s.ranges.length - 1])) : null; }
+function selectPart(p) { const f = cur(); if (!f) return; (f.part || (f.part = {}))[f.sheet || 0] = p; afterChange(); }
+async function newPart() {
+  const f = cur(), r = selRange();
+  if (!f || !f.id) return;
+  if (!r) return toast(tr("mk.needsel"), true);
+  const k = f.sheet || 0;
+  // the first table of a sheet that has no recipe yet simply becomes this selection
+  const p = !(f.recipes[rk(f, k, 0)] || []).length && nParts(f, k) === 1 ? 0 : nParts(f, k);
+  (f.parts || (f.parts = {}))[k] = Math.max(nParts(f, k), p + 1);
+  (f.part || (f.part = {}))[k] = p;
+  f.recipes[rk(f)] = [];
+  afterChange();
+  await guessRecipe(r);
+}
+async function removePart(p) {
+  const f = cur();
+  if (!f) return;
+  const k = f.sheet || 0, n = nParts(f, k);
+  if (n <= 1) return;
+  if (!(await LabDialog.confirm(tr("pt.rm_q", { n: p + 1 }), { danger: true, okLabel: tr("pt.rm") }))) return;
+  for (const o of [f.recipes, f.datasets, f.prev, f.ptitle || {}]) {
+    for (let i = p; i < n; i++) { const a = rk(f, k, i), b = rk(f, k, i + 1); if (i + 1 < n && b in o) o[a] = o[b]; else delete o[a]; }
+  }
+  f.parts[k] = n - 1;
+  f.part[k] = Math.min((f.part[k] || 0) > p ? f.part[k] - 1 : f.part[k] || 0, n - 2);
+  afterChange();
+}
+function partsHtml() {
+  const f = cur();
+  if (!f || f.placeholder) return "";
+  const k = f.sheet || 0, n = nParts(f, k), on = (f.part && f.part[k]) || 0;
+  const name = (p) => { const key = rk(f, k, p), d = f.datasets[key]; return (d && d.title) || (f.ptitle && f.ptitle[key]) || tr("pt.n", { n: p + 1 }); };
+  let h = `<div class="small" style="margin:4px 0 2px">${esc(tr("pt.h"))}</div><div class="row parts" data-lab-plain>`;
+  if (n > 1) for (let p = 0; p < n; p++) h += `<span class="chip ${p === on ? "sel" : ""}"><button class="linkbtn" data-part="${p}">${esc(name(p))}</button><button class="x" data-partx="${p}" aria-label="${esc(tr("pt.rm"))}">×</button></span>`;
+  return h + `<button data-mkb="newpart" title="${esc(tr("pt.new_t"))}">${esc(tr("pt.new"))}</button></div>`;
+}
 
 // Auswahl → Zeilen/Spalten im Sinn des Rezepts (bei „getauscht“ sind Zeilen Spalten)
 const isT = () => !!(prev() && prev().layout && prev().layout.transpose) || steps().some((s) => s.op === "transpose" && s.on !== false);
@@ -1637,6 +1699,8 @@ function markAct(act, arg) {
   const g = norm(s.ranges[s.ranges.length - 1]), b = blockOf();
   const needB = () => { if (!b) { toast(tr("mk.needblock"), true); return true; } return false; };
   if (act === "block") return addStep({ op: "block", range: rangeRef(g) });
+  if (act === "newpart") return newPart();
+  if (act === "guesssel") return guessRecipe(rangeRef(g));
   if (act === "unit" || act === "name") {                       // DP-M3: unit or name for the columns of the selection
     const f = cur(), ur = f && f.manual ? usedBox(f, f.sheet || 0)[0] : sh.rows;
     const rg = (x) => rangeRef({ r0: x.r0, c0: x.c0, r1: Math.max(x.r0, Math.min(x.r1, ur - 1)), c1: x.c1 });
@@ -1753,6 +1817,7 @@ function markMenu(anchor) {
   const btn = (act, label, off, arg) => `<button type="button" data-mk="${act}" ${arg ? `data-arg="${arg}"` : ""} ${off ? "disabled" : ""}>${esc(label)}</button>`;
   const html = `<div class="mkmenu" role="menu">
     <div class="mkh">${esc(tr("mk.area"))}</div>
+    ${btn("newpart", tr("pt.new"), !has)}${btn("guesssel", tr("pt.guesssel"), !has)}
     ${btn("unit", tr("mk.unit"), !has)}${btn("name", tr("mk.name"), !has)}
     ${btn("block", tr("mk.block"), !has)}${btn("header", tr("mk.header"), !has)}${btn("units", tr("mk.units"), !has)}${btn("skip", tr("mk.skip"), !has || !b)}
     <div class="mkh">${esc(tr("mk.roles"))}</div>
@@ -1781,7 +1846,7 @@ gs.addEventListener("contextmenu", (ev) => {
 });
 function markHtml() {
   const st = steps(), pv = prev(), f = cur();
-  let h = `<h3>${esc(tr(f && f.manual ? "mt.intro_h" : "mk.title"))}</h3>`;
+  let h = `<h3>${esc(tr(f && f.manual ? "mt.intro_h" : "mk.title"))}</h3>` + partsHtml();
   if (f && f.manual && !st.length) return h + `<p class="small">${esc(tr("mt.intro"))}</p><hr class="sep">`;
   if (!st.length) {
     return h + `<p class="small">${esc(tr("mk.intro"))}</p><div class="row"><button class="primary" data-mkb="guess">${esc(tr("mk.guess"))}</button>
@@ -1817,7 +1882,10 @@ function bindMark() {
     else if (a === "check") checkDataset();
     else if (a === "tpl") tplSave();
     else if (a === "tpls") tplDialog();
+    else if (a === "newpart") newPart();
   }));
+  $("#pane").querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => selectPart(+b.dataset.part)));
+  $("#pane").querySelectorAll("[data-partx]").forEach((b) => b.addEventListener("click", () => removePart(+b.dataset.partx)));
   $("#pane").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => removeStep(+b.dataset.rm)));
 }
 async function checkDataset() {
@@ -1848,7 +1916,7 @@ function dsSave(f, k, quiet) {
   if (!d) return Promise.resolve();
   const key = f.id + ":" + k;
   dsQ[key] = (dsQ[key] || Promise.resolve()).then(async () => {
-    const j = await api("api/ds/publish", { id: f.id, sheet: k, steps: f.recipes[k] || [], title: d.title, share: d.share || undefined, source_row: ST.get("srcrow", false) || undefined });
+    const j = await api("api/ds/publish", { id: f.id, sheet: sheetOfKey(k), steps: f.recipes[k] || [], title: d.title, share: d.share || undefined, source_row: ST.get("srcrow", false) || undefined });
     if (j.error) { d.status = { err: j.error }; if (!quiet) toast(j.error, true); }
     else {
       const first = !d.share;
@@ -1874,8 +1942,8 @@ window.dsAfterChange = (f, k) => {
 async function dsCreate() {
   const f = cur();
   if (!f) return;
-  const k = f.sheet || 0, many = f.sheets.length > 1;
-  const v = await ask(tr("ds.new_h"), [{ label: tr("ds.title"), value: many ? `${f.name} – ${f.sheets[k].name}` : f.name, req: true }]);
+  const s = f.sheet || 0, k = rk(f), many = f.sheets.length > 1, pt = f.ptitle && f.ptitle[k];
+  const v = await ask(tr("ds.new_h"), [{ label: tr("ds.title"), value: pt ? `${f.name} – ${pt}` : many ? `${f.name} – ${f.sheets[s].name}` : f.name, req: true }]);
   if (!v) return;
   f.datasets[k] = { title: v[0].trim() || f.name, auto: true };
   await withBusy(() => dsSave(f, k, false));
@@ -1886,7 +1954,7 @@ const srcRowHtml = () => `<label class="small" style="display:block" title="${es
 function dsHtml() {
   const f = cur();
   if (!f || f.placeholder) return "";
-  const k = f.sheet || 0, d = f.datasets[k], pv = prev(), can = pv && pv.columns && !pv.error;
+  const k = rk(f), d = f.datasets[k], pv = prev(), can = pv && pv.columns && !pv.error;
   if (!DSL.at) dsList().then(() => { if (cur() === f && DSL.at) renderSide(); });
   const sum = d && d.share ? ` · v${d.version}${d.status && d.status.err ? " ⚠" : ""}` : f.dataset ? ` · ${esc(tr("ds.from_s"))}` : "";
   let h = `<details class="lab-fold" data-fold="ds" data-lab-plain${f.dataset ? " open" : ""}><summary>${esc(tr("ds.h"))}${sum}</summary>`;
@@ -1998,7 +2066,7 @@ async function rereadFile(root) {
   const j = await withBusy(() => api("api/reread", req));
   if (j.error) return toast(j.error, true);
   for (let i = 0; i < f.sheets.length; i++) dropCache(f, i);
-  f.sheets = j.sheets; f.import = j.import; f.sheet = 0; f.recipes = {}; f.prev = {}; f.undo = []; f.redo = [];
+  f.sheets = j.sheets; f.import = j.import; f.sheet = 0; f.recipes = {}; f.prev = {}; f.undo = []; f.redo = []; f.parts = {}; f.part = {}; f.ptitle = {};
   afterChange();
   guessRecipe();
   toast(tr("imp.done", { n: f.name }), "ok");
@@ -2009,7 +2077,7 @@ function bindDs(root = $("#pane")) {
   root.querySelectorAll("[data-ds]").forEach((b) => b.addEventListener(b.type === "checkbox" ? "change" : "click", () => dsAct(b.dataset.ds, b.dataset.id, b)));
 }
 async function dsAct(a, id, el) {
-  const f = cur(), k = f ? f.sheet || 0 : 0;
+  const f = cur(), k = f ? rk(f) : "0";
   if (a === "create") return dsCreate();
   if (a === "save") return withBusy(() => dsSave(f, k, false));
   if (a === "auto") { f.datasets[k].auto = el.checked; if (ENVS_READY()) window.ENVS.save(); if (el.checked) dsSave(f, k, true); return; }
@@ -2695,7 +2763,7 @@ async function tplDialog() {
     const g = cur(), k = g.sheet || 0;
     const r = await withBusy(() => api("api/tpl/apply", { template: b.dataset.tapply, id: g.id, sheet: k }));
     if (r.error || (r.problems && r.problems.length)) return msg(`<div class="note err">${esc(tr("tp.mismatch"))} ${esc(r.error || "")}${tplProblems(r.problems)}</div>`);
-    g.recipes[k] = r.steps;
+    g.recipes[rk(g)] = r.steps;
     await reextract(true);
     if (ENVS_READY()) window.ENVS.save();
     dsTouch();
@@ -2726,7 +2794,7 @@ async function tplDialog() {
     if (ENVS_READY()) window.ENVS.save();
     DSL.at = 0; await dsList();
     const c = cur();
-    if (c && (c.recipes[c.sheet || 0] || []).length && c.prev[c.sheet || 0] === undefined) await reextract(true); else renderSide();
+    if (c && (c.recipes[rk(c)] || []).length && c.prev[rk(c)] === undefined) await reextract(true); else renderSide();
   };
 }
 
@@ -2907,7 +2975,7 @@ async function init() {
   renderSide();
   window.ENVS = LabEnv.create({
     api, toast, label: $("#envName"),
-    keep: ["name", "sheet", "colW", "recipes", "datasets", "repeats"],
+    keep: ["name", "sheet", "colW", "recipes", "datasets", "repeats", "parts", "part", "ptitle"],
     list: () => S.files, sel: () => S.sel,
     reset: () => { S.files = []; S.sel = -1; G.cache.clear(); PHF = null; if (SQ.on) closeSeq(); },
     add: async (d, saved) => addFile(d, saved), summary: envSummary,

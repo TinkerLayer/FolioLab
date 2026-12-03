@@ -8,6 +8,54 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.8.4] – 2026-12-02
+
+Found with titrations recorded on a lab sheet: pH curves of phosphoric acid with sodium hydroxide, and phenolphthalein
+end points of an unknown salt with hydrochloric acid.
+
+- **Datenaufbereitung, several tables on one sheet:** a sheet can now hold several tables, each with its own reading
+  recipe and its own dataset. Select an area (for example a block further down, with its title and units row) and choose
+  "Read selection as its own table" (side pane or right-click menu): only that area is read, the rows above are not used.
+  The tables of a sheet show as chips above the preview; × removes one (a dataset already saved is kept).
+  "Read only the selection (guess)" reads the selection into the table that is open.
+- **Datenaufbereitung, units rows such as "mL | pH":** a row whose cells are all readable units is now taken as the units
+  row (before, "pH" was not counted as a unit, so the row became the column names). A single cell above it ("Trial 1J")
+  is the title of the table and is offered as the dataset title; the columns are named after the quantity of their unit
+  (mL → V, pH → pH). Single letters such as "t | T" stay column names.
+- **Elementrechner, known substance of unknown concentration** (new task under "Titration curve"): sample (e.g. H3PO4),
+  titrant and its concentration, volume in the flask and, if the sample was diluted, the pipetted volume.
+  - *Measured pH curve:* c is fitted to the whole curve. The pH model's charge balance is linear in the concentrations,
+    so for each pH the titrant volume follows in closed form and c is a weighted least-squares fit (reading errors
+    0.03 mL and 0.03 pH). Each turning point is assigned to the equivalence point with the nearest calculated pH and gives
+    c on its own as a check; turning points that are not in the ratio 1 : 2 : … are flagged with possible reasons.
+    Where the calculated curve does not describe the measurement (mean deviation above 0.15 pH, e.g. a jump broadened
+    by a slowly responding electrode), the turning point at the first measured equivalence point gives c, as the
+    equivalence volume does not depend on the electrode's calibration or response; its uncertainty follows from the
+    step at the turning point (step/√12) and the reading error. This also fits runs that stop shortly after the first
+    equivalence point. Further series of the same sample give mean, s and 95 % confidence interval.
+  - *End points with an indicator only* (titration stopped at the colour change): each end volume gives c directly at
+    the end pH (phenolphthalein: pH 8.0 by default, or typed), which corrects the indicator's titration error; the
+    uncorrected value (end volume taken as the equivalence volume) is shown beside it, with mean, s, s_r and 95 %
+    confidence interval of the replicates. For a one-colour indicator (phenolphthalein, thymolphthalein) the end pH is the
+    low end of its range in both directions, as the colour appears or disappears there.
+  - *Unknown sample, end points only:* leave the sample empty. Each end volume gives the amount of equivalents
+    n = c·V of the titrant, which needs no assumption about the sample, with mean, s, s_r, 95 % confidence interval and
+    c_eq = n/V₀. The substances of the collection whose calculated curve reaches the end pH sharply at the measured
+    volume are listed; substances whose curves coincide near the end pH are grouped in one row ("alike"), as one end pH
+    cannot tell them apart.
+  - pKa values can be typed when the substance collection has none for the sample (the public repository ships
+    without the optional pKa data sets). Report text, figure, measured data and values are included.
+- **Elementrechner, language switch with a titration of an unknown sample:** switching DE/EN did not recalculate the
+  evaluation, so its server texts stayed in the old language and were half translated word by word. It is now
+  recalculated in the new language.
+
+| Component | Version |
+|---|---|
+| Datenaufbereitung | 0.8.0 |
+| Elementrechner | 0.18.0 |
+
+All other modules are unchanged from 0.8.3.
+
 ## [0.8.3] – 2026-12-02
 
 - **Elementrechner, deleting environments from the overview:** the environment boxes on the Elementrechner's overview had

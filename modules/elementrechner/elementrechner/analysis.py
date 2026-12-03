@@ -529,6 +529,12 @@ def titration_call(ti: dict, lang: str = "de") -> dict:
     ("measured"). Unknown sample (mode "unknown"): the evaluation of the first run, plus further replicate runs ("runs")."""
     from labcalc import acidbase as AB, titration_runs as TR
     T = float(ti.get("T") or 25)
+    if ti.get("mode") == "known":                   # known substance, unknown concentration (curve or indicator end points)
+        from labcalc import titration_known as TK
+        return TK.analyse_known(ti.get("sample"), ti.get("titrant"), ti.get("c"), ti.get("V0"), points=ti.get("points"),
+                                runs=_runs(ti.get("runs")), ends=ti.get("ends"), pH_end=ti.get("pHend"),
+                                indicator=str(ti.get("indicator") or ""), pka=ti.get("pka"), T_C=T, lang=lang,
+                                series_name=ti.get("series_name") or "", Va=ti.get("Va"))
     if ti.get("mode") == "unknown":
         from labcalc import titration_unknown as TU
         out = TU.analyse(ti.get("known"), ti.get("c"), ti.get("V0"), ti.get("Veq"), ti.get("pH0"), ti.get("pHeq"),
@@ -580,7 +586,7 @@ def run(state: dict) -> dict:
         except _ERR as e:
             out["errors"].append({"where": "ph", "error": str(e)})
     ti = state.get("titration") or {}
-    if ti.get("mode") == "unknown" or ((ti.get("analyte") or "").strip() and (ti.get("titrant") or "").strip()):
+    if ti.get("mode") in ("unknown", "known") or ((ti.get("analyte") or "").strip() and (ti.get("titrant") or "").strip()):
         try:
             out["titration"] = titration_call(ti, state.get("lang") or ti.get("lang") or "de")
         except _ERR as e:

@@ -194,6 +194,44 @@ class Report(unittest.TestCase):
                              "series_name": "probe", "show": []})
         self.assertEqual(len(self.text(r, by["data", "titration-messreihe"]).strip().splitlines()), len(pts) + 1)
 
+    def test_known_substance(self):
+        """Known substance, unknown concentration: page call, report text, figure and values for a curve and for end points."""
+        from labcalc import titration_known as TK
+        from elementrechner import analysis as AN
+        PK = "2.15; 7.20; 12.35"
+        m, *_ = TK._setup("H3PO4", "NaOH", 0.1, 20, PK, 25, "en")
+        at = m.pH_at(0.05)
+        pts = [[0.5 * i, round(at(0.5 * i), 3)] for i in range(56)]
+        for ti in ({"mode": "known", "sample": "H3PO4", "pka": PK, "titrant": "NaOH", "c": 0.1, "V0": 20, "Va": 10, "points": pts, "series_name": "1J"},
+                   {"mode": "known", "sample": "H3PO4", "pka": PK, "titrant": "NaOH", "c": 0.1, "V0": 20, "ends": "19.1; 19.3; 19.0",
+                    "indicator": "phenolphthalein"}):
+            out = AN.titration_call(ti, "en")
+            self.assertAlmostEqual(out["known"]["c"], 0.05, delta=0.002)
+            for lang in ("de", "en"):
+                r, by = self.pieces(ti, lang)
+                body = self.text(r, by["text", "titration"])
+                self.assertIn("H3PO4", body)
+                self.assertNotRegex(body, r"\{[a-z_]+\[|\{f\(|None")         # no unfilled placeholder or missing value
+                self.assertIn("\\cite{", body)
+                self.assertIn(("figure", "titration"), by)
+        r, by = self.pieces({**ti, "ends": None, "points": pts, "series_name": "1J"})
+        self.assertIn(("data", "titration-messreihe"), by)
+
+    def test_unknown_end_points(self):
+        """Unknown sample, indicator end points only: equivalents per run, candidates, report text and values."""
+        from elementrechner import analysis as AN
+        ti = {"mode": "known", "sample": "", "titrant": "HCl", "c": 0.01, "V0": 25, "ends": "5.0; 5.05; 4.95", "pHend": 8.2,
+              "indicator": "phenolphthalein"}
+        out = AN.titration_call(ti, "en")
+        self.assertTrue(out["known"]["unknown"])
+        self.assertAlmostEqual(out["known"]["c"], 0.002, places=8)
+        for lang in ("de", "en"):
+            r, by = self.pieces(ti, lang)
+            body = self.text(r, by["text", "titration"])
+            self.assertIn("HCl", body)
+            self.assertNotRegex(body, r"\{[a-z_]+\[|\{f\(|None")
+            self.assertIn(("figure", "titration"), by)
+
 
 if __name__ == "__main__":
     unittest.main()

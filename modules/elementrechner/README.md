@@ -113,6 +113,18 @@ You get:
 * the evaluation of an unknown sample, from a few key values or a measured series. Under **Further runs of the same
   sample**, import replicate runs. Each is evaluated like the first one. The table gives mean, s, relative s and the
   95 % confidence interval of the mean (t·s/√n), and all runs are drawn in one graph;
+* **Known substance: determine the concentration** (Bekannter Stoff: Konzentration bestimmen). Enter the sample
+  (e.g. `H3PO4`; pKa values can be typed if the collection has none), the titrant and its concentration, the volume in
+  the flask and, if diluted, the pipetted sample volume. Then either
+  * **pH curve measured**: c is fitted to the whole curve (weighted least squares), each turning point gives c on its
+    own as a check, and further series give mean, s and 95 % confidence interval. If the fit misses the measurement
+    by more than 0.15 pH (e.g. a slow electrode), the first turning point gives c, with an uncertainty from the step
+    size there; or
+  * **end points with an indicator only** (titration stopped at the colour change): each end volume gives c at the
+    end pH of the indicator (or a typed pH), with mean, s, s_r and 95 % confidence interval.
+    **Leave the sample empty** for an unknown sample: you get the equivalents n = c·V per run (no assumption about the
+    sample), c_eq = n/V₀ and the substances of the collection that reach the end pH sharply at that volume; those that
+    behave alike near the end pH share one row;
 * a buffer finder;
 * activity corrections (Davies or extended Debye–Hückel), shown next to the ideal result;
 * metal–ligand speciation and the saturation index.

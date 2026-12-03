@@ -209,5 +209,49 @@ class GuessExtractTest(unittest.TestCase):
         self.assertIsNone(RC.unit_problem("mol/L"))
 
 
+def stacked_runs(ws):
+    """DP-11: a short table on top, three runs of different length side by side further down (titration log)."""
+    ws["B3"], ws["D3"] = "Run 1A", "Run 2A"
+    for c in ("B", "D"):
+        ws[f"{c}4"] = "mL"
+    ws["C4"] = ws["E4"] = "pH"
+    for i, (a, b) in enumerate([(5.1, 4.8), (5.3, 4.9), (5.2, None)]):
+        ws[f"B{5 + i}"], ws[f"C{5 + i}"] = a, 8.2
+        if b is not None:
+            ws[f"D{5 + i}"], ws[f"E{5 + i}"] = b, 8.2
+    for c0, title, n in ((2, "Run 1J", 20), (6, "Run 2J", 9), (9, "Run 3J", 14)):
+        ws.cell(15, c0, title)
+        ws.cell(16, c0, "mL")
+        ws.cell(16, c0 + 1, "pH")
+        for i in range(n):
+            ws.cell(17 + i, c0, round(0.5 * i, 2))
+            ws.cell(17 + i, c0 + 1, round(2.7 + 0.4 * i, 2))
+
+
+class RegionGuess(unittest.TestCase):
+    def setUp(self):
+        self.sh = wb(stacked_runs)
+
+    def test_lower_block_on_its_own(self):
+        st = RC.guess(self.sh, region="F15:G40")
+        self.assertIn({"op": "block", "range": "F17:G25"}, st)
+        t = RC.extract(self.sh, st)
+        self.assertEqual([(c["name"], c["unit"]) for c in t["columns"]], [("V", "mL"), ("pH", "pH")])
+        self.assertEqual(t["rows"], 9)
+        self.assertEqual(RC.title_of(self.sh, st), "Run 2J")
+
+    def test_upper_table_ignores_what_is_below(self):
+        st = RC.guess(self.sh, region="B3:C8")
+        t = RC.extract(self.sh, st)
+        self.assertEqual(t["rows"], 3)
+        self.assertEqual([c["unit"] for c in t["columns"]], ["mL", "pH"])
+        self.assertEqual(RC.title_of(self.sh, st), "Run 1A")
+
+    def test_single_letter_heads_stay_names(self):
+        self.assertFalse(RC._all_units(["t", "T"]))
+        self.assertTrue(RC._all_units(["mL", "pH"]))
+        self.assertFalse(RC._all_units(["Volume", "pH"]))
+
+
 if __name__ == "__main__":
     unittest.main()

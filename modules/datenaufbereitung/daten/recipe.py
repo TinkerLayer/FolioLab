@@ -255,6 +255,45 @@ def _lone_units(v, h: int, c0: int, c1: int) -> bool:
     return True
 
 
+def _all_units(toks: list[str]) -> bool:
+    """DP-11: a line like "mL | pH" – every filled cell a readable unit, one of them a common unit and one longer
+    than a letter (so "t | T" or "V | A" stay column names). labtable.is_unit_row does not know pH."""
+    filled = [t for t in toks if t]
+    if not filled or not any(len(t) > 1 for t in filled) or not any(LT.UNIT_ROW_GENERAL.match(t) for t in filled):
+        return False
+    return all(LT.number(t) is None and _clean_unit(t) and not unit_problem(_clean_unit(t)) for t in filled)
+
+
+def _unit_symbol(unit: str) -> str:
+    """Symbol of the most likely quantity of a unit (mL → V, pH → pH, °C → T); "" when none is known."""
+    u = _clean_unit(unit or "")
+    if not u or unit_problem(u):
+        return ""
+    from labcalc import units as U
+    ks = U.kinds_for_unit(u)
+    return (getattr(ks[0], "sym", "") or "") if ks else ""
+
+
+def title_of(sh: Sheet, steps) -> str:
+    """DP-11: text of a lone cell just above the table (header/units/block), e.g. "Trial 1J" – a title for the
+    dataset; "" when there is none."""
+    try:
+        L = layout_of(steps)
+    except RecipeError:
+        return ""
+    if not L["block"]:
+        return ""
+    r0, c0, _, c1 = L["block"]
+    top = min([r0] + list(L["header"]) + ([L["units"]] if L["units"] is not None else []))
+    v = View(sh, False)
+    for h in range(top - 1, max(-1, top - 4), -1):
+        cells = [v.text(h, c) for c in range(c0, c1 + 1)]
+        filled = [x for x in cells if x]
+        if filled:
+            return filled[0][:120] if len(filled) == 1 and LT.number(filled[0]) is None else ""
+    return ""
+
+
 def _is_numeric(t: np.ndarray, x: np.ndarray) -> np.ndarray:
     return (t == NUM) | (t == DATE) | ((t == TEXT) & np.isfinite(x))
 
@@ -273,9 +312,23 @@ def _marker_mask(sh: Sheet, cap: int = 200_000) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------- first guess
-def guess(sh: Sheet, loose: bool = False) -> list[dict]:
+def _crop(sh: Sheet, region: str) -> Sheet:
+    """The sheet with every cell outside `region` ("A30:C60") empty – same size, so all references stay valid."""
+    p = str(region).split(":")
+    (a0, b0), (a1, b1) = parse_ref(p[0]), parse_ref(p[-1])
+    r0, c0, r1, c1 = min(a0, a1), min(b0, b1), max(a0, a1), max(b0, b1)
+    typ = np.full_like(sh.typ, EMPTY)
+    typ[r0:r1 + 1, c0:c1 + 1] = sh.typ[r0:r1 + 1, c0:c1 + 1]
+    merged = [m for m in sh.merged if m[0] >= r0 and m[1] >= c0 and m[2] <= r1 and m[3] <= c1]
+    return Sheet(sh.name, sh.num, typ, sh.text, merged, sh.notes, {"manual": sh.meta.get("manual")} if sh.meta.get("manual") else {})
+
+
+def guess(sh: Sheet, loose: bool = False, region: str | None = None) -> list[dict]:
     """Largest numeric block, header and units lines above it, metadata cells (`Name: value`), side-by-side blocks.
-    `loose` (manual sheets, DP-M3): one number per row is enough, so columns of different length stay one block."""
+    `loose` (manual sheets, DP-M3): one number per row is enough, so columns of different length stay one block.
+    `region` (DP-11): only that area of the sheet is looked at, e.g. a second table lower down with its own header."""
+    if region:
+        sh = _crop(sh, region)
     if sh.rows == 0 or sh.cols == 0:
         return []
     numeric = _is_numeric(sh.typ, sh.num) | _marker_mask(sh)
@@ -333,7 +386,7 @@ def guess(sh: Sheet, loose: bool = False) -> list[dict]:
     h = r0 - 1
     while h >= 0 and not any(v.text(h, c) for c in range(c0, c1 + 1)):
         h -= 1
-    if h >= 0 and LT.is_unit_row([v.text(h, c) for c in range(c0, c1 + 1)]):
+    if h >= 0 and (LT.is_unit_row(row := [v.text(h, c) for c in range(c0, c1 + 1)]) or _all_units(row)):
         units, h = h, h - 1
         while h >= 0 and not any(v.text(h, c) for c in range(c0, c1 + 1)):
             h -= 1
@@ -347,6 +400,11 @@ def guess(sh: Sheet, loose: bool = False) -> list[dict]:
         units = sh.meta.get("units")
     if units is None and header is not None and header >= 1 and _lone_units(v, header, c0, c1):
         units, header = header, header - 1              # e.g. "µm" over x and nothing over a dimensionless y
+    if units is not None and header is not None and c1 > c0 and len(groups) == 1:
+        # DP-11: one cell over a units line ("Trial 1J" over "mL | pH") is the title of the table, not a column name
+        named = [c for c in range(c0, c1 + 1) if v.text(header, c)]
+        if len(named) == 1 and LT.number(v.text(header, named[0])) is None:
+            header = None
     if header is not None and len(groups) == 1:
         # neighbouring columns with a header name and some content (e.g. a sparse remarks column) belong to the table
         filled = sh.typ[r0:r1 + 1] != EMPTY
@@ -380,6 +438,11 @@ def guess(sh: Sheet, loose: bool = False) -> list[dict]:
         steps.append({"op": "header", "lines": [header]})
     if units is not None:
         steps.append({"op": "units", "line": units})
+        if header is None:                              # DP-11: no names – the quantity of the unit names the column
+            for c in range(c0, c1 + 1):
+                sym = _unit_symbol(v.text(units, c))
+                if sym:
+                    steps.append({"op": "name", "range": range_ref(r0, c, r1, c), "name": sym})
     # roles: first numeric series x, then y; texts label; "u(…)", "s", "±" → uncertainty of the series before
     # empty columns without a name inside the block are left out; on manual sheets a bare "s" or "u" is more
     # likely seconds or a voltage than an uncertainty
