@@ -502,6 +502,39 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   with two overload rows and a current-limit tail, OCP with 3 mV/min drift) and checks roles, flags, OCP, passive
   range, breakdown, classification, references, both views, the report in both languages and the value catalogue.
 
+### 11.2 Cyclic polarisation, PREN and critical pitting temperature (0.11.0, ticket EC-4)
+
+- **Split at the vertex (`polarisation.split_scan`):** the vertex is the highest potential. Points after it form the
+  reverse branch when the potential falls at least 0.05 V below the vertex and rose by as much before it; a scan that
+  only rises or only falls is one forward branch. Tafel, R_p, passive range, breakdown and transients use the forward
+  branch only (until 0.10.0 the reverse points entered the sorted curve).
+- **Reverse branch (`polarisation.cyclic`, ASTM G61):** the forward branch, sorted by E, gives lg|j_fwd(E)| by linear
+  interpolation; for each reverse point d(E) = lg|j_rev| − lg|j_fwd(E)| inside the forward range. The sign of the
+  hysteresis is the median of d over the first five points at least 2 % of the sweep below the vertex (near the vertex
+  both branches touch). Positive: E_prot is the first potential on the way down where d falls from > 0 to ≤ 0,
+  interpolated linearly in d; negative: no protection potential. Loop areas ∫ d dE (decade·V) and
+  ∫ (|j_rev| − |j_fwd|) dE (µA·V/cm²), both by the trapezoid rule from the vertex down to E_prot or to the end of the
+  overlap. The second corrosion potential is the first sign change of j from anodic to cathodic on the reverse
+  branch. E_prot > E_corr reads as "grown pits repassivate at the free corrosion potential"; E_b − E_prot is given.
+  Excluded points (overload, potential not held) are left out of both branches.
+- **PREN (`polarisation.pren`):** Cr + 3.3 Mo + 16 N in mass-% (NORSOK M-001, checked against the 2004 draft);
+  Cr + 3.3 Mo + 30 N (ASM Handbook 13B via a secondary source); Cr + 3.3 (Mo + 0.5 W) + 16 N (ISO 15156-3 via a
+  secondary source). It ranks grades and does not enter the classification yet (EC-14).
+- **CPT (`polarisation.cpt_ramp`, ASTM G150):** a table with time, temperature and current (columns chosen by number,
+  current unit and area as for the polarisation file). The CPT is the temperature at the first point of the first
+  stretch where |j| stays above the criterion (default 100 µA/cm²) for at least the hold time (default 60 s),
+  interpolated in lg j between that point and the one before; shorter spikes are ignored. The defaults follow two
+  secondary descriptions of G150 (Metrohm AN-COR-006, BioLogic); the standard itself was not read.
+- **Page, report, catalogue:** a section "Zyklische Polarisation" (vertex, hysteresis, E_prot, distances, loop area,
+  second E_corr, caveat on repassivation), PREN and CPT blocks; the polarisation view draws the reverse branch and
+  E_prot; new view "Temperaturrampe" (|i| over T with the criterion and the CPT). Report figure parts "ruecklauf",
+  "eprot", "k.zyklisch" in the polarisation figure and a CPT figure with "kriterium", "cpt", "k.cpt"; every value has
+  its equation in the value catalogue (groups "Zyklische Polarisation", "Lochfrass-Kennwerte").
+- Tests: `CyclicTest` in `sdk/python/tests/test_polarisation.py` (split, positive and negative hysteresis, E_prot
+  within 5 mV, second E_corr, PREN for 316 and 2205, CPT 44 °C with a 30-s spike ignored);
+  `CorrCreepTest.test_cyclic_scan_pren_and_cpt` (forward evaluation unchanged by the reverse branch, E_prot, CPT from a
+  table, references, report in both languages without disclosure gaps).
+
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 
 The calculation is the suite's ([uncertainty.md](uncertainty.md)); this module supplies the models and inputs. The

@@ -44,7 +44,7 @@
   "ermuedung": {"sn": "Basquin Wöhlerlinie S-N curve ASTM E739 Durchläufer runout", "haigh": "Goodman Gerber Soderberg Morrow SWT Dauerfestigkeit Mittelspannung mean stress", "rf": "Rainflow Miner Schädigungssumme damage sum ASTM E1049"},
   "haerte": {"ind": "Vickers Brinell Knoop Eindruck indent", "hp": "Hall-Petch Streckgrenze yield strength Korngrösse grain size"},
   "kriechen": {"lmp": "Larson-Miller Zeitstand creep rupture", "norton": "Norton Arrhenius Kriechrate creep rate Aktivierungsenergie"},
-  "korrosion": {"tafel": "Tafel Passivbereich passive range Durchbruch breakdown pitting Transienten", "ocp": "Ruhepotential open circuit potential OCP Drift", "signatur": "Einordnung identification Signatur signature Metallklasse Fenster window Verträglichkeit consistency"},
+  "korrosion": {"tafel": "Tafel Passivbereich passive range Durchbruch breakdown pitting Transienten zyklisch cyclic Rücklauf reverse Schutzpotential protection potential Hysterese hysteresis PREN", "ocp": "Ruhepotential open circuit potential OCP Drift", "cpt": "CPT kritische Lochfrasstemperatur critical pitting temperature Temperaturrampe ramp G150", "signatur": "Einordnung identification Signatur signature Metallklasse Fenster window Verträglichkeit consistency"},
   "phasen": {"diagram": "Zustandsdiagramm Hebelgesetz lever rule Liquidus Solidus", "cooling": "Abkühlkurve cooling curve"},
   "laminat": {"s1": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "s2": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "t12": "Tsai-Hill Tsai-Wu Hashin Erstversagen"}
  },
@@ -57,7 +57,7 @@
   "ermuedung": {"sn": ["Wöhlerlinie", "S–N curve"], "haigh": ["Haigh-Diagramm", "Haigh diagram"], "rf": ["Rainflow und Miner", "Rainflow and Miner"]},
   "haerte": {"ind": ["Eindrücke", "Indents"], "hp": ["Hall–Petch", "Hall–Petch"]},
   "kriechen": {"lmp": ["Larson–Miller", "Larson–Miller"], "norton": ["Norton", "Norton"]},
-  "korrosion": {"tafel": ["Polarisationskurve", "Polarisation curve"], "ocp": ["Ruhepotential", "Open-circuit potential"], "signatur": ["Einordnung des Metalls", "Classification of the metal"]},
+  "korrosion": {"tafel": ["Polarisationskurve", "Polarisation curve"], "ocp": ["Ruhepotential", "Open-circuit potential"], "cpt": ["Temperaturrampe (CPT)", "Temperature ramp (CPT)"], "signatur": ["Einordnung des Metalls", "Classification of the metal"]},
   "struktur": {"gefuege": ["Gefüge (Skizze)", "Microstructure (sketch)"], "gitter": ["Gitter des Hauptbestandteils", "Lattice of the main constituent"],
                "zelle": ["Kristallzelle", "Crystal cell"], "polymer": ["Kette, Knäuel, Morphologie", "Chain, coil, morphology"],
                "zustand": ["Zustand der Wärmebehandlung", "Heat-treatment state"], "weg": ["Weg T(t)", "Path T(t)"],

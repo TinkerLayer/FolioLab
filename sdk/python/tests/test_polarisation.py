@@ -79,6 +79,83 @@ class PdpTest(unittest.TestCase):
         self.assertEqual(int(m.sum()), PZ.transients(E, j, -0.1, 0.6))
 
 
+def synthetic_cyclic(E_prot=0.05, positive=True, vertex=0.6):
+    """Forward scan of ``synthetic_pdp`` up to ``vertex``, then back down to −0.4 V. Positive loop: the reverse current
+    is j_pass + j_pass·(10^((E − E_prot)/0.1) − 1) above E_prot (equal to the forward current at E_prot exactly) and
+    drops below it underneath; negative loop: half the forward current all the way down."""
+    Ef, jf = synthetic_pdp(E_end=vertex)
+    Er = np.arange(vertex - 0.01, -0.4 - 1e-9, -0.01)
+    jf_at = np.interp(Er, Ef, jf)
+    if positive:
+        jr = np.where(Er > E_prot, 2.0 * 10 ** ((Er - E_prot) / 0.1), 0.5 * jf_at)
+        jr = np.where((Er <= E_prot) & (Er > -0.2), 1.0, jr)
+    else:
+        jr = 0.5 * jf_at
+    return np.concatenate([Ef, Er]), np.concatenate([jf, jr])
+
+
+class CyclicTest(unittest.TestCase):
+    def test_split_scan(self):
+        E, _ = synthetic_cyclic()
+        s = PZ.split_scan(E)
+        self.assertAlmostEqual(s["E_vertex"], 0.6, places=9)
+        self.assertEqual(len(s["fwd"]) + len(s["rev"]) - 1, len(E))
+        Ef, _ = synthetic_pdp()
+        self.assertEqual(len(PZ.split_scan(Ef)["rev"]), 0)                # forward only: no reverse branch
+        self.assertEqual(len(PZ.split_scan(Ef)["fwd"]), len(Ef))
+        down = PZ.split_scan(Ef[::-1])                                     # a scan that only runs downwards
+        self.assertEqual(len(down["rev"]), 0)
+        self.assertEqual(len(down["fwd"]), len(Ef))
+        self.assertIsNone(PZ.cyclic(*synthetic_pdp()))
+
+    def test_positive_hysteresis_and_protection_potential(self):
+        E, j = synthetic_cyclic(E_prot=0.05)
+        r = PZ.cyclic(E, j, Ecorr=-0.25, Eb=0.43)
+        self.assertEqual(r["hysteresis"], "positive")
+        self.assertAlmostEqual(r["E_prot"], 0.05, delta=0.011)            # forward plateau 2.0 = reverse at E_prot
+        self.assertGreater(r["area_decV"], 0)
+        self.assertGreater(r["area_uAV"], 0)
+        self.assertTrue(r["repassivates"])                                 # E_prot above E_corr
+        self.assertAlmostEqual(r["Eb_minus_E_prot"], 0.43 - r["E_prot"], places=9)
+        self.assertFalse(PZ.cyclic(E, j, Ecorr=0.2)["repassivates"])      # pits keep growing at open circuit
+
+    def test_negative_hysteresis_has_no_protection_potential(self):
+        E, j = synthetic_cyclic(positive=False)
+        r = PZ.cyclic(E, j, Ecorr=-0.25)
+        self.assertEqual(r["hysteresis"], "negative")
+        self.assertIsNone(r["E_prot"])
+        self.assertLess(r["area_decV"], 0)
+        self.assertAlmostEqual(r["area_decV"], np.log10(0.5) * (0.59 - (-0.4)), delta=0.02)
+
+    def test_second_corrosion_potential(self):
+        E, j = synthetic_cyclic(positive=False)
+        E = E.copy()
+        j = j.copy()
+        k = PZ.split_scan(E)["vertex"]
+        j[k + 1:] = np.where(E[k + 1:] < -0.1, -1.0, j[k + 1:])             # cathodic below −0.1 V on the way down
+        r = PZ.cyclic(E, j, Ecorr=-0.25)
+        self.assertLess(abs(r["E_rcorr"] + 0.1), 0.011)
+
+    def test_pren(self):
+        self.assertAlmostEqual(PZ.pren(17, 2.1, 0.05)["PREN"], 17 + 3.3 * 2.1 + 16 * 0.05, places=9)   # 316: 24.73
+        self.assertAlmostEqual(PZ.pren(22, 3.1, 0.17)["PREN"], 22 + 3.3 * 3.1 + 16 * 0.17, places=9)  # 2205: 34.95
+        self.assertAlmostEqual(PZ.pren(25, 3.5, 0.25, form="N30")["PREN"], 25 + 3.3 * 3.5 + 30 * 0.25, places=9)
+        self.assertAlmostEqual(PZ.pren(25, 3.5, 0.25, W=2.0, form="W")["PREN"], 25 + 3.3 * (3.5 + 0.5 * 2.0) + 16 * 0.25, places=9)
+        with self.assertRaises(PZ.PolarisationError):
+            PZ.pren(120)
+
+    def test_cpt_from_ramp(self):
+        t = np.arange(0, 3600, 5.0)
+        T = 10 + t / 60                                                     # 1 °C/min from 10 °C
+        j = np.where(T < 42, 1.0, 1.0 * 10 ** ((T - 42) / 1.0))             # sharp rise from 42 °C
+        r = PZ.cpt_ramp(t, T, j, 100.0, 60.0)
+        self.assertAlmostEqual(r["CPT"], 44.0, delta=0.1)                   # 10^((T−42)) = 100 at 44 °C
+        j2 = j.copy()
+        j2[(T > 20) & (T < 20.5)] = 500                                     # a 30-s spike is not the CPT
+        self.assertAlmostEqual(PZ.cpt_ramp(t, T, j2, 100.0, 60.0)["CPT"], 44.0, delta=0.1)
+        self.assertIsNone(PZ.cpt_ramp(t, T, np.ones(len(t))))
+
+
 class IdentifyTest(unittest.TestCase):
     def test_stainless_signature_ranks_304_first(self):
         r = PZ.identify({"Ecorr": -0.16, "passive": True, "ipass": 1.0, "Eb": 0.20, "transients": 4, "icorr": 0.8},
@@ -137,6 +214,20 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(r["candidates"][0]["short"][1], "Cr steel")
         c304 = next(c for c in r["candidates"] if c["id"] == "ss_304")
         self.assertEqual(c304["verdicts"]["Eb"], "weak")                   # 0.08 V below the 304 window: at the edge
+
+    def test_every_window_has_a_source_with_a_check_entry(self):
+        """EC-15: a class or electrode without a source, or a source without an entry in source_checks.json, fails."""
+        import json
+        from pathlib import Path
+        checks = json.loads((Path(PZ.__file__).with_name("data") / "source_checks.json").read_text("utf-8"))["checks"]
+        sig = PZ.signatures()
+        rows = [(c["id"], c.get("src")) for c in sig["classes"]] + [(k, r.get("src")) for k, r in sig["references"].items()]
+        for rid, src in rows:
+            self.assertTrue(src, f"{rid}: no source")
+            for k in src:
+                self.assertIn(k, checks, f"{rid}: source {k} has no entry in source_checks.json")
+        if sig["checked"] is True:                                           # 'true' only after a check against the printed source
+            self.assertTrue(all(checks[k]["level"] == "values" for _, s in rows for k in s if k in checks))
 
     def test_every_window_carries_a_check_record(self):
         """Every class and reference electrode says when and against what it was compared (ticket EC-15)."""

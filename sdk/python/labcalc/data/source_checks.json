@@ -6941,6 +6941,142 @@
     "E(Hg|HgO, 1 M NaOH) vs SHE"
    ],
    "note": "0.108 V vs SHE in 1 M NaOH (E° 0.098 V; 1 M KOH 0.105 V; 0.1 M 0.164 V). Title and author list taken from the PDF, not confirmed in a catalogue."
+  },
+  "bratsch1989": {
+   "cite": "Bratsch, Standard electrode potentials and temperature coefficients in water at 298.15 K, J. Phys. Chem. Ref. Data 18 (1989) 1",
+   "n": 40,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "NIST reprint, all pages",
+   "url": "https://srd.nist.gov/jpcrdreprint/1.555839.pdf",
+   "compared": [
+    "E°",
+    "dE°/dT",
+    "electrons",
+    "page"
+   ],
+   "note": "Values in parentheses are Bratsch's estimates and are flagged est in standard_potentials.json."
+  },
+  "vanysek_crc": {
+   "cite": "Vanýsek, Electrochemical Series, CRC Handbook of Chemistry and Physics (2000)",
+   "n": 7,
+   "date": "2026-12-05",
+   "level": "partial",
+   "result": "match",
+   "against": "user-posted copy of Table 1 (first 100k characters read)",
+   "compared": [
+    "E°"
+   ],
+   "note": "Used only for couples Bratsch does not list; printed volume not seen."
+  },
+  "metrohm_anec002": {
+   "cite": "Metrohm Autolab, AN-EC-002 Reference electrodes and their usage",
+   "n": 6,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "PDF",
+   "url": "https://www.metrohm.com/content/dam/metrohm/shared/documents/application-notes/an-e/AN-EC-002.pdf",
+   "compared": [
+    "E vs SHE"
+   ],
+   "note": "Its 0.140 V for Hg|HgO 1 M NaOH is the 0.1 M value; the table uses Kawashima's 0.108 V."
+  },
+  "horiba_ref": {
+   "cite": "HORIBA, Electrical potential of reference electrode",
+   "n": 3,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "web table 10-40 °C",
+   "url": "https://www.horiba.com/aut/water-quality/support/electrochemistry/the-basis-of-ph/electrical-potential-of-reference-electrode/",
+   "compared": [
+    "E vs SHE",
+    "temperature trend"
+   ],
+   "note": "dE/dT values in reference_electrodes.json are slopes derived from this table."
+  },
+  "pavlishchuk2000": {
+   "cite": "Pavlishchuk & Addison, Inorg. Chim. Acta 298 (2000) 97",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "unreachable",
+   "against": "",
+   "note": "Publisher refused the request; Fc+/Fc value via a secondary converter, marked unverified."
+  },
+  "astmg1": {
+   "cite": "ASTM G1 Preparing, Cleaning, and Evaluating Corrosion Test Specimens",
+   "n": 11,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "copy of G1-90 (1999)e1, §7.1.2 and §8.1",
+   "url": "https://www.slideshare.net/slideshow/g1pdf/251520756",
+   "compared": [
+    "K constants",
+    "equation",
+    "cleaning cycles"
+   ],
+   "note": "Newer editions (G1-03, G1-25) not read; extrapolation to zero cycles is not in G1-90, point B is used."
+  },
+  "dnvrpb401": {
+   "cite": "DNV-RP-B401 Cathodic Protection Design (2010)",
+   "n": 40,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "official DNV PDF, Annex A tables",
+   "url": "https://rules.dnv.com/docs/pdf/dnvpm/codes/docs/2010-10/Rp-B401.pdf",
+   "compared": [
+    "current densities",
+    "coating breakdown a, b",
+    "anode capacity",
+    "utilisation factor",
+    "equations 1, 2"
+   ],
+   "note": "2021 edition not readable (tables renumbered). Table 10-1 gives 7-11 °C, Table 10-2 7-12 °C for temperate."
+  },
+  "astmg150": {
+   "cite": "ASTM G150-18 Electrochemical Critical Pitting Temperature Testing",
+   "n": 2,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "Metrohm AN-COR-006, BioLogic summary",
+   "note": "Standard not read; 100 µA/cm² for 60 s and 1 °C/min agree in both secondary sources."
+  },
+  "norsokm001": {
+   "cite": "NORSOK M-001 Materials selection",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "Draft 1 for rev. 4 (Jan 2004), clause 3.1.16",
+   "url": "https://www.slideshare.net/SugunaSrinivasan2/norsok-m001-material-selectionpdf",
+   "compared": [
+    "PRE = Cr + 3.3 Mo + 16 N"
+   ],
+   "note": "Draft edition only; the current edition was not read."
+  },
+  "iso15156_3": {
+   "cite": "ISO 15156-3:2015 Cracking-resistant CRAs",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "front matter preview; supplier page",
+   "note": "Clause 6.3 PREN exists; the W form Cr + 3.3 (Mo + 0.5 W) + 16 N only from a secondary source."
+  },
+  "cramer2005": {
+   "cite": "Cramer & Covino (eds.), ASM Handbook Vol. 13B (2005), p. 58",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "Wikipedia citation",
+   "note": "N factor 16 to 30 only via a secondary source."
   }
  }
 }

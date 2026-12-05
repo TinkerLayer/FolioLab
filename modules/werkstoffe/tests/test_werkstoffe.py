@@ -653,7 +653,7 @@ class CorrCreepTest(unittest.TestCase):
         self.assertEqual(ide["checked"], "accessible")
         keys = {q["key"] for q in r["refs"]}
         self.assertTrue({"astmg5", "astmg61", "iso17475", "astmg82", "sawyer1995"} <= keys, keys)
-        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "signatur"})
+        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "cpt", "signatur"})
         self.assertEqual(r["transient_pts"]["E"].__len__(), r["transients"])
         top3 = ide["candidates"][0]
         self.assertEqual(len(top3["short"]), 2)
@@ -704,6 +704,77 @@ class CorrCreepTest(unittest.TestCase):
                 self.assertTrue(img)
             self.assertTrue(CH.fig_ocp(r["ocp"], lang, {"fenster", "endwert", "gerade", "grenze", "geraet", "ecorr", "extrem"}, {"zeit": "min", "skala": "sce"}))
             self.assertTrue(CH.fig_signatures(r, lang, {"fenster", "beobachtet", "wert", "transpassiv"}, {"merkmal": "i"}))
+
+    @staticmethod
+    def cyclic_scan():
+        """Synthetic cyclic scan: forward -0.5 → 1.0 V (Tafel, passive plateau, breakdown), reverse 0.99 → -0.3 V with a
+        positive hysteresis that closes at E_prot = 0.10 V."""
+        def fwd(E):
+            eta = E + 0.16
+            i = 1.0e-6 * (10 ** (eta / 0.08) - 10 ** (-eta / 0.12))
+            i = np.where((E >= 0.05) & (E < 0.35), 1.5e-6, i)
+            return np.where(E >= 0.35, 1.5e-6 * 10 ** ((E - 0.35) / 0.15), i)
+        Ef = np.round(np.arange(-0.50, 1.0 + 1e-9, 0.01), 4)
+        Er = np.round(np.arange(0.99, -0.30 - 1e-9, -0.01), 4)
+        d = np.where(Er > 0.10, 1.5 * (Er - 0.10) / 0.9, 0.0)
+        return np.concatenate([Ef, Er]), np.concatenate([fwd(Ef), fwd(Er) * 10 ** d])
+
+    def test_cyclic_scan_pren_and_cpt(self):
+        E, i = self.cyclic_scan()
+        t = np.arange(0, 1800.0, 1.0)
+        Tc = 20 + t / 60
+        I = np.where(Tc > 44.0, 1e-3, 1e-6)
+        I = np.where((t >= 600) & (t < 630), 1e-3, I)                     # 30-s spike at 30 °C: too short
+        cpt = "t (s);T (°C);I (A)\n" + "\n".join(f"{a:.1f};{b:.4f};{c:.3e}" for a, b, c in zip(t, Tc, I)) + "\n"
+        ctx = T.Ctx({"c1": {"kind": "table", "name": "ramp.csv", "obj": cpt}})
+        req = {"E": E.tolist(), "i": i.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
+               "pren_Cr": 17, "pren_Mo": 2.2, "pren_N": 0.05, "cpt_item": "c1", "cpt_colt": 0, "cpt_colT": 1, "cpt_colI": 2}
+        r = T.run("korrosion", req, ctx)
+        # the forward branch alone carries Tafel, passive range and breakdown
+        self.assertAlmostEqual(r["Ecorr"], -0.16, delta=0.01)
+        self.assertAlmostEqual(r["passive"]["j_pass"], 1.5, delta=0.05)
+        self.assertLess(abs(r["breakdown"]["E_b"] - (0.35 + 0.15 * np.log10(100 / 1.5))), 0.01)
+        cy = r["cyclic"]
+        self.assertAlmostEqual(cy["E_vertex"], 1.0, places=6)
+        self.assertEqual(cy["hysteresis"], "positive")
+        self.assertAlmostEqual(cy["E_prot"], 0.10, delta=0.011)
+        self.assertTrue(cy["repassivates"])
+        self.assertGreater(cy["area_decV"], 0)
+        self.assertAlmostEqual(cy["E_rcorr"], -0.16, delta=0.011)
+        self.assertAlmostEqual(r["pren"]["PREN"], 17 + 3.3 * 2.2 + 16 * 0.05, places=9)
+        self.assertAlmostEqual(r["cpt"]["result"]["CPT"], 44.0, delta=0.05)
+        keys = {q["key"] for q in r["refs"]}
+        self.assertTrue({"astmg61", "astmg150", "norsokm001"} <= keys, keys)
+        self.assertIn("cpt", r["views_info"])
+        # a forward-only scan has no cyclic block and the same forward evaluation
+        n = int(np.argmax(E)) + 1
+        r1 = T.run("korrosion", {"E": E[:n].tolist(), "i": i[:n].tolist(), "area": 1, "ref": "sce"}, ctx)
+        self.assertNotIn("cyclic", r1)
+        self.assertAlmostEqual(r1["icorr"], r["icorr"], places=9)
+        import labbundle
+        for lang in ("de", "en"):
+            b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": lang, "describe_figures": True}, ctx, {})
+            ids = {it.get("id") for it in b["items"]}
+            self.assertTrue({"korrosion-tafel", "korrosion-cpt"} <= ids, ids)
+            vals = [v for it in b["items"] if it.get("kind") == "values" for v in it["values"]]
+            by = {v["key"]: v for v in vals}
+            for k in ("korrosion-Evertex", "korrosion-Eprot", "korrosion-loopDec", "korrosion-PREN", "korrosion-CPT"):
+                self.assertIn(k, by, k)
+            gaps = labbundle.disclosure_gaps(vals)
+            self.assertEqual(gaps["no_values"], [])
+            self.assertEqual(gaps["no_equation"], [])
+            fig = next(it for it in b["items"] if it.get("id") == "korrosion-tafel")
+            pids = {p["id"] for p in fig["parts"]}
+            self.assertTrue({"ruecklauf", "eprot", "k.zyklisch"} <= pids, pids)
+            self.assertTrue(CH.fig_tafel(r, lang, pids, {}))
+            self.assertTrue(CH.fig_cpt(r["cpt"], lang, {"kriterium", "cpt", "k.cpt"}))
+
+    def test_signature_sources_are_in_the_bibliography(self):
+        """EC-15: every source a signature window or reference electrode names resolves to a bibliography entry."""
+        from labcalc import polarisation as PZ
+        sig = PZ.signatures()
+        keys = {k for c in sig["classes"] for k in c.get("src", [])} | {k for r in sig["references"].values() for k in r.get("src", [])}
+        self.assertEqual(sorted(k for k in keys if not RF.known(k)), [])
 
     def test_corrosion_rate_g102(self):
         """ASTM G102: CR [mm/a] = 3,27·10⁻³ · i_corr [µA/cm²] · EW / ρ."""
@@ -915,6 +986,10 @@ def all_cases():
     pdp, ocp = CorrCreepTest.nova_texts()
     ctx.items["k1"] = {"kind": "table", "name": "pdp.txt", "obj": pdp}
     ctx.items["k2"] = {"kind": "table", "name": "ocp.txt", "obj": ocp}
+    Ec, ic = CorrCreepTest.cyclic_scan()
+    tc = np.arange(0, 1800.0, 2.0)
+    ctx.items["k3"] = {"kind": "table", "name": "ramp.csv", "obj": "t (s);T (°C);I (A)\n" + "\n".join(
+        f"{a:.1f};{20 + a / 60:.4f};{1e-3 if 20 + a / 60 > 44 else 1e-6:.3e}" for a in tc) + "\n"}
     secs = [
         ("auswahl", {"x": "rho", "y": "E", "index": "beam_E",
                      "own": [{"name": "Mein Al", "x": 2.7, "y": 70, "src": "Datenblatt X, https://example.org/ds.pdf"},
@@ -940,6 +1015,9 @@ def all_cases():
                     "hp": [{"d": 10, "s": 300}, {"d": 25, "s": 250}, {"d": 50, "s": 220}]}),
         ("korrosion", {"E": E.tolist(), "i": i.tolist(), "iunit": "A", "area": 1, "metal": "Fe", "bv": True}),
         ("korrosion", {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride"}),
+        ("korrosion", {"E": Ec.tolist(), "i": ic.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
+                       "pren_Cr": 17, "pren_Mo": 2.2, "pren_N": 0.05, "pren_form": "N30",
+                       "cpt_item": "k3", "cpt_colt": 0, "cpt_colT": 1, "cpt_colI": 2}),
         ("kriechen", {"rows": [{"s": 200, "T": 550, "t": 1000}, {"s": 150, "T": 600, "t": 800},
                                {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}], "predict": {"s": 130, "T": 600}}),

@@ -467,6 +467,13 @@ def tafel(res: dict, lang: str, step: str) -> dict:
         p.add("durchbruch", "Durchbruchpotential", "Breakdown potential", "m", caption=p.t("dem Durchbruchpotential", "the breakdown potential"),
               cites=["astmg61"])
         p.add("durchbruch.wert", "Wert an der Linie", "Value at the line", "l", off=True, parent="durchbruch")
+    cy = res.get("cyclic")
+    if cy:
+        p.add("ruecklauf", "Rücklauf", "Reverse scan", "d", caption=p.t("dem Rücklauf", "the reverse scan"), cites=["astmg61"])
+        if cy.get("E_prot") is not None:
+            p.add("eprot", "Schutzpotential E_prot", "Protection potential E_prot", "m", caption=p.t("dem Schutzpotential", "the protection potential"),
+                  cites=["astmg61"])
+        p.key("k.zyklisch", "Hysterese und Schutzpotential", "Hysteresis and protection potential")
     p.add("jb", "Durchbruchkriterium |i|", "Breakdown criterion |i|", "m", off=True, caption=p.t("dem Durchbruchkriterium", "the breakdown criterion"),
           hint=p.t("Senkrechte Linie bei der gewählten Stromdichte", "Vertical line at the chosen current density"))
     if res.get("transient_pts"):
@@ -498,7 +505,8 @@ def tafel(res: dict, lang: str, step: str) -> dict:
                _preset("werte", p.t("Mit Kennzahlen", "With key figures"),
                        ids & {"tafel", "ecorr", "passiv", "durchbruch", "marken", "k.Ecorr", "k.icorr", "k.Rp", "k.rate", "k.passiv", "k.Eb"}),
                _preset("passiv", p.t("Passivbereich und Durchbruch", "Passive range and breakdown"),
-                       ids & {"tafel", "ecorr", "passiv", "passiv.wert", "durchbruch", "durchbruch.wert", "jb", "transienten", "k.passiv", "k.Eb", "k.trans"}),
+                       ids & {"tafel", "ecorr", "passiv", "passiv.wert", "durchbruch", "durchbruch.wert", "jb", "transienten", "k.passiv", "k.Eb", "k.trans",
+                              "ruecklauf", "eprot", "k.zyklisch"}),
                _preset("pruefung", p.t("Prüfung der Messung", "Check of the measurement"),
                        ids & {"tafel", "fenster", "rp", "ecorr", "marken", "ocp", "transienten", "k.n", "k.ocp", "k.r2"})]
     return p.spec(options=options, presets=presets, name=p.t("Polarisationskurve", "Polarisation curve"))
@@ -533,6 +541,15 @@ def ocp(res: dict, lang: str, step: str) -> dict:
                _preset("pruefung", p.t("Prüfung vor der Polarisation", "Check before the scan"),
                        ids & {"fenster", "endwert", "gerade", "grenze", "geraet", "ecorr", "extrem", "k.drift", "k.stabil", "k.form", "k.dE"})]
     return p.spec(options=options, presets=presets, name=p.t("Ruhepotential", "Open-circuit potential"))
+
+
+def cpt(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("kriterium", "Stromkriterium", "Current criterion", "m", caption=p.t("dem Stromkriterium", "the current criterion"), cites=["astmg150"])
+    if res.get("result"):
+        p.add("cpt", "Kritische Lochfrasstemperatur", "Critical pitting temperature", "m", caption=p.t("der CPT", "the CPT"), cites=["astmg150"])
+    p.key("k.cpt", "CPT und Kriterium", "CPT and criterion")
+    return p.spec(presets=[_preset("werte", p.t("Mit CPT", "With CPT"), p.ids())], name=p.t("Temperaturrampe", "Temperature ramp"))
 
 
 def signatures(res: dict, lang: str, step: str) -> dict:

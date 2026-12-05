@@ -660,6 +660,44 @@ REFS: dict[str, dict] = {
     "din-17660": {"type": "standard", "authors": "DIN", "container": "Deutsches Institut für Normung", "year": "1983",
         "title": "DIN 17660:1983 Kupfer-Knetlegierungen – Kupfer-Zink-Legierungen (Messing, Sondermessing) – Zusammensetzung "
                  "(zurückgezogen)", "note": "Angaben nicht am Original geprüft"},
+    # ------------------------------------------------------------------ Elektrochemie (EC-3, EC-6)
+    "bratsch1989": {
+        "type": "article", "authors": "Bratsch, S. G.",
+        "title": "Standard electrode potentials and temperature coefficients in water at 298.15 K",
+        "container": "Journal of Physical and Chemical Reference Data", "year": "1989", "volume": "18", "issue": "1",
+        "pages": "1-21", "doi": "10.1063/1.555839", "note": "Tabelle 1, E° und isotherme dE°/dT; am NIST-Nachdruck geprüft"},
+    "vanysek_crc": {
+        "type": "book", "authors": "Vanýsek, P.", "title": "Electrochemical Series", "container": "CRC Handbook of Chemistry and Physics, CRC Press",
+        "year": "2000", "note": "Tabelle 1; nur für Paare ohne Eintrag bei Bratsch; an einer Abschrift geprüft, nicht am gedruckten Band"},
+    "kawashima2023": {
+        "type": "article", "authors": "Kawashima, K. et al.", "title": "Accurate potentials of Hg/HgO electrodes: practical parameters "
+        "for reporting alkaline water electrolysis overpotentials", "container": "ACS Catalysis", "year": "2023", "volume": "13",
+        "pages": "1893-1898", "note": "Tabelle 1 und Gl. 1, 6; Titel und Autorenliste nicht am Katalog bestätigt"},
+    "metrohm_anec002": {
+        "type": "misc", "authors": "Metrohm Autolab", "title": "Application Note AN-EC-002: Reference electrodes and their usage",
+        "container": "Metrohm AG, Herisau", "year": "2018", "url": "https://www.metrohm.com/content/dam/metrohm/shared/documents/application-notes/an-e/AN-EC-002.pdf"},
+    "sawyer1995": {
+        "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L.", "title": "Electrochemistry for Chemists",
+        "container": "Wiley, New York", "year": "1995", "edition": "2. Auflage", "note": "S. 192; Angaben nicht am Original geprüft"},
+    "horiba_ref": {
+        "type": "misc", "authors": "HORIBA", "title": "Electrical potential of reference electrode (Tabelle 10-40 °C)",
+        "container": "HORIBA Ltd.", "year": "2024",
+        "url": "https://www.horiba.com/aut/water-quality/support/electrochemistry/the-basis-of-ph/electrical-potential-of-reference-electrode/",
+        "note": "Temperaturgang der Ag|AgCl- und Kalomelelektroden"},
+    "pavlishchuk2000": {
+        "type": "article", "authors": "Pavlishchuk, V. V.; Addison, A. W.",
+        "title": "Conversion constants for redox potentials measured versus different reference electrodes in acetonitrile "
+                 "solutions at 25 °C", "container": "Inorganica Chimica Acta", "year": "2000", "volume": "298", "pages": "97-102",
+        "doi": "10.1016/S0020-1693(99)00407-7", "note": "nicht eingesehen; Wert über Sekundärquelle"},
+    "astmg1": {
+        "type": "standard", "authors": "ASTM", "container": "ASTM International",
+        "title": "ASTM G1 Standard Practice for Preparing, Cleaning, and Evaluating Corrosion Test Specimens", "year": "1999",
+        "note": "G1-90 (1999)e1, Abschnitte 7.1.2 und 8.1 an einer Abschrift geprüft; neuere Ausgaben nicht eingesehen"},
+    "dnvrpb401": {
+        "type": "standard", "authors": "DNV", "container": "Det Norske Veritas, Høvik",
+        "title": "DNV-RP-B401 Cathodic Protection Design", "year": "2010",
+        "url": "https://rules.dnv.com/docs/pdf/dnvpm/codes/docs/2010-10/Rp-B401.pdf",
+        "note": "Ausgabe Oktober 2010, Tabellen 10-1, 10-2, 10-4, 10-6, 10-8, Gl. 1 und 2; Ausgabe 2021 nummeriert die Tabellen neu"},
 }
 
 

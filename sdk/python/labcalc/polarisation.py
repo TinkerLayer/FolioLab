@@ -11,6 +11,8 @@ Everything here is reader independent: arrays in, dicts out. The Tafel fit itsel
 * ``transients``        current drops between steps while E rises (metastable pitting)
 * ``identify``          ranked list of metal classes from ``data/corrosion_signatures.json``
 * ``nova_roles``        column roles of a Metrohm Autolab NOVA export by column name
+* ``split_scan``, ``cyclic``  reverse scan of a cyclic polarisation: protection potential, hysteresis (EC-4)
+* ``pren``, ``cpt_ramp`` pitting resistance equivalent number; critical pitting temperature from a ramp (EC-4)
 
 Potentials in V, current densities in µA/cm², time in s. Potential windows of the signature library are vs SCE; a
 measured scale is converted with the reference-electrode table of the same file (``to_sce``).
@@ -28,7 +30,8 @@ DATA = Path(__file__).resolve().parent / "data" / "corrosion_signatures.json"
 SCE_VS_SHE = 0.2412
 
 __all__ = ["ocp_summary", "control_check", "passive_region", "breakdown", "transients", "identify", "nova_roles",
-           "to_sce", "references", "electrolytes", "signatures", "FEATURES"]
+           "to_sce", "references", "electrolytes", "signatures", "FEATURES", "split_scan", "cyclic", "pren", "cpt_ramp",
+           "PREN_FORMS"]
 
 FEATURES = ("Ecorr", "passive", "ipass", "Eb", "transients", "icorr")
 
@@ -318,8 +321,148 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
             "observed": {"Ecorr_sce": Ec, "Eb_sce": Eb, "passive": passive, "ipass": ipass, "transients": ntr, "icorr": icorr}}
 
 
+# ----------------------------------------------------------------------------- cyclic polarisation (EC-4)
+def split_scan(E, min_return: float = 0.05) -> dict:
+    """Forward and reverse branch of a potentiodynamic record. The vertex is the highest potential; points after it
+    form the reverse branch when the potential falls by at least ``min_return`` V below the vertex and rose by as
+    much before it (a scan that only runs downwards has no reverse branch). Returns {vertex, E_vertex, fwd (indices
+    up to the vertex), rev (indices from the vertex on, empty without a reverse scan)}."""
+    E = np.asarray(E, float)
+    fin = np.isfinite(E)
+    if fin.sum() < 2:
+        raise PolarisationError("too few potentials")
+    k = int(np.nanargmax(np.where(fin, E, -np.inf)))
+    tail = E[k:][np.isfinite(E[k:])]
+    head = E[:k + 1][np.isfinite(E[:k + 1])]
+    rises = len(head) > 1 and float(E[k] - head.min()) >= float(min_return)
+    falls = len(tail) > 1 and float(E[k] - tail.min()) >= float(min_return)
+    if not (rises and falls):                                      # one-way scan (up or down): everything is forward
+        return {"vertex": k, "E_vertex": float(E[k]), "fwd": np.arange(0, len(E)), "rev": np.array([], int)}
+    return {"vertex": k, "E_vertex": float(E[k]), "fwd": np.arange(0, k + 1), "rev": np.arange(k, len(E))}
+
+
+def cyclic(E, j, ok=None, Ecorr: float | None = None, Eb: float | None = None, min_return: float = 0.05) -> dict | None:
+    """Reverse scan of a cyclic polarisation curve (ASTM G61): protection (repassivation) potential where the
+    reverse branch meets the forward branch again, sign and area of the hysteresis loop, second corrosion potential.
+
+    The reverse branch is compared with the forward branch at equal potential in lg|j|. ``positive`` hysteresis: the
+    reverse current is higher than the forward current (pits grew and keep dissolving); E_prot is the first potential
+    on the way down where it falls back to the forward current. ``negative``: the reverse current is lower from the
+    vertex on (the surface repassivated at once; no protection potential). Areas: ∫ (lg|j_rev| − lg|j_fwd|) dE in
+    decade·V and ∫ (|j_rev| − |j_fwd|) dE in µA·V/cm², over the loop down to E_prot (or the end of the overlap).
+    ``E_prot > E_corr`` reads as: established pits repassivate at the open-circuit potential.
+
+    Returns None without a reverse branch.
+    """
+    E = np.asarray(E, float)
+    j = np.asarray(j, float)
+    sp = split_scan(E, min_return)
+    if not len(sp["rev"]):
+        return None
+    good = np.isfinite(E) & np.isfinite(j) & (j != 0)
+    if ok is not None:
+        good &= np.asarray(ok, bool)
+    f = sp["fwd"][good[sp["fwd"]]]
+    r = sp["rev"][good[sp["rev"]]]
+    if len(f) < 5 or len(r) < 5:
+        return None
+    o = np.argsort(E[f])
+    Ef, lf = E[f][o], np.log10(np.abs(j[f][o]))
+    Er, jr = E[r], j[r]
+    lr = np.log10(np.abs(jr))
+    inside = (Er >= Ef[0]) & (Er <= Ef[-1])
+    d = np.where(inside, lr - np.interp(Er, Ef, lf), np.nan)
+    first = next((k for k in range(len(d)) if np.isfinite(d[k]) and abs(Er[k] - sp["E_vertex"]) > 1e-9), None)
+    sign = None
+    E_prot = None
+    stop = None
+    if first is not None:
+        # near the vertex both branches touch; the sign is read where the potential has fallen by 2 % of the sweep
+        span = sp["E_vertex"] - float(np.nanmin(Er))
+        look = [k for k in range(len(d)) if np.isfinite(d[k]) and sp["E_vertex"] - Er[k] >= 0.02 * span]
+        ref = float(np.nanmedian(d[look[:5]])) if look else float(d[first])
+        sign = "positive" if ref > 0 else "negative"
+        if sign == "positive":
+            for k in range(first + 1, len(d)):
+                if np.isfinite(d[k]) and np.isfinite(d[k - 1]) and d[k - 1] > 0 >= d[k]:
+                    E_prot = float(np.interp(0.0, [d[k], d[k - 1]], [Er[k], Er[k - 1]]))
+                    stop = k
+                    break
+    seg = slice(0, stop if stop is not None else len(d))
+    dd, Es = d[seg], Er[seg]
+    m = np.isfinite(dd)
+    trap = getattr(np, "trapezoid", None) or np.trapz              # numpy < 2.0 has only trapz
+    area_dec = float(trap(dd[m], -Es[m])) if m.sum() >= 2 else None
+    jf_at = 10 ** np.interp(Es[m], Ef, lf)
+    area_cur = float(trap(np.abs(jr[seg][m]) - jf_at, -Es[m])) if m.sum() >= 2 else None
+    E_rcorr = None
+    sgn = np.sign(jr)
+    for k in range(1, len(jr)):                                  # second corrosion potential on the way down
+        if sgn[k - 1] > 0 and sgn[k] < 0:
+            E_rcorr = float(np.interp(0.0, [jr[k], jr[k - 1]], [Er[k], Er[k - 1]]))
+            break
+    out = {"E_vertex": sp["E_vertex"], "j_vertex": float(abs(j[sp["vertex"]])), "n_rev": int(len(r)), "hysteresis": sign,
+           "E_prot": E_prot, "area_decV": area_dec, "area_uAV": area_cur, "E_rcorr": E_rcorr,
+           "rev": {"E": Er.tolist(), "j": np.abs(jr).tolist()}, "vertex": sp["vertex"]}
+    if E_prot is not None and Ecorr is not None:
+        out["E_prot_minus_Ecorr"] = E_prot - float(Ecorr)
+        out["repassivates"] = bool(E_prot > float(Ecorr))
+    if E_prot is not None and Eb is not None:
+        out["Eb_minus_E_prot"] = float(Eb) - E_prot
+    return out
+
+
+PREN_FORMS = {
+    "N16": {"de": "PREN = Cr + 3,3 Mo + 16 N", "en": "PREN = Cr + 3.3 Mo + 16 N", "Cr": 1.0, "Mo": 3.3, "N": 16.0, "W": 0.0},
+    "N30": {"de": "PREN = Cr + 3,3 Mo + 30 N", "en": "PREN = Cr + 3.3 Mo + 30 N", "Cr": 1.0, "Mo": 3.3, "N": 30.0, "W": 0.0},
+    "W": {"de": "PREW = Cr + 3,3 (Mo + 0,5 W) + 16 N", "en": "PREW = Cr + 3.3 (Mo + 0.5 W) + 16 N", "Cr": 1.0, "Mo": 3.3, "N": 16.0, "W": 1.65},
+}
+
+
+def pren(Cr: float, Mo: float = 0.0, N: float = 0.0, W: float = 0.0, form: str = "N16") -> dict:
+    """Pitting resistance equivalent number from the composition in mass-%. ``form``: N16 (the common form), N30 (often
+    used for austenitic grades) or W (tungsten-bearing duplex grades)."""
+    if form not in PREN_FORMS:
+        raise PolarisationError(f"unknown PREN form {form}")
+    c = {"Cr": float(Cr or 0), "Mo": float(Mo or 0), "N": float(N or 0), "W": float(W or 0)}
+    if any(v < 0 or v > 100 for v in c.values()):
+        raise PolarisationError("composition in mass-% between 0 and 100")
+    k = PREN_FORMS[form]
+    return {"PREN": sum(k[e] * c[e] for e in c), "form": form, "composition": c, "de": k["de"], "en": k["en"]}
+
+
+def cpt_ramp(t, T, j, level: float = 100.0, hold_s: float = 60.0) -> dict | None:
+    """Critical pitting temperature from a potentiostatic temperature ramp (ASTM G150): the temperature at which the
+    current density first exceeds ``level`` µA/cm² and stays above it for ``hold_s`` seconds. Returns {CPT, t, level,
+    hold_s, T_max} or None when the criterion is never met."""
+    t, T, j = (np.asarray(x, float) for x in (t, T, j))
+    m = np.isfinite(t) & np.isfinite(T) & np.isfinite(j)
+    t, T, j = t[m], T[m], np.abs(j[m])
+    if len(t) < 3:
+        raise PolarisationError("too few points in the temperature ramp")
+    o = np.argsort(t)
+    t, T, j = t[o], T[o], j[o]
+    above = j > level
+    k = 0
+    while k < len(t):
+        if not above[k]:
+            k += 1
+            continue
+        e = k
+        while e + 1 < len(t) and above[e + 1]:
+            e += 1
+        if t[e] - t[k] >= hold_s or (e == len(t) - 1 and t[e] - t[k] >= hold_s):
+            if k > 0 and j[k] > j[k - 1] > 0:
+                Tc = float(np.interp(math.log10(level), [math.log10(max(j[k - 1], 1e-12)), math.log10(j[k])], [T[k - 1], T[k]]))
+            else:
+                Tc = float(T[k])
+            return {"CPT": Tc, "t": float(t[k]), "level": float(level), "hold_s": float(hold_s), "T_max": float(T.max())}
+        k = e + 1
+    return None
+
+
 # ----------------------------------------------------------------------------- NOVA export
-_NOVA = (("E", "WE(1).Potential"), ("I", "WE(1).Current"), ("Eappl", "Potential applied"), ("over", "Overload"),
+_NOVA =(("E", "WE(1).Potential"), ("I", "WE(1).Current"), ("Eappl", "Potential applied"), ("over", "Overload"),
          ("t", "Time"), ("ocp", "OCP value"), ("dEdt", "dWE(1).Potential/dt"), ("tcorr", "Corrected time"))
 
 

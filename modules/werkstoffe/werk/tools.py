@@ -887,6 +887,32 @@ def _ocp(req: dict, ctx: Ctx) -> dict | None:
     return o
 
 
+def _cpt(req: dict, ctx: Ctx, area: float) -> dict | None:
+    """Kritische Lochfrasstemperatur aus einer Temperaturrampe (ASTM G150): Tabelle mit Zeit, Temperatur, Strom."""
+    from labcalc import polarisation as PZ
+    if not req.get("cpt_item"):
+        return None
+    tb = table({"item": req["cpt_item"]}, ctx)
+    roles = tb["roles"]
+    ct = req.get("cpt_colt") if req.get("cpt_colt") not in (None, "") else roles.get("t", 0)
+    cT = req.get("cpt_colT") if req.get("cpt_colT") not in (None, "") else 1
+    ci = req.get("cpt_colI") if req.get("cpt_colI") not in (None, "") else roles.get("I", 2)
+    if max(int(ct), int(cT), int(ci)) >= len(tb["columns"]):
+        raise ToolError("CPT: Spalte fehlt")
+    t, T, I = _col(tb, ct), _col(tb, cT), _col(tb, ci)
+    j = CC._units_i(I, req.get("cpt_iunit") or req.get("iunit") or "A", area)
+    level = _f(req.get("cpt_level"), "CPT-Kriterium", 0, None, 100.0)
+    hold = _f(req.get("cpt_hold"), "CPT-Haltezeit", 0, 36000, 60.0)
+    try:
+        r = PZ.cpt_ramp(t, T, j, level, hold)
+    except PZ.PolarisationError as e:
+        raise ToolError("CPT: " + str(e)) from None
+    m = np.isfinite(T) & np.isfinite(j)
+    x, y = thin(T[m], np.abs(j[m]), n=1500)
+    return {"result": r, "level": level, "hold_s": hold, "name": tb.get("name"), "curve": {"T": x, "j": y},
+            "T_range": [float(np.nanmin(T)), float(np.nanmax(T))] if m.any() else None}
+
+
 def korrosion(req: dict, ctx: Ctx) -> dict:
     from labcalc import polarisation as PZ
     E = req.get("E") or []
@@ -917,7 +943,17 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     if over is None or len(over) != len(E):
         over = np.zeros(len(E), bool)
     bad = lost | over
-    out = CC.tafel(E[~bad], i[~bad], iunit, area,
+    # Zyklischer Scan (ASTM G61): Tafel, Passivbereich und Durchbruch nur aus dem Hinlauf, der Rücklauf getrennt
+    try:
+        sp = PZ.split_scan(E)
+    except PZ.PolarisationError:
+        sp = {"rev": np.array([], int), "fwd": np.arange(len(E))}
+    fwd = np.zeros(len(E), bool)
+    fwd[sp["fwd"]] = True
+    if len(sp["rev"]):
+        fwd[sp["rev"][1:]] = False
+    use = fwd & ~bad
+    out = CC.tafel(E[use], i[use], iunit, area,
                    _f(req.get("eta_min"), "η min", 0, 1, 0.05), _f(req.get("eta_max"), "η max", 0, 2, 0.15),
                    float(req["Ecorr"]) if req.get("Ecorr") not in (None, "") else None, bool(req.get("bv")),
                    _f(req.get("eta_fit"), "η Butler–Volmer", 0.002, 0.5, 0.02))
@@ -947,6 +983,22 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     if tp.any():
         out["transient_pts"] = {"E": Ef[tp].tolist(), "j": jf[tp].tolist()}
     out["j_b"] = jb
+    if len(sp["rev"]):
+        cy = PZ.cyclic(E, jall, ok=~bad, Ecorr=Ec, Eb=br["E_b"] if br else None)
+        if cy:
+            rx, ry = thin(np.asarray(cy["rev"]["E"]), np.asarray(cy["rev"]["j"]))
+            cy["rev"] = {"E": rx, "j": ry}
+            out["cyclic"] = cy
+    if req.get("pren_Cr") not in (None, ""):
+        try:
+            out["pren"] = PZ.pren(_f(req.get("pren_Cr"), "Cr", 0, 100, 0), _f(req.get("pren_Mo"), "Mo", 0, 100, 0),
+                                  _f(req.get("pren_N"), "N", 0, 100, 0), _f(req.get("pren_W"), "W", 0, 100, 0),
+                                  req.get("pren_form") or "N16")
+        except PZ.PolarisationError as e:
+            raise ToolError("PREN: " + str(e)) from None
+    cpt = _cpt(req, ctx, area)
+    if cpt:
+        out["cpt"] = cpt
     out["eta"] = [_f(req.get("eta_min"), "η min", 0, 1, 0.05), _f(req.get("eta_max"), "η max", 0, 2, 0.15)]   # Tafel-Fenster
     out["eta_fit"] = _f(req.get("eta_fit"), "η Butler–Volmer", 0.002, 0.5, 0.02)
     # Bezugselektrode, Elektrolyt, Einordnung
@@ -986,6 +1038,11 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
         keys.update(CC.REFS["ocp"])
     if out.get("passive") or out.get("breakdown"):
         keys.update(CC.REFS["pdp"])
+    for k in ("cyclic", "cpt", "pren"):
+        if out.get(k):
+            keys.update(CC.REFS[k])
+    if out.get("pren") and out["pren"]["form"] != "N16":
+        keys.update(CC.REFS["pren_" + out["pren"]["form"]])
     if out.get("ident"):
         keys.update(CC.REFS["ident"])
         for c in out["ident"]["candidates"][:3]:

@@ -15,13 +15,13 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1190 |
 | Zugversuch (tensile test) | 1.8.0 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, graphs in N, MPa or both with a preferred legend unit, PDF report | 223 |
 | Mikroskopie (microscopy) | 1.7.0 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions, comparison with a dataset | 128 |
-| Rechner (calculator) | 1.12.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 336 |
+| Rechner (calculator) | 1.14.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 336 |
 | FTIR | 1.9.0 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 138 |
 | TGA | 0.18.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 157 |
 | Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.10.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, metal classification, NOVA files), creep | 333 |
+| Werkstoffe (materials) | 0.11.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, NOVA files), creep | 333 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -593,7 +593,9 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
   origin, exact, derived and estimated properties.
 - **Rechner functions:** `M`, `Ar`, `n`, `pKa`, `pKb`, `Ksp`, `pKsp`, `lgK`, `Tm`, `Tb`, `rho`, `dfH`, `dfG`, `Sm0`,
   `Cpm0`, `dHr`, `dSr`, `dGr`, `lgKr`, `E0r`, `ne`, `oxn`, `pH`, `m_prep`, `V_reag`, `m_buf`, `rho_gas`, `AE`,
-  `Qval`, `Bnuc`, `Thalf`, `Aspec`, `Ma`; results sent to the Rechner as named quantities.
+  `Qval`, `Bnuc`, `Thalf`, `Aspec`, `Ma`; electrochemistry `Eref`, `Econv`, `E0c`, `Enernst`, `Ecell` (15 reference
+  electrodes, 47 couples after Bratsch 1989 with dE°/dT) and corrosion `CRml` (ASTM G1), `icp`, `Mcp`
+  (DNV-RP-B401); results sent to the Rechner as named quantities.
 - **Temperature dependence and kinetics (phase 7):** Cp(T) from NASA-7 polynomials, ΔH/ΔS/ΔG/K(T), van 't Hoff,
   reaction quotient and equilibrium composition; Arrhenius/Eyring fits with standard errors and residuals, reaction
   order from data, rate-law simulation; adiabatic flame temperature (no dissociation, stated).
@@ -741,6 +743,11 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   cited sources and were compared with accessible sources on 2026-12-05 (the printed textbooks were not reached; log
   per row in the data file and in `docs/SOURCE_CHECKS.md`). Ticket list and the planned work (cyclic polarisation,
   galvanic series and couples, mass loss, Pourbaix, batteries, analytical methods) in `docs/ELECTROCHEMISTRY.md`.
+- **Cyclic polarisation and pitting (0.11.0):** a scan with a reverse branch is split at the vertex; Tafel, passive
+  range and breakdown use the forward branch; the reverse branch gives the hysteresis sign, the protection potential
+  E_prot where the loop closes (compared with E_corr and E_b), the loop area and the second corrosion potential
+  (ASTM G61). PREN from a typed composition (16 N, 30 N or W form) and the critical pitting temperature from a
+  temperature-ramp table (ASTM G150, criterion and hold time settable) with its own view.
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
   temperature (± on every element and on thickness, hydrogen and heat input); a result that depends on no uncertain
@@ -764,7 +771,7 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - Corrosion: the classification is a consistency statement over eleven alloy classes, not an identification; alloys
   outside the list (brass, bronze, tool steels, …) match the nearest class or none, and the ferritic and martensitic
   chromium steels are one class (the split is ticket EC-11). Only chloride and "other" as
-  electrolyte classes; no cyclic polarisation (repassivation potential) yet; passive range and breakdown follow fixed
+  electrolyte classes; E_prot does not yet enter the classification (EC-14); passive range and breakdown follow fixed
   slope and current thresholds that the user can change but that are not from a standard.
 - Lattice model: defect and precipitate geometry is schematic; no short-range order or segregation; a constant α away
   from tabulated points.

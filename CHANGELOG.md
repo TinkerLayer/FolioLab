@@ -8,6 +8,44 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.1] – 2026-12-05
+
+- **Werkstoffe, Korrosion: cyclic polarisation** (ticket EC-4, ASTM G61). A scan that rises to a vertex and falls
+  back is split there: Tafel, passive range, breakdown and transients come from the forward branch only (before, the
+  reverse points entered the sorted curve). The reverse branch is compared with the forward branch at equal
+  potential in lg|j|: sign of the hysteresis, protection potential E_prot where the loop closes, E_prot − E_corr
+  (pits repassivate at the free corrosion potential when E_prot lies above E_corr), E_b − E_prot, loop area in
+  decade·V and µA·V/cm², and the second corrosion potential on the way down. The page draws the reverse branch and
+  E_prot in the polarisation view; the report has the text, the values with equations and two new figure parts.
+- **Pitting indices:** PREN from a typed composition (Cr + 3,3 Mo + 16 N after NORSOK M-001; the 30 N form and the
+  W form are selectable and cited to their secondary sources), and the critical pitting temperature from a
+  potentiostatic temperature ramp (ASTM G150: first temperature where |i| exceeds 100 µA/cm² for 60 s, both
+  settable; shorter spikes are ignored) with its own view "Temperaturrampe" and report figure.
+- **Electrode potentials in the SDK and the Rechner** (EC-3). `labcalc.potentials` with a table of 15 reference
+  electrodes (SHE, RHE, SCE, NCE, Ag|AgCl in four fillings, Hg|HgO in three electrolytes, two MSE, CSE, Fc⁺|Fc in
+  acetonitrile) and 47 standard potentials with isothermal temperature coefficients (Bratsch 1989; CRC only for
+  couples Bratsch does not list; Bratsch's estimates flagged). Rechner functions `Eref("sce")`,
+  `Econv("agcl_sat", "sce", E)`, `E0c("Cu2+/Cu")`, `Enernst("Fe3+/Fe2+", a_ox, a_red, pH, T)` and
+  `Ecell("Cu2+/Cu", "Zn2+/Zn")`; the Rechner report cites the source of each electrode and couple used in a line. A
+  test keeps the reference potentials of the Korrosion tool and of the Rechner identical.
+- **Mass-loss coupons and cathodic protection** (EC-6). `labcalc.corrosion`: ASTM G1 corrosion rate in all units
+  of §8.1.2 (mm/y, mpy, µm/y, g/(m²·h), mdd, …; g/(m²·d) derived), point B of the repeated-cleaning plot, replicate
+  statistics; DNV-RP-B401 (2010) current demand and net anode mass with the default current densities, coating
+  breakdown factors, anode capacities and utilisation factors. Rechner functions `CRml`, `icp`, `Mcp`.
+- **Source verification** (EC-15): a test fails when a signature window or reference electrode has no source, when
+  a source has no entry in `source_checks.json`, or when it is missing from the Werkstoffe bibliography. Check
+  records for the eleven new sources (Bratsch, CRC, Metrohm, HORIBA, ASTM G1, DNV-RP-B401, NORSOK M-001, ASTM G150,
+  ISO 15156-3, ASM Handbook 13B, Pavlishchuk & Addison) in `docs/SOURCE_CHECKS.md`, with what was and was not read.
+- Fixes: the electrolyte "Neutrale Chloridlösung" names 0,5–1 M NaCl (the windows hold for 1 M NaCl within the edge
+  tolerance); the legend symbol for "Potential nicht gehalten" is now the hollow square drawn in the plot.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.11.0 |
+| Rechner | 1.14.0 |
+
+All other modules are unchanged from 0.9.0.
+
 ## [0.9.0] – 2026-12-05
 
 - **Werkstoffe, Korrosion: open-circuit potential and potentiodynamic polarisation** (tickets EC-1 and EC-2 in

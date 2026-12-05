@@ -29,7 +29,8 @@
      "check": {"date": "2026-12-05", "result": "kept", "against": ["Metrohm Application Note AN-EC-002", "LibreTexts Chemistry, Reference Electrodes"]}}
   },
   "electrolytes": {
-    "chloride": {"de": "Neutrale Chloridlösung (3,5 % NaCl, Meerwasser), belüftet", "en": "Neutral chloride solution (3.5 % NaCl, seawater), aerated"},
+    "chloride": {"de": "Neutrale Chloridlösung (z. B. 3,5 % NaCl, 0,5–1 M NaCl, Meerwasser), belüftet", "en": "Neutral chloride solution (e.g. 3.5 % NaCl, 0.5–1 M NaCl, seawater), aerated",
+     "note": "Windows from studies in 3.5 % NaCl (about 0.6 M). In 1 M NaCl pitting potentials lie about 20-30 mV lower (about -0.09 V per decade of chloride for stainless steels), well inside the 0.1 V edge tolerance."},
     "other": {"de": "Andere oder unbekannte Lösung (nur Formmerkmale)", "en": "Other or unknown solution (shape features only)"}
   },
   "tolerance": {"E_V": 0.10, "j_factor": 3.0, "transpassive_V_SCE": 1.0,

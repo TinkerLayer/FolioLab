@@ -348,13 +348,17 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
   - the corrosion signature windows (`labcalc/data/corrosion_signatures.json`: E_corr, i_pass and E_b windows of
     eleven alloy classes, reference-electrode potentials), compiled from textbooks and standards named per row and
     compared with accessible sources on 2026-12-05 (the printed textbooks themselves were not reached; `check` record
-    per row); the classification they feed is a consistency statement and says so on the page and in the report.
+    per row); the classification they feed is a consistency statement and says so on the page and in the report;
+  - in 0.9.1 (EC-3, EC-4, EC-6): the CRC values among the standard potentials (six couples, compared with a copy, not
+    the printed volume), the reference potentials taken from Sawyer et al. and the Fc⁺|Fc value (not read), the 30 N
+    and W forms of PREN and the CPT defaults of ASTM G150 (secondary sources only). Bratsch 1989, the Metrohm and
+    HORIBA tables, ASTM G1-90 and DNV-RP-B401 (2010) were compared value by value.
 
   The data file or code records this. For ionic radii and colligative constants, the result in the Elementrechner also
   shows it. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
-- **What the source check covered.** [SOURCE_CHECKS.md](SOURCE_CHECKS.md) lists all 421 source records. Values, units
-  and conditions were compared with the original for 12 sources and in part for 11. For 251 sources only the catalogue
-  details were confirmed, which leaves the † mark in place. The other 147 were not reached, mostly paid standards and
+- **What the source check covered.** [SOURCE_CHECKS.md](SOURCE_CHECKS.md) lists all 440 source records. Values, units
+  and conditions were compared with the original for 19 sources and in part for 12. For 251 sources only the catalogue
+  details were confirmed, which leaves the † mark in place. The other 158 were not reached, mostly paid standards and
   books, or PDF data sheets that were not opened. The catalogue status of ASTM standards is not listed in this edition. Compared in full: CODATA 2022 constants, CODATA key values for
   thermodynamics, CIAAW atomic weights and isotopic compositions, NIST ionisation energies, and 40 PubChem element
   values. All 12 Antoine sets match the NIST WebBook.

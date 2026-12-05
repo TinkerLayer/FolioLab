@@ -1061,6 +1061,29 @@ The values of these functions are not validated by the Rechner tests; the tests 
 registered (and, for `IE`, its dimension and the eV/J factor: `sdk/python/tests/test_numerics.py::Ionization`). Their
 methods belong to the Elemental Calculator module.
 
+### 14.1 Electrode potentials, coupons and cathodic protection (1.14.0)
+
+Group "Elektrochemie" in the function overview; code in `sdk/python/labcalc/potentials.py` and
+`labcalc/corrosion.py`, tests in `sdk/python/tests/test_potentials.py` and `test_corrosion.py`.
+
+| Function | Result | Data and source |
+|---|---|---|
+| `Eref("sce"[, T[, pH]])` | potential of a reference electrode vs SHE (V); `"rhe"` needs the pH | `data/reference_electrodes.json`: 15 electrodes, each with source; dE/dT only where a source gives one (otherwise the 25 °C value) |
+| `Econv("agcl_sat", "sce", E[, T[, pH]])` | E measured against the first electrode, expressed against the second | same table |
+| `E0c("Cu2+/Cu"[, T])` | E° (V), shifted by dE°/dT·(T − 298.15 K) on the isothermal scale | `data/standard_potentials.json`: 47 couples, Bratsch 1989 Table 1 (estimates flagged), CRC for six couples Bratsch does not list |
+| `Enernst("Fe3+/Fe2+", a_ox, a_red, pH, T)` | E = E° − (RT/nF) ln(a_red/a_ox) − (H/n)·s·pH + (OH/n)·s·(14 − pH), s = ln10·RT/F | same table (n, H⁺ and OH⁻ per couple) |
+| `Ecell("Cu2+/Cu", "Zn2+/Zn"[, T])` | E°(cathode) − E°(anode) | same table |
+| `CRml("mm/y", W, A, t, ρ)` | corrosion rate from mass loss as a number in the named unit (mm/y, mpy, µm/y, g/(m²·h), g/(m²·d), mdd, …) | ASTM G1 §8.1 K constants (G1-90); g/(m²·d) derived |
+| `icp("temperate", "0-30", "mean")` | design current density for bare steel (A/m²) | DNV-RP-B401 (2010) Tables 10-1/10-2 |
+| `Mcp("al_sw", I_cm, t_f[, u])` | net anode mass M = I·t/(u·ε) (kg) | DNV-RP-B401 Table 10-6 (ε) and §7.7.1 |
+
+Couple names accept `Cu2+/Cu`, `Cu^2+/Cu` and `Cu²⁺/Cu`. The report cites, per calculation line, the sources of the
+electrodes and couples named in these calls and the standard behind `CRml`, `icp` and `Mcp`
+(`potentials.cite_sources`, `corrosion.cite_sources`). Tests check the conversions against the tabulated values,
+that the acidic and alkaline oxygen couples agree at pH 0, 7 and 14 within 2 mV, the Daniell cell, the K-constant
+ratios (mpy/mm·y⁻¹ = 1/0.0254 within 0.05 %), a worked DNV example and that the reference potentials equal those of
+the Werkstoffe Korrosion tool.
+
 ## 15. Materials database and lookup functions
 
 **Data.** `sdk/python/labcalc/data/materials.json` (format `folio-materials/1`), read by `labcalc/materials.py`; the

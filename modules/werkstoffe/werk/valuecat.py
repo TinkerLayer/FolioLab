@@ -86,6 +86,8 @@ GROUPS = {
     "ocp": ("Ruhepotential", "Open-circuit potential"),
     "passiv": ("Passivbereich und Durchbruch", "Passive range and breakdown"),
     "ident": ("Einordnung des Metalls", "Classification of the metal"),
+    "zyklisch": ("Zyklische Polarisation", "Cyclic polarisation"),
+    "lochfrass": ("Lochfrass-Kennwerte", "Pitting indices"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
     "norton": ("Norton", "Norton"),
@@ -1689,6 +1691,48 @@ def _polarisation(c: Cat, res: dict, req: dict) -> None:
             if ob.get("Eb_sce") is not None:
                 c.add("EbSCE", c.t("E_b auf der SCE-Skala", "E_b on the SCE scale"), ob["Eb_sce"], 3, "V", sym="E_{b,SCE}",
                       eq=r"E_{SCE} = E + (E_{ref} - 0.2412\,\mathrm{V})", eqn=c.f(r"E_{b,SCE} = # + (# - 0.2412) = #", ((res.get("breakdown") or {}).get("E_b"), 3), (r.get("E_vs_SHE"), 4), (ob["Eb_sce"], 3)))
+    _cyclic(c, res)
+
+
+def _cyclic(c: Cat, res: dict) -> None:
+    """Rücklauf (ASTM G61), PREN und kritische Lochfrasstemperatur (ASTM G150)."""
+    cy = res.get("cyclic")
+    if cy:
+        c.use("zyklisch")
+        c.say("Evertex", "E_{v}", r"E_{v} = \max_i E_i", c.f(r"E_{v} = #", (cy["E_vertex"], 3)), num=cy["E_vertex"], unit="V")
+        c.add("Evertex", c.t("Umkehrpotential", "Vertex potential"), cy["E_vertex"], 3, "V", sym="E_{v}", eq=r"E_{v} = \max_i E_i",
+              eqn=c.f(r"E_{v} = #", (cy["E_vertex"], 3)))
+        d = r"d(E) = \lg|j_{rev}(E)| - \lg|j_{fwd}(E)|"
+        if cy.get("E_prot") is not None:
+            c.say("Eprot", "E_{prot}", d + r",\quad d(E_{prot}) = 0", c.f(r"n = #,\quad E_{prot} = #", (cy["n_rev"], 0), (cy["E_prot"], 3)), num=cy["E_prot"], unit="V")
+            if cy.get("E_prot_minus_Ecorr") is not None:
+                c.add("EprotEcorr", c.t("Abstand E_prot zu E_corr", "Distance of E_prot from E_corr"), cy["E_prot_minus_Ecorr"] * 1e3, 0, "mV", sym=r"\Delta E_{prot}",
+                      eq=r"\Delta E_{prot} = E_{prot} - E_{corr}", eqn=c.f(r"\Delta E_{prot} = # - # = #", (cy["E_prot"] * 1e3, 0), (res["Ecorr"] * 1e3, 0), (cy["E_prot_minus_Ecorr"] * 1e3, 0)))
+            if cy.get("Eb_minus_E_prot") is not None:
+                c.add("EbEprot", c.t("Abstand E_b zu E_prot", "Distance of E_b from E_prot"), cy["Eb_minus_E_prot"] * 1e3, 0, "mV", sym=r"\Delta E_{b}",
+                      eq=r"\Delta E_{b} = E_b - E_{prot}", eqn=c.f(r"\Delta E_{b} = # - # = #", (res["breakdown"]["E_b"] * 1e3, 0), (cy["E_prot"] * 1e3, 0), (cy["Eb_minus_E_prot"] * 1e3, 0)))
+        if cy.get("area_decV") is not None:
+            c.say("loopDec", "A_{lg}", r"A_{lg} = \int d(E)\,\mathrm{d}(-E)", c.f(r"n = #,\quad A_{lg} = #", (cy["n_rev"], 0), (cy["area_decV"], 3)), num=cy["area_decV"], unit="dec·V")
+            c.add("loopCur", c.t("Schleifenfläche im Strom", "Loop area in current"), cy["area_uAV"], 3, "µA·V/cm²", sym="A_j",
+                  eq=r"A_j = \int (|j_{rev}| - |j_{fwd}|)\,\mathrm{d}(-E)", eqn=c.f(r"A_j = #", _v(cy["area_uAV"])))
+        if cy.get("E_rcorr") is not None:
+            c.add("Ercorr", c.t("Zweites Korrosionspotential im Rücklauf", "Second corrosion potential on the reverse scan"), cy["E_rcorr"], 3, "V", sym="E_{corr,2}",
+                  eq=r"j_{rev}(E_{corr,2}) = 0", eqn=c.f(r"E_{corr,2} = #", (cy["E_rcorr"], 3)))
+    pr = res.get("pren")
+    if pr or res.get("cpt"):
+        c.use("lochfrass")
+    if pr:
+        k = {"N16": (3.3, 16, 0), "N30": (3.3, 30, 0), "W": (3.3, 16, 1.65)}[pr["form"]]
+        cm = pr["composition"]
+        eq = c.f(r"PREN = Cr + #\,Mo + #\,N" + (r" + #\,W" if k[2] else ""), *([(k[0], 1), (k[1], 0)] + ([(k[2], 2)] if k[2] else [])))
+        c.say("PREN", "PREN", eq, c.f(r"PREN = # + # \cdot # + # \cdot #" + (r" + # \cdot #" if k[2] else "") + " = #",
+                                       *([(cm["Cr"], 2), (k[0], 1), (cm["Mo"], 2), (k[1], 0), (cm["N"], 3)] + ([(k[2], 2), (cm["W"], 2)] if k[2] else []) + [(pr["PREN"], 1)])),
+              num=pr["PREN"])
+    cp = (res.get("cpt") or {}).get("result")
+    if cp:
+        c.say("CPT", "CPT", r"CPT = T(t_1),\quad |j(t)| > j_{c}\ \forall\, t \in [t_1, t_1 + t_h]",
+              c.f(r"j_c = #,\quad t_h = #,\quad CPT = #", (res["cpt"]["level"], 0), (res["cpt"]["hold_s"], 0), (cp["CPT"], 1)), num=cp["CPT"], unit="°C")
+        c.add("CPTt", c.t("Zeit bis zum Kriterium", "Time to the criterion"), cp["t"], 0, "s", sym="t_1", kind="measured")
 
 
 def _kriechen(c: Cat, res: dict, req: dict) -> None:

@@ -1194,6 +1194,14 @@ def fig_tafel(res: dict, lang: str = "de", show=None, options=None):
                    label=f"E_b({_g(br['level'], lang)} µA/cm²) = {_fmt(br['E_b'] + dE, lang, 3)} V"), "durchbruch", show)
         if _extra(show, "durchbruch.wert"):
             ptext(br["E_b"] + dE, f"E_b = {_fmt(br['E_b'] + dE, lang, 3)} V", "durchbruch.wert", x=0.98, ha="right")
+    cy = res.get("cyclic")
+    if cy and _on(show, "ruecklauf"):
+        rj, rE = np.abs(np.asarray(cy["rev"]["j"], float)), np.asarray(cy["rev"]["E"], float)
+        good = rj > 0
+        _put(P(rj[good] * jf, rE[good] + dE, color=COLORS[7], lw=1.0, label=("Rücklauf" if de else "Reverse scan")), "ruecklauf", show)
+    if cy and cy.get("E_prot") is not None and _on(show, "eprot"):
+        _put(hline(cy["E_prot"] + dE, color=COLORS[7], lw=1.0, ls=(0, (6, 3)),
+                   label=f"E_prot = {_fmt(cy['E_prot'] + dE, lang, 3)} V"), "eprot", show)
     if _extra(show, "jb"):
         labstyle.layer(vline(res.get("j_b", 100.0) * jf, color=COLORS[4], lw=0.8, ls="-.",
                              label=(f"Kriterium |i| = {_g(res.get('j_b', 100.0), lang)} µA/cm²" if de
@@ -1244,6 +1252,10 @@ def fig_tafel(res: dict, lang: str = "de", show=None, options=None):
               if res.get("E_max") is not None else "")),
             ("k.trans", ((f"{res['transients']} Stromtransienten" if de else f"{res['transients']} current transients")
                          if res.get("transients") else "")),
+            ("k.zyklisch", (((("Hysterese positiv" if de else "positive hysteresis") if cy["hysteresis"] == "positive"
+                              else ("Hysterese negativ" if de else "negative hysteresis"))
+                             + (f", E_prot = {_fmt(cy['E_prot'] + dE, lang, 3)} V" if cy.get("E_prot") is not None else ""))
+                            if cy else "")),
             ("k.ocp", (f"E_OCP = {_fmt((ocp['E_end'] + dE) * 1e3, lang, 1)} mV, E_corr − E_OCP = {_fmt(ocp['dE_corr'] * 1e3, lang, 1)} mV")
              if ocp and ocp.get("dE_corr") is not None else ""),
             ("k.ident", ((("Einordnung: " if de else "Classification: ") + (top["de"] if de else top["en"]) + f" ({_g(top['score'] * 100, lang, 2)} %)")
@@ -1317,6 +1329,33 @@ def fig_ocp(ocp: dict, lang: str = "de", show=None, options=None):
             ("k.dauer", (f"Dauer {_g(ocp['t_total'], lang)} s" if de else f"length {_g(ocp['t_total'], lang)} s") if ocp.get("t_total") is not None else ""),
             ("k.spanne", (f"E = {_fmt((ocp['E_min'] + dE) * 1e3, lang, 1)} … {_fmt((ocp['E_max'] + dE) * 1e3, lang, 1)} mV")
              if ocp.get("E_min") is not None else "")]
+    _rows(ax, show, rows)
+    _legend(ax)
+    fig.tight_layout()
+    return fig
+
+
+def fig_cpt(cp: dict, lang: str = "de", show=None, options=None):
+    """Temperaturrampe (ASTM G150): |i| über T mit dem Stromkriterium und der kritischen Lochfrasstemperatur."""
+    de = _de(lang)
+    fig, ax = plt.subplots(figsize=(5.2, 3.4))
+    T = np.asarray(cp["curve"]["T"], float)
+    j = np.abs(np.asarray(cp["curve"]["j"], float))
+    ok = j > 0
+    ax.plot(T[ok], j[ok], color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
+    lv = float(cp["level"])
+    if _on(show, "kriterium"):
+        _put(ax.axhline(lv, color=COLORS[4], lw=0.9, ls="-.", label=(f"Kriterium |i| = {_g(lv, lang)} µA/cm²" if de
+                                                                      else f"criterion |i| = {_g(lv, lang)} µA/cm²")), "kriterium", show)
+    r = cp.get("result")
+    if r and _on(show, "cpt"):
+        _put(ax.axvline(r["CPT"], color=INK, lw=1.0, ls=":", label=f"CPT = {_fmt(r['CPT'], lang, 1)} °C"), "cpt", show)
+    ax.set_yscale("log")
+    _ax(ax, "T [°C]", "|i| [µA/cm²]")
+    ax.grid(True, which="minor", color=GRIDC, lw=0.3)
+    rows = [("k.cpt", (f"CPT = {_fmt(r['CPT'], lang, 1)} °C ({_g(lv, lang)} µA/cm², {_g(cp['hold_s'], lang)} s)" if r else
+                       ((f"Kriterium bis {_fmt(cp['T_range'][1], lang, 1)} °C nicht erreicht" if de
+                         else f"criterion not met up to {_fmt(cp['T_range'][1], lang, 1)} °C") if cp.get("T_range") else "")))]
     _rows(ax, show, rows)
     _legend(ax)
     fig.tight_layout()

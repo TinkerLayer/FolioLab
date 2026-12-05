@@ -1585,8 +1585,71 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         s.r.append(s.L(f"Abtragsrate {vcr}.", f"Corrosion rate {vcr}."))
     if res.get("passive") or res.get("breakdown") or res.get("flags") or res.get("ident"):
         _pdp_text(s, res, req)
+    if res.get("cyclic") or res.get("pren") or res.get("cpt"):
+        _pitting_text(s, res, req)
     if res.get("ident"):
         _ident_text(s, res, req)
+
+
+def _pitting_text(s: Sec, res: dict, req: dict):
+    """Rücklauf eines zyklischen Scans (ASTM G61), PREN und kritische Lochfrasstemperatur (ASTM G150)."""
+    cy = res.get("cyclic")
+    if cy:
+        s.m.append(s.L(f"Zyklische Polarisation (ASTM G61{s.c('astmg61')}): Tafel-, Passiv- und Durchbruchauswertung nur aus dem Hinlauf bis zum "
+                       "Umkehrpotential; der Rücklauf wird bei gleichem Potential in $\\lg|j|$ mit dem Hinlauf verglichen. Positive Hysterese: der "
+                       "Rücklaufstrom liegt über dem Hinlaufstrom; das Schutzpotential $E_{prot}$ ist das Potential, an dem der Rücklauf den Hinlauf "
+                       "wieder erreicht. Die Schleifenfläche ist das Integral der Differenz über das Potential bis $E_{prot}$.",
+                       f"Cyclic polarisation (ASTM G61{s.c('astmg61')}): the Tafel, passive and breakdown evaluation uses only the forward scan up to the "
+                       "vertex; the reverse scan is compared with the forward scan at equal potential in $\\lg|j|$. Positive hysteresis: the reverse "
+                       "current lies above the forward current; the protection potential $E_{prot}$ is the potential where the reverse scan meets the "
+                       "forward scan again. The loop area is the integral of the difference over the potential down to $E_{prot}$."))
+        vv = s.val("Evertex", s.L("Umkehrpotential", "Vertex potential"), cy["E_vertex"], 3, "V")
+        if cy["hysteresis"] == "positive":
+            if cy.get("E_prot") is not None:
+                vp = s.val("Eprot", "E_prot", cy["E_prot"], 3, "V")
+                if cy.get("repassivates") is None:
+                    tail = ""
+                elif cy["repassivates"]:
+                    tail = s.L("; es liegt über $E_{corr}$, gewachsene Löcher repassivieren am freien Korrosionspotential",
+                               "; it lies above $E_{corr}$, so grown pits repassivate at the free corrosion potential")
+                else:
+                    tail = s.L("; es liegt unter $E_{corr}$, einmal entstandene Löcher wachsen am freien Korrosionspotential weiter",
+                               "; it lies below $E_{corr}$, so pits, once formed, keep growing at the free corrosion potential")
+                s.r.append(s.L(f"Umkehr bei {vv}, positive Hysterese, $E_{{prot}}$ = {vp}{tail}.",
+                               f"Reversal at {vv}, positive hysteresis, $E_{{prot}}$ = {vp}{tail}."))
+            else:
+                s.r.append(s.L(f"Umkehr bei {vv}, positive Hysterese; der Rücklauf erreicht den Hinlauf im gemessenen Bereich nicht mehr.",
+                               f"Reversal at {vv}, positive hysteresis; the reverse scan does not meet the forward scan again within the range measured."))
+        else:
+            s.r.append(s.L(f"Umkehr bei {vv}, negative Hysterese: die Oberfläche repassiviert sofort, kein Schutzpotential.",
+                           f"Reversal at {vv}, negative hysteresis: the surface repassivates at once; no protection potential."))
+        if cy.get("area_decV") is not None:
+            va = s.val("loopDec", s.L("Schleifenfläche", "Loop area"), cy["area_decV"], 3, "dec·V")
+            s.r.append(s.L(f"Schleifenfläche {va}.", f"Loop area {va}."))
+    pr = res.get("pren")
+    if pr:
+        vpr = s.val("PREN", "PREN", pr["PREN"], 1, "")
+        ck = {"N16": "norsokm001", "N30": "cramer2005", "W": "iso15156_3"}.get(pr["form"], "norsokm001")
+        s.m.append(s.L(f"Wirksumme gegen Lochfrass {tex_escape(pr['de'])} aus der Zusammensetzung in Masse-\\%{s.c(ck)}; sie ordnet Stähle, "
+                       "ersetzt aber keine Messung.",
+                       f"Pitting resistance equivalent number {tex_escape(pr['en'])} from the composition in mass-\\%{s.c(ck)}; it ranks steels "
+                       "but does not replace a measurement."))
+        s.r.append(s.L(f"PREN = {vpr}.", f"PREN = {vpr}."))
+    cp = res.get("cpt")
+    if cp:
+        fc = _file_cite(s, s.ctx.get(req["cpt_item"])) if req.get("cpt_item") else ""
+        s.fig(_draw(CH.fig_cpt, cp, s.lang), "cpt", tx(s.L("Stromdichte über der Temperatur", "Current density over temperature")) + "{parts}." + fc,
+              cites=["astmg150"], width="0.6", **FP.cpt(cp, s.lang, s.pid))
+        s.m.append(s.L(f"Kritische Lochfrasstemperatur (ASTM G150{s.c('astmg150')}): Temperatur, bei der $|j|$ erstmals "
+                       f"{num(cp['level'], 0, s.lang)}\\,µA/cm$^2$ überschreitet und mindestens {num(cp['hold_s'], 0, s.lang)}\\,s darüber bleibt.",
+                       f"Critical pitting temperature (ASTM G150{s.c('astmg150')}): temperature at which $|j|$ first exceeds "
+                       f"{num(cp['level'], 0, s.lang)}\\,µA/cm$^2$ and stays above it for at least {num(cp['hold_s'], 0, s.lang)}\\,s."))
+        if cp.get("result"):
+            vc = s.val("CPT", "CPT", cp["result"]["CPT"], 1, "°C")
+            s.r.append(s.L(f"CPT = {vc}.", f"CPT = {vc}."))
+        elif cp.get("T_range"):
+            s.r.append(s.L(f"Kriterium bis {num(cp['T_range'][1], 1, s.lang)}\\,°C nicht erreicht.",
+                           f"Criterion not met up to {num(cp['T_range'][1], 1, s.lang)}\\,°C."))
 
 
 def w_kriechen(s: Sec, res: dict, req: dict):

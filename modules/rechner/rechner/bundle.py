@@ -386,6 +386,8 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
     import labcite
     from labcalc import sources as SRC
     from labcalc import materials as MAT
+    from labcalc import potentials as POT
+    from labcalc import corrosion as COR
     cited: dict[str, str] = {}
 
     def cite_src(skey):
@@ -693,6 +695,8 @@ def build(request: dict, lang="de", include=None, title=None) -> dict:
                 ck = [cite_src(SRC.CONSTANT_SOURCES[c][0]) for c in names
                       if c in SRC.CONSTANT_SOURCES and c in U.CONSTANTS and SRC.CONSTANT_SOURCES[c][0] != "bronstein"]
                 ck += [cite_mat(r) for r in MAT.cite_records(it.get("src") or "")]   # Werte aus der Werkstoffdatenbank
+                ck += [cite_src(k) for k in POT.cite_sources(it.get("src") or "") + COR.cite_sources(it.get("src") or "")
+                       if k in SRC.REFS]                                   # Bezugselektroden, E° (EC-3), Coupons und KKS (EC-6)
                 tail = (r" \quad \mbox{\cite{%s}}" % ",".join(dict.fromkeys(ck))) if ck else ""
                 ser = _line_series(o, lang)                                # RC-04: Werteliste -> Tabelle und Abbildung
                 if ser:

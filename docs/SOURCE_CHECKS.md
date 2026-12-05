@@ -13,11 +13,11 @@ A confirmed reference and a confirmed value are different things. A source keeps
 
 | Level | Sources |
 |---|---:|
-| Values compared | 13 |
-| Partly compared | 11 |
+| Values compared | 19 |
+| Partly compared | 12 |
 | Catalogue only | 251 |
-| Not reached | 154 |
-| **All** | **429** |
+| Not reached | 158 |
+| **All** | **440** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -167,19 +167,26 @@ Statements counts how many compendium statements cite the source on the check da
 
 | Source | Key | Statements | Level | Result | Compared with | Notes |
 |---|---|---:|---|---|---|---|
+| Bratsch, Standard electrode potentials and temperature coefficients in water at 298.15 K, J. Phys. Chem. Ref. Data 18 (1989) 1 | `bratsch1989` | 40 | Values compared | agrees | [NIST reprint, all pages](https://srd.nist.gov/jpcrdreprint/1.555839.pdf) | Values in parentheses are Bratsch's estimates and are flagged est in standard_potentials.json. |
+| DNV-RP-B401 Cathodic Protection Design (2010) | `dnvrpb401` | 40 | Values compared | agrees | [official DNV PDF, Annex A tables](https://rules.dnv.com/docs/pdf/dnvpm/codes/docs/2010-10/Rp-B401.pdf) | 2021 edition not readable (tables renumbered). Table 10-1 gives 7-11 °C, Table 10-2 7-12 °C for temperate. |
 | Kim, PubChem Periodic Table and Element pages: improving access to information o… (2021) | `pubchem_pt` | 40 | Values compared | agrees | [PubChem periodic table](https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON) | 40 of 40 values match. The ranges beside them come from another source. |
+| ASTM G1 Preparing, Cleaning, and Evaluating Corrosion Test Specimens | `astmg1` | 11 | Values compared | agrees | [copy of G1-90 (1999)e1, §7.1.2 and §8.1](https://www.slideshare.net/slideshow/g1pdf/251520756) | Newer editions (G1-03, G1-25) not read; extrapolation to zero cycles is not in G1-90, point B is used. |
+| Metrohm Autolab, AN-EC-002 Reference electrodes and their usage | `metrohm_anec002` | 6 | Values compared | agrees | [PDF](https://www.metrohm.com/content/dam/metrohm/shared/documents/application-notes/an-e/AN-EC-002.pdf) | Its 0.140 V for Hg\|HgO 1 M NaOH is the 0.1 M value; the table uses Kawashima's 0.108 V. |
 | INEOS Styrolution, Technical Datasheet Terluran GP-22 (ABS), ISO 527 (2022) | `q:05ed16a363` | 4 | Values compared | agrees | [eshop.ineos-styrolution.com](https://eshop.ineos-styrolution.com/Product/Terluran_TERLURAN-GP-22_SKU300600120827.html) |  |
 | Eastman, Eastar copolyester 6763 Technical Data Sheet (2021) | `q:66f63d2b17` | 4 | Values compared | agrees | [productcatalog.eastman.com](https://productcatalog.eastman.com/tds/ProdDatasheet.aspx?product=71040786&pn=eastar-6763-copolyester) |  |
 | Envalior (ehem. DSM), Datenblatt Arnite A04 900 (PET), Plastics Finder, ISO… | `q:d8339b735c` | 4 | Values compared | agrees | [plasticsfinder.envalior.com](https://plasticsfinder.envalior.com/en/datasheet/Arnite%C2%AE%20A04%20900/1Prz9?b=1) |  |
+| HORIBA, Electrical potential of reference electrode | `horiba_ref` | 3 | Values compared | agrees | [web table 10-40 °C](https://www.horiba.com/aut/water-quality/support/electrochemistry/the-basis-of-ph/electrical-potential-of-reference-electrode/) | dE/dT values in reference_electrodes.json are slopes derived from this table. |
 | INEOS Styrolution, Technical Datasheet Styrolution PS 158N/L (GPPS), ISO 527 (2026) | `q:8f51a1cfaf` | 3 | Values compared | agrees | [eshop.ineos-styrolution.com](https://eshop.ineos-styrolution.com/Product/GPPS_Styrolution-PS-158N-L_SKU200300060584.html) |  |
 | Performance Composites Ltd., Mechanical Properties of Carbon Fibre Composit… | `q:90801b7516` | 3 | Values compared | agrees | [performance-composites.com](http://www.performance-composites.com/carbonfibre/mechanicalproperties_2.asp) |  |
 | Kawashima et al., Accurate potentials of Hg/HgO electrodes, ACS Catal. 13 (2023) 1893 | `kawashima2023` | 1 | Values compared | agrees | [NSF Public Access Repository full text](https://par.nsf.gov/servlets/purl/10477916) | 0.108 V vs SHE in 1 M NaOH (E° 0.098 V; 1 M KOH 0.105 V; 0.1 M 0.164 V). Title and author list taken from the PDF, not confirmed in a catalogue. |
+| NORSOK M-001 Materials selection | `norsokm001` | 1 | Values compared | agrees | [Draft 1 for rev. 4 (Jan 2004), clause 3.1.16](https://www.slideshare.net/SugunaSrinivasan2/norsok-m001-material-selectionpdf) | Draft edition only; the current edition was not read. |
 | CIAAW, Standard Atomic Weights 2024 (2024) | `ciaaw2024` | 0 | Values compared | agrees | [CIAAW table](https://www.ciaaw.org/atomic-weights.htm) | 84 of 84 elements with a standard atomic weight match. |
 | CIAAW, Isotopic Compositions of the Elements 2024 (2024) | `ciaaw_iso2024` | 0 | Values compared | agrees | [CIAAW table](https://www.ciaaw.org/isotopic-abundances.htm) | 289 of 289 nuclides match. |
 | Mohr, CODATA recommended values of the fundamental physical constants: 2022 (2025) | `codata2022` | 0 | Values compared | agrees | [NIST CODATA 2022 table](https://physics.nist.gov/cuu/Constants/Table/allascii.txt) | 19 of 19 constants in the unit system match. ħ is the exact quotient h/2π; the table truncates it. |
 | Cox, CODATA Key Values for Thermodynamics (1989) | `cox1989` | 0 | Values compared | agrees | [CODATA Key Values table](https://www.codata.info/resources/databases/key1.html) | 151 of 151 species in the thermochemistry table match. Compared with the table CODATA publishes online. |
 | Wikipedia contributors, Joback method (2026) | `joback_wiki` | 0 | Values compared | agrees | [Wikipedia article, wikitext](https://en.wikipedia.org/wiki/Joback_method) | 615 of 615 table cells match this reproduction. Joback & Reid 1987 itself was not read. |
 | Kramida, NIST Atomic Spectra Database, Ionization Energies (2024) | `nistasd` | 0 | Values compared | agrees | [NIST ASD ionization energies](https://physics.nist.gov/PhysRefData/ASD/ionEnergy.html) | 5847 of 5847 energies match the database on the check date. The data file is built from this database, so this confirms that the copy is intact and current. DataCite gives the first release, 1999. |
+| Vanýsek, Electrochemical Series, CRC Handbook of Chemistry and Physics (2000) | `vanysek_crc` | 7 | Partly compared | agrees | user-posted copy of Table 1 (first 100k characters read) | Used only for couples Bratsch does not list; printed volume not seen. |
 | United Aluminum, 6061/7075/2024 (2024-T3 mit 483 und 345 MPa) | `q:0571f35db5` | 4 | Partly compared | agrees | [unitedaluminum.com](https://unitedaluminum.com/aluminum-technical-data-alloy-chemistry-and-mechanical/) | A is the value for 1.26–3.0 mm gauge. E is not on the page. |
 | United Aluminum, 6061/7075/2024 (7075-T6 mit 572,3 und 503,3 MPa) | `q:0c953a4747` | 4 | Partly compared | agrees | [unitedaluminum.com](https://unitedaluminum.com/aluminum-technical-data-alloy-chemistry-and-mechanical/) | A is the value for 0.25–1.25 mm gauge. E is not on the page. |
 | Herstellerdatenblatt DuPont Kapton HN (EI-10206, 5/21) | `q:1b4c50eb24` | 4 | Partly compared | agrees | [qnityelectronics.com](https://www.qnityelectronics.com/products/kapton-hn-polyimide-film) | Kapton 100HN, 25.4 µm, ASTM D882, 23 °C. E 2.76 GPa also stands in DuPont EI-10206 (5/21), Table 1; the earlier edition K-15345-2 (12/16) gave 2.5 GPa. |
@@ -511,6 +518,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Hexcel, HexPly 913 Product Data Sheet (FTA-317-MY20), AS4GP 12K/R913 (2020) | `q:f9f040fd3a` | 3 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | Szklarska-Smialowska, Pitting Corrosion of Metals (1986) | `szklarska1986` | 3 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |
 | ASTM International, ASTM E399-22 Standard Test Method for Linear-Elastic Plane-Strain Fracture… (2022) | `astme399` | 2 | Not reached | not compared |  | Catalogue status not listed in this edition. |
+| ASTM G150-18 Electrochemical Critical Pitting Temperature Testing | `astmg150` | 2 | Not reached | not found | Metrohm AN-COR-006, BioLogic summary | Standard not read; 100 µA/cm² for 60 s and 1 °C/min agree in both secondary sources. |
 | Hollomon, Time-temperature relations in tempering steel (1945) | `hollomonjaffe1945` | 2 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | ISO, ISO 1762:2019 Paper, board, pulps and cellulose nanomaterials – Determinati… (2019) | `iso1762` | 2 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ISO, ISO 18265:2013 Metallic materials – Conversion of hardness values (2013) | `iso18265` | 2 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
@@ -522,11 +530,14 @@ Statements counts how many compendium statements cite the source on the check da
 | ASTM International, ASTM E739-10 (2015) Standard Practice for Statistical Analysis of Linear or… (2015) | `astme739` | 1 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM G102 Standard Practice for Calculation of Corrosion Rates and Related… (2015) | `astmg102` | 1 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | Basquin, The exponential law of endurance tests (1910) | `basquin1910` | 1 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
+| Cramer & Covino (eds.), ASM Handbook Vol. 13B (2005), p. 58 | `cramer2005` | 1 | Not reached | not found | Wikipedia citation | N factor 16 to 30 only via a secondary source. |
 | ISO, ISO 18064:2014 Thermoplastic elastomers – Nomenclature and abbreviated terms (2014) | `iso-18064` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
+| ISO 15156-3:2015 Cracking-resistant CRAs | `iso15156_3` | 1 | Not reached | not found | front matter preview; supplier page | Clause 6.3 PREN exists; the W form Cr + 3.3 (Mo + 0.5 W) + 16 N only from a secondary source. |
 | ISO, ISO 4545-1:2017 Metallic materials - Knoop hardness test - Part 1: Test method (2017) | `iso4545` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ISO, ISO 6506-1:2014 Metallic materials – Brinell hardness test – Part 1: Test m… (2014) | `iso6506` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ISO, ISO 6507-1:2018 Metallic materials – Vickers hardness test – Part 1: Test m… (2018) | `iso6507` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | Ito, Weldability formula of high strength steels related to heat-affected zone c… (1968) | `ito1968` | 1 | Not reached | not found |  | No issuer or catalogue page for IIW Doc. IX-576-68 reached. Only third-party citations in search results, not read as sources; they disagree on the number (IX-576-68 vs IX-576-78) |
+| Pavlishchuk & Addison, Inorg. Chim. Acta 298 (2000) 97 | `pavlishchuk2000` | 1 | Not reached | refused the request |  | Publisher refused the request; Fc+/Fc value via a secondary converter, marked unverified. |
 | Scherrer, Bestimmung der Grösse und der inneren Struktur von Kolloidteilchen mittels… (1918) | `scherrer1918` | 1 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Schutz, Corrosion of titanium and titanium alloys, ASM Handbook 13B (2005) | `schutz2005` | 1 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |
 | Song & Atrens, Corrosion mechanisms of magnesium alloys, Adv. Eng. Mater. 1 (1999) 11 | `song1999` | 1 | Not reached | refused the request |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. Publisher page refused the request. |

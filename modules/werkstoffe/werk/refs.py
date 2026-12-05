@@ -235,6 +235,23 @@ REFS: dict[str, dict] = {
         "title": "ASTM G61-86 (2018) Standard Test Method for Conducting Cyclic Potentiodynamic Polarization Measurements "
                  "for Localized Corrosion Susceptibility of Iron-, Nickel-, or Cobalt-Based Alloys",
         "container": "ASTM International", "year": "2018", "note": NG},
+    "astmg150": {
+        "type": "standard", "authors": "ASTM International",
+        "title": "ASTM G150-18 Standard Test Method for Electrochemical Critical Pitting Temperature Testing of Stainless "
+                 "Steels and Related Alloys", "container": "ASTM International", "year": "2018", "note": NG},
+    "norsokm001": {
+        "type": "standard", "authors": "Standards Norway", "title": "NORSOK M-001 Materials selection",
+        "container": "Standards Norway, Lysaker", "year": "2004",
+        "note": "PRE = Cr + 3,3 Mo + 16 N geprüft an Entwurf 1 zu Rev. 4 (Jan. 2004), Abschnitt 3.1.16; gültige Ausgabe nicht eingesehen"},
+    "iso15156_3": {
+        "type": "standard", "authors": "ISO", "container": "International Organization for Standardization", "year": "2015",
+        "title": "ISO 15156-3:2015 Petroleum and natural gas industries – Materials for use in H2S-containing environments in oil and gas "
+                 "production – Part 3: Cracking-resistant CRAs (corrosion-resistant alloys) and other alloys",
+        "note": "Form Cr + 3,3 (Mo + 0,5 W) + 16 N (Abschnitt 6.3) nur aus Sekundärquelle; " + NG},
+    "cramer2005": {
+        "type": "book", "authors": "Cramer, S. D.; Covino, B. S. (Hrsg.)", "title": "ASM Handbook, Vol. 13B: Corrosion: Materials",
+        "container": "ASM International, Materials Park", "year": "2005", "pages": "58",
+        "note": "N-Faktor 16 bis 30; nur über Sekundärquelle; " + NG},
     "astmg82": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series for Predicting Galvanic "
