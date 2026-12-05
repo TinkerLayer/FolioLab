@@ -167,7 +167,7 @@ class IdentifyTest(unittest.TestCase):
         c304 = next(c for c in r["candidates"] if c["id"] == "ss_304")
         self.assertEqual(c304["verdicts"]["Eb"], "ok")
         self.assertEqual(next(c for c in r["candidates"] if c["id"] == "titanium")["verdicts"]["Eb"], "no")
-        self.assertEqual(r["candidates"][-1]["id"] in ("magnesium", "zinc"), True)
+        self.assertIn(r["candidates"][-1]["id"], ("magnesium", "zinc", "steel_c"))    # an active metal comes last
         # each candidate carries a short bilingual name and the windows it was scored against (for the signature figure)
         self.assertEqual(c304["short"][1], "304/321")                  # EC-11: 304, 304L and 321 are one class
         self.assertEqual(len(c304["short"]), 2)
@@ -339,7 +339,13 @@ class IdentifyTest(unittest.TestCase):
         sig = PZ.signatures()
         self.assertEqual(sig["checked"], "accessible")                      # accessible sources; printed books not reached
         self.assertEqual(sig["check"]["date"], "2026-12-05")
-        self.assertEqual(len(sig["classes"]), 12)                           # EC-11: 410 split from the chromium steels
+        self.assertEqual(len(sig["classes"]), 13)                           # EC-11: 410 split off, zirconium added
+        for c in sig["classes"]:                                            # EC-12: every further electrolyte block is checked too
+            for el in sig["electrolytes"]:
+                if el not in ("chloride", "other") and c.get(el):
+                    chk = c[el]["check"]
+                    self.assertEqual(chk["result"], "new", (c["id"], el))
+                    self.assertTrue(chk["against"] and chk["date"], (c["id"], el))
         for c in sig["classes"]:
             chk = c["check"]
             self.assertIn(chk["result"], ("kept", "adjusted", "new"), c["id"])
@@ -352,6 +358,33 @@ class IdentifyTest(unittest.TestCase):
         r = PZ.identify({"Ecorr": -0.16, "passive": True, "ipass": 1.0, "Eb": 0.20, "transients": 4, "icorr": 0.8}, "chloride", "sce", E_max=1.6)
         self.assertEqual(r["checked"], "accessible")
         self.assertEqual(r["check"]["date"], "2026-12-05")
+
+    def test_zirconium_breaks_down_where_titanium_does_not(self):
+        """EC-11: a passive metal near −0.6 V vs SCE that breaks down at +0.7 V is zirconium, not titanium (which shows
+        no breakdown below 1 V). Numbers of the Zr reference foil of Jaworska et al. (2021), Table 7, on the SCE scale."""
+        obs = {"Ecorr": -0.603, "passive": True, "ipass": 4.6, "Eb": 0.714, "transients": 0, "icorr": 0.061}
+        r = PZ.identify(obs, "chloride", "sce", E_max=1.0)
+        by = {c["id"]: c for c in r["candidates"]}
+        self.assertEqual(r["candidates"][0]["id"], "zirconium")
+        self.assertEqual(by["zirconium"]["verdicts"]["transients"], "na")   # no source reports them
+        self.assertEqual(by["titanium"]["verdicts"]["Eb"], "no")
+        self.assertEqual(r["verdict"], "clear")
+
+    def test_other_electrolytes_score_only_their_classes(self):
+        """EC-12: in 0.5 M H2SO4 and in physiological solution only the classes with a block of that set are ranked;
+        empty features are not scored."""
+        acid = PZ.identify({"Ecorr": -0.49, "passive": False, "ipass": None, "Eb": None, "transients": 0, "icorr": 250},
+                           "sulfuric", "sce", E_max=-0.25)
+        ids = [c["id"] for c in acid["candidates"]]
+        self.assertEqual(set(ids), {"steel_c", "ss_304", "ss_316", "copper"})
+        self.assertEqual(ids[0], "steel_c")
+        s316 = {c["id"]: c for c in acid["candidates"]}["ss_316"]
+        self.assertEqual([k for k in PZ.FEATURES if s316["verdicts"][k] != "na"], ["Ecorr", "icorr"])
+        body = PZ.identify({"Ecorr": -0.40, "passive": True, "ipass": 3.0, "Eb": None, "transients": 0, "icorr": 0.2},
+                           "physiological", "sce", E_max=1.5)
+        self.assertEqual([c["id"] for c in body["candidates"]][0], "titanium")
+        self.assertEqual({c["id"] for c in body["candidates"]}, {"titanium", "ss_316"})
+        self.assertEqual(PZ.identify({"Ecorr": -0.5, "passive": False, "transients": 0, "icorr": 10}, "other", "sce")["candidates"], [])
 
     def test_hg_hgo_reference_is_the_1m_value(self):
         """Hg|HgO in 1 M NaOH: 0.108 V vs SHE (Kawashima et al. 2023), not the 0.140 V of 0.1 M NaOH."""

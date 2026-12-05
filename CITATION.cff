@@ -11,7 +11,7 @@ abstract: >-
   back to its raw file.
 authors:
   - name: FolioLab-OP
-version: 0.9.17
+version: 0.9.18
 date-released: "2026-12-05"
 license: MIT
 repository-code: "https://github.com/TinkerLayer/FolioLab"

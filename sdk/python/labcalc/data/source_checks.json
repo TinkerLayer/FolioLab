@@ -6911,6 +6911,17 @@
    "against": "",
    "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. Publisher page refused the request."
   },
+  "jaworska2021": {
+   "cite": "Jaworska et al., The Pressure Compaction of Zr-Nb Powder Mixtures and Selected Properties of Sintered and KOBO-Extruded Zr-xNb Materials, Materials 14 (2021) 3172",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "Open-access full text (Europe PMC, PMC8227923), Section 2 and Table 7",
+   "url": "https://doi.org/10.3390/ma14123172",
+   "compared": ["E_corr", "i_corr", "passive current density", "breakdown potential", "reference electrode", "electrolyte", "temperature"],
+   "note": "Row 'Zr reference' (zirconium foil, Alfa-Aesar, 99.5 %): E_corr -572 mV, i_corr 61 nA/cm², i_p 4576 nA/cm², E_br 745 mV vs Ag|AgCl (3 M KCl), 3.5 % NaCl, 22 ± 2 °C. The zirconium window of corrosion_signatures.json is set around these values (converted to SCE) and widened; scan rate and aeration are not stated in the paper."
+  },
   "sawyer1995": {
    "cite": "Sawyer, Sobkowiak & Roberts, Electrochemistry for Chemists, 2nd ed. (1995)",
    "n": 5,

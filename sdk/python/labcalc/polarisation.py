@@ -452,8 +452,10 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
             continue
         v = {}
         v["Ecorr"] = _pot_verdict(Ec, s.get("Ecorr"), tol["E_V"]) if scale else "na"
-        exp_p = s["passive"]
-        if exp_p == "yes":
+        exp_p = s.get("passive")
+        if exp_p is None:                                        # not reported for this set: not scored (EC-12)
+            v["passive"] = "na"
+        elif exp_p == "yes":
             v["passive"] = "ok" if passive else "no"
         elif exp_p == "no":
             v["passive"] = "no" if passive else ("weak" if has_break else "ok")
@@ -471,7 +473,9 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
             else:
                 v["Eb"] = _pot_verdict(Eb, eb, tol["E_V"]) if scale else "ok"
         tr = s.get("transients", "no")
-        if tr == "typical":
+        if tr is None:                                           # no source reports them for this set: not scored (EC-12)
+            v["transients"] = "na"
+        elif tr == "typical":
             v["transients"] = "ok" if ntr >= 2 else "weak"
         elif tr == "rare":
             v["transients"] = "ok" if ntr <= 1 else "weak"

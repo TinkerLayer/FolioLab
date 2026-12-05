@@ -466,8 +466,12 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   compared with windows per alloy class in `sdk/python/labcalc/data/corrosion_signatures.json` (carbon steel,
   chromium stainless steel (430, 409, 420, 17-4PH), martensitic 410/416, 304/304L/321, 316/316L/316Ti, high-alloy
   stainless (2205, 2507, 254 SMO, 904L, 317L; since 0.9.11, EC-11),
-  titanium, nickel, aluminium, copper, zinc, magnesium; chloride and other electrolytes). Each feature
-  gets a verdict: inside (1), at the edge (0,5: within ±0,1 V or a factor of 3), outside (0), not scored. The score
+  titanium, nickel, aluminium, copper, zinc, magnesium, zirconium (since 0.9.18)). Window sets per electrolyte:
+  chloride (3.5 % NaCl) for all classes; since 0.9.18 (EC-12) 0.5 M sulphuric acid (carbon steel, 304, 316,
+  copper) and physiological solution at 37 °C (316, titanium). Only classes with a block for the chosen electrolyte
+  are ranked; "other" ranks none. Each feature
+  gets a verdict: inside (1), at the edge (0,5: within ±0,1 V or a factor of 3), outside (0), not scored (also when
+  the window is empty, `null`, because no source reports it). The score
   is the mean over the scored features; potential windows are scored only when the reference electrode is named
   (table of SHE, SCE, Ag/AgCl sat./3 M/3,5 M, Hg/HgO 1 M, MSE, CSE vs SHE; converted to SCE). A gap below 0,15 between
   the first two is reported as ambiguous. The windows are compiled from the sources named per row and were
@@ -476,7 +480,9 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   previous window where one was adjusted, and a note). The printed textbooks were not reached, so the file says
   `checked: "accessible"` rather than `true`; the page, the report and `THIRD_PARTY_NOTICES.md` say so. Adjusted on
   that date: Hg|HgO (1 M NaOH) from 0,140 to 0,108 V vs SHE; E_corr of 304, 316, duplex, titanium, nickel, aluminium
-  and copper; E_b of aluminium; i_pass of 304; i_corr of duplex, nickel, zinc and magnesium. The result is a
+  and copper; E_b of aluminium; i_pass of 304; i_corr of duplex, nickel, zinc and magnesium. In 0.9.18 the zinc
+  i_corr window was widened down to 0,3 µA/cm²; zirconium and the sulphuric-acid and physiological blocks are new,
+  each with its own `check` record (table values of open-access studies, converted to SCE). The result is a
   consistency statement, not an identification.
 - **Figures (`charts.py`, parts in `figparts.py`):** every piece of information the evaluation produces is a part of
   the figure that can be switched on or off, with a caption that follows the choice; the default is the bare curve

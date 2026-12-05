@@ -292,6 +292,11 @@ REFS: dict[str, dict] = {
         "type": "article", "authors": "Song, G. L.; Atrens, A.", "title": "Corrosion mechanisms of magnesium alloys",
         "container": "Advanced Engineering Materials", "year": "1999", "volume": "1", "pages": "11-33",
         "doi": "10.1002/(SICI)1527-2648(199909)1:1<11::AID-ADEM11>3.0.CO;2-N", "note": NG},
+    "jaworska2021": {
+        "type": "article", "authors": "Jaworska, L.; Skrzekut, T.; Stępień, M.; Pałka, P.; Boczkal, G.; Zwoliński, A.; Noga, P.; Podsiadło, M.; Wnuk, R.; Ostachowski, P.",
+        "title": "The pressure compaction of Zr-Nb powder mixtures and selected properties of sintered and KOBO-extruded Zr-xNb materials",
+        "container": "Materials", "year": "2021", "volume": "14", "pages": "3172", "doi": "10.3390/ma14123172",
+        "note": "Table 7, Zr reference: E_corr, i_corr, i_p und E_br in 3,5 % NaCl gegen Ag|AgCl (3 M KCl), aus dem Volltext (PMC8227923) übernommen"},
     "sawyer1995": {
         "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L.", "title": "Electrochemistry for Chemists",
         "container": "Wiley, New York, 2nd ed.", "year": "1995", "note": NG},

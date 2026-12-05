@@ -8,6 +8,26 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.18] – 2026-12-05
+
+- **Werkstoffe 0.19.3: two more electrolytes and zirconium in the corrosion classification** (tickets EC-11, EC-12).
+  New window sets "Schwefelsäure 0,5 M (1 N)" (carbon steel, 304, 316, copper) and "Physiologische Lösung (Hank,
+  PBS), 37 °C" (316, titanium), each block with its own `check` record of the open-access studies it was compared
+  with (table values converted to SCE). New class zirconium (chloride: E_corr, i_pass, E_b, i_corr from Jaworska et
+  al., Materials 14 (2021) 3172, Table 7). The i_corr window of zinc in chloride now starts at 0.3 instead of
+  5 µA/cm² (Guo et al., Materials 17 (2024) 1512). The select on the page offers the new electrolytes; the ranking
+  takes only the classes that have a block for the chosen electrolyte.
+- `identify`: a window the data leave empty (`null`) is now "not scored" for passivity and transients as it already
+  was for the other features, never "outside". No source in the new sets reports transient counts.
+- Results can change for zinc in chloride (wider i_corr window) and in chloride rankings (one more class). Other
+  electrolytes now rank classes instead of returning none.
+- Sources: `jaworska2021` in `source_checks.json` (level "values", match) and in the Werkstoffe bibliography;
+  `docs/SOURCE_CHECKS.md` regenerated. Tests: `test_polarisation` (+2).
+- Not added (EC-11): the alloy splits that the accessible studies cannot tell apart within the tolerances (cast
+  iron and weathering steel, Ti grades, Al 2xxx/7xxx and cast Al-Si, Mg AZ31/AZ91, Zn coatings), and Co-Cr, Sn, Pb,
+  Ag, Au without accessible data in 3.5 % NaCl. Not added (EC-12): nickel and titanium in acid, Co-Cr-Mo and NiTi
+  in physiological solution (values not verified against a table).
+
 ## [0.9.17] – 2026-12-05
 
 - **Bibliothek 0.2.3: corrosion classes** (closes ticket EC-13). New entry type "Korrosionsklassen": one class in one

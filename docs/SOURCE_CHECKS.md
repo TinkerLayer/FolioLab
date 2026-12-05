@@ -13,11 +13,11 @@ A confirmed reference and a confirmed value are different things. A source keeps
 
 | Level | Sources |
 |---|---:|
-| Values compared | 19 |
+| Values compared | 20 |
 | Partly compared | 14 |
 | Catalogue only | 251 |
 | Not reached | 171 |
-| **All** | **455** |
+| **All** | **456** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -178,6 +178,7 @@ Statements counts how many compendium statements cite the source on the check da
 | HORIBA, Electrical potential of reference electrode | `horiba_ref` | 3 | Values compared | agrees | [web table 10-40 °C](https://www.horiba.com/aut/water-quality/support/electrochemistry/the-basis-of-ph/electrical-potential-of-reference-electrode/) | dE/dT values in reference_electrodes.json are slopes derived from this table. |
 | INEOS Styrolution, Technical Datasheet Styrolution PS 158N/L (GPPS), ISO 527 (2026) | `q:8f51a1cfaf` | 3 | Values compared | agrees | [eshop.ineos-styrolution.com](https://eshop.ineos-styrolution.com/Product/GPPS_Styrolution-PS-158N-L_SKU200300060584.html) |  |
 | Performance Composites Ltd., Mechanical Properties of Carbon Fibre Composit… | `q:90801b7516` | 3 | Values compared | agrees | [performance-composites.com](http://www.performance-composites.com/carbonfibre/mechanicalproperties_2.asp) |  |
+| Jaworska et al., The Pressure Compaction of Zr-Nb Powder Mixtures and Selected Properties of Sintered and KOBO-Extruded Zr-xNb Materials, Materials 14 (2021) 3172 | `jaworska2021` | 1 | Values compared | agrees | [Open-access full text (Europe PMC, PMC8227923), Section 2 and Table 7](https://doi.org/10.3390/ma14123172) | Row 'Zr reference' (zirconium foil, Alfa-Aesar, 99.5 %): E_corr -572 mV, i_corr 61 nA/cm², i_p 4576 nA/cm², E_br 745 mV vs Ag\|AgCl (3 M KCl), 3.5 % NaCl, 22 ± 2 °C. The zirconium window of corrosion_signatures.json is set around these values (converted to SCE) and widened; scan rate and aeration are not stated in the paper. |
 | Kawashima et al., Accurate potentials of Hg/HgO electrodes, ACS Catal. 13 (2023) 1893 | `kawashima2023` | 1 | Values compared | agrees | [NSF Public Access Repository full text](https://par.nsf.gov/servlets/purl/10477916) | 0.108 V vs SHE in 1 M NaOH (E° 0.098 V; 1 M KOH 0.105 V; 0.1 M 0.164 V). Title and author list taken from the PDF, not confirmed in a catalogue. |
 | NORSOK M-001 Materials selection | `norsokm001` | 1 | Values compared | agrees | [Draft 1 for rev. 4 (Jan 2004), clause 3.1.16](https://www.slideshare.net/SugunaSrinivasan2/norsok-m001-material-selectionpdf) | Draft edition only; the current edition was not read. |
 | CIAAW, Standard Atomic Weights 2024 (2024) | `ciaaw2024` | 0 | Values compared | agrees | [CIAAW table](https://www.ciaaw.org/atomic-weights.htm) | 84 of 84 elements with a standard atomic weight match. |
