@@ -1424,11 +1424,46 @@ def w_haerte(s: Sec, res: dict, req: dict):
 
 
 # ----------------------------------------------------------------------------- Korrosion, Kriechen
+_J_LAB = r"$j$ [$\mu$A/cm$^2$]"
+_I_LAB = r"$I$ [$\mu$A]"
+
+
+def _curve_data(s: Sec, id: str, cols, xs, ys, desc: str, labels: dict, plot: dict, absolute: bool = False):
+    """Die Punkte hinter einer Korrosionsabbildung als CSV (wie gezeichnet, also ohne ausgeschlossene Punkte und für die
+    Darstellung ausgedünnt; die vollständige Messung liegt den Messdaten bei). absolute: eine dritte Spalte |y| für die
+    logarithmische Achse."""
+    rows = []
+    for a, b in zip(xs or [], ys or []):
+        try:
+            a, b = float(a), float(b)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(a) and math.isfinite(b):
+            rows.append([a, b, abs(b)] if absolute else [a, b])
+    s.data(id, list(cols), rows, tx(desc), labels=labels, plot=plot)
+
+
+def _pol_data(s: Sec, id: str, curve: dict, ref, desc: str):
+    """Polarisationskurve E, j, |j|."""
+    if curve:
+        _curve_data(s, id, ["E_V", "j_uA_cm2", "abs_j_uA_cm2"], curve.get("E"), curve.get("j"), desc,
+                    {"E_V": tx(CH._e_axis(ref, s.lang)), "j_uA_cm2": _J_LAB, "abs_j_uA_cm2": "$|j|$ [$\\mu$A/cm$^2$]"},
+                    {"x": "abs_j_uA_cm2", "y": "E_V"}, absolute=True)
+
+
+_THIN = (" Für die Darstellung ausgedünnt; die vollständige Messung liegt den Messdaten bei.",
+         " Thinned for plotting; the full measurement is in the measurement files.")
+
+
 def _ocp_text(s: Sec, o: dict, req: dict):
     fc = _file_cite(s, s.ctx.get(req["ocp_item"])) if req.get("ocp_item") else ""
     s.fig(_draw(CH.fig_ocp, o, s.lang), "ocp",
           tx(s.L("Ruhepotential über der Zeit", "Open-circuit potential over time")) + "{parts}." + fc,
           cites=["astmg59"], width="0.65", **FP.ocp(o, s.lang, s.pid))
+    c = o.get("curve") or {}
+    _curve_data(s, "ocp-kurve", ["t_s", "E_V"], c.get("t"), c.get("E"),
+                s.L("Ruhepotential über der Zeit.", "Open-circuit potential over time."),
+                {"t_s": "$t$ [s]", "E_V": tx(CH._e_axis(o.get("ref") or req.get("ref"), s.lang))}, {"x": "t_s", "y": "E_V"})
     ve = s.val("ocpE", s.L("Ruhepotential", "Open-circuit potential"), o["E_end"] * 1e3, 1, "mV")
     vd = s.val("ocpDrift", s.L("Drift des Ruhepotentials", "Drift of the open-circuit potential"), o["drift"], 2, "mV/min")
     w = num(o["window_s"], 0, s.lang)
@@ -1572,6 +1607,9 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         _ocp_text(s, res["ocp"], req)
     s.fig(_draw(CH.fig_tafel, res, s.lang), "tafel", tx(s.L("Polarisationskurve", "Polarisation curve")) + "{parts}." + fc,
           cites=["stern1957"], width="0.65", **FP.tafel(res, s.lang, s.pid))
+    _pol_data(s, "kurve", res.get("curve"), req.get("ref"),
+              s.L("Polarisationskurve: Hinlauf ohne ausgeschlossene Punkte, Stromdichte auf die Fläche bezogen.",
+                  "Polarisation curve: forward scan without excluded points, current density per area.") + s.L(*_THIN))
     ve = s.val("Ecorr", "E_corr", res["Ecorr"], 3, "V")
     vi = s.val("icorr", "i_corr", res["icorr"], 3, "µA/cm²")
     va = s.val("ba", "β_a", res["ba"], 0, "mV/dec")
@@ -1721,6 +1759,9 @@ def _refcurve_text(s: Sec, res: dict, req: dict):
         parts.append(s.L("nur eine der beiden Kurven bricht durch", "only one of the two curves breaks down"))
     verdict = s.L("ähnlich", "similar") if d["similar"] else s.L("verschieden", "different")
     s.r.append(s.L(f"Gegen die Referenz {nm}: ", f"Against the reference {nm}: ") + ", ".join(parts) + f"; {verdict}.")
+    rn = str(rc.get("name") or s.L("Referenz", "reference"))
+    _pol_data(s, "referenzkurve", rc.get("curve"), req.get("ref"),
+              s.L(f"Referenzkurve {rn}, gleich ausgewertet wie die Probe.", f"Reference curve {rn}, evaluated like the sample.") + s.L(*_THIN))
 
 
 def _overlay_text(s: Sec, res: dict, req: dict):
@@ -1767,6 +1808,11 @@ def _overlay_text(s: Sec, res: dict, req: dict):
     s.r.append(s.L(f"Über {vn} Kurven: ", f"Over {vn} curves: ") + "; ".join(parts) + ".")
     s.fig(_draw(CH.fig_overlay, ov, s.lang, ref=req.get("ref")), "vergleich", tx(s.L(f"{n} Polarisationskurven in einem Bild", f"{n} polarisation curves in one figure"))
           + "{parts}.", cites=["astmg5"], width="0.7", **FP.overlay(ov, s.lang, s.pid))
+    for k, x in enumerate(sam):
+        nm = str(x.get("label") or x.get("name") or k + 1)
+        _pol_data(s, f"vergleich-kurve{k + 1}", x.get("curve"), req.get("ref"),
+                  s.L(f"Verglichene Kurve {k + 1}: {nm}", f"Compared curve {k + 1}: {nm}")
+                  + s.L(" (Probe)", " (sample)") * bool(x.get("own")) + "." + s.L(*_THIN))
 
 
 def _chem_tex(f: str) -> str:
@@ -1849,6 +1895,12 @@ def _galvanic_text(s: Sec, res: dict, req: dict):
                        f"Coupled: $E_c$ = {ve}, $I_g$ = {vi}; the anode is {an} at {vj}."))
         s.fig(_draw(CH.fig_couple, ev, s.lang, ref=req.get("ref")), "kopplung", tx(s.L("Evans-Diagramm der beiden Elektroden", "Evans diagram of the two electrodes")) + "{parts}." + fc,
               cites=["wagner1938"], width="0.6", **FP.couple(ev, s.lang, s.pid))
+        for k, (cur, nm) in enumerate(((ev["self"], s.L("Probe", "sample")), (ev["partner"], ev.get("name") or s.L("Partner", "partner")))):
+            _curve_data(s, f"kopplung-elektrode{k + 1}", ["E_V", "I_uA", "abs_I_uA"], cur.get("E"), cur.get("I"),
+                        s.L(f"Gekoppelte Elektrode {k + 1} ({nm}): Strom I = A·j über dem Potential.",
+                            f"Coupled electrode {k + 1} ({nm}): current I = A·j over the potential."),
+                        {"E_V": tx(CH._e_axis(req.get("ref"), s.lang)), "I_uA": _I_LAB, "abs_I_uA": "$|I|$ [$\\mu$A]"},
+                        {"x": "abs_I_uA", "y": "E_V"}, absolute=True)
 
 
 def _pitting_text(s: Sec, res: dict, req: dict):
@@ -1900,6 +1952,10 @@ def _pitting_text(s: Sec, res: dict, req: dict):
         fc = _file_cite(s, s.ctx.get(req["cpt_item"])) if req.get("cpt_item") else ""
         s.fig(_draw(CH.fig_cpt, cp, s.lang), "cpt", tx(s.L("Stromdichte über der Temperatur", "Current density over temperature")) + "{parts}." + fc,
               cites=["astmg150"], width="0.6", **FP.cpt(cp, s.lang, s.pid))
+        c = cp.get("curve") or {}
+        _curve_data(s, "cpt-kurve", ["T_C", "j_uA_cm2"], c.get("T"), c.get("j"),
+                    s.L("Stromdichte über der Temperatur.", "Current density over temperature."),
+                    {"T_C": r"$T$ [\textdegree{}C]", "j_uA_cm2": _J_LAB}, {"x": "T_C", "y": "j_uA_cm2"})
         s.m.append(s.L(f"Kritische Lochfrasstemperatur (ASTM G150{s.c('astmg150')}): Temperatur, bei der $|j|$ erstmals "
                        f"{num(cp['level'], 0, s.lang)}\\,µA/cm$^2$ überschreitet und mindestens {num(cp['hold_s'], 0, s.lang)}\\,s darüber bleibt.",
                        f"Critical pitting temperature (ASTM G150{s.c('astmg150')}): temperature at which $|j|$ first exceeds "

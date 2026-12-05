@@ -821,6 +821,15 @@ class CorrCreepTest(unittest.TestCase):
             b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": lang, "describe_figures": True}, ctx, {})
             ids = {it.get("id") for it in b["items"]}
             self.assertTrue({"korrosion-kopplung", "korrosion-reihe"} <= ids, ids)
+            data = {it["id"]: it for it in b["items"] if it.get("kind") == "data"}     # the points behind the figures
+            for k, cols in (("korrosion-kurve", ["E_V", "j_uA_cm2", "abs_j_uA_cm2"]),
+                            ("korrosion-kopplung-elektrode1", ["E_V", "I_uA", "abs_I_uA"]),
+                            ("korrosion-kopplung-elektrode2", ["E_V", "I_uA", "abs_I_uA"])):
+                self.assertIn(k, data, sorted(data))
+                self.assertEqual(data[k]["columns"], cols)
+                self.assertGreater(data[k]["rows"], 50)
+                self.assertIn("SCE", data[k]["labels"]["E_V"])
+                self.assertEqual(data[k]["plot"]["y"], "E_V")
             vals = [v for it in b["items"] if it.get("kind") == "values" for v in it["values"]]
             by = {v["key"]: v for v in vals}
             for k in ("korrosion-galvDE", "korrosion-Ecouple", "korrosion-Igalv", "korrosion-jGalvAnode"):
