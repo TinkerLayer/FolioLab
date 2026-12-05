@@ -1424,6 +1424,49 @@ def fig_series(g: dict, lang: str = "de", show=None, options=None):
     return fig
 
 
+PB_FILL = {"metal": "#c9d6e3", "aq": "#f2cfc7", "solid": "#cfe5cf"}
+
+
+def fig_pourbaix(pb: dict, lang: str = "de", show=None, options=None):
+    """Potential-pH-Diagramm: Felder je Spezies (Immunität blau, Korrosion rot, Passivierung grün), Wasserlinien, das
+    gemessene E_corr beim angegebenen pH. Kleine Felder ohne Namen; die Legende steht unter dem Diagramm."""
+    from matplotlib.patches import Polygon
+    de = _de(lang)
+    fig, ax = plt.subplots(figsize=(5.6, 4.6))
+    x0, x1 = pb["pH"]
+    y0, y1 = pb["E"]
+    KN = {"metal": ("Immunität", "immunity"), "aq": ("Korrosion", "corrosion"), "solid": ("Passivierung", "passivation")}
+    seen = set()
+    for r in pb["regions"]:
+        lab = KN[r["kind"]][0 if de else 1] if r["kind"] not in seen else None
+        seen.add(r["kind"])
+        ax.add_patch(Polygon(r["poly"], closed=True, facecolor=PB_FILL[r["kind"]], edgecolor=INK, lw=0.7, label=lab))
+        if _on(show, "namen") and not r["small"]:
+            _put(ax.text(*r["label_at"], r["label"], ha="center", va="center", fontsize=8, color=INK, clip_on=True), "namen", show)
+    if _on(show, "wasser"):
+        xs = np.array([x0, x1])
+        for k, (a, b) in enumerate((pb["water"]["H2"], pb["water"]["O2"])):
+            _put(ax.plot(xs, a + b * xs, color=COLORS[0], lw=0.9, ls="--",
+                         label=("Wasserlinien H₂ / O₂" if de else "water lines H₂ / O₂") if k == 0 else None)[0], "wasser", show)
+    p = pb["point"]
+    if _on(show, "punkt"):
+        _put(ax.plot([p["pH"]], [p["E"]], "o", color=COLORS[4], ms=6, mec=INK, mew=0.6, zorder=6,
+                     label=f"E_corr = {_fmt(p['E'], lang, 3)} V vs. SHE, pH {_fmt(p['pH'], lang, 1)}")[0], "punkt", show)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
+    _ax(ax, "pH", "E vs. SHE [V]")
+    small = [r["label"] for r in pb["regions"] if r["small"]]
+    reg = {"immunity": ("Immunität", "immunity"), "corrosion": ("Korrosion", "corrosion"),
+           "passivation": ("Passivierung möglich", "passivation possible")}[p["region"]]
+    rows = [("k.feld", (f"Feld {p['label']}: {reg[0]}" if de else f"field {p['label']}: {reg[1]}")),
+            ("k.aktiv", (f"gelöst: a = {_g(pb['a'], lang)}" if de else f"dissolved: a = {_g(pb['a'], lang)}")
+             + ((", schmale Felder: " if de else ", narrow fields: ") + ", ".join(small) if small else ""))]
+    _rows(ax, show, rows)
+    _legend(ax, below=True)
+    fig.tight_layout()
+    return fig
+
+
 def fig_signatures(res: dict, lang: str = "de", show=None, options=None):
     """Einordnung des Metalls: je Klasse die Fenster der Signaturtabelle als Balken (oben E_corr bzw. i_corr, unten
     schraffiert E_b bzw. i_pass), eingefärbt nach dem Urteil, und die gemessenen Werte als senkrechte Linien."""

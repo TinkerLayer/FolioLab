@@ -693,6 +693,30 @@ REFS: dict[str, dict] = {
         "type": "article", "authors": "Peukert, W.",
         "title": "Über die Abhängigkeit der Kapazität von der Entladestromstärke bei Bleiakkumulatoren",
         "container": "Elektrotechnische Zeitschrift 18, 287–288", "year": "1897"},
+    "crc_ionic": {
+        "type": "book", "authors": "Vanýsek, P.", "title": "Ionic Conductivity and Diffusion at Infinite Dilution",
+        "container": "CRC Handbook of Chemistry and Physics, CRC Press", "year": "2000",
+        "note": "Grenzleitfähigkeiten λ° der Ionen bei 25 °C (je Äquivalent); Werte wie verbreitet zitiert, am gedruckten Band nicht geprüft"},
+    "astmd1125": {
+        "type": "standard", "authors": "ASTM", "container": "ASTM International",
+        "title": "ASTM D1125 Standard Test Methods for Electrical Conductivity and Resistivity of Water", "year": "2014",
+        "note": "Leitfähigkeit der KCl-Kalibrierlösungen bei 25 °C; Werte wie verbreitet zitiert, Norm nicht eingesehen"},
+    "buck1994": {
+        "type": "article", "authors": "Buck, R. P.; Lindner, E.",
+        "title": "Recommendations for nomenclature of ion-selective electrodes (IUPAC Recommendations 1994)",
+        "container": "Pure and Applied Chemistry", "year": "1994", "volume": "66", "pages": "2527-2536",
+        "doi": "10.1351/pac199466122527", "note": "Steilheit, Nachweisgrenze, Standardaddition; nur Begriffe und Formeln"},
+    "gran1952": {
+        "type": "article", "authors": "Gran, G.",
+        "title": "Determination of the equivalence point in potentiometric titrations. Part II",
+        "container": "The Analyst", "year": "1952", "volume": "77", "pages": "661-671", "doi": "10.1039/AN9527700661",
+        "note": "Gran-Funktion (V₀ + V)·10^(E/S); nur das Verfahren"},
+    "pourbaix1974": {
+        "type": "book", "authors": "Pourbaix, M.",
+        "title": "Atlas of Electrochemical Equilibria in Aqueous Solutions", "container": "NACE, Houston; CEBELCOR, Brüssel",
+        "year": "1974", "edition": "2. Auflage", "isbn": "0-915567-98-9",
+        "note": "Verfahren und Spezieswahl der Potential-pH-Diagramme; Konvention 10⁻⁶ mol/L für Korrosion; die Zahlen "
+                "rechnet FolioLab aus ΔfG° (CODATA, NBS 1982) selbst"},
     "astmg1": {
         "type": "standard", "authors": "ASTM", "container": "ASTM International",
         "title": "ASTM G1 Standard Practice for Preparing, Cleaning, and Evaluating Corrosion Test Specimens", "year": "1999",

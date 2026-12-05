@@ -8,6 +8,35 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.3] – 2026-12-05
+
+- **Werkstoffe, Korrosion: Pourbaix diagrams** (ticket EC-7). `labcalc.pourbaix` computes the potential–pH diagram of
+  Fe, Cu, Zn, Ni and Al in water at 25 °C from ΔfG° in `thermo.json` (CODATA key values, otherwise NBS 1982): per
+  metal atom each species' Gibbs energy is linear in pH and E, each field is the exact convex polygon where it is
+  lowest, dissolved species at a chosen activity (default 10⁻⁶), with the two water lines. The Cu and Zn lines agree
+  with Pourbaix's atlas within 0.03 V; Fe differs by up to 0.07 V because the NBS ΔfG°(Fe²⁺) gives E° = −0.41 V.
+  On the page a fold "Potential-pH-Diagramm" (metal, pH, activity) puts the measured E_corr, converted to the SHE
+  scale with the chosen reference electrode, into the diagram and reads immunity, corrosion or passivation
+  possible. New view "Pourbaix" without a legend over the fields (names inside the fields that fit, narrow fields
+  listed below the report figure), report text, figure with parts, values with equations. Chloride complexes are
+  not in the diagram; the report says so.
+- **Analytical electrochemistry** (EC-9). `labcalc.conductometry`: cell constant from KCl standards, molar
+  conductivity, Λ° of a salt or acid from 26 ionic conductivities (Kohlrausch's law of independent migration),
+  Kohlrausch fit Λ = Λ° − K√c, Ostwald's dilution law with or without Λ° (K_a from the straight line
+  1/Λ = 1/Λ° + cΛ/(K_aΛ°²)), conductometric end point from two straight branches with dilution correction.
+  `labcalc.potentiometry`: ideal ISE slope, calibration line with % of the Nernst slope, single standard addition,
+  Gran plots for multiple additions and for titrations, redox titration curve from two couples of the potential
+  table (electron balance solved at each volume, E_eq = (n_a E_a + n_t E_t)/(n_a + n_t)), end point at the largest
+  |dE/dV|. Rechner functions `L0`, `kKCl`, `Snernst`. The ionic conductivities and KCl values are the commonly
+  quoted CRC and ASTM D1125 numbers and are marked "not checked against the printed source".
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.13.0 |
+| Rechner | 1.16.0 |
+
+All other modules are unchanged from 0.9.2.
+
 ## [0.9.2] – 2026-12-05
 
 - **Werkstoffe, Korrosion: galvanic series and couples** (ticket EC-5). `labcalc.galvanic` with the galvanic series

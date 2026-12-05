@@ -653,7 +653,7 @@ class CorrCreepTest(unittest.TestCase):
         self.assertEqual(ide["checked"], "accessible")
         keys = {q["key"] for q in r["refs"]}
         self.assertTrue({"astmg5", "astmg61", "iso17475", "astmg82", "sawyer1995"} <= keys, keys)
-        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "cpt", "signatur", "kopplung", "reihe"})
+        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "cpt", "signatur", "kopplung", "reihe", "pourbaix"})
         self.assertEqual(r["transient_pts"]["E"].__len__(), r["transients"])
         top3 = ide["candidates"][0]
         self.assertEqual(len(top3["short"]), 2)
@@ -807,6 +807,29 @@ class CorrCreepTest(unittest.TestCase):
             self.assertTrue(CH.fig_series(gs, lang, {"paar", "ecorr", "k.dE", "k.grenze"}))
         with self.assertRaises(T.ToolError):
             T.run("korrosion", {**req, "galv_partner": "unobtainium"}, ctx)
+
+    def test_pourbaix_point(self):
+        """EC-7: measured E_corr on the SHE scale in the potential-pH diagram, report text, values, figure."""
+        from labcalc import pourbaix as PB
+        E = np.round(np.arange(-1.0, -0.2, 0.002), 4)
+        i = 1e-6 * (10 ** ((E + 0.65) / 0.06) - 10 ** (-(E + 0.65) / 0.12))        # E_corr −0.65 V vs SCE
+        req = {"E": E.tolist(), "i": i.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride", "pb_metal": "Fe", "pb_pH": 6}
+        r = T.run("korrosion", req, T.Ctx({}))
+        p = r["pourbaix"]["point"]
+        self.assertAlmostEqual(p["E"], r["Ecorr"] + 0.241, delta=0.002)
+        self.assertEqual(p["f"], PB.stable("Fe", p["E"], 6)["f"])
+        self.assertEqual(p["region"], "corrosion")                            # about −0.41 V SHE at pH 6: Fe²⁺
+        self.assertTrue({"pourbaix1974", "wagman1982"} <= {q["key"] for q in r["refs"]})
+        for lang in ("de", "en"):
+            b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": lang, "describe_figures": True}, T.Ctx({}), {})
+            self.assertIn("korrosion-pourbaix", {it.get("id") for it in b["items"]})
+            vals = {v["key"] for it in b["items"] if it.get("kind") == "values" for v in it["values"]}
+            self.assertIn("korrosion-EcorrSHE", vals)
+            self.assertTrue(CH.fig_pourbaix(r["pourbaix"], lang, {"namen", "wasser", "punkt", "k.feld", "k.aktiv"}))
+        with self.assertRaises(T.ToolError):
+            T.run("korrosion", {**req, "ref": None}, T.Ctx({}))
+        with self.assertRaises(T.ToolError):
+            T.run("korrosion", {**req, "pb_metal": "Xx"}, T.Ctx({}))
 
     def test_signature_sources_are_in_the_bibliography(self):
         """EC-15: every source a signature window or reference electrode names resolves to a bibliography entry."""
@@ -1062,7 +1085,8 @@ def all_cases():
         ("korrosion", {"E": Ec.tolist(), "i": ic.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
                        "pren_Cr": 17, "pren_Mo": 2.2, "pren_N": 0.05, "pren_form": "N30",
                        "cpt_item": "k3", "cpt_colt": 0, "cpt_colT": 1, "cpt_colI": 2,
-                       "galv_self": "ss304_p", "galv_partner": "cu", "couple_item": "k4", "couple_area": 2}),
+                       "galv_self": "ss304_p", "galv_partner": "cu", "couple_item": "k4", "couple_area": 2,
+                       "pb_metal": "Fe", "pb_pH": 7}),
         ("kriechen", {"rows": [{"s": 200, "T": 550, "t": 1000}, {"s": 150, "T": 600, "t": 800},
                                {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}], "predict": {"s": 130, "T": 600}}),

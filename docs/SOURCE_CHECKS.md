@@ -16,8 +16,8 @@ A confirmed reference and a confirmed value are different things. A source keeps
 | Values compared | 19 |
 | Partly compared | 14 |
 | Catalogue only | 251 |
-| Not reached | 161 |
-| **All** | **445** |
+| Not reached | 166 |
+| **All** | **450** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -454,6 +454,7 @@ Statements counts how many compendium statements cite the source on the check da
 | ISO, ISO 1043-1:2011 Plastics – Symbols and abbreviated terms – Part 1: Basic po… (2011) | `iso-1043-1` | 34 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ASTM, ASTM E527 Standard Practice for Numbering Metals and Alloys in the Unified… (2016) | `astm-e527` | 30 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ISO, ISO 1190-1:1982 Copper and copper alloys – Code of designation – Part 1: De… (1982) | `iso-1190-1` | 30 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
+| Vanysek, Ionic Conductivity and Diffusion at Infinite Dilution, CRC Handbook (2000) | `crc_ionic` | 26 | Not reached | not found |  | Printed table not seen. The 26 limiting equivalent conductivities at 25 C are the values commonly quoted from this table (H+ 349.65, Na+ 50.08, K+ 73.48, Cl- 76.31, OH- 198 ...); check against the printed edition before relying on the third digit. |
 | ASTM, ASTM B265 Standard Specification for Titanium and Titanium Alloy Strip, She… (2020) | `astm-b265` | 24 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B348 Standard Specification for Titanium and Titanium Alloy Bars and B… (2021) | `astm-b348` | 20 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | Bain, The nature of martensite (1924) | `bain1924` | 14 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
@@ -479,6 +480,7 @@ Statements counts how many compendium statements cite the source on the check da
 | ASTM, ASTM B275 Standard Practice for Codification of Certain Nonferrous Metals a… (2021) | `astm-b275` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B443 Standard Specification for Nickel-Chromium-Molybdenum-Columbium A… (2019) | `astm-b443` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B637 Standard Specification for Precipitation-Hardening and Cold Worke… (2018) | `astm-b637` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
+| ASTM D1125 Electrical Conductivity and Resistivity of Water | `astmd1125` | 4 | Not reached | not found |  | Standard not read. KCl calibration values 147 uS/cm (0.001 M), 1413 uS/cm (0.01 M), 12.88 mS/cm (0.1 M), 111.9 mS/cm (1 M) at 25 C as commonly quoted after it. |
 | ASTM B265, geglühter Zustand | `q:065e9ef40f` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | Herstellerdatenblatt Special Metals, Nickel 200 | `q:3a908bfd3e` | 4 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | SIMONA AG, Technisches Datenblatt PVC-CAW (Rev. 22.11.2012), abgerufen über… (2012) | `q:3caa6377bb` | 4 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
@@ -556,6 +558,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Bateman, The solution of a system of differential equations occurring in the theory… (1910) | `bateman1910` | 0 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Bronshtein, Handbook of Mathematics (2015) | `bronstein` | 0 | Not reached | not found | Library of Congress catalogue | The work is listed, the cited edition or year is not. |
 | Brown, Introduction to Thermal Analysis: Techniques and Applications (2001) | `brown2001` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
+| Buck & Lindner, IUPAC Recommendations for nomenclature of ion-selective electrodes (1994) | `buck1994` | 0 | Not reached | not found |  | Cited for terms (slope, standard addition) only; no values taken. |
 | Goos, Extended Third Millennium Ideal Gas and Condensed Phase Thermochemical Data… (2018) | `burcat2018` | 0 | Not reached | not compared |  | Open web source. Its values were not compared. |
 | Clayden, Organic Chemistry (2012) | `clayden2012` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
 | Pylaeva, Crystalline structure of Ni3 Nb and Ni3 Ta compounds (1958) | `cod1522733` | 0 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
@@ -565,6 +568,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Ehrhart, Properties and interactions of atomic defects in metals and alloys (1991) | `ehrhart1991` | 0 | Not reached | not compared |  | Paid reference work. Not compared. |
 | CEN, EN 1780-1:2002 Aluminium und Aluminiumlegierungen – Bezeichnung von legiert… (2002) | `en-1780-1` | 0 | Not reached | not compared |  | Paid standard. Catalogue entry not compared. |
 | Fox, Influence of diluent and of copolymer composition on the glass temperature… (1956) | `fox1956` | 0 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
+| Gran, The Analyst 77 (1952) 661 | `gran1952` | 0 | Not reached | not found |  | Cited for the Gran function only; no values taken. |
 | Gross, Technische Mechanik 2: Elastostatik (2017) | `gross2` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
 | Halliday, Fundamentals of Physics (2014) | `halliday` | 0 | Not reached | not found | Library of Congress catalogue | The work is listed, the cited edition or year is not. |
 | Harris, Quantitative Chemical Analysis (2016) | `harris` | 0 | Not reached | not found | Library of Congress catalogue | The work is listed, the cited edition or year is not. |
@@ -601,6 +605,7 @@ Statements counts how many compendium statements cite the source on the check da
 | OSHA, OSHA Occupational Chemical Database (2026) | `osha` | 0 | Not reached | not compared |  | Open web source. Its values were not compared. |
 | Peukert, Elektrotechnische Zeitschrift 18 (1897) 287 | `peukert1897` | 0 | Not reached | not found |  | Cited for the form t = H (C/(I H))^k only; no values taken. |
 | Pilling, The oxidation of metals at high temperatures (1923) | `pilling1923` | 0 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
+| Pourbaix, Atlas of Electrochemical Equilibria in Aqueous Solutions, 2nd ed. (1974) | `pourbaix1974` | 0 | Not reached | not found |  | Atlas not seen. Cited for the method and the 1e-6 convention; the lines are computed from dfG0 (CODATA, NBS 1982). Tests compare Cu and Zn lines with the atlas values as quoted in textbooks (within 0.03 V). |
 | Press, Numerical Recipes: The Art of Scientific Computing (2007) | `press2007` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
 | Ellison, EURACHEM/CITAC Guide CG 4: Quantifying Uncertainty in Analytical Measurement (2012) | `quam2012` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
 | Ellison, EURACHEM/CITAC Guide CG 4: Quantifying Uncertainty in Analytical Measuremen… (2012) | `quam2012a1` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |

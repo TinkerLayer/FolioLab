@@ -1390,7 +1390,7 @@ const DEF = {
   korrosion: { item: "", colE: 0, colI: 1, Eunit: "V", iunit: "A", area: 1, eta_min: 0.05, eta_max: 0.15, Ecorr: "", bv: false, eta_fit: 0.02, metal: "", EW: "", rho: "", data: null,
                ocp_item: "", ocp_colT: "", ocp_colE: "", ocp_window: 60, drift_limit: 1, ref: "", electrolyte: "chloride", ident: true, j_b: 100,
                pren_Cr: "", pren_Mo: "", pren_N: "", pren_W: "", pren_form: "N16", cpt_item: "", cpt_colt: "", cpt_colT: "", cpt_colI: "", cpt_level: 100, cpt_hold: 60,
-               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1 },
+               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "" },
   kriechen: { rows: [], C: 20, fitC: false, deg: 2, ps: "", pT: "" },
 };
 const VIEWS = {
@@ -1406,6 +1406,7 @@ const VIEWS = {
     .concat(r && r.cpt ? [["cpt", "Temperaturrampe", "Temperature ramp"]] : [])
     .concat(r && r.galvanic && r.galvanic.evans ? [["kopplung", "Kopplung", "Couple"]] : [])
     .concat(r && r.galvanic && r.galvanic.series ? [["reihe", "Galvanische Reihe", "Galvanic series"]] : [])
+    .concat(r && r.pourbaix ? [["pourbaix", "Pourbaix", "Pourbaix"]] : [])
     .concat(r && r.ident && r.ident.candidates && r.ident.candidates.length ? [["signatur", "Einordnung", "Classification"]] : []),
   kriechen: [["lmp", "Larson–Miller", "Larson–Miller"], ["norton", "Norton", "Norton"]],
 };
@@ -1504,6 +1505,7 @@ const REQ = {
     if (i.ocp_item && S.items.some(x => x.id === i.ocp_item)) { r.ocp_item = i.ocp_item; r.ocp_colT = nz(i.ocp_colT); r.ocp_colE = nz(i.ocp_colE); r.ocp_window = i.ocp_window; r.drift_limit = i.drift_limit; }
     if (i.galv_self && i.galv_partner) { r.galv_self = i.galv_self; r.galv_partner = i.galv_partner; r.galv_env = i.galv_env || "normal"; r.galv_ratio = nz(i.galv_ratio); }
     if (i.couple_item && S.items.some(x => x.id === i.couple_item)) { r.couple_item = i.couple_item; r.couple_area = i.couple_area; }
+    if (i.pb_metal) { r.pb_metal = i.pb_metal; r.pb_pH = nz(i.pb_pH); r.pb_a = nz(i.pb_a); }
     if (i.ident && KW_FEATS.some(f => nz(i["w_" + f]) !== null)) r.id_weights = Object.fromEntries(KW_FEATS.filter(f => nz(i["w_" + f]) !== null).map(f => [f, Number(i["w_" + f])]));
     if (nz(i.pren_Cr) !== null) { r.pren_Cr = i.pren_Cr; r.pren_Mo = nz(i.pren_Mo); r.pren_N = nz(i.pren_N); r.pren_W = nz(i.pren_W); r.pren_form = i.pren_form; }
     const c0 = (v) => (nz(v) === null ? null : Math.round(Number(v)) - 1);      // Spaltennummer ab 1 → Index ab 0
@@ -1771,6 +1773,9 @@ const PANE = {
         <div class="row2"><div>${sel("galv_env", L("Umgebung", "Environment"), [["harsh", L("rauh (aussen, salzhaltig) 0,15 V", "harsh (outdoor, salt) 0.15 V")], ["normal", L("normal 0,30 V", "normal 0.30 V")], ["controlled", L("klimatisiert 0,50 V", "controlled 0.50 V")]])}</div><div>${fld("galv_ratio", L("Fläche Kathode / Anode", "Area cathode / anode"), { ph: L("optional", "optional") })}</div></div>
         ${tabs.length ? `<div class="row2"><div>${sel("couple_item", L("Gemessene Kurve des Partners (Tabelle)", "Measured curve of the partner (table)"), [["", "–"], ...tabs])}</div><div>${fld("couple_area", L("Fläche des Partners", "Area of the partner"), { u: "cm²" })}</div></div>` : ""}`,
         (i.galv_self && i.galv_partner) || i.couple_item ? "✓" : "")}
+      ${fold("pb", L("Potential-pH-Diagramm (Pourbaix)", "Potential–pH diagram (Pourbaix)"), `<div class="row3"><div>${sel("pb_metal", L("Metall", "Metal"), [["", "–"], ["Fe", "Fe"], ["Cu", "Cu"], ["Zn", "Zn"], ["Ni", "Ni"], ["Al", "Al"]])}</div><div>${fld("pb_pH", "pH")}</div><div>${fld("pb_a", L("Aktivität gelöst", "Activity dissolved"), { ph: "1e-6" })}</div></div>
+        <div class="small">${esc(L("Braucht die Bezugselektrode oben: E_corr wird auf die SHE-Skala umgerechnet. 25 °C, ohne Chloridkomplexe.", "Needs the reference electrode above: E_corr is converted to the SHE scale. 25 °C, without chloride complexes."))}</div>`,
+        i.pb_metal ? "✓" : "")}
       <div id="res"></div>`;
   },
   kriechen: (i) => `${grid("rows", [{ k: "s", label: "σ", u: "MPa" }, { k: "T", label: "T", u: "°C" }, { k: "t", label: "t_r", u: "h" }, { k: "rate", label: "ε̇", u: "1/h" }], { file: true })}
@@ -2040,6 +2045,15 @@ const RES = {
       h += `<div class="big">E_c ${dKey("korrosion-Ecouple", fmt(e.E_couple, 3))} V · I_g ${dKey("korrosion-Igalv", sig(e.I_galv, 3))} µA</div>`;
       h += kv([[L("Anode", "Anode"), e.anode === 1 ? L("diese Probe", "this sample") : esc(e.name || L("Partner", "partner"))], [L("Stromdichte an der Anode", "Current density on the anode"), `${dKey("korrosion-jGalvAnode", sig(e.j_anode, 3))} µA/cm²`],
         [L("Flächen", "Areas"), `${fmt(e.areas[0], 2)} / ${fmt(e.areas[1], 2)} cm²`]]);
+    }
+    if (r.pourbaix) {
+      const pb = r.pourbaix, p = pb.point, RW = { immunity: L("Immunität", "immunity"), corrosion: L("Korrosion", "corrosion"), passivation: L("Passivierung möglich", "passivation possible") };
+      h += `<h4 class="sub">${esc(L(`Potential-pH-Diagramm ${pb.metal}–Wasser`, `Potential–pH diagram ${pb.metal}–water`))}</h4>`;
+      h += `<div class="big">${esc(p.label)}: ${esc(RW[p.region])}</div>`;
+      h += kv([[L("E_corr vs. SHE", "E_corr vs SHE"), `${dKey("korrosion-EcorrSHE", fmt(p.E, 3))} V (${fmt(p.E_meas, 3)} ${p.shift >= 0 ? "+" : "−"} ${fmt(Math.abs(p.shift), 3)} V)`],
+        ["pH", fmt(p.pH, 1)], [L("Aktivität gelöst", "Activity dissolved"), sig(pb.a, 2)]]);
+      if (!p.in_water) h += caveat(esc(L("Der Punkt liegt ausserhalb der Wasserlinien.", "The point lies outside the water lines.")), "warn");
+      h += `<div class="small">${esc(L("ΔfG° aus CODATA bzw. NBS 1982, 25 °C; das Diagramm zeigt Stabilität, nicht Geschwindigkeit, und kennt keine Chloridkomplexe.", "ΔfG° from CODATA or NBS 1982, 25 °C; the diagram shows stability, not rate, and knows no chloride complexes."))}</div>`;
     }
     const ide = r.ident;
     if (ide && ide.candidates && ide.candidates.length) {
@@ -2348,6 +2362,19 @@ const PLOT = {
       if (g.Ecorr_sce != null) layers.push({ t: "vline", v: g.Ecorr_sce, c: css("--ink"), dash: "2 3", w: 1.5, keys: [[fmt(g.Ecorr_sce, 3), "korrosion-EcorrSCE"]], name: L(`E_corr gemessen ${fmt(g.Ecorr_sce, 3)} V`, `E_corr measured ${fmt(g.Ecorr_sce, 3)} V`) });
       layers.push({ t: "pts", x: [Math.min(...rows.map(x => x[3])), Math.max(...rows.map(x => x[4]))], y: [-0.6, n - 0.4], c: "none", r: 0, nolegend: true });
       return { key: "reihe", xlab: "E vs. SCE [V]", ylab: "", yticks, layers };
+    }
+    if (v === "pourbaix") {
+      const pb = r.pourbaix;
+      if (!pb) return null;
+      const FILL = { metal: "#7a9cc0", aq: "#d9806b", solid: "#6fae6f" }, p = pb.point;
+      // keine Legende im Feld (sie deckte Felder zu): Namen in den Feldern, Messpunkt beschriftet, Lesart in der Ergebnisliste
+      const layers = pb.regions.map(g => ({ t: "poly", pts: g.poly, fill: FILL[g.kind], fop: 0.22, stroke: css("--ink"), w: 0.8, label: g.small ? "" : g.label, at: g.label_at, nofit: true }));
+      const [x0, x1] = pb.pH, [hA, hB] = pb.water.H2, [oA, oB] = pb.water.O2;
+      layers.push({ t: "seg", x1: x0, x2: x1, y1: hA + hB * x0, y2: hA + hB * x1, c: PAL[0], w: 1.2, dash: "6 4", nofit: true });
+      layers.push({ t: "seg", x1: x0, x2: x1, y1: oA + oB * x0, y2: oA + oB * x1, c: PAL[0], w: 1.2, dash: "6 4", nofit: true });
+      layers.push({ t: "pts", x: [p.pH], y: [p.E], c: PAL[4], r: 5.5, labels: [`E_corr ${fmt(p.E, 3)} V`], tips: [`E_corr = ${fmt(p.E, 3)} V vs. SHE, pH ${fmt(p.pH, 1)}: ${p.label}`] });
+      layers.push({ t: "pts", x: [x0, x1], y: pb.E, c: "none", r: 0, nolegend: true });
+      return { key: "pourbaix", xlab: "pH", ylab: "E vs. SHE [V]", layers, nolegend: true, xr: pb.pH, yr: pb.E };
     }
     if (v === "signatur") {
       const ide = r.ident;
@@ -2748,7 +2775,7 @@ function renderPane() {
 const LOCAL_KEYS = new Set(["struktur.etch", "auswahl.groups"]);
 // Felder, deren Änderung den Eingabebereich neu aufbaut (andere Felder erscheinen)
 const KW_FEATS = ["Ecorr", "passive", "ipass", "Eb", "transients", "icorr", "hysteresis", "pren"];   // Merkmale der Einordnung (labcalc.polarisation)
-const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "ref", "electrolyte", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
+const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "pb_metal", "ref", "electrolyte", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
 function wirePane(pane) {
   const i = I(), t = S.tool;
   $$("[data-k]", pane).forEach(e => {
@@ -3039,7 +3066,7 @@ const REPORT_FIG = {
   weibull: () => "diagramm",
   bruch: (r) => (r.crack ? "risslaenge" : ""),
   haerte: (r, i, v) => (v === "hp" && r.hp ? "hallpetch" : ""),
-  korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "cpt" ? (r.cpt ? "cpt" : "") : v === "kopplung" ? ((r.galvanic || {}).evans ? "kopplung" : "") : v === "reihe" ? ((r.galvanic || {}).series ? "reihe" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
+  korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "cpt" ? (r.cpt ? "cpt" : "") : v === "kopplung" ? ((r.galvanic || {}).evans ? "kopplung" : "") : v === "reihe" ? ((r.galvanic || {}).series ? "reihe" : "") : v === "pourbaix" ? (r.pourbaix ? "pourbaix" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
   kriechen: (r, i, v) => (v === "norton" ? (r.norton ? "norton" : "") : (r.lmp ? "lmp" : "")),
 };
 function reportFigure() {

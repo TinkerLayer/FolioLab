@@ -571,6 +571,16 @@ def series(res: dict, lang: str, step: str) -> dict:
     return p.spec(presets=[_preset("werte", p.t("Mit Grenze", "With limit"), p.ids())], name=p.t("Galvanische Reihe", "Galvanic series"))
 
 
+def pourbaix(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("namen", "Namen der Felder", "Names of the fields", "l", caption=p.t("den Namen der Felder", "the names of the fields"))
+    p.add("wasser", "Wasserlinien", "Water lines", "m", caption=p.t("den Wasserlinien", "the water lines"))
+    p.add("punkt", "Gemessenes E_corr", "Measured E_corr", "m", caption=p.t("dem gemessenen E_corr", "the measured E_corr"))
+    p.key("k.feld", "Feld des Messpunkts", "Field of the measured point")
+    p.key("k.aktiv", "Aktivität und schmale Felder", "Activity and narrow fields")
+    return p.spec(presets=[_preset("werte", p.t("Mit Messpunkt", "With measured point"), p.ids())], name=p.t("Potential-pH-Diagramm", "Potential–pH diagram"))
+
+
 def signatures(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)
     ide = res.get("ident") or {}

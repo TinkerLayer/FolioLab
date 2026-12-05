@@ -954,6 +954,28 @@ def _galvanic(req: dict, ctx: Ctx, Ef, jf, area: float, Ecorr: float, ref) -> di
     return out or None
 
 
+def _pourbaix(req: dict, Ecorr: float, ref) -> dict | None:
+    """Potential-pH-Diagramm des gewählten Metalls mit dem gemessenen E_corr (auf SHE umgerechnet) beim angegebenen
+    pH (EC-7)."""
+    if not req.get("pb_metal"):
+        return None
+    from labcalc import polarisation as PZ
+    from labcalc import pourbaix as PB
+    r = PZ.references().get(ref or "")
+    if r is None:
+        raise ToolError("Pourbaix: Bezugselektrode angeben, E_corr wird auf die SHE-Skala umgerechnet")
+    pH = _f(req.get("pb_pH"), "pH", -2, 16, 7.0)
+    a = _f(req.get("pb_a"), "Aktivität der gelösten Spezies", 1e-12, 1, 1e-6)
+    sh = float(r["E_vs_SHE"])
+    try:
+        d = PB.diagram(req["pb_metal"], a)
+        st = PB.stable(req["pb_metal"], Ecorr + sh, pH, a)
+    except PB.PourbaixError as e:
+        raise ToolError("Pourbaix: " + str(e)) from None
+    d["point"] = {**st, "E_meas": Ecorr, "shift": sh, "label": PB.pretty(st["f"])}
+    return d
+
+
 def korrosion(req: dict, ctx: Ctx) -> dict:
     from labcalc import polarisation as PZ
     E = req.get("E") or []
@@ -1050,6 +1072,9 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     gal = _galvanic(req, ctx, Ef, jf, area, Ec, ref)
     if gal:
         out["galvanic"] = gal
+    pb = _pourbaix(req, Ec, ref)
+    if pb:
+        out["pourbaix"] = pb
     # Ruhepotential
     o = _ocp(req, ctx)
     if o:
@@ -1096,6 +1121,8 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
         keys.update(CC.REFS["galvanic"])
     if g.get("evans"):
         keys.update(CC.REFS["evans"])
+    if out.get("pourbaix"):
+        keys.update(CC.REFS["pourbaix"])
     if out.get("pren") and out["pren"]["form"] != "N16":
         keys.update(CC.REFS["pren_" + out["pren"]["form"]])
     if out.get("ident"):

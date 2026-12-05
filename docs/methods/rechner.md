@@ -1079,10 +1079,17 @@ Group "Elektrochemie" in the function overview; code in `sdk/python/labcalc/pote
 | `Ecelln("Zn\|Zn2+(0.01)‖Cu2+\|Cu"[, T[, pH]])` (1.15.0) | E(right) − E(left), each half cell by Nernst with the activities in brackets; `‖` or `\|\|` as salt bridge, Pt/Au/C skipped, (s)/(aq) ignored; a species without its own place in the couple name (Cl⁻ at AgCl/Ag) counts with activity 1 | standard-potential table |
 | `Qsp("LiFePO4", n)` (1.15.0) | theoretical specific capacity n·F/M (C/kg; 1 mAh/g = 3.6 C/g) | Faraday's law; M from the CIAAW atomic weights |
 | `dplate("Ni", n, I, t, ρ, A[, η])` / `tplate("Ni", n, I, d, ρ, A[, η])` (1.15.0) | plated thickness d = η·M·I·t/(n·F·ρ·A), or the time for d | Faraday's law |
+| `L0("NaCl")` (1.16.0) | limiting molar conductivity Λ° = ν₊λ₊ + ν₋λ₋ (S·m²/mol); salt, acid or base by formula (`"CaCl2"`, `"CH3COOH"`) or two ions (`"Ca2+, Cl-"`) | `labcalc.conductometry`: 26 ionic conductivities at 25 °C as commonly quoted from the CRC table (Vanýsek), not checked against the printed edition |
+| `kKCl("0.01")` (1.16.0) | conductivity of a KCl calibration solution, 0.001 / 0.01 / 0.1 / 1 mol/L, 25 °C (S/m) | values as commonly quoted after ASTM D1125 (standard not read) |
+| `Snernst("Ca2+"[, T])` (1.16.0) | ideal slope of an ion-selective electrode ln10·RT/(zF) per decade (V), sign of z | IUPAC terms (Buck & Lindner 1994) |
 
 Couple names accept `Cu2+/Cu`, `Cu^2+/Cu` and `Cu²⁺/Cu`. The report cites, per calculation line, the sources of the
 electrodes and couples named in these calls and the standard behind `CRml`, `icp` and `Mcp`
-(`potentials.cite_sources`, `corrosion.cite_sources`). Tests check the conversions against the tabulated values,
+(`potentials.cite_sources`, `corrosion.cite_sources`, `battery`, `conductometry` and `potentiometry.cite_sources`).
+The SDK modules behind `L0`, `kKCl` and `Snernst` also hold the Kohlrausch and Ostwald fits, the conductometric end
+point (two straight branches, dilution correction), the ISE calibration, standard addition, Gran plots and the redox
+titration curve; they are tested against closed forms with synthetic data (`sdk/python/tests/test_analytical.py`).
+Tests check the conversions against the tabulated values,
 that the acidic and alkaline oxygen couples agree at pH 0, 7 and 14 within 2 mV, the Daniell cell, the K-constant
 ratios (mpy/mm·y⁻¹ = 1/0.0254 within 0.05 %), a worked DNV example and that the reference potentials equal those of
 the Werkstoffe Korrosion tool.

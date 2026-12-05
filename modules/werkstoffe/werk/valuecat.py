@@ -89,6 +89,7 @@ GROUPS = {
     "zyklisch": ("Zyklische Polarisation", "Cyclic polarisation"),
     "lochfrass": ("Lochfrass-Kennwerte", "Pitting indices"),
     "galvanisch": ("Galvanische Kopplung", "Galvanic coupling"),
+    "pourbaix": ("Potential-pH-Diagramm", "Potential–pH diagram"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
     "norton": ("Norton", "Norton"),
@@ -1735,6 +1736,19 @@ def _cyclic(c: Cat, res: dict) -> None:
               c.f(r"j_c = #,\quad t_h = #,\quad CPT = #", (res["cpt"]["level"], 0), (res["cpt"]["hold_s"], 0), (cp["CPT"], 1)), num=cp["CPT"], unit="°C")
         c.add("CPTt", c.t("Zeit bis zum Kriterium", "Time to the criterion"), cp["t"], 0, "s", sym="t_1", kind="measured")
     _galvanic(c, res)
+    _pourbaix(c, res)
+
+
+def _pourbaix(c: Cat, res: dict) -> None:
+    """Gemessenes E_corr im Potential-pH-Diagramm (EC-7)."""
+    pb = res.get("pourbaix")
+    if not pb:
+        return
+    p = pb["point"]
+    c.use("pourbaix")
+    c.say("EcorrSHE", r"E_{corr,SHE}", r"E_{corr,SHE} = E_{corr} + E_{ref,SHE}",
+          c.f(r"E_{corr,SHE} = # + # = #,\quad pH = #", (p["E_meas"], 3), (p["shift"], 3), (p["E"], 3), (p["pH"], 1)),
+          num=p["E"], unit="V")
 
 
 def _galvanic(c: Cat, res: dict) -> None:

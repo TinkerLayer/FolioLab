@@ -15,13 +15,13 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1190 |
 | Zugversuch (tensile test) | 1.8.0 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, graphs in N, MPa or both with a preferred legend unit, PDF report | 223 |
 | Mikroskopie (microscopy) | 1.7.0 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions, comparison with a dataset | 128 |
-| Rechner (calculator) | 1.14.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 336 |
+| Rechner (calculator) | 1.16.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 341 |
 | FTIR | 1.9.0 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 138 |
 | TGA | 0.18.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 157 |
 | Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.11.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, NOVA files), creep | 333 |
+| Werkstoffe (materials) | 0.13.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, NOVA files), creep | 341 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -595,8 +595,9 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
   `Cpm0`, `dHr`, `dSr`, `dGr`, `lgKr`, `E0r`, `ne`, `oxn`, `pH`, `m_prep`, `V_reag`, `m_buf`, `rho_gas`, `AE`,
   `Qval`, `Bnuc`, `Thalf`, `Aspec`, `Ma`; electrochemistry `Eref`, `Econv`, `E0c`, `Enernst`, `Ecell` (15 reference
   electrodes, 47 couples after Bratsch 1989 with dE°/dT), `Ecelln` (cell diagram with activities), batteries and
-  plating `Qsp`, `dplate`, `tplate` (Faraday) and corrosion `CRml` (ASTM G1), `icp`, `Mcp`
-  (DNV-RP-B401); results sent to the Rechner as named quantities.
+  plating `Qsp`, `dplate`, `tplate` (Faraday), corrosion `CRml` (ASTM G1), `icp`, `Mcp`
+  (DNV-RP-B401), conductometry `L0` (Λ° from 26 ionic conductivities), `kKCl` (KCl calibration solutions) and the
+  ISE slope `Snernst`; results sent to the Rechner as named quantities.
 - **Temperature dependence and kinetics (phase 7):** Cp(T) from NASA-7 polynomials, ΔH/ΔS/ΔG/K(T), van 't Hoff,
   reaction quotient and equilibrium composition; Arrhenius/Eyring fits with standard errors and residuals, reaction
   order from data, rate-law simulation; adiabatic flame temperature (no dissociation, stated).
@@ -753,6 +754,9 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   the verdict for a harsh, normal or controlled environment; a second measured curve with its own area coupled to
   the sample (Evans diagram: couple potential, galvanic current, current density on the anode). The classification
   takes feature weights, the hysteresis sign and a typed PREN, and says clear / unsure / weak.
+- **Pourbaix diagram (0.13.0):** potential–pH diagram of Fe, Cu, Zn, Ni or Al in water at 25 °C from ΔfG° (CODATA,
+  NBS 1982), dissolved species at a chosen activity, water lines; the measured E_corr on the SHE scale at the typed pH
+  with the reading immunity, corrosion or passivation possible. No chloride complexes.
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
   temperature (± on every element and on thickness, hydrogen and heat input); a result that depends on no uncertain

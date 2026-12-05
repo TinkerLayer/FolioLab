@@ -1602,8 +1602,48 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         _pitting_text(s, res, req)
     if res.get("galvanic"):
         _galvanic_text(s, res, req)
+    if res.get("pourbaix"):
+        _pourbaix_text(s, res, req)
     if res.get("ident"):
         _ident_text(s, res, req)
+
+
+def _chem_tex(f: str) -> str:
+    """Formel für LaTeX: Fe2O3 → Fe$_{2}$O$_{3}$, Fe^2+ → Fe$^{2+}$."""
+    import re
+    base, _, ch = f.partition("^")
+    out = re.sub(r"(?<=[A-Za-z)])(\d+)", lambda m: "$_{" + m.group(1) + "}$", base)
+    return out + ("$^{" + ch + "}$" if ch else "")
+
+
+PB_REGION = {"immunity": ("Immunität", "immunity"), "corrosion": ("Korrosion", "corrosion"),
+             "passivation": ("Passivierung möglich", "passivation possible")}
+
+
+def _pourbaix_text(s: Sec, res: dict, req: dict):
+    """Potential-pH-Diagramm mit dem gemessenen E_corr (EC-7)."""
+    pb = res["pourbaix"]
+    p = pb["point"]
+    a = num(pb["a"], 2, s.lang)
+    s.m.append(s.L(f"Potential-pH-Diagramm des Systems {pb['metal']}–Wasser bei 25\\,°C nach Pourbaix{s.c('pourbaix1974')}: je Spezies die freie "
+                   f"Bildungsenthalpie (CODATA{s.c('cox1989')}, sonst NBS-Tabellen{s.c('wagman1982')}), je Punkt die Spezies mit der kleinsten "
+                   f"freien Enthalpie je Metallatom; gelöste Spezies mit der Aktivität {a}. Das gemessene $E_{{corr}}$ ist mit "
+                   f"{num(p['shift'], 3, s.lang)}\\,V auf die SHE-Skala umgerechnet. Das Diagramm sagt, was thermodynamisch stabil ist, nicht wie "
+                   "schnell es entsteht und nicht, ob ein Oxid schützt; Komplexe mit Chlorid oder anderen Anionen fehlen.",
+                   f"Potential–pH diagram of the system {pb['metal']}–water at 25\\,°C after Pourbaix{s.c('pourbaix1974')}: for each species the Gibbs "
+                   f"energy of formation (CODATA{s.c('cox1989')}, otherwise the NBS tables{s.c('wagman1982')}), at each point the species with the "
+                   f"lowest Gibbs energy per metal atom; dissolved species at activity {a}. The measured $E_{{corr}}$ is converted to the SHE scale "
+                   f"with {num(p['shift'], 3, s.lang)}\\,V. The diagram tells what is thermodynamically stable, not how fast it forms and not whether "
+                   "an oxide protects; complexes with chloride or other anions are missing."))
+    ve = s.val("EcorrSHE", s.L("E_corr vs. SHE", "E_corr vs SHE"), p["E"], 3, "V")
+    vp = num(p["pH"], 1, s.lang)                                       # an input, not a result
+    reg = PB_REGION[p["region"]][0 if s.de else 1]
+    tail = "" if p["in_water"] else s.L("; der Punkt liegt ausserhalb des Stabilitätsbereichs von Wasser",
+                                         "; the point lies outside the stability range of water")
+    s.r.append(s.L(f"$E_{{corr}}$ = {ve} vs. SHE bei pH {vp}: Feld {_chem_tex(p['f'])}, {reg}{tail}.",
+                   f"$E_{{corr}}$ = {ve} vs SHE at pH {vp}: field {_chem_tex(p['f'])}, {reg}{tail}."))
+    s.fig(_draw(CH.fig_pourbaix, pb, s.lang), "pourbaix", tx(s.L(f"Potential-pH-Diagramm {pb['metal']}–Wasser", f"Potential–pH diagram {pb['metal']}–water"))
+          + "{parts}.", cites=["pourbaix1974"], width="0.7", **FP.pourbaix(pb, s.lang, s.pid))
 
 
 def _galvanic_text(s: Sec, res: dict, req: dict):

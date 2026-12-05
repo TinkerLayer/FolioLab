@@ -565,6 +565,32 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   `IdentifyTest.test_pren_and_hysteresis_separate_304_from_nickel`, `test_weights`;
   `CorrCreepTest.test_galvanic_couple_and_weights` (page request to report, both languages, no disclosure gaps).
 
+### 11.4 Pourbaix diagram (0.13.0, ticket EC-7)
+
+- **Engine (`labcalc.pourbaix`):** species sets after Pourbaix's atlas for Fe (Fe, Fe²⁺, Fe³⁺, HFeO₂⁻, Fe₃O₄, Fe₂O₃),
+  Cu (Cu, Cu⁺, Cu²⁺, HCuO₂⁻, CuO₂²⁻, Cu₂O, CuO), Zn (Zn, Zn²⁺, HZnO₂⁻, ZnO₂²⁻, ZnO), Ni (Ni, Ni²⁺, Ni(OH)₂) and Al
+  (Al, Al³⁺, AlO₂⁻, Al₂O₃); ΔfG° from `thermo.json` (CODATA key values where given, otherwise NBS 1982), 298.15 K
+  only. Each species M_kH_hO_o^z is formed from the metal with o H₂O, releasing (2o − h) H⁺ and n = z + 2o − h
+  electrons; per metal atom g = [ΔfG° − o·ΔfG°(H₂O) + RT ln a − (2o − h)RT ln10·pH − nFE]/k, a = activity of a
+  dissolved species (default 10⁻⁶), 1 for solids. The field of a species is the intersection of the half-planes
+  g_i ≤ g_j, clipped exactly from the window pH −2…16, E −2…2.2 V vs SHE (Sutherland–Hodgman). Water lines
+  E = −s·pH and E = 1.229 − s·pH. `stable(metal, E, pH)` gives the lowest species and the reading: the metal →
+  immunity, dissolved → corrosion, solid → passivation possible.
+- **Agreement:** Cu²⁺/Cu 0.160 V at 10⁻⁶, Cu₂O/Cu 0.472 − 0.0592 pH, Zn²⁺/Zn −0.940 V, ZnO/Zn −0.432 − 0.0592 pH, all
+  within 0.03 V of the atlas lines as quoted in textbooks; CuO/Cu₂O lies 0.028 V lower. Fe²⁺/Fe is −0.586 V at 10⁻⁶
+  (E° −0.41 V from the NBS ΔfG°, the atlas has −0.44 V), so the iron lines with Fe²⁺ sit up to 0.07 V higher.
+- **Labels:** a field gets its name only when a box of the name's size (about 0.016 of the pH span per character,
+  0.035 of the E span high) fits inside it; otherwise the name is listed under the report figure ("schmale Felder").
+- **Page and report:** fold "Potential-pH-Diagramm (Pourbaix)" (metal, pH, activity); needs a reference electrode,
+  E_SHE = E_corr + E_ref(SHE). Result block with the field and reading, view "Pourbaix" (fields with names, water
+  lines, the point labelled; no legend over the fields), report text, figure with parts (namen, wasser, punkt,
+  k.feld, k.aktiv), value EcorrSHE (equation with the pH), group "Potential-pH-Diagramm". The text says
+  that the diagram is thermodynamics only and has no chloride complexes.
+- Tests: `sdk/python/tests/test_pourbaix.py` (atlas lines, Nernst shift with activity, vertical acid–base line,
+  water lines, fields cover the window, label points inside their fields and agree with `stable`, readings,
+  errors); `CorrCreepTest.test_pourbaix_point` (SHE conversion, reading, sources, report items and values, figure,
+  errors).
+
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 
 The calculation is the suite's ([uncertainty.md](uncertainty.md)); this module supplies the models and inputs. The

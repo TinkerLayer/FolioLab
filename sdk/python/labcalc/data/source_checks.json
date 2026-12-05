@@ -7130,6 +7130,51 @@
    "result": "not_found",
    "against": "",
    "note": "Cited for the form t = H (C/(I H))^k only; no values taken."
+  },
+  "pourbaix1974": {
+   "cite": "Pourbaix, Atlas of Electrochemical Equilibria in Aqueous Solutions, 2nd ed. (1974)",
+   "n": 0,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Atlas not seen. Cited for the method and the 1e-6 convention; the lines are computed from dfG0 (CODATA, NBS 1982). Tests compare Cu and Zn lines with the atlas values as quoted in textbooks (within 0.03 V)."
+  },
+  "crc_ionic": {
+   "cite": "Vanysek, Ionic Conductivity and Diffusion at Infinite Dilution, CRC Handbook (2000)",
+   "n": 26,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed table not seen. The 26 limiting equivalent conductivities at 25 C are the values commonly quoted from this table (H+ 349.65, Na+ 50.08, K+ 73.48, Cl- 76.31, OH- 198 ...); check against the printed edition before relying on the third digit."
+  },
+  "astmd1125": {
+   "cite": "ASTM D1125 Electrical Conductivity and Resistivity of Water",
+   "n": 4,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Standard not read. KCl calibration values 147 uS/cm (0.001 M), 1413 uS/cm (0.01 M), 12.88 mS/cm (0.1 M), 111.9 mS/cm (1 M) at 25 C as commonly quoted after it."
+  },
+  "buck1994": {
+   "cite": "Buck & Lindner, IUPAC Recommendations for nomenclature of ion-selective electrodes (1994)",
+   "n": 0,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Cited for terms (slope, standard addition) only; no values taken."
+  },
+  "gran1952": {
+   "cite": "Gran, The Analyst 77 (1952) 661",
+   "n": 0,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Cited for the Gran function only; no values taken."
   }
  }
 }
