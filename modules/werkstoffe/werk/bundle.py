@@ -1500,14 +1500,22 @@ def _ident_text(s: Sec, res: dict, req: dict):
     rn = refs.get(ide.get("ref") or "")
     scale = s.L(f"Potentiale gegen {rn['de']} gemessen und zum Vergleich auf SCE umgerechnet", f"potentials measured against {rn['en']} and converted to SCE for comparison") if rn \
         else s.L("Bezugselektrode nicht angegeben: Potentialfenster nicht gewertet, nur Formmerkmale", "reference electrode not given: potential windows not scored, shape features only")
+    chk, info = ide.get("checked"), ide.get("check") or {}
+    if chk is True:
+        state = s.L("und sind am Original geprüft", "and were checked against the printed source")
+    elif chk == "accessible":
+        state = s.L(f"und wurden am {info.get('date', '')} mit frei zugänglichen Quellen verglichen (Lehrbücher nicht eingesehen; Protokoll in docs/SOURCE\\_CHECKS.md)",
+                    f"and were compared with accessible sources on {info.get('date', '')} (printed textbooks not reached; log in docs/SOURCE\\_CHECKS.md)")
+    else:
+        state = s.L("und sind noch nicht am Original geprüft", "and have not yet been checked against the printed source")
     s.m.append(s.L(f"Einordnung des Metalls: jedes Merkmal ($E_{{corr}}$, Passivität, $i_{{pass}}$, $E_b$, Transienten, $i_{{corr}}$) wird mit den Fenstern "
-                   f"einer Signaturtabelle verglichen ({el.get('de', '')}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
+                   f"einer Signaturtabelle ({len(cands)} Klassen) verglichen ({el.get('de', '')}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
                    f"sonst 0, der Anteil ist der Wert der Übereinstimmung. Die Liste ist eine Verträglichkeitsaussage, keine Bestimmung; die Fenster stammen aus den "
-                   f"genannten Quellen{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} und sind noch nicht am Original geprüft.",
+                   f"genannten Quellen{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} {state}.",
                    f"Classification of the metal: each feature ($E_{{corr}}$, passivity, $i_{{pass}}$, $E_b$, transients, $i_{{corr}}$) is compared with the windows "
-                   f"of a signature table ({el.get('en', '')}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
+                   f"of a signature table ({len(cands)} classes) ({el.get('en', '')}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
                    f"otherwise 0, and the fraction is the consistency score. The list is a consistency statement, not an identification; the windows come from the "
-                   f"sources named{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} and have not yet been checked against the printed source."))
+                   f"sources named{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} {state}."))
     top = cands[0]
     vs = s.val("identScore", s.L("Übereinstimmung", "Consistency"), top["score"] * 100, 0, "%")
     name = top["de"] if s.de else top["en"]

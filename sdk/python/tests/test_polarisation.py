@@ -129,6 +129,38 @@ class IdentifyTest(unittest.TestCase):
         for k in keys:
             self.assertRegex(k, r"^[a-z0-9_]+$")
 
+    def test_chromium_steel_signature(self):
+        """A ferritic/martensitic chromium steel: passive, breakdown below 0 V vs SCE (too early for 304)."""
+        r = PZ.identify({"Ecorr": -0.30, "passive": True, "ipass": 5.0, "Eb": -0.08, "transients": 3, "icorr": 0.5},
+                        "chloride", "sce", E_max=1.0)
+        self.assertEqual(r["candidates"][0]["id"], "ss_cr")
+        self.assertEqual(r["candidates"][0]["short"][1], "Cr steel")
+        c304 = next(c for c in r["candidates"] if c["id"] == "ss_304")
+        self.assertEqual(c304["verdicts"]["Eb"], "weak")                   # 0.08 V below the 304 window: at the edge
+
+    def test_every_window_carries_a_check_record(self):
+        """Every class and reference electrode says when and against what it was compared (ticket EC-15)."""
+        sig = PZ.signatures()
+        self.assertEqual(sig["checked"], "accessible")                      # accessible sources; printed books not reached
+        self.assertEqual(sig["check"]["date"], "2026-12-05")
+        self.assertEqual(len(sig["classes"]), 11)
+        for c in sig["classes"]:
+            chk = c["check"]
+            self.assertIn(chk["result"], ("kept", "adjusted", "new"), c["id"])
+            self.assertTrue(chk["against"] and chk["date"], c["id"])
+            if chk["result"] == "adjusted":
+                self.assertTrue(chk["was"], c["id"])
+        for k, ref in sig["references"].items():
+            if k != "she":
+                self.assertTrue(ref["check"]["against"], k)
+        r = PZ.identify({"Ecorr": -0.16, "passive": True, "ipass": 1.0, "Eb": 0.20, "transients": 4, "icorr": 0.8}, "chloride", "sce", E_max=1.6)
+        self.assertEqual(r["checked"], "accessible")
+        self.assertEqual(r["check"]["date"], "2026-12-05")
+
+    def test_hg_hgo_reference_is_the_1m_value(self):
+        """Hg|HgO in 1 M NaOH: 0.108 V vs SHE (Kawashima et al. 2023), not the 0.140 V of 0.1 M NaOH."""
+        self.assertAlmostEqual(float(PZ.to_sce(0.0, "hgo_1m")), 0.108 - 0.2412, places=6)
+
 
 class NovaTest(unittest.TestCase):
     def test_roles(self):

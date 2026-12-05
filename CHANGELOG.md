@@ -22,13 +22,22 @@ but have not yet been validated independently.
   pitting) and current transients between E_corr and E_b. New view "Ruhepotential"; the Tafel view shows the passive
   band, E_b and the excluded points.
 - **Metal classification:** the observed features (E_corr, passivity, i_pass, E_b, transients, i_corr) are compared
-  with signature windows of ten alloy classes (carbon steel, 304, 316, duplex, titanium, nickel, aluminium, copper,
-  zinc, magnesium) in chloride and in other electrolytes; the page and the report show a ranked consistency list with
-  a verdict per feature. Potential windows are scored only when the reference electrode is named (SHE, SCE, Ag/AgCl
-  in three fillings, Hg/HgO, MSE, CSE; converted to SCE). A tie is reported as ambiguous. The windows
-  (`sdk/python/labcalc/data/corrosion_signatures.json`) are compiled from the sources named per row and are **not yet
-  checked against the originals**; the report says so. The corrosion rate is given for every candidate whose valence
-  is known.
+  with signature windows of eleven alloy classes (carbon steel, chromium stainless steel (ferritic 430/409 and
+  martensitic 410/420, 17-4PH as one class), 304, 316, duplex, titanium, nickel, aluminium, copper, zinc, magnesium)
+  in chloride and in other electrolytes; the page and the report show a ranked consistency list with a verdict per
+  feature. Potential windows are scored only when the reference electrode is named (SHE, SCE, Ag/AgCl in three
+  fillings, Hg/HgO, MSE, CSE; converted to SCE). A tie is reported as ambiguous. The corrosion rate is given for every
+  candidate whose valence is known.
+- **Signature windows checked:** every window and reference-electrode potential in
+  `sdk/python/labcalc/data/corrosion_signatures.json` was compared on 2026-12-05 with accessible sources (open-access
+  polarisation studies in 3.5 % NaCl, the LaQue galvanic series, manufacturer application notes); each row carries a
+  `check` record with the sources, the previous window where one was adjusted, and a note. Adjusted: Hg|HgO in 1 M
+  NaOH from 0,140 to 0,108 V vs SHE (Kawashima et al. 2023); E_corr of 304, 316, duplex, titanium, nickel, aluminium
+  and copper; E_b of aluminium; i_pass of 304; i_corr of duplex, nickel, zinc and magnesium. The printed textbooks
+  named per row were not reached, so the file says `checked: "accessible"`, and the page, the report and
+  `THIRD_PARTY_NOTICES.md` say so. Follow-up tickets EC-11 … EC-15 in `docs/ELECTROCHEMISTRY.md` (more alloy classes,
+  other electrolytes, user-defined classes, better discriminators, verification against the printed sources) for
+  0.9.1.
 - **One command for the optional reference data:** `python tools/install_data.py` (also `npm run data`, and
   `Install Reference Data.bat` on Windows) installs every data set that may not be redistributed (IUPAC pKa, NIST
   SRD 46 and ASD, Burcat, restricted Open Specy spectra) on Windows, macOS and Linux: it checks Python and the

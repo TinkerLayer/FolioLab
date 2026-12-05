@@ -649,6 +649,8 @@ class CorrCreepTest(unittest.TestCase):
         self.assertIn("ss_304", top)
         self.assertEqual(ide["candidates"][-1]["id"] in ("magnesium", "zinc", "steel_c"), True)
         self.assertTrue(all(c.get("rate") for c in ide["candidates"][:3]))
+        self.assertIn("ss_cr", {c["id"] for c in ide["candidates"]})          # chromium steels are a class of their own
+        self.assertEqual(ide["checked"], "accessible")
         keys = {q["key"] for q in r["refs"]}
         self.assertTrue({"astmg5", "astmg61", "iso17475", "astmg82", "sawyer1995"} <= keys, keys)
         self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "signatur"})

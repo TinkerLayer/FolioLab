@@ -264,6 +264,11 @@ REFS: dict[str, dict] = {
     "sawyer1995": {
         "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L.", "title": "Electrochemistry for Chemists",
         "container": "Wiley, New York, 2nd ed.", "year": "1995", "note": NG},
+    "kawashima2023": {
+        "type": "article", "authors": "Kawashima, K.; Márquez, R. A.; Son, Y. J.; Guo, C.; Vaidyula, R. R.; Smith, L. A.; Chukwuneke, C. E.; Mullins, C. B.",
+        "title": "Accurate potentials of Hg/HgO electrodes: practical parameters for reporting alkaline water electrolysis overpotentials",
+        "container": "ACS Catalysis", "year": "2023", "volume": "13", "pages": "1893-1898", "doi": "10.1021/acscatal.2c05655",
+        "note": "Wert E(Hg|HgO, 1 M NaOH) = 0,108 V vs SHE aus dem Volltext (NSF PAR 10477916); Titel und Autorenliste nicht am Katalog geprüft"},
     "norton1929": {
         "type": "book", "authors": "Norton, F. H.", "title": "The Creep of Steel at High Temperatures",
         "container": "McGraw-Hill, New York", "year": "1929"},

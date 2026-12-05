@@ -735,9 +735,11 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - **Electrochemistry (0.10.0):** Autolab NOVA exports read by column name, overload and potential-not-held points
   excluded and marked; open-circuit potential from an OCP record (end value, drift against a limit, shape, difference
   to E_corr); passive range with i_pass, breakdown potential (transpassive above +1 V vs SCE), current transients;
-  ranked consistency list against signature windows of ten alloy classes with a verdict per feature, potential windows
+  ranked consistency list against signature windows of eleven alloy classes (carbon steel, chromium stainless, 304,
+  316, duplex, titanium, nickel, aluminium, copper, zinc, magnesium) with a verdict per feature, potential windows
   scored only with a named reference electrode (SHE, SCE, Ag/AgCl, Hg/HgO, MSE, CSE). Windows are compiled from the
-  cited sources and not yet checked against the originals. Ticket list and the planned work (cyclic polarisation,
+  cited sources and were compared with accessible sources on 2026-12-05 (the printed textbooks were not reached; log
+  per row in the data file and in `docs/SOURCE_CHECKS.md`). Ticket list and the planned work (cyclic polarisation,
   galvanic series and couples, mass loss, Pourbaix, batteries, analytical methods) in `docs/ELECTROCHEMISTRY.md`.
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
@@ -759,8 +761,9 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - Cubic indexing only; Cu–Ni from the ideal model deviates from the assessed diagram by up to about 25 K; the ideal
   critical diameter (Grossmann) is not built; Weibull MLE without the small-sample unbiasing factor.
 - No ICDD data and no hardness conversion tables are included.
-- Corrosion: the classification is a consistency statement over ten alloy classes, not an identification; alloys
-  outside the list (brass, bronze, tool steels, …) match the nearest class or none. Only chloride and "other" as
+- Corrosion: the classification is a consistency statement over eleven alloy classes, not an identification; alloys
+  outside the list (brass, bronze, tool steels, …) match the nearest class or none, and the ferritic and martensitic
+  chromium steels are one class (the split is ticket EC-11). Only chloride and "other" as
   electrolyte classes; no cyclic polarisation (repassivation potential) yet; passive range and breakdown follow fixed
   slope and current thresholds that the user can change but that are not from a standard.
 - Lattice model: defect and precipitate geometry is schematic; no short-range order or segregation; a constant α away

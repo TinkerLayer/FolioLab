@@ -6865,6 +6865,82 @@
     "DOI"
    ],
    "note": "Crossref: Analytical Chemistry 97, 17345-17356. The record has no volume and pages yet. Content not compared."
+  },
+  "revie2008": {
+   "cite": "Revie & Uhlig, Corrosion and Corrosion Control, 4th ed. (2008)",
+   "n": 9,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+  },
+  "sedriks1996": {
+   "cite": "Sedriks, Corrosion of Stainless Steels, 2nd ed. (1996)",
+   "n": 4,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+  },
+  "szklarska1986": {
+   "cite": "Szklarska-Smialowska, Pitting Corrosion of Metals (1986)",
+   "n": 3,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+  },
+  "schutz2005": {
+   "cite": "Schutz, Corrosion of titanium and titanium alloys, ASM Handbook 13B (2005)",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+  },
+  "song1999": {
+   "cite": "Song & Atrens, Corrosion mechanisms of magnesium alloys, Adv. Eng. Mater. 1 (1999) 11",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "unreachable",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. Publisher page refused the request."
+  },
+  "sawyer1995": {
+   "cite": "Sawyer, Sobkowiak & Roberts, Electrochemistry for Chemists, 2nd ed. (1995)",
+   "n": 5,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The reference-electrode potentials agree with the Metrohm, Gamry, Pine and Horiba tables."
+  },
+  "astmg82": {
+   "cite": "ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series",
+   "n": 5,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The LaQue galvanic series in seawater was read from its reproduction in the AWS Welding Handbook (https://www.nrc.gov/docs/ML0101/ML010160204.pdf, p. 347)."
+  },
+  "kawashima2023": {
+   "cite": "Kawashima et al., Accurate potentials of Hg/HgO electrodes, ACS Catal. 13 (2023) 1893",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "values",
+   "result": "match",
+   "against": "NSF Public Access Repository full text",
+   "url": "https://par.nsf.gov/servlets/purl/10477916",
+   "compared": [
+    "E(Hg|HgO, 1 M NaOH) vs SHE"
+   ],
+   "note": "0.108 V vs SHE in 1 M NaOH (E° 0.098 V; 1 M KOH 0.105 V; 0.1 M 0.164 V). Title and author list taken from the PDF, not confirmed in a catalogue."
   }
  }
 }

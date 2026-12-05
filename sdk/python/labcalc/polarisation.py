@@ -312,7 +312,9 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
     elif out[0]["score"] < 0.6:
         note = "weak"
     return {"electrolyte": electrolyte, "scale_known": scale, "ref": ref, "transpassive": transpassive, "scan_short": bool(scan_short),
-            "features": list(FEATURES), "candidates": out, "note": note, "checked": bool(sig.get("checked", False)),
+            "features": list(FEATURES), "candidates": out, "note": note,
+            # True: compared with the printed sources; "accessible": compared with accessible sources only; False: not checked
+            "checked": sig.get("checked") or False, "check": dict(sig.get("check") or {}),
             "observed": {"Ecorr_sce": Ec, "Eb_sce": Eb, "passive": passive, "ipass": ipass, "transients": ntr, "icorr": icorr}}
 
 

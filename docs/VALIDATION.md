@@ -345,9 +345,10 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
   - the Cromer–Mann form-factor coefficients (`modules/werkstoffe/werk/formfactors.py`, transcribed without the
     original at hand; checked by f(0) = Z and computed line orders) and the phase-diagram key points
     (`werk/data/diagrams.json`);
-  - the corrosion signature windows (`labcalc/data/corrosion_signatures.json`: E_corr, i_pass and E_b windows of ten
-    alloy classes, reference-electrode potentials), compiled from textbooks and standards named per row; the
-    classification they feed is a consistency statement and says so on the page and in the report.
+  - the corrosion signature windows (`labcalc/data/corrosion_signatures.json`: E_corr, i_pass and E_b windows of
+    eleven alloy classes, reference-electrode potentials), compiled from textbooks and standards named per row and
+    compared with accessible sources on 2026-12-05 (the printed textbooks themselves were not reached; `check` record
+    per row); the classification they feed is a consistency statement and says so on the page and in the report.
 
   The data file or code records this. For ionic radii and colligative constants, the result in the Elementrechner also
   shows it. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

@@ -463,13 +463,19 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
 - **Transients (`transients`):** number of points between E_corr + 30 mV and E_b + 0,5 V (or the end of the scan)
   whose |j| exceeds twice the running median of their neighbours; metastable pitting shows as many.
 - **Classification (`identify`):** the observed features E_corr, passivity, i_pass, E_b, transients and i_corr are
-  compared with windows per alloy class in `sdk/python/labcalc/data/corrosion_signatures.json` (carbon steel, 304,
-  316, duplex, titanium, nickel, aluminium, copper, zinc, magnesium; chloride and other electrolytes). Each feature
+  compared with windows per alloy class in `sdk/python/labcalc/data/corrosion_signatures.json` (carbon steel,
+  chromium stainless steel (ferritic 430/409 and martensitic 410/420, 17-4PH as one class), 304, 316, duplex,
+  titanium, nickel, aluminium, copper, zinc, magnesium; chloride and other electrolytes). Each feature
   gets a verdict: inside (1), at the edge (0,5: within ±0,1 V or a factor of 3), outside (0), not scored. The score
   is the mean over the scored features; potential windows are scored only when the reference electrode is named
   (table of SHE, SCE, Ag/AgCl sat./3 M/3,5 M, Hg/HgO 1 M, MSE, CSE vs SHE; converted to SCE). A gap below 0,15 between
-  the first two is reported as ambiguous. The windows are compiled from the sources named per row and are **not yet
-  checked against the originals**; the page, the report and `THIRD_PARTY_NOTICES.md` say so. The result is a
+  the first two is reported as ambiguous. The windows are compiled from the sources named per row and were
+  **compared with accessible sources on 2026-12-05** (open-access polarisation studies in 3.5 % NaCl, the LaQue
+  galvanic series, manufacturer application notes; each row carries its `check` record with the sources, the
+  previous window where one was adjusted, and a note). The printed textbooks were not reached, so the file says
+  `checked: "accessible"` rather than `true`; the page, the report and `THIRD_PARTY_NOTICES.md` say so. Adjusted on
+  that date: Hg|HgO (1 M NaOH) from 0,140 to 0,108 V vs SHE; E_corr of 304, 316, duplex, titanium, nickel, aluminium
+  and copper; E_b of aluminium; i_pass of 304; i_corr of duplex, nickel, zinc and magnesium. The result is a
   consistency statement, not an identification.
 - **Figures (`charts.py`, parts in `figparts.py`):** every piece of information the evaluation produces is a part of
   the figure that can be switched on or off, with a caption that follows the choice; the default is the bare curve

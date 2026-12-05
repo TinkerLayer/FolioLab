@@ -1,6 +1,6 @@
 # Source checks
 
-Status of every cited source on 2026-11-22. This table is generated from `sdk/python/labcalc/data/source_checks.json`.
+Status of every cited source on 2026-12-05. This table is generated from `sdk/python/labcalc/data/source_checks.json`.
 
 Each source has one of four levels:
 
@@ -13,11 +13,11 @@ A confirmed reference and a confirmed value are different things. A source keeps
 
 | Level | Sources |
 |---|---:|
-| Values compared | 12 |
+| Values compared | 13 |
 | Partly compared | 11 |
 | Catalogue only | 251 |
-| Not reached | 147 |
-| **All** | **421** |
+| Not reached | 154 |
+| **All** | **429** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -173,6 +173,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Envalior (ehem. DSM), Datenblatt Arnite A04 900 (PET), Plastics Finder, ISO… | `q:d8339b735c` | 4 | Values compared | agrees | [plasticsfinder.envalior.com](https://plasticsfinder.envalior.com/en/datasheet/Arnite%C2%AE%20A04%20900/1Prz9?b=1) |  |
 | INEOS Styrolution, Technical Datasheet Styrolution PS 158N/L (GPPS), ISO 527 (2026) | `q:8f51a1cfaf` | 3 | Values compared | agrees | [eshop.ineos-styrolution.com](https://eshop.ineos-styrolution.com/Product/GPPS_Styrolution-PS-158N-L_SKU200300060584.html) |  |
 | Performance Composites Ltd., Mechanical Properties of Carbon Fibre Composit… | `q:90801b7516` | 3 | Values compared | agrees | [performance-composites.com](http://www.performance-composites.com/carbonfibre/mechanicalproperties_2.asp) |  |
+| Kawashima et al., Accurate potentials of Hg/HgO electrodes, ACS Catal. 13 (2023) 1893 | `kawashima2023` | 1 | Values compared | agrees | [NSF Public Access Repository full text](https://par.nsf.gov/servlets/purl/10477916) | 0.108 V vs SHE in 1 M NaOH (E° 0.098 V; 1 M KOH 0.105 V; 0.1 M 0.164 V). Title and author list taken from the PDF, not confirmed in a catalogue. |
 | CIAAW, Standard Atomic Weights 2024 (2024) | `ciaaw2024` | 0 | Values compared | agrees | [CIAAW table](https://www.ciaaw.org/atomic-weights.htm) | 84 of 84 elements with a standard atomic weight match. |
 | CIAAW, Isotopic Compositions of the Elements 2024 (2024) | `ciaaw_iso2024` | 0 | Values compared | agrees | [CIAAW table](https://www.ciaaw.org/isotopic-abundances.htm) | 289 of 289 nuclides match. |
 | Mohr, CODATA recommended values of the fundamental physical constants: 2022 (2025) | `codata2022` | 0 | Values compared | agrees | [NIST CODATA 2022 table](https://physics.nist.gov/cuu/Constants/Table/allascii.txt) | 19 of 19 constants in the unit system match. ħ is the exact quotient h/2π; the table truncates it. |
@@ -455,6 +456,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Jackson, Lamellar and rod eutectic growth (1966) | `jackson1966` | 11 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Silcock, Structural ageing characteristics of binary aluminium-copper alloys (1954) | `silcock1954` | 11 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Jack, Structural transformations in the tempering of high-carbon martensitic steels (1951) | `jack1951` | 10 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
+| Revie & Uhlig, Corrosion and Corrosion Control, 4th ed. (2008) | `revie2008` | 9 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |
 | BASF, Product Information Ultramid A3K (PA66), ISO 527-1/-2 (2026) | `q:01a5535f8c` | 8 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | ASTM B90, typische Werte Blech | `q:09c38160e4` | 8 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | BASF, Product Information Ultramid B3K (PA6), ISO 527-1/-2 (2026) | `q:c2392c73ce` | 8 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
@@ -462,6 +464,8 @@ Statements counts how many compendium statements cite the source on the check da
 | ASTM, ASTM B90/B90M Standard Specification for Magnesium-Alloy Sheet and Plate | `astm_b90` | 6 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ISO, ISO 1629:2013 Rubber and latices – Nomenclature (2013) | `iso-1629` | 6 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ASTM, ASTM B90/B90M Standard Specification for Magnesium-Alloy Sheet and Plate (2021) | `astm-b90` | 5 | Not reached | not compared |  | Catalogue status not listed in this edition. |
+| ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series | `astmg82` | 5 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The LaQue galvanic series in seawater was read from its reproduction in the AWS Welding Handbook (https://www.nrc.gov/docs/ML0101/ML010160204.pdf, p. 347). |
+| Sawyer, Sobkowiak & Roberts, Electrochemistry for Chemists, 2nd ed. (1995) | `sawyer1995` | 5 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The reference-electrode potentials agree with the Metrohm, Gamry, Pine and Horiba tables. |
 | ASTM, ASTM B275 Standard Practice for Codification of Certain Nonferrous Metals a… (2021) | `astm-b275` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B443 Standard Specification for Nickel-Chromium-Molybdenum-Columbium A… (2019) | `astm-b443` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B637 Standard Specification for Precipitation-Hardening and Cold Worke… (2018) | `astm-b637` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
@@ -481,6 +485,7 @@ Statements counts how many compendium statements cite the source on the check da
 | BASF, Product Information Ultradur B 4520 High Speed (PBT), ISO 527-1/-2 (2026) | `q:ecd4103cf1` | 4 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | Herstellerdatenblatt Special Metals, Inconel 625 | `q:eda46b1cdc` | 4 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | Baetro, Aluminium 5052 (5052-H38 ab 270 MPa und 220 MPa) | `q:f1a6f4899d` | 4 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
+| Sedriks, Corrosion of Stainless Steels, 2nd ed. (1996) | `sedriks1996` | 4 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |
 | ASTM, ASTM B162 Standard Specification for Nickel Plate, Sheet, and Strip (2019) | `astm-b162` | 3 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B162 Standard Specification for Nickel Plate, Sheet, and Strip | `astm_b162` | 3 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B209 Standard Specification for Aluminum and Aluminum-Alloy Sheet and… | `astm_b209` | 3 | Not reached | not compared |  | Catalogue status not listed in this edition. |
@@ -504,6 +509,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Freudenberg Sealing Technologies, Material 70 EPDM EP703904 (Version 02) (2025) | `q:b04c680358` | 3 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | Röhm, PLEXIGLAS 8N Technical Data (UL Prospector TDS-33101-en), abgerufen ü… (2019) | `q:cc8d7c9e09` | 3 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
 | Hexcel, HexPly 913 Product Data Sheet (FTA-317-MY20), AS4GP 12K/R913 (2020) | `q:f9f040fd3a` | 3 | Opened, single statements compared | not compared |  | PDF downloaded and read 2026-11-22 from the URL in the record. Level stays 'not reached' for the record as a whole; compared statement by statement (see the list of single statements). |
+| Szklarska-Smialowska, Pitting Corrosion of Metals (1986) | `szklarska1986` | 3 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |
 | ASTM International, ASTM E399-22 Standard Test Method for Linear-Elastic Plane-Strain Fracture… (2022) | `astme399` | 2 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | Hollomon, Time-temperature relations in tempering steel (1945) | `hollomonjaffe1945` | 2 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | ISO, ISO 1762:2019 Paper, board, pulps and cellulose nanomaterials – Determinati… (2019) | `iso1762` | 2 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
@@ -522,6 +528,8 @@ Statements counts how many compendium statements cite the source on the check da
 | ISO, ISO 6507-1:2018 Metallic materials – Vickers hardness test – Part 1: Test m… (2018) | `iso6507` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | Ito, Weldability formula of high strength steels related to heat-affected zone c… (1968) | `ito1968` | 1 | Not reached | not found |  | No issuer or catalogue page for IIW Doc. IX-576-68 reached. Only third-party citations in search results, not read as sources; they disagree on the number (IX-576-68 vs IX-576-78) |
 | Scherrer, Bestimmung der Grösse und der inneren Struktur von Kolloidteilchen mittels… (1918) | `scherrer1918` | 1 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
+| Schutz, Corrosion of titanium and titanium alloys, ASM Handbook 13B (2005) | `schutz2005` | 1 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |
+| Song & Atrens, Corrosion mechanisms of magnesium alloys, Adv. Eng. Mater. 1 (1999) 11 | `song1999` | 1 | Not reached | refused the request |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. Publisher page refused the request. |
 | Smith, A stress-strain function for the fatigue of metals (1970) | `swt1970` | 1 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | ASTM D7582 Standard Test Methods for Proximate Analysis of Coal and Coke by… | `astm-d7582` | 0 | Not reached | not compared |  | Paid standard. Catalogue entry not compared. |
 | ASTM E1582 Standard Test Method for Temperature Calibration of Thermogravim… | `astm-e1582` | 0 | Not reached | not compared |  | Paid standard. Catalogue entry not compared. |

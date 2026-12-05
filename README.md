@@ -43,6 +43,9 @@ switch to English with **DE | EN** in the header.
    modules, and needs no administrator rights. Later starts take a few seconds.
 4. Your browser opens <http://localhost:4330>. Keep the console window open while you work. Closing it stops Folio
    Lab.
+5. Optional, recommended: double-click **`Install Reference Data.bat`** once to add the reference data sets that
+   are not in the repository (see [Optional reference data](#optional-reference-data) below for what they are and
+   a step-by-step guide).
 
 ### Linux and macOS (not tested yet)
 
@@ -53,6 +56,7 @@ looks for TeX on the PATH, in `/Library/TeX/texbin`, `/usr/local/bin` and `/usr/
 ```bash
 npm install
 python3 -m pip install -r requirements.txt
+python3 tools/install_data.py        # optional reference data, see below
 node server/index.js --open
 ```
 
@@ -82,10 +86,37 @@ The same command is `npm run data` (after `npm install`), and on Windows a doubl
 question (for scripts), `--refresh` downloads again. The Materials Project data (open licence, but the API needs
 your own free key) are added when `MP_API_KEY` is set.
 
-The built files are git-ignored, and each records the URL, date and SHA-256 of its originals. Single parts, originals
-you downloaded yourself (`--from <folder>`) and removal (`--remove all`) go through `python tools/fetch_optional_data.py`
-(`--list` shows the parts). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every bundled and optional data
-source with its licence and what each module can do without it.
+**Step by step (first time on a computer)**
+
+1. Install Python 3.10 or newer if it is not there yet (Windows: `winget install Python.Python.3.12`; macOS:
+   `brew install python`; Debian/Ubuntu: `sudo apt install python3 python3-venv`). Folio Lab itself needs it too.
+2. Open a terminal in the Folio Lab folder (Windows: right-click the folder, *Open in Terminal*; or skip the
+   terminal and double-click `Install Reference Data.bat`).
+3. Look first, without downloading anything:
+   ```bash
+   python tools/install_data.py --dry-run
+   ```
+   It prints each data set, its licence terms and the files it would fetch.
+4. Install:
+   ```bash
+   python tools/install_data.py
+   ```
+   The command checks Python and the module packages (installs missing ones per user or into your active virtual
+   environment), prints the terms again and asks one question. Answer `y`. Downloads are about 60 MB; the build takes
+   a few minutes. A source that is down is reported and the others still install.
+5. Read the closing table: it says which parts are installed and what each one enables.
+6. Restart Folio Lab (or the open module). The Elementrechner now has the IUPAC pKa values, stability constants, the
+   ionisation-energy series and the Burcat thermochemistry; the FTIR module has the full Open Specy library.
+7. Later: `python tools/install_data.py` again is harmless (it reports "everything is installed"); `--refresh`
+   downloads the originals again; `python tools/fetch_optional_data.py --list` shows the state of each part.
+
+Behind a proxy or on a machine without internet, download the original files elsewhere (the URLs are in the dry run),
+put them in a folder as `<folder>/<part>/<file name>` and run `python tools/install_data.py --from <folder>`. For
+scripts and CI, `--yes` accepts the terms without the question.
+
+The built files are git-ignored, and each records the URL, date and SHA-256 of its originals. Single parts and removal
+(`--remove all`) go through `python tools/fetch_optional_data.py`. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+lists every bundled and optional data source with its licence and what each module can do without it.
 
 ## From measurement to report
 

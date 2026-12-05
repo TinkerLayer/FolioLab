@@ -1986,8 +1986,11 @@ const RES = {
         ide.candidates.slice(0, 6).map((c, k) => [esc(EN() ? c.en : c.de), dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}`, fmt(c.score * 100, 0))]
           .concat(["Ecorr", "passive", "ipass", "Eb", "transients", "icorr"].map(f => `<span title="${esc(tip[c.verdicts[f]])}">${sym[c.verdicts[f]]}</span>`))
           .concat([c.rate ? dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}-CR`, fmt(c.rate.mm_a, 3)) : "–"])), { names: [0] });
-      h += `<div class="small" data-lab-plain>${esc(L("Verträglichkeitsaussage, keine Bestimmung: ✓ im Fenster, (✓) am Rand (±0,1 V bzw. Faktor 3), – ausserhalb, · nicht gewertet. Fenster aus den genannten Quellen, noch nicht am Original geprüft †. CR: Abtragsrate, falls es dieses Metall wäre.",
-        "Consistency statement, not an identification: ✓ inside the window, (✓) at the edge (±0.1 V or a factor of 3), – outside, · not scored. Windows from the sources named, not yet checked against the original †. CR: corrosion rate if it were this metal."))}</div>`;
+      const chkTxt = ide.checked === true ? L("am Original geprüft", "checked against the printed source")
+        : ide.checked === "accessible" ? L(`am ${(ide.check || {}).date || ""} mit frei zugänglichen Quellen verglichen (Lehrbücher nicht eingesehen) †`, `compared with accessible sources on ${(ide.check || {}).date || ""} (printed textbooks not reached) †`)
+        : L("noch nicht am Original geprüft †", "not yet checked against the original †");
+      h += `<div class="small" data-lab-plain>${esc(L(`Verträglichkeitsaussage, keine Bestimmung: ✓ im Fenster, (✓) am Rand (±0,1 V bzw. Faktor 3), – ausserhalb, · nicht gewertet. Fenster aus den genannten Quellen (${ide.candidates.length} Klassen), ${chkTxt}. CR: Abtragsrate, falls es dieses Metall wäre.`,
+        `Consistency statement, not an identification: ✓ inside the window, (✓) at the edge (±0.1 V or a factor of 3), – outside, · not scored. Windows from the sources named (${ide.candidates.length} classes), ${chkTxt}. CR: corrosion rate if it were this metal.`))}</div>`;
     }
     return h + refsHtml(r.refs);
   },
