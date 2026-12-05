@@ -8,6 +8,20 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.6] – 2026-12-05
+
+- **Electrochemistry engines in the SDK** (ticket EC-10, first part; the `elektrochemie` module follows).
+  `labcalc.voltammetry`: Randles–Ševčík peak current and D from i_p against √v, Cottrell current and D from a
+  chronoamperogram, Levich limiting current and D from rotation rates, Koutecký–Levich kinetic current, peaks of a
+  cyclic voltammogram above straight baselines (E_pa, E_pc, ΔE_p, E_1/2, peak currents and their ratio, a reversibility
+  check against 2.218·RT/nF). `labcalc.eis`: equivalent circuits as strings (R, C, L, CPE, Warburg, series and
+  nested parallel), impedance, a modulus-weighted complex fit with standard errors and automatic start values, CPE
+  capacitance after Hsu & Mansfeld, exchange current from R_ct. `labcalc.cycler`: charge, discharge and rest
+  segments, per-cycle capacities, energies, coulombic and energy efficiency, fade with the 80 % cycle (measured or
+  extrapolated), dQ/dV with peaks. All tested on synthetic data; methods in `docs/methods/elektrochemie.md`.
+
+No module version changes.
+
 ## [0.9.5] – 2026-12-05
 
 - **Battery materials table** (ticket EC-8). `battery_materials.json` lists 24 lithium-ion electrode materials

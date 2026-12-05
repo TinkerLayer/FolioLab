@@ -22,6 +22,7 @@ page says so.
 | TGA | [tga.md](tga.md) | readers, steps and onsets, composition, library search, kinetics, DSC |
 | Werkstoffe (materials) | [werkstoffe.md](werkstoffe.md) | materials selection, crystallography, XRD readers and evaluation, phase diagrams, steel, laminates, fatigue, Weibull and fracture, hardness, corrosion, creep |
 | Mikroskopie (microscopy) | [mikroskopie.md](mikroskopie.md) | calibration, processing, thresholds, particle analysis, measurements |
+| Elektrochemie (electrochemistry, SDK engines; module to follow) | [elektrochemie.md](elektrochemie.md) | voltammetry (Randles–Ševčík, Cottrell, Levich, Koutecký–Levich, CV peaks), impedance circuits and fit, cycler capacities, efficiencies, fade and dQ/dV |
 | Zugversuch (tensile test) | [zugversuch.md](zugversuch.md) | `.flps` reader, preparation, fit window, key values, comparison with reference materials |
 
 See also:

@@ -697,6 +697,14 @@ REFS: dict[str, dict] = {
         "type": "book", "authors": "Vanýsek, P.", "title": "Ionic Conductivity and Diffusion at Infinite Dilution",
         "container": "CRC Handbook of Chemistry and Physics, CRC Press", "year": "2000",
         "note": "Grenzleitfähigkeiten λ° der Ionen bei 25 °C (je Äquivalent); Werte wie verbreitet zitiert, am gedruckten Band nicht geprüft"},
+    "orazem2008": {
+        "type": "book", "authors": "Orazem, M. E.; Tribollet, B.", "title": "Electrochemical Impedance Spectroscopy",
+        "container": "Wiley", "year": "2008", "note": "Impedanz der Elemente R, C, L, CPE und Warburg; Anpassung mit Gewichtung"},
+    "hsu2001": {
+        "type": "article", "authors": "Hsu, C. H.; Mansfeld, F.",
+        "title": "Technical Note: Concerning the Conversion of the Constant Phase Element Parameter Y0 into a Capacitance",
+        "container": "Corrosion", "year": "2001", "volume": "57", "pages": "747-748",
+        "note": "C = Q^(1/α)·R^((1−α)/α) für ein CPE parallel zu R"},
     "nitta2015": {
         "type": "article", "authors": "Nitta, N.; Wu, F.; Lee, J. T.; Yushin, G.",
         "title": "Li-ion battery materials: present and future", "container": "Materials Today", "year": "2015",

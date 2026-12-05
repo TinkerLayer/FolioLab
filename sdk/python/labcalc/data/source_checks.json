@@ -7184,6 +7184,24 @@
    "result": "not_found",
    "against": "",
    "note": "Article tables not opened. The 24 rows (average potential vs Li/Li+, theoretical and practical capacity, anode densities) are the values commonly quoted from Tables 1 and 2; the theoretical capacities are recomputed from n F / M and agree within 1.5 %. Check potentials, practical capacities and densities against the article."
+  },
+  "orazem2008": {
+   "cite": "Orazem, Tribollet, Electrochemical Impedance Spectroscopy, Wiley (2008)",
+   "n": 5,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Book not opened. Used for the textbook impedances of R, C, L, the constant-phase element 1/(Q (j omega)^alpha) and the semi-infinite Warburg sigma omega^(-1/2) (1 - j); the code checks their limits (alpha = 1 gives a capacitor, Warburg at omega = 1) with synthetic spectra."
+  },
+  "hsu2001": {
+   "cite": "Hsu, Mansfeld, Concerning the Conversion of the Constant Phase Element Parameter Y0 into a Capacitance, Corrosion 57 (2001) 747-748",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Note not opened. The formula C = Q^(1/alpha) R^((1-alpha)/alpha) is the commonly quoted form of this note; it follows from C = Q omega_max^(alpha-1) with omega_max = (R Q)^(-1/alpha)."
   }
  }
 }

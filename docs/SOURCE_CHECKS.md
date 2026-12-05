@@ -16,8 +16,8 @@ A confirmed reference and a confirmed value are different things. A source keeps
 | Values compared | 19 |
 | Partly compared | 14 |
 | Catalogue only | 251 |
-| Not reached | 167 |
-| **All** | **451** |
+| Not reached | 169 |
+| **All** | **453** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -477,6 +477,7 @@ Statements counts how many compendium statements cite the source on the check da
 | ASTM, ASTM B90/B90M Standard Specification for Magnesium-Alloy Sheet and Plate (2021) | `astm-b90` | 5 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series | `astmg82` | 5 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The LaQue galvanic series in seawater was read from its reproduction in the AWS Welding Handbook (https://www.nrc.gov/docs/ML0101/ML010160204.pdf, p. 347). |
 | EN 10088-1:2014 Stainless steels - Part 1: List of stainless steels | `en10088_1` | 5 | Not reached | not found |  | Standard not read. PREN windows of the signature classes computed from the Cr, Mo and N limits of 1.4006/1.4016/1.4021/17-4PH, 1.4301/1.4307/1.4541, 1.4401/1.4404/1.4571, 1.4462/1.4410/1.4539/1.4547 as quoted in producer data sheets; lean duplex 1.4362 lies below the duplex window. |
+| Orazem, Tribollet, Electrochemical Impedance Spectroscopy, Wiley (2008) | `orazem2008` | 5 | Not reached | not found |  | Book not opened. Used for the textbook impedances of R, C, L, the constant-phase element 1/(Q (j omega)^alpha) and the semi-infinite Warburg sigma omega^(-1/2) (1 - j); the code checks their limits (alpha = 1 gives a capacitor, Warburg at omega = 1) with synthetic spectra. |
 | Sawyer, Sobkowiak & Roberts, Electrochemistry for Chemists, 2nd ed. (1995) | `sawyer1995` | 5 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The reference-electrode potentials agree with the Metrohm, Gamry, Pine and Horiba tables. |
 | ASTM, ASTM B275 Standard Practice for Codification of Certain Nonferrous Metals a… (2021) | `astm-b275` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B443 Standard Specification for Nickel-Chromium-Molybdenum-Columbium A… (2019) | `astm-b443` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
@@ -537,6 +538,7 @@ Statements counts how many compendium statements cite the source on the check da
 | ASTM, ASTM G102 Standard Practice for Calculation of Corrosion Rates and Related… (2015) | `astmg102` | 1 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | Basquin, The exponential law of endurance tests (1910) | `basquin1910` | 1 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Cramer & Covino (eds.), ASM Handbook Vol. 13B (2005), p. 58 | `cramer2005` | 1 | Not reached | not found | Wikipedia citation | N factor 16 to 30 only via a secondary source. |
+| Hsu, Mansfeld, Concerning the Conversion of the Constant Phase Element Parameter Y0 into a Capacitance, Corrosion 57 (2001) 747-748 | `hsu2001` | 1 | Not reached | not found |  | Note not opened. The formula C = Q^(1/alpha) R^((1-alpha)/alpha) is the commonly quoted form of this note; it follows from C = Q omega_max^(alpha-1) with omega_max = (R Q)^(-1/alpha). |
 | ISO, ISO 18064:2014 Thermoplastic elastomers – Nomenclature and abbreviated terms (2014) | `iso-18064` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ISO 15156-3:2015 Cracking-resistant CRAs | `iso15156_3` | 1 | Not reached | not found | front matter preview; supplier page | Clause 6.3 PREN exists; the W form Cr + 3.3 (Mo + 0.5 W) + 16 N only from a secondary source. |
 | ISO, ISO 4545-1:2017 Metallic materials - Knoop hardness test - Part 1: Test method (2017) | `iso4545` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |

@@ -746,6 +746,9 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   cited sources and were compared with accessible sources on 2026-12-05 (the printed textbooks were not reached; log
   per row in the data file and in `docs/SOURCE_CHECKS.md`). Ticket list and the planned work (cyclic polarisation,
   galvanic series and couples, mass loss, Pourbaix, batteries, analytical methods) in `docs/ELECTROCHEMISTRY.md`.
+  The engines of the coming `elektrochemie` module ship in the SDK first (suite 0.9.6): voltammetry
+  (Randles–Ševčík, Cottrell, Levich, Koutecký–Levich, CV peaks), impedance circuits with a weighted fit and CPE
+  capacitance, cycler capacities, efficiencies, fade and dQ/dV (`docs/methods/elektrochemie.md`).
 - **Cyclic polarisation and pitting (0.11.0):** a scan with a reverse branch is split at the vertex; Tafel, passive
   range and breakdown use the forward branch; the reverse branch gives the hysteresis sign, the protection potential
   E_prot where the loop closes (compared with E_corr and E_b), the loop area and the second corrosion potential
