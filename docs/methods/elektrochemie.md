@@ -69,9 +69,41 @@ Units in: t in s, I in A, U in V. Units out: mAh, Wh, mAh/V.
   (`dU`, default 5 mV) and differentiated by central differences. A moving average over `smooth` points (default
   5) can follow. A discharge is turned positive. Peaks are local maxima above 10 % of the largest value.
 
+## 4 Instrument files (`labcalc/echem_files.py`, 0.9.7)
+
+`read(text, name)` recognises the text exports of:
+
+- **BioLogic EC-Lab (`.mpt`):** "Nb header lines", tab-separated, decimal comma allowed;
+- **Gamry (`.DTA`):** `TAG`, `CURVE`/`ZCURVE` tables with a name and a unit line. Several CURVE tables become
+  cycles, and the `LABEL`/`QUANT` lines go into `meta`;
+- **CH Instruments (`.txt`):** header line `Potential/V, Current/A`, `Time/sec, …` or `Freq/Hz, …`;
+- **PalmSens PSTrace (`.csv`):** the column names are bare units, such as `V,µA`;
+- **Arbin and Neware (`.csv`):** `Test_Time(s)`, `Cycle_Index`; `Cycle ID`, `Total Time` as h:mm:ss;
+- **Metrohm Autolab NOVA (`.txt`):** `WE(1).Potential`, `WE(1).Current`;
+- **any delimited table** whose header row stands above rows of numbers.
+
+**Roles.** Column names are matched to the roles t, E, I, cycle, f, Zre, Zim and Q. The role columns are converted
+to s, V, A, Hz, Ω and mAh. A column `-Im(Z)` is turned back into Z''. The measured potential wins over the applied
+one, and the total time over a step time.
+
+**Technique guess (`kind`).** The reader guesses the technique from the roles:
+
+- eis: f, Z' and Z'';
+- cycler: a cycle column, both current signs and more than 30 min per cycle;
+- cv: the potential turns back at least once (sustained for three steps);
+- ca: the potential stays within 5 mV;
+- ocp: time and potential, no current;
+- lsv: potential and current otherwise.
+
+**Limits.** The parsers follow the published layouts of the exports. They are tested with synthetic files written in
+those layouts. Only NOVA has been checked against real files (the polarisation and OCP files of the corrosion
+course). BioLogic binary `.mpr`, Gamry binary formats and native Arbin `.res` and Neware `.nda` files are not read.
+
 ## Tests
 
-All tests are in `sdk/python/tests/test_electroanalysis.py` and use synthetic data:
+The tests use synthetic data. `sdk/python/tests/test_echem_files.py` covers each export layout above: format,
+technique, roles, unit conversion, sign of Z'', h:mm:ss times, and refused files. The engine tests are in
+`sdk/python/tests/test_electroanalysis.py`:
 
 - **Voltammetry:**
   - Randles–Ševčík against the closed form and against the 2.69·10⁵ form;

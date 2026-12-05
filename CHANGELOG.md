@@ -8,6 +8,17 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.7] – 2026-12-05
+
+- **Electrochemistry instrument files** (ticket EC-10, second part). `labcalc.echem_files.read` recognises the text
+  exports of BioLogic EC-Lab (`.mpt`), Gamry (`.DTA`, several CURVE tables as cycles, ZCURVE for impedance),
+  CH Instruments, PalmSens PSTrace, Arbin and Neware (h:mm:ss times) and Metrohm Autolab NOVA, plus any delimited
+  table with a header row. It maps the columns to the roles t, E, I, cycle, f, Z', Z'' and Q, converts them to s, V, A,
+  Hz, Ω and mAh, turns −Im(Z) back into Z'', and guesses the technique (eis, cycler, cv, ca, ocp, lsv). Tested with
+  synthetic files in each layout; only the NOVA files have been seen from a real instrument.
+
+No module version changes.
+
 ## [0.9.6] – 2026-12-05
 
 - **Electrochemistry engines in the SDK** (ticket EC-10, first part; the `elektrochemie` module follows).
