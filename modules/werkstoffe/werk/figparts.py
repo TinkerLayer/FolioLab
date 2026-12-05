@@ -552,6 +552,25 @@ def cpt(res: dict, lang: str, step: str) -> dict:
     return p.spec(presets=[_preset("werte", p.t("Mit CPT", "With CPT"), p.ids())], name=p.t("Temperaturrampe", "Temperature ramp"))
 
 
+def couple(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("ecouple", "Kopplungspotential", "Couple potential", "m", caption=p.t("dem Kopplungspotential", "the couple potential"), cites=["wagner1938"])
+    p.add("igalv", "Galvanischer Strom", "Galvanic current", "m", caption=p.t("dem galvanischen Strom", "the galvanic current"), cites=["wagner1938"])
+    p.key("k.anode", "Anode und ihre Stromdichte", "Anode and its current density")
+    p.key("k.flaeche", "Flächen der Elektroden", "Areas of the electrodes")
+    return p.spec(presets=[_preset("werte", p.t("Mit Kennwerten", "With values"), p.ids())], name=p.t("Galvanische Kopplung", "Galvanic couple"))
+
+
+def series(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("paar", "Paar in der Reihe", "Couple in the series", "m", caption=p.t("dem Paar", "the couple"), cites=["calder1995", "astmg82"])
+    if res.get("Ecorr_sce") is not None:
+        p.add("ecorr", "Gemessenes E_corr", "Measured E_corr", "m", caption=p.t("dem gemessenen E_corr", "the measured E_corr"))
+    p.key("k.dE", "Potentialdifferenz", "Potential difference")
+    p.key("k.grenze", "Grenze der Umgebung", "Limit of the environment")
+    return p.spec(presets=[_preset("werte", p.t("Mit Grenze", "With limit"), p.ids())], name=p.t("Galvanische Reihe", "Galvanic series"))
+
+
 def signatures(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)
     ide = res.get("ident") or {}

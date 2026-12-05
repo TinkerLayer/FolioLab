@@ -1525,14 +1525,27 @@ def _ident_text(s: Sec, res: dict, req: dict):
                    f"; {cands[1]['en']} is level with it ({num(cands[1]['score'] * 100, 0, s.lang)}\\,\\%)")
     s.r.append(s.L(f"Am besten verträglich mit \\emph{{{tex_escape(name)}}}: {vs} ({top['n_ok']} von {top['n']} Merkmalen im Fenster){tail}.",
                    f"Most consistent with \\emph{{{tex_escape(name)}}}: {vs} ({top['n_ok']} of {top['n']} features inside their window){tail}."))
+    feats = [f for f in (ide.get("features") or PZ.FEATURES) if f in PZ.FEATURES_ALL]
+    extra = [f for f in feats if f not in PZ.FEATURES]
+    if extra:
+        s.m.append(s.L("Zusätzlich gewertet: " + ", ".join({"hysteresis": "das Vorzeichen der Hysterese im Rücklauf (positiv erwartet bei Klassen mit Lochfrassfenster, negativ bei Klassen ohne Durchbruch; Lesart nach ASTM G61)",
+                                                              "pren": "die PREN aus der eingegebenen Zusammensetzung (16-N-Form) gegen den Bereich, der aus den Analysengrenzen der Sorten nach EN 10088-1 folgt (am Rand ±3)"}[f] for f in extra) + ".",
+                       "Also scored: " + ", ".join({"hysteresis": "the sign of the hysteresis on the reverse scan (positive expected for classes with a pitting window, negative for classes without breakdown; ASTM G61 reading)",
+                                                    "pren": "the PREN from the typed composition (16 N form) against the range that follows from the composition limits of the grades in EN 10088-1 (edge ±3)"}[f] for f in extra) + "."))
+    wset = {k: x for k, x in (ide.get("weights") or {}).items() if x != 1}
+    if wset:
+        s.m.append(s.L("Gewichte der Merkmale (Standard 1): ", "Feature weights (default 1): ") + ", ".join(f"{k} {num(x, 2, s.lang)}" for k, x in wset.items())
+                   + s.L("; der Wert ist der gewichtete Anteil.", "; the score is the weighted fraction."))
     sym = {"ok": "+", "weak": "(+)", "no": "–", "na": "·"}
-    head = [s.L("Klasse", "Class"), s.L("Wert", "Score"), "E_corr", s.L("passiv", "passive"), "i_pass", "E_b", s.L("Trans.", "trans."), "i_corr", "CR [mm/a]"]
+    lab = {"Ecorr": "E_corr", "passive": s.L("passiv", "passive"), "ipass": "i_pass", "Eb": "E_b", "transients": s.L("Trans.", "trans."),
+           "icorr": "i_corr", "hysteresis": s.L("Hyst.", "hyst."), "pren": "PREN"}
+    head = [s.L("Klasse", "Class"), s.L("Wert", "Score")] + [lab[f] for f in feats] + ["CR [mm/a]"]
     rows = []
     for c in cands[:6]:
         v = c["verdicts"]
-        rows.append([tex_escape(c["de"] if s.de else c["en"]), num(c["score"] * 100, 0, s.lang)] + [sym[v[k]] for k in PZ.FEATURES]
+        rows.append([tex_escape(c["de"] if s.de else c["en"]), num(c["score"] * 100, 0, s.lang)] + [sym[v[k]] for k in feats]
                     + [num(c["rate"]["mm_a"], 3, s.lang) if c.get("rate") else "–"])
-    s.table("ident", head, rows, "lrccccccr",
+    s.table("ident", head, rows, "lr" + "c" * len(feats) + "r",
             tx(s.L("Verträglichkeit der Messung mit den Signaturen der Metallklassen (+ im Fenster, (+) am Rand, – ausserhalb, · nicht gewertet); Wert in Prozent; CR: Abtragsrate, falls es dieses Metall wäre.",
                    "Consistency of the measurement with the signatures of the metal classes (+ inside the window, (+) at the edge, – outside, · not scored); score in percent; CR: corrosion rate if it were this metal.")),
             cites=sorted({k for c in cands[:3] for k in c.get("src", [])}), small=True)
@@ -1587,8 +1600,54 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         _pdp_text(s, res, req)
     if res.get("cyclic") or res.get("pren") or res.get("cpt"):
         _pitting_text(s, res, req)
+    if res.get("galvanic"):
+        _galvanic_text(s, res, req)
     if res.get("ident"):
         _ident_text(s, res, req)
+
+
+def _galvanic_text(s: Sec, res: dict, req: dict):
+    """Galvanische Reihe (Paar) und Kopplung zweier gemessener Kurven (EC-5)."""
+    g = res["galvanic"]
+    gs = g.get("series")
+    if gs:
+        nm = lambda r: tex_escape(r["de"] if s.de else r["en"])   # noqa: E731
+        env = {"harsh": ("rauhe", "harsh"), "normal": ("normale", "normal"), "controlled": ("klimatisierte", "controlled")}[gs["environment"]]
+        s.m.append(s.L(f"Galvanische Reihe in strömendem Meerwasser (Spannen in V vs. SCE nach LaQue, ASTM G82{s.c(['calder1995', 'astmg82'])}); "
+                       f"Verträglichkeit gegen die Faustregel für {env[0]} Umgebung, {num(gs['limit'], 2, s.lang)}\\,V{s.c('eun2020')}. Die Reihe sagt, welches "
+                       "Metall Anode wird, nicht wie schnell es angegriffen wird.",
+                       f"Galvanic series in flowing seawater (ranges in V vs SCE after LaQue, ASTM G82{s.c(['calder1995', 'astmg82'])}); compatibility against "
+                       f"the rule of thumb for a {env[1]} environment, {num(gs['limit'], 2, s.lang)}\\,V{s.c('eun2020')}. The series tells which metal becomes the "
+                       "anode, not how fast it is attacked."))
+        vd = s.val("galvDE", s.L("Potentialdifferenz im Paar", "Potential difference of the couple"), gs["dE"], 2, "V")
+        verdict = s.L("verträglich" if gs["compatible"] else "nicht verträglich", "compatible" if gs["compatible"] else "not compatible")
+        tail = ""
+        if gs.get("large_cathode"):
+            tail = s.L(f"; die Kathode ist {num(gs['area_ratio'], 1, s.lang)}-mal grösser als die Anode, das verstärkt den Angriff",
+                       f"; the cathode is {num(gs['area_ratio'], 1, s.lang)} times larger than the anode, which concentrates the attack")
+        s.r.append(s.L(f"Paar {nm(gs['anode'])} (Anode) – {nm(gs['cathode'])} (Kathode): $\\Delta E$ = {vd} (Spannen {num(gs['dE_min'], 2, s.lang)} bis "
+                       f"{num(gs['dE_max'], 2, s.lang)}\\,V), {verdict}{tail}.",
+                       f"Couple {nm(gs['anode'])} (anode) – {nm(gs['cathode'])} (cathode): $\\Delta E$ = {vd} (ranges {num(gs['dE_min'], 2, s.lang)} to "
+                       f"{num(gs['dE_max'], 2, s.lang)}\\,V), {verdict}{tail}."))
+        s.fig(_draw(CH.fig_series, gs, s.lang), "reihe", tx(s.L("Galvanische Reihe in Meerwasser", "Galvanic series in seawater")) + "{parts}.",
+              cites=["calder1995", "astmg82"], width="0.7", **FP.series(gs, s.lang, s.pid))
+    ev = g.get("evans")
+    if ev:
+        fc = _file_cite(s, s.ctx.get(req["couple_item"])) if req.get("couple_item") else ""
+        s.m.append(s.L(f"Kopplung mit einer zweiten gemessenen Kurve nach der Mischpotentialtheorie{s.c('wagner1938')}: beide Stromdichten mit dem Vorzeichen "
+                       "von $E - E_{corr}$ (anodisch positiv), mit der eigenen Fläche multipliziert und auf einem gemeinsamen Potentialgitter addiert; das "
+                       "Kopplungspotential $E_c$ ist die Nullstelle der Summe, der galvanische Strom $I_g$ der anodische Strom dort.",
+                       f"Coupling with a second measured curve by mixed-potential theory{s.c('wagner1938')}: both current densities with the sign of "
+                       "$E - E_{corr}$ (anodic positive), multiplied by their own area and summed on a common potential grid; the couple potential $E_c$ is "
+                       "the zero of the sum, the galvanic current $I_g$ the anodic current there."))
+        ve = s.val("Ecouple", s.L("Kopplungspotential", "Couple potential"), ev["E_couple"], 3, "V")
+        vi = s.val("Igalv", s.L("Galvanischer Strom", "Galvanic current"), ev["I_galv"], 3, "µA")
+        vj = s.val("jGalvAnode", s.L("Stromdichte an der Anode", "Current density on the anode"), ev["j_anode"], 3, "µA/cm²")
+        an = s.L("die Probe", "the sample") if ev["anode"] == 1 else tex_escape(ev.get("name") or s.L("der Partner", "the partner"))
+        s.r.append(s.L(f"Gekoppelt: $E_c$ = {ve}, $I_g$ = {vi}; Anode ist {an} mit {vj}.",
+                       f"Coupled: $E_c$ = {ve}, $I_g$ = {vi}; the anode is {an} at {vj}."))
+        s.fig(_draw(CH.fig_couple, ev, s.lang), "kopplung", tx(s.L("Evans-Diagramm der beiden Elektroden", "Evans diagram of the two electrodes")) + "{parts}." + fc,
+              cites=["wagner1938"], width="0.6", **FP.couple(ev, s.lang, s.pid))
 
 
 def _pitting_text(s: Sec, res: dict, req: dict):

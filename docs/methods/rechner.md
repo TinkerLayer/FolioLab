@@ -1076,6 +1076,9 @@ Group "Elektrochemie" in the function overview; code in `sdk/python/labcalc/pote
 | `CRml("mm/y", W, A, t, ρ)` | corrosion rate from mass loss as a number in the named unit (mm/y, mpy, µm/y, g/(m²·h), g/(m²·d), mdd, …) | ASTM G1 §8.1 K constants (G1-90); g/(m²·d) derived |
 | `icp("temperate", "0-30", "mean")` | design current density for bare steel (A/m²) | DNV-RP-B401 (2010) Tables 10-1/10-2 |
 | `Mcp("al_sw", I_cm, t_f[, u])` | net anode mass M = I·t/(u·ε) (kg) | DNV-RP-B401 Table 10-6 (ε) and §7.7.1 |
+| `Ecelln("Zn\|Zn2+(0.01)‖Cu2+\|Cu"[, T[, pH]])` (1.15.0) | E(right) − E(left), each half cell by Nernst with the activities in brackets; `‖` or `\|\|` as salt bridge, Pt/Au/C skipped, (s)/(aq) ignored; a species without its own place in the couple name (Cl⁻ at AgCl/Ag) counts with activity 1 | standard-potential table |
+| `Qsp("LiFePO4", n)` (1.15.0) | theoretical specific capacity n·F/M (C/kg; 1 mAh/g = 3.6 C/g) | Faraday's law; M from the CIAAW atomic weights |
+| `dplate("Ni", n, I, t, ρ, A[, η])` / `tplate("Ni", n, I, d, ρ, A[, η])` (1.15.0) | plated thickness d = η·M·I·t/(n·F·ρ·A), or the time for d | Faraday's law |
 
 Couple names accept `Cu2+/Cu`, `Cu^2+/Cu` and `Cu²⁺/Cu`. The report cites, per calculation line, the sources of the
 electrodes and couples named in these calls and the standard behind `CRml`, `icp` and `Mcp`

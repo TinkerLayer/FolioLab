@@ -689,6 +689,10 @@ REFS: dict[str, dict] = {
         "title": "Conversion constants for redox potentials measured versus different reference electrodes in acetonitrile "
                  "solutions at 25 °C", "container": "Inorganica Chimica Acta", "year": "2000", "volume": "298", "pages": "97-102",
         "doi": "10.1016/S0020-1693(99)00407-7", "note": "nicht eingesehen; Wert über Sekundärquelle"},
+    "peukert1897": {
+        "type": "article", "authors": "Peukert, W.",
+        "title": "Über die Abhängigkeit der Kapazität von der Entladestromstärke bei Bleiakkumulatoren",
+        "container": "Elektrotechnische Zeitschrift 18, 287–288", "year": "1897"},
     "astmg1": {
         "type": "standard", "authors": "ASTM", "container": "ASTM International",
         "title": "ASTM G1 Standard Practice for Preparing, Cleaning, and Evaluating Corrosion Test Specimens", "year": "1999",

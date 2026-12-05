@@ -215,6 +215,47 @@ class IdentifyTest(unittest.TestCase):
         c304 = next(c for c in r["candidates"] if c["id"] == "ss_304")
         self.assertEqual(c304["verdicts"]["Eb"], "weak")                   # 0.08 V below the 304 window: at the edge
 
+    def test_pren_and_hysteresis_separate_304_from_nickel(self):
+        """EC-14: the 304 observation of the first test is level with nickel; a typed composition and a positive loop
+        put 304 first, the chromium steel stays close (verdict unsure) until PREN gets more weight."""
+        obs = {"Ecorr": -0.16, "passive": True, "ipass": 1.0, "Eb": 0.20, "transients": 4, "icorr": 0.8}
+        base = PZ.identify(obs, "chloride", "sce", E_max=1.6)
+        self.assertEqual(base["verdict"], "unsure")
+        self.assertEqual(base["features"], list(PZ.FEATURES))              # no new column without new data
+        pren = PZ.pren(19.7, 0, 0.05)["PREN"]                              # 20.5: inside 304, 1 above the Cr-steel window
+        r = PZ.identify({**obs, "pren": pren, "hysteresis": "positive"}, "chloride", "sce", E_max=1.6)
+        self.assertEqual(r["candidates"][0]["id"], "ss_304")
+        self.assertEqual(r["candidates"][1]["id"], "ss_cr")
+        self.assertEqual(r["verdict"], "unsure")
+        self.assertEqual(r["features"], list(PZ.FEATURES_ALL))
+        by = {c["id"]: c for c in r["candidates"]}
+        self.assertEqual(by["ss_304"]["verdicts"]["pren"], "ok")
+        self.assertEqual(by["ss_cr"]["verdicts"]["pren"], "weak")
+        self.assertEqual(by["ss_316"]["verdicts"]["pren"], "weak")          # 2.5 below 23: inside the ±3 edge
+        self.assertEqual(by["nickel"]["verdicts"]["pren"], "no")            # pure nickel: no Cr
+        self.assertLess(by["nickel"]["score"], 1.0)
+        rw = PZ.identify({**obs, "pren": pren, "hysteresis": "positive"}, "chloride", "sce", E_max=1.6, weights={"pren": 3})
+        self.assertEqual(rw["verdict"], "clear")
+        self.assertEqual(by["duplex"]["verdicts"]["hysteresis"], "no")      # no breakdown expected: negative loop
+        self.assertEqual(by["steel_c"]["verdicts"]["hysteresis"], "na")     # active metal: no loop to compare
+        self.assertIn("en10088_1", by["ss_304"]["src"])
+        self.assertNotIn("en10088_1", by["nickel"]["src"])
+
+    def test_weights(self):
+        obs = {"Ecorr": -0.16, "passive": True, "ipass": 1.0, "Eb": 0.20, "transients": 4, "icorr": 0.8}
+        r0 = PZ.identify(obs, "chloride", "sce", E_max=1.6)
+        r = PZ.identify(obs, "chloride", "sce", E_max=1.6, weights={"Ecorr": 0, "Eb": 3})
+        c = next(x for x in r["candidates"] if x["id"] == "ss_cr")
+        v = c["verdicts"]
+        num = sum({"ok": 1, "weak": 0.5, "no": 0}[v[k]] * wt for k, wt in
+                  (("passive", 1), ("ipass", 1), ("Eb", 3), ("transients", 1), ("icorr", 1)) if v[k] != "na")
+        den = sum(wt for k, wt in (("passive", 1), ("ipass", 1), ("Eb", 3), ("transients", 1), ("icorr", 1)) if v[k] != "na")
+        self.assertAlmostEqual(c["score"], round(num / den, 3), places=9)
+        self.assertEqual(c["n"], next(x for x in r0["candidates"] if x["id"] == "ss_cr")["n"] - 1)   # E_corr left out
+        for bad in ({"colour": 1}, {"Eb": -1}):
+            with self.assertRaises(PZ.PolarisationError):
+                PZ.identify(obs, "chloride", "sce", 1.6, bad)
+
     def test_every_window_has_a_source_with_a_check_entry(self):
         """EC-15: a class or electrode without a source, or a source without an entry in source_checks.json, fails."""
         import json
@@ -222,6 +263,7 @@ class IdentifyTest(unittest.TestCase):
         checks = json.loads((Path(PZ.__file__).with_name("data") / "source_checks.json").read_text("utf-8"))["checks"]
         sig = PZ.signatures()
         rows = [(c["id"], c.get("src")) for c in sig["classes"]] + [(k, r.get("src")) for k, r in sig["references"].items()]
+        rows += [(c["id"] + ".pren", c["pren"].get("src")) for c in sig["classes"] if c.get("pren")]
         for rid, src in rows:
             self.assertTrue(src, f"{rid}: no source")
             for k in src:

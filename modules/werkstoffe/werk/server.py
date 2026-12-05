@@ -207,6 +207,12 @@ def _electrolytes() -> list:
     return [[k, v["de"], v["en"]] for k, v in PZ.electrolytes().items()]
 
 
+def _galvanic_rows() -> list:
+    """Galvanische Reihe für die Auswahl im Korrosionswerkzeug: [id, de, en, E_lo, E_hi] (V vs. SCE), unedel zuerst."""
+    from labcalc import galvanic as GV
+    return [[r["id"], r["de"], r["en"], r["E"][0], r["E"][1]] for r in GV.series()]
+
+
 def meta_payload(lang: str = "de") -> dict:
     from . import select as SL
     from . import phasediag as PD
@@ -232,6 +238,7 @@ def meta_payload(lang: str = "de") -> dict:
         "metals": sorted(CC.VALENCE),
         "refel": _refel(),
         "electrolytes": _electrolytes(),
+        "galvanic": _galvanic_rows(),
         "version": __version__,
         "infoboard": True,
         "out_root": str(STATE.out_root),

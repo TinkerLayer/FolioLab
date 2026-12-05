@@ -594,7 +594,8 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
 - **Rechner functions:** `M`, `Ar`, `n`, `pKa`, `pKb`, `Ksp`, `pKsp`, `lgK`, `Tm`, `Tb`, `rho`, `dfH`, `dfG`, `Sm0`,
   `Cpm0`, `dHr`, `dSr`, `dGr`, `lgKr`, `E0r`, `ne`, `oxn`, `pH`, `m_prep`, `V_reag`, `m_buf`, `rho_gas`, `AE`,
   `Qval`, `Bnuc`, `Thalf`, `Aspec`, `Ma`; electrochemistry `Eref`, `Econv`, `E0c`, `Enernst`, `Ecell` (15 reference
-  electrodes, 47 couples after Bratsch 1989 with dE°/dT) and corrosion `CRml` (ASTM G1), `icp`, `Mcp`
+  electrodes, 47 couples after Bratsch 1989 with dE°/dT), `Ecelln` (cell diagram with activities), batteries and
+  plating `Qsp`, `dplate`, `tplate` (Faraday) and corrosion `CRml` (ASTM G1), `icp`, `Mcp`
   (DNV-RP-B401); results sent to the Rechner as named quantities.
 - **Temperature dependence and kinetics (phase 7):** Cp(T) from NASA-7 polynomials, ΔH/ΔS/ΔG/K(T), van 't Hoff,
   reaction quotient and equilibrium composition; Arrhenius/Eyring fits with standard errors and residuals, reaction
@@ -748,6 +749,10 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   E_prot where the loop closes (compared with E_corr and E_b), the loop area and the second corrosion potential
   (ASTM G61). PREN from a typed composition (16 N, 30 N or W form) and the critical pitting temperature from a
   temperature-ramp table (ASTM G150, criterion and hold time settable) with its own view.
+- **Galvanic couples (0.12.0):** galvanic series in seawater (26 materials, V vs SCE) with the couple's anode, ΔE and
+  the verdict for a harsh, normal or controlled environment; a second measured curve with its own area coupled to
+  the sample (Evans diagram: couple potential, galvanic current, current density on the anode). The classification
+  takes feature weights, the hysteresis sign and a typed PREN, and says clear / unsure / weak.
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
   temperature (± on every element and on thickness, hydrogen and heat input); a result that depends on no uncertain

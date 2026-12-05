@@ -653,7 +653,7 @@ class CorrCreepTest(unittest.TestCase):
         self.assertEqual(ide["checked"], "accessible")
         keys = {q["key"] for q in r["refs"]}
         self.assertTrue({"astmg5", "astmg61", "iso17475", "astmg82", "sawyer1995"} <= keys, keys)
-        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "cpt", "signatur"})
+        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "cpt", "signatur", "kopplung", "reihe"})
         self.assertEqual(r["transient_pts"]["E"].__len__(), r["transients"])
         top3 = ide["candidates"][0]
         self.assertEqual(len(top3["short"]), 2)
@@ -769,11 +769,52 @@ class CorrCreepTest(unittest.TestCase):
             self.assertTrue(CH.fig_tafel(r, lang, pids, {}))
             self.assertTrue(CH.fig_cpt(r["cpt"], lang, {"kriterium", "cpt", "k.cpt"}))
 
+    def test_galvanic_couple_and_weights(self):
+        """EC-5: series couple and Evans coupling with a second synthetic curve; EC-14: weights reach identify."""
+        from labcalc import galvanic as GV
+        E = np.round(np.arange(-1.2, 0.0001, 0.002), 4)
+        bv_ = lambda E, Ec, i0: i0 * (10 ** ((E - Ec) / 0.06) - 10 ** (-(E - Ec) / 0.12))   # noqa: E731  A/cm² at 1 cm²
+        partner = "E (V);I (A)\n" + "\n".join(f"{a:.4f};{b:.4e}" for a, b in zip(E, bv_(E, -0.40, 5e-7))) + "\n"
+        ctx = T.Ctx({"p2": {"kind": "table", "name": "partner.csv", "obj": partner}})
+        req = {"E": E.tolist(), "i": bv_(E, -0.95, 5e-6).tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
+               "galv_self": "zn", "galv_partner": "steel", "galv_env": "harsh", "galv_ratio": 10,
+               "couple_item": "p2", "couple_area": 4, "id_weights": {"Ecorr": 2, "pren": 0}}
+        r = T.run("korrosion", req, ctx)
+        gs, ev = r["galvanic"]["series"], r["galvanic"]["evans"]
+        self.assertEqual(gs["anode"]["id"], "zn")
+        self.assertFalse(gs["compatible"])
+        self.assertTrue(gs["large_cathode"])
+        self.assertAlmostEqual(gs["Ecorr_sce"], r["Ecorr"], places=9)
+        ref = GV.evans(E, np.abs(bv_(E, -0.95, 5.0)), 1, E, np.abs(bv_(E, -0.40, 0.5)) / 4, 4)     # µA/cm²; the partner file holds currents over 4 cm²
+        self.assertAlmostEqual(ev["E_couple"], ref["E_couple"], delta=0.003)
+        self.assertAlmostEqual(ev["I_galv"] / ref["I_galv"], 1.0, delta=0.05)
+        self.assertEqual(ev["anode"], 1)
+        self.assertEqual(r["ident"]["weights"]["Ecorr"], 2.0)
+        keys = {q["key"] for q in r["refs"]}
+        self.assertTrue({"calder1995", "astmg82", "eun2020", "wagner1938"} <= keys, keys)
+        import labbundle
+        for lang in ("de", "en"):
+            b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": lang, "describe_figures": True}, ctx, {})
+            ids = {it.get("id") for it in b["items"]}
+            self.assertTrue({"korrosion-kopplung", "korrosion-reihe"} <= ids, ids)
+            vals = [v for it in b["items"] if it.get("kind") == "values" for v in it["values"]]
+            by = {v["key"]: v for v in vals}
+            for k in ("korrosion-galvDE", "korrosion-Ecouple", "korrosion-Igalv", "korrosion-jGalvAnode"):
+                self.assertIn(k, by, k)
+            gaps = labbundle.disclosure_gaps(vals)
+            self.assertEqual(gaps["no_equation"], [])
+            self.assertTrue(CH.fig_couple(ev, lang, {"ecouple", "igalv", "k.anode", "k.flaeche"}))
+            self.assertTrue(CH.fig_series(gs, lang, {"paar", "ecorr", "k.dE", "k.grenze"}))
+        with self.assertRaises(T.ToolError):
+            T.run("korrosion", {**req, "galv_partner": "unobtainium"}, ctx)
+
     def test_signature_sources_are_in_the_bibliography(self):
         """EC-15: every source a signature window or reference electrode names resolves to a bibliography entry."""
         from labcalc import polarisation as PZ
+        from labcalc import galvanic as GV
         sig = PZ.signatures()
-        keys = {k for c in sig["classes"] for k in c.get("src", [])} | {k for r in sig["references"].values() for k in r.get("src", [])}
+        keys = {k for c in sig["classes"] for k in c.get("src", []) + (c.get("pren") or {}).get("src", [])} | {k for r in sig["references"].values() for k in r.get("src", [])}
+        keys |= set(GV.cite_keys())
         self.assertEqual(sorted(k for k in keys if not RF.known(k)), [])
 
     def test_corrosion_rate_g102(self):
@@ -990,6 +1031,9 @@ def all_cases():
     tc = np.arange(0, 1800.0, 2.0)
     ctx.items["k3"] = {"kind": "table", "name": "ramp.csv", "obj": "t (s);T (°C);I (A)\n" + "\n".join(
         f"{a:.1f};{20 + a / 60:.4f};{1e-3 if 20 + a / 60 > 44 else 1e-6:.3e}" for a in tc) + "\n"}
+    Ep = np.round(np.arange(-0.6, 0.4001, 0.005), 4)
+    ctx.items["k4"] = {"kind": "table", "name": "partner.csv", "obj": "E (V);I (A)\n" + "\n".join(
+        f"{a:.4f};{2e-6 * (10 ** ((a - 0.0) / 0.06) - 10 ** (-(a - 0.0) / 0.12)):.4e}" for a in Ep) + "\n"}
     secs = [
         ("auswahl", {"x": "rho", "y": "E", "index": "beam_E",
                      "own": [{"name": "Mein Al", "x": 2.7, "y": 70, "src": "Datenblatt X, https://example.org/ds.pdf"},
@@ -1017,7 +1061,8 @@ def all_cases():
         ("korrosion", {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride"}),
         ("korrosion", {"E": Ec.tolist(), "i": ic.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
                        "pren_Cr": 17, "pren_Mo": 2.2, "pren_N": 0.05, "pren_form": "N30",
-                       "cpt_item": "k3", "cpt_colt": 0, "cpt_colT": 1, "cpt_colI": 2}),
+                       "cpt_item": "k3", "cpt_colt": 0, "cpt_colT": 1, "cpt_colI": 2,
+                       "galv_self": "ss304_p", "galv_partner": "cu", "couple_item": "k4", "couple_area": 2}),
         ("kriechen", {"rows": [{"s": 200, "T": 550, "t": 1000}, {"s": 150, "T": 600, "t": 800},
                                {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}], "predict": {"s": 130, "T": 600}}),

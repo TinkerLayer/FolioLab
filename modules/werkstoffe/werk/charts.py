@@ -1362,6 +1362,68 @@ def fig_cpt(cp: dict, lang: str = "de", show=None, options=None):
     return fig
 
 
+def fig_couple(ev: dict, lang: str = "de", show=None, options=None):
+    """Galvanische Kopplung zweier gemessener Kurven (Evans-Diagramm): E über |I| = A·|j| beider Elektroden, das
+    Kopplungspotential und der galvanische Strom."""
+    de = _de(lang)
+    fig, ax = plt.subplots(figsize=(5.2, 3.8))
+    nm1 = "Probe" if de else "Sample"
+    nm2 = ev.get("name") or ("Partner" if de else "Partner")
+    for cur, col, nm in ((ev["self"], COLORS[0], nm1), (ev["partner"], COLORS[1], nm2)):
+        I = np.abs(np.asarray(cur["I"], float))
+        E = np.asarray(cur["E"], float)
+        ok = I > 0
+        ax.plot(I[ok], E[ok], color=col, lw=1.0, label=f"{nm} |I|")
+    Ec, Ig = ev["E_couple"], ev["I_galv"]
+    if _on(show, "ecouple"):
+        _put(ax.axhline(Ec, color=INK, lw=0.9, ls=":", label=f"E_c = {_fmt(Ec, lang, 3)} V"), "ecouple", show)
+    if _on(show, "igalv"):
+        _put(ax.axvline(Ig, color=COLORS[4], lw=0.9, ls="-.", label=f"I_g = {_g(Ig, lang)} µA"), "igalv", show)
+        _put(ax.plot([Ig], [Ec], "o", color=COLORS[4], ms=5, zorder=5)[0], "igalv", show)
+    ax.set_xscale("log")
+    _ax(ax, "|I| [µA]", "E [V]")
+    ax.grid(True, which="minor", color=GRIDC, lw=0.3)
+    an = nm1 if ev["anode"] == 1 else nm2
+    rows = [("k.anode", (f"Anode: {an}, j = {_g(ev['j_anode'], lang)} µA/cm²" if de else f"anode: {an}, j = {_g(ev['j_anode'], lang)} µA/cm²")),
+            ("k.flaeche", (f"Flächen {_g(ev['areas'][0], lang)} / {_g(ev['areas'][1], lang)} cm²" if de
+                           else f"areas {_g(ev['areas'][0], lang)} / {_g(ev['areas'][1], lang)} cm²"))]
+    _rows(ax, show, rows)
+    _legend(ax, below=True)
+    fig.tight_layout()
+    return fig
+
+
+def fig_series(g: dict, lang: str = "de", show=None, options=None):
+    """Galvanische Reihe in Meerwasser: je Werkstoff die Spanne in V vs. SCE als Balken, das Paar hervorgehoben, das
+    gemessene E_corr als senkrechte Linie."""
+    from labcalc import galvanic as GV
+    de = _de(lang)
+    rows_ = GV.series()
+    pair = {g["anode"]["id"]: COLORS[3], g["cathode"]["id"]: COLORS[1]}
+    fig, ax = plt.subplots(figsize=(5.8, 6.4))
+    for k, r in enumerate(rows_):
+        y = len(rows_) - 1 - k
+        hit = r["id"] in pair
+        ax.plot(r["E"], [y, y], color=pair.get(r["id"], "#9aa3ad"), lw=6 if hit else 4,
+                solid_capstyle="butt")
+    ax.set_yticks(range(len(rows_)))
+    ax.set_yticklabels([(r["de"] if de else r["en"]) for r in reversed(rows_)], fontsize=6.5)
+    if _on(show, "paar"):
+        _put(ax.plot([], [], color=COLORS[3], lw=6, label=("Anode: " if de else "anode: ") + (g["anode"]["de"] if de else g["anode"]["en"]))[0], "paar", show)
+        _put(ax.plot([], [], color=COLORS[1], lw=6, label=("Kathode: " if de else "cathode: ") + (g["cathode"]["de"] if de else g["cathode"]["en"]))[0], "paar", show)
+    if g.get("Ecorr_sce") is not None and _on(show, "ecorr"):
+        _put(ax.axvline(g["Ecorr_sce"], color=INK, lw=1.0, ls=":", label=f"E_corr ({'gemessen' if de else 'measured'}) = {_fmt(g['Ecorr_sce'], lang, 3)} V"), "ecorr", show)
+    _ax(ax, "E vs. SCE [V]", "")
+    env = {"harsh": ("rauh", "harsh"), "normal": ("normal", "normal"), "controlled": ("klimatisiert", "controlled")}[g["environment"]]
+    rows = [("k.dE", f"ΔE = {_fmt(g['dE'], lang, 2)} V ({_fmt(g['dE_min'], lang, 2)} … {_fmt(g['dE_max'], lang, 2)} V)"),
+            ("k.grenze", (f"Grenze {env[0]} {_fmt(g['limit'], lang, 2)} V: {'verträglich' if g['compatible'] else 'nicht verträglich'}" if de
+                          else f"limit {env[1]} {_fmt(g['limit'], lang, 2)} V: {'compatible' if g['compatible'] else 'not compatible'}"))]
+    _rows(ax, show, rows)
+    _legend(ax, below=True)
+    fig.tight_layout()
+    return fig
+
+
 def fig_signatures(res: dict, lang: str = "de", show=None, options=None):
     """Einordnung des Metalls: je Klasse die Fenster der Signaturtabelle als Balken (oben E_corr bzw. i_corr, unten
     schraffiert E_b bzw. i_pass), eingefärbt nach dem Urteil, und die gemessenen Werte als senkrechte Linien."""

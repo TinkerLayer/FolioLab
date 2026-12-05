@@ -96,5 +96,36 @@ class RechnerTest(unittest.TestCase):
         self.assertEqual(P.cite_sources("z = sin(1)"), [])
 
 
+class CellNotationTest(unittest.TestCase):
+    def test_daniell_cell_from_the_diagram(self):
+        a = P.cell_from_notation("Zn(s)|Zn2+(aq)||Cu2+(aq)|Cu(s)")
+        self.assertAlmostEqual(a["E"], P.cell("Cu2+/Cu", "Zn2+/Zn")["E"], places=12)
+        self.assertEqual((a["left"]["couple"], a["right"]["couple"]), ("Zn2+/Zn", "Cu2+/Cu"))
+        b = P.cell_from_notation("Zn|Zn2+(0.01)‖Cu2+(1)|Cu")
+        s = math.log(10) * P.R * P.T0 / P.F
+        self.assertAlmostEqual(b["E"] - a["E"], s / 2 * 2, places=9)         # a(Zn2+) 0.01: two decades, n = 2
+        self.assertEqual(b["n"], 2)
+        self.assertAlmostEqual(b["dG_kJ"], -2 * P.F * b["E"] / 1000, places=9)
+
+    def test_inert_electrode_and_two_species_in_one_phase(self):
+        r = P.cell_from_notation("Pt|Fe3+(0.1),Fe2+(1)||Ag+|Ag")
+        s = math.log(10) * P.R * P.T0 / P.F
+        exp = P.standard("Ag+/Ag")["E0"] - (P.standard("Fe3+/Fe2+")["E0"] - s * 1)   # a_red/a_ox = 10
+        self.assertAlmostEqual(r["E"], exp, places=9)
+        self.assertEqual(r["left"]["couple"], "Fe3+/Fe2+")
+
+    def test_errors_and_citations(self):
+        for bad in ("Zn|Zn2+|Cu2+|Cu", "Zn|Zn2+||Unob|Ob", "Zn|Zn2+(0)||Cu2+|Cu", "||"):
+            with self.assertRaises(P.PotentialError):
+                P.cell_from_notation(bad)
+        keys = P.cite_sources('x = Ecelln("Zn|Zn2+||Cu2+|Cu", 298.15)')
+        self.assertTrue(keys)
+        self.assertTrue(set(keys) <= {P.couples()[k]["src"] for k in ("Zn2+/Zn", "Cu2+/Cu")})
+
+    def test_rechner_function(self):
+        v = E.evaluate(E.parse('Ecelln("Zn|Zn2+(0.01)||Cu2+|Cu", 298.15)'), E.Ctx())
+        self.assertAlmostEqual(float(v), P.cell_from_notation("Zn|Zn2+(0.01)||Cu2+|Cu")["E"], places=9)
+
+
 if __name__ == "__main__":
     unittest.main()

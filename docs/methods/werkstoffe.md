@@ -535,6 +535,36 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   `CorrCreepTest.test_cyclic_scan_pren_and_cpt` (forward evaluation unchanged by the reverse branch, E_prot, CPT from a
   table, references, report in both languages without disclosure gaps).
 
+### 11.3 Galvanic couples and classification weights (0.12.0, tickets EC-5 and EC-14)
+
+- **Galvanic series (`labcalc.galvanic`, `data/galvanic_series.json`):** 26 materials with their potential range in
+  flowing seawater (V vs SCE; LaQue's figure reproduced in ASTM G82, values as transcribed in Calder 1995 and read
+  from a web copy; two rows print without a minus sign there and are read as negative; marked † in the page and
+  report). A couple of two materials: anode = lower centre of range, ΔE = centre to centre, ΔE_max = noble end of the
+  cathode − active end of the anode, ΔE_min ≥ 0 (0 when the ranges overlap), compatible when ΔE ≤ 0.15 / 0.30 /
+  0.50 V for a harsh / normal / controlled environment (rule of thumb after Eun 2020, read via a secondary page;
+  MIL-STD-889 itself was not read). A cathode/anode area ratio > 1 is flagged.
+- **Evans coupling (`galvanic.evans`):** the second curve (table, its own area; forward branch if it is cyclic) and the
+  sample's forward branch become net current densities with the sign of E − E_corr (E_corr at the minimum of |j|),
+  are multiplied by their areas and summed on a common potential grid of 2000 points; E_c is the zero crossing
+  nearest to the middle of both corrosion potentials (linear interpolation), I_g the anodic current there, j_A = I_g/A
+  of the anode. No overlap or no sign change → error, not a guess. Mixed-potential theory after Wagner & Traud 1938.
+- **Classification (`polarisation.identify`):** optional `weights` per feature (score = Σ w·verdict / Σ w over the
+  scored features); new features "hysteresis" (expected positive for classes with a passive or pitting window and an
+  E_b range, negative for classes with E_b "none", not scored for active metals) and "pren" (16 N form, windows from
+  the EN 10088-1 composition limits of the grades named in each class, edge ±3; pure-metal classes [0, 1]); `verdict`
+  clear / unsure (top two within 0.15) / weak (best < 0.6). The page has a "Gewichte der Merkmale" fold; columns for
+  hysteresis and PREN appear only when scored.
+- Page: fold "Galvanische Kopplung" (material of the sample and partner from the series, environment, area ratio,
+  partner table and area), result blocks, views "Kopplung" (E over |I| of both electrodes, E_c, I_g) and "Galvanische
+  Reihe" (all ranges as bars, couple highlighted, measured E_corr on the SCE scale). Report: text, two figures with
+  parts (ecouple, igalv, k.anode, k.flaeche; paar, ecorr, k.dE, k.grenze), values galvDE, galvDEmax, galvLimit,
+  Ecouple, Igalv, jGalvAnode with equations (group "Galvanische Kopplung").
+- Tests: `sdk/python/tests/test_galvanic.py` (series order and sources, Zn–steel couple and limits, E_c and I_g of two
+  Butler–Volmer curves against a dense reference within 3 mV and 5 %, larger cathode → larger current, errors);
+  `IdentifyTest.test_pren_and_hysteresis_separate_304_from_nickel`, `test_weights`;
+  `CorrCreepTest.test_galvanic_couple_and_weights` (page request to report, both languages, no disclosure gaps).
+
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 
 The calculation is the suite's ([uncertainty.md](uncertainty.md)); this module supplies the models and inputs. The

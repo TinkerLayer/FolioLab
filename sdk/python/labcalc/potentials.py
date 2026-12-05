@@ -159,11 +159,64 @@ def cell(cathode: str, anode: str, T: float = T0) -> dict:
             "T_corrected": c["T_corrected"] and a["T_corrected"], "src": sorted(set(c["src"]) | set(a["src"]))}
 
 
+INERT = {"pt", "au", "c", "graphite", "graphit", "hg(l)"}
+_SPEC = re.compile(r"^\s*(.+?)\s*(?:\(\s*([0-9.eE+-]+)\s*(?:m|M|bar|atm)?\s*\))?\s*$")
+
+
+def _half(text: str) -> dict:
+    """One electrode of a cell diagram: phases split by |, species of one phase by commas; a number in brackets is
+    the activity (a pressure in bar for a gas). Returns {couple, a_ox, a_red, species}."""
+    sp = []
+    for ph in text.split("|"):
+        for s in ph.split(","):
+            if not s.strip():
+                continue
+            m = _SPEC.match(re.sub(r"\((?:s|l|g|aq|cr)\)", "", s))          # Zn(s), Cu2+(aq): state labels are dropped
+            name, act = m.group(1), m.group(2)
+            if name.strip().lower() in INERT:
+                continue
+            sp.append((name.strip(), float(act) if act else 1.0))
+    if not sp:
+        raise PotentialError(f"Halbzelle {text!r}: keine Stoffe")
+    for i, (a, aa) in enumerate(sp):
+        for j, (b, ab) in enumerate(sp):
+            if i != j:
+                k = _index().get(_norm(f"{a}/{b}"))
+                if k:
+                    if aa <= 0 or ab <= 0:
+                        raise PotentialError("Aktivitäten müssen positiv sein")
+                    return {"couple": k, "a_ox": aa, "a_red": ab, "species": [x for x, _ in sp]}
+    raise PotentialError(f"Halbzelle {text!r}: kein Redoxpaar der Tabelle aus {', '.join(x for x, _ in sp)}")
+
+
+def parse_cell(notation: str) -> dict:
+    """Cell diagram after IUPAC, anode left, cathode right: ``Zn|Zn2+(0.01)||Cu2+(1)|Cu`` (‖ or ||; one | between
+    phases; an inert metal such as Pt is skipped). Returns {left, right} half cells."""
+    s = str(notation or "").replace("‖", "||").replace("¦", "|")
+    parts = s.split("||")
+    if len(parts) != 2:
+        raise PotentialError("Zellschreibweise: genau eine Salzbrücke || zwischen den Halbzellen, z. B. Zn|Zn2+||Cu2+|Cu")
+    return {"left": _half(parts[0]), "right": _half(parts[1])}
+
+
+def cell_from_notation(notation: str, T: float = T0, pH: float | None = None) -> dict:
+    """E_cell = E(right) − E(left), each half cell by Nernst with the activities written in the diagram; ΔG = −nFE with
+    n the lcm of both electron numbers. Species without their own place in the couple name (e.g. Cl⁻ at AgCl/Ag) count
+    with activity 1."""
+    p = parse_cell(notation)
+    r = nernst(p["right"]["couple"], p["right"]["a_ox"], p["right"]["a_red"], pH, T)
+    l_ = nernst(p["left"]["couple"], p["left"]["a_ox"], p["left"]["a_red"], pH, T)
+    n = r["n"] * l_["n"] // math.gcd(r["n"], l_["n"])
+    E = r["E"] - l_["E"]
+    return {"E": E, "n": n, "dG_kJ": -n * F * E / 1000.0, "spontaneous": E > 0, "right": r, "left": l_, "notation": notation,
+            "T_corrected": r["T_corrected"] and l_["T_corrected"], "src": sorted(set(r["src"]) | set(l_["src"]))}
+
+
 def cite_keys(res: dict) -> list[str]:
     return sorted(set(res.get("src") or []) | set(REFS_FIXED))
 
 
-_CALL = re.compile(r"\b(Eref|Econv|E0c|Enernst|Ecell)\s*\(([^()]*)\)")
+_CALL = re.compile(r"\b(Eref|Econv|E0c|Enernst|Ecelln|Ecell)\s*\(((?:[^()\"']|\"[^\"]*\"|'[^']*')*)\)")
 _STR = re.compile(r"\"([^\"]*)\"|'([^']*)'")
 
 
@@ -173,6 +226,13 @@ def cite_sources(src: str) -> list[str]:
     for m in _CALL.finditer(src or ""):
         for a, b in _STR.findall(m.group(2)):
             name = a or b
+            if "|" in name or "‖" in name:
+                try:
+                    p = parse_cell(name)
+                    keys += [couples()[p[h]["couple"]]["src"] for h in ("left", "right")]
+                except PotentialError:
+                    pass
+                continue
             r = electrodes().get(name.strip().lower())
             if r:
                 keys += r.get("src") or []
@@ -210,6 +270,10 @@ def calc_Ecell(ctx, cathode, anode, T=T0):
     return cell(_s(cathode, "Ecell"), _s(anode, "Ecell"), T)["E"]
 
 
+def calc_Ecelln(ctx, notation, T=T0, pH=None):
+    return cell_from_notation(_s(notation, "Ecelln"), T, pH)["E"]
+
+
 def register_calc_functions():
     from . import expr as E
     from . import units as U
@@ -225,3 +289,5 @@ def register_calc_functions():
                                'Enernst("Fe3+/Fe2+", a_ox, a_red, pH, T) – Nernst-Gleichung für ein Redoxpaar', g)
     E.register_string_function("Ecell", calc_Ecell, 2, 3, V,
                                'Ecell("Cu2+/Cu", "Zn2+/Zn") – Standard-Zellspannung Kathode − Anode; optional T (K)', g)
+    E.register_string_function("Ecelln", calc_Ecelln, 1, 3, V,
+                               'Ecelln("Zn|Zn2+(0.01)||Cu2+(1)|Cu") – Zellspannung aus der Zellschreibweise, Aktivitäten in Klammern; optional T (K), pH', g)

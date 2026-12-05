@@ -913,6 +913,47 @@ def _cpt(req: dict, ctx: Ctx, area: float) -> dict | None:
             "T_range": [float(np.nanmin(T)), float(np.nanmax(T))] if m.any() else None}
 
 
+def _galvanic(req: dict, ctx: Ctx, Ef, jf, area: float, Ecorr: float, ref) -> dict | None:
+    """Galvanische Reihe (Paar aus zwei Werkstoffen) und Kopplung mit einer zweiten gemessenen Kurve (Evans, EC-5)."""
+    from labcalc import galvanic as GV
+    from labcalc import polarisation as PZ
+    out = {}
+    try:
+        if req.get("galv_self") and req.get("galv_partner"):
+            ratio = _f(req.get("galv_ratio"), "Flächenverhältnis", 0, None) if req.get("galv_ratio") not in (None, "") else None
+            c = GV.couple(req["galv_self"], req["galv_partner"], req.get("galv_env") or "normal", ratio)
+            c["self"] = GV.find(req["galv_self"])["id"]
+            sh = PZ.to_sce(0.0, ref)
+            c["Ecorr_sce"] = Ecorr + sh if sh is not None else None
+            out["series"] = c
+        if req.get("couple_item"):
+            tb = table({"item": req["couple_item"]}, ctx)
+            ro = tb["roles"]
+            ce = req.get("couple_colE") if req.get("couple_colE") not in (None, "") else ro.get("E", 0)
+            ci = req.get("couple_colI") if req.get("couple_colI") not in (None, "") else ro.get("I", 1)
+            if max(int(ce), int(ci)) >= len(tb["columns"]):
+                raise ToolError("Kopplung: Spalte fehlt")
+            E2 = _col(tb, ce) * {"V": 1, "mV": 1e-3}.get(req.get("Eunit") or "V", 1)
+            A2 = _f(req.get("couple_area"), "Fläche des Partners", 0, None, 1)
+            j2 = CC._units_i(_col(tb, ci), req.get("couple_iunit") or req.get("iunit") or "A", A2)
+            try:
+                sp = PZ.split_scan(E2)
+                k = sp["fwd"]
+            except PZ.PolarisationError:
+                k = np.arange(len(E2))
+            E2, j2 = E2[k], j2[k]
+            ev = GV.evans(Ef, jf, area, E2, j2, A2)                        # µA/cm² × cm² = µA
+            m2 = np.isfinite(E2) & np.isfinite(j2)
+            o = np.argsort(E2[m2])
+            x1, y1 = thin(np.asarray(Ef), np.abs(np.asarray(jf)) * area)
+            x2, y2 = thin(E2[m2][o], np.abs(j2[m2][o]) * A2)
+            ev.update(name=tb.get("name"), self={"E": x1, "I": y1}, partner={"E": x2, "I": y2})
+            out["evans"] = ev
+    except GV.GalvanicError as e:
+        raise ToolError("Kopplung: " + str(e)) from None
+    return out or None
+
+
 def korrosion(req: dict, ctx: Ctx) -> dict:
     from labcalc import polarisation as PZ
     E = req.get("E") or []
@@ -1006,6 +1047,9 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     if ref and ref not in PZ.references():
         raise ToolError(f"Bezugselektrode {ref} unbekannt")
     out["ref"] = ref
+    gal = _galvanic(req, ctx, Ef, jf, area, Ec, ref)
+    if gal:
+        out["galvanic"] = gal
     # Ruhepotential
     o = _ocp(req, ctx)
     if o:
@@ -1016,8 +1060,14 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     out["electrolyte"] = req.get("electrolyte") or "other"
     if req.get("ident", True):
         obs = {"Ecorr": Ec, "passive": bool(pas), "ipass": pas["j_pass"] if pas else None,
-               "Eb": br["E_b"] if br else None, "transients": out["transients"], "icorr": out["icorr"]}
-        ide = PZ.identify(obs, out["electrolyte"], ref, out["E_max"])
+               "Eb": br["E_b"] if br else None, "transients": out["transients"], "icorr": out["icorr"],
+               "hysteresis": (out.get("cyclic") or {}).get("hysteresis"),
+               "pren": PZ.pren(**out["pren"]["composition"])["PREN"] if out.get("pren") else None}   # windows in the 16 N form
+        wts = {k: _f(x, "Gewicht " + k, 0, 100, 1.0) for k, x in (req.get("id_weights") or {}).items() if x not in (None, "")}
+        try:
+            ide = PZ.identify(obs, out["electrolyte"], ref, out["E_max"], wts)
+        except PZ.PolarisationError as e:
+            raise ToolError(str(e)) from None
         lang = req.get("lang", "de")
         for c in ide["candidates"][:5]:                           # Abtragsrate, falls es dieses Metall wäre
             if c.get("metal") in CC.VALENCE:
@@ -1041,6 +1091,11 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     for k in ("cyclic", "cpt", "pren"):
         if out.get(k):
             keys.update(CC.REFS[k])
+    g = out.get("galvanic") or {}
+    if g.get("series"):
+        keys.update(CC.REFS["galvanic"])
+    if g.get("evans"):
+        keys.update(CC.REFS["evans"])
     if out.get("pren") and out["pren"]["form"] != "N16":
         keys.update(CC.REFS["pren_" + out["pren"]["form"]])
     if out.get("ident"):

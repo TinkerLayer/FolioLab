@@ -27,7 +27,8 @@ V = {
     "bruch": {"_": (["astme399", "anderson"],)},
     "haerte": {"ind": (["iso6507", "iso6506"],), "hp": (["hall1951", "petch1953", "astme112"],)},
     "korrosion": {"tafel": (["stern1957", "astmg102", "astmg5", "astmg61"],), "ocp": (["astmg59", "iso17475"],),
-                  "cpt": (["astmg150"],), "signatur": (["astmg82", "revie2008", "sedriks1996"],)},
+                  "cpt": (["astmg150"],), "signatur": (["astmg82", "revie2008", "sedriks1996"],),
+                  "kopplung": (["wagner1938"],), "reihe": (["calder1995", "astmg82", "eun2020"],)},
     "kriechen": {"lmp": (["larsonmiller1952"],), "norton": (["norton1929", "dowling"],)},
 }
 

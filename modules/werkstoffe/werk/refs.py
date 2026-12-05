@@ -235,6 +235,20 @@ REFS: dict[str, dict] = {
         "title": "ASTM G61-86 (2018) Standard Test Method for Conducting Cyclic Potentiodynamic Polarization Measurements "
                  "for Localized Corrosion Susceptibility of Iron-, Nickel-, or Cobalt-Based Alloys",
         "container": "ASTM International", "year": "2018", "note": NG},
+    "calder1995": {
+        "type": "article", "authors": "Calder, N.", "title": "Corrosion in sea water", "container": "Professional BoatBuilder",
+        "year": "1995", "note": "Galvanische Reihe in Meerwasser (Spannen in V, nach LaQue / ASTM G82); an einer Abschrift im Netz gelesen, Heft nicht eingesehen"},
+    "eun2020": {
+        "type": "book", "authors": "Eun, J.-C.", "title": "Handbook of Engineering Practice of Materials and Corrosion",
+        "container": "Springer", "year": "2020", "note": "Grenzen 0,15 / 0,30 / 0,50 V je Umgebung, über eine Sekundärquelle gelesen"},
+    "wagner1938": {
+        "type": "article", "authors": "Wagner, C.; Traud, W.",
+        "title": "Über die Deutung von Korrosionsvorgängen durch Überlagerung von elektrochemischen Teilvorgängen und über die Potentialbildung an Mischelektroden",
+        "container": "Zeitschrift für Elektrochemie 44, 391–402", "year": "1938"},
+    "en10088_1": {
+        "type": "standard", "authors": "CEN", "container": "Beuth / CEN",
+        "title": "EN 10088-1 Nichtrostende Stähle – Teil 1: Verzeichnis der nichtrostenden Stähle", "year": "2014",
+        "note": "PREN-Bereiche der Signaturklassen aus den Analysengrenzen (Cr, Mo, N) der genannten Sorten berechnet; Norm nicht eingesehen, Grenzen aus Werkstoffdatenblättern"},
     "astmg150": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G150-18 Standard Test Method for Electrochemical Critical Pitting Temperature Testing of Stainless "

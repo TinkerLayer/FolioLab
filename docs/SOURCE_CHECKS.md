@@ -14,10 +14,10 @@ A confirmed reference and a confirmed value are different things. A source keeps
 | Level | Sources |
 |---|---:|
 | Values compared | 19 |
-| Partly compared | 12 |
+| Partly compared | 14 |
 | Catalogue only | 251 |
-| Not reached | 158 |
-| **All** | **440** |
+| Not reached | 161 |
+| **All** | **445** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -186,6 +186,7 @@ Statements counts how many compendium statements cite the source on the check da
 | Cox, CODATA Key Values for Thermodynamics (1989) | `cox1989` | 0 | Values compared | agrees | [CODATA Key Values table](https://www.codata.info/resources/databases/key1.html) | 151 of 151 species in the thermochemistry table match. Compared with the table CODATA publishes online. |
 | Wikipedia contributors, Joback method (2026) | `joback_wiki` | 0 | Values compared | agrees | [Wikipedia article, wikitext](https://en.wikipedia.org/wiki/Joback_method) | 615 of 615 table cells match this reproduction. Joback & Reid 1987 itself was not read. |
 | Kramida, NIST Atomic Spectra Database, Ionization Energies (2024) | `nistasd` | 0 | Values compared | agrees | [NIST ASD ionization energies](https://physics.nist.gov/PhysRefData/ASD/ionEnergy.html) | 5847 of 5847 energies match the database on the check date. The data file is built from this database, so this confirms that the copy is intact and current. DataCite gives the first release, 1999. |
+| Calder, Corrosion in sea water, Professional BoatBuilder (Dec/Jan 1995), galvanic series table | `calder1995` | 26 | Partly compared | agrees | [secondary transcription on a web page (VMA97 ship-log, 'Galvanic series for some metals and alloys in sea water')](https://vma97.uskudar.biz/ship-log/materials/galvanic-corrosion-and-series-table-in-sea-water.html) | Reference electrode not stated on the page; the ranges agree with the LaQue / ASTM G82 figure as commonly quoted (V vs SCE). Two rows print without a minus sign (410 and 304 active) and were read as negative. Titanium agrees with a University of Delaware snippet. Original magazine not seen. |
 | Vanýsek, Electrochemical Series, CRC Handbook of Chemistry and Physics (2000) | `vanysek_crc` | 7 | Partly compared | agrees | user-posted copy of Table 1 (first 100k characters read) | Used only for couples Bratsch does not list; printed volume not seen. |
 | United Aluminum, 6061/7075/2024 (2024-T3 mit 483 und 345 MPa) | `q:0571f35db5` | 4 | Partly compared | agrees | [unitedaluminum.com](https://unitedaluminum.com/aluminum-technical-data-alloy-chemistry-and-mechanical/) | A is the value for 1.26–3.0 mm gauge. E is not on the page. |
 | United Aluminum, 6061/7075/2024 (7075-T6 mit 572,3 und 503,3 MPa) | `q:0c953a4747` | 4 | Partly compared | agrees | [unitedaluminum.com](https://unitedaluminum.com/aluminum-technical-data-alloy-chemistry-and-mechanical/) | A is the value for 0.25–1.25 mm gauge. E is not on the page. |
@@ -194,6 +195,7 @@ Statements counts how many compendium statements cite the source on the check da
 | LyondellBasell, Technical Data Sheet Hostalen GC 7260 (PE-HD), ISO 527-1/-2 | `q:6bb6168064` | 4 | Partly compared | agrees | [lyondellbasell.com](https://www.lyondellbasell.com/en/polymers/p/Hostalen-GC-7260/26c02c33-be38-4d1e-9451-88918420a969) | The page does not show the test standard. A is not on the page. |
 | Herstellerdatenblatt Victrex 450G (Revision März 2026) | `q:dfcc77fe33` | 4 | Partly compared | agrees | [victrex.com](https://www.victrex.com/en/downloads/datasheets/victrex-peek-450g) | Data sheet dated 2026-03-17 (E 4000 MPa, A 25 %). The Victrex revision of July 2014 gave A = 45 %, and the comparison table on the product page still shows 45 %. |
 | LyondellBasell, Technical Data Sheet Lupolen 2420F (PE-LD, Folie) | `q:e7e0b2451c` | 4 | Partly compared | agrees | [lyondellbasell.com](https://www.lyondellbasell.com/en/polymers/p/Lupolen-2420F/61e46490-ed79-4c71-bd7a-35125886bb3a) | Values and direction match. ISO 527-3 and the 50 µm film are not shown. |
+| Eun, Handbook of Engineering Practice of Materials and Corrosion, Springer (2020) | `eun2020` | 3 | Partly compared | agrees | [academyofemc.com 'Galvanic Series' chapter quoting it](https://academyofemc.com/galvanic-series) | Book not seen; the page attributes the three environment limits to Eun, not to MIL-STD-889. |
 | Holmen Iggesund, Invercote G – technische Daten (Webseite) | `q:1e23c20a4c` | 3 | Partly compared | agrees | [holmen.com](https://www.holmen.com/en/board-and-paper/products/paperboard/invercote/invercote-g/) | E and A are declared estimates and are not on the page. |
 | Ensinger, TECAFLON PTFE natural (Halbzeug), Produktdatenblatt | `q:f468934aaf` | 3 | Partly compared | agrees | [ensingerplastics.com](https://www.ensingerplastics.com/en/shapes/tecaflon-ptfe-natural) | E is a declared estimate and is not on the page. |
 | NIST/SEMATECH, e-Handbook of Statistical Methods | `nist-esh` | 0 | Partly compared | agrees | [e-Handbook, section 1.3.5.17.1](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35h1.htm) | Grubbs test only: G = 2.4687 and critical value 2.032 in the worked example. Other sections were not compared. |
@@ -472,6 +474,7 @@ Statements counts how many compendium statements cite the source on the check da
 | ISO, ISO 1629:2013 Rubber and latices – Nomenclature (2013) | `iso-1629` | 6 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ASTM, ASTM B90/B90M Standard Specification for Magnesium-Alloy Sheet and Plate (2021) | `astm-b90` | 5 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series | `astmg82` | 5 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The LaQue galvanic series in seawater was read from its reproduction in the AWS Welding Handbook (https://www.nrc.gov/docs/ML0101/ML010160204.pdf, p. 347). |
+| EN 10088-1:2014 Stainless steels - Part 1: List of stainless steels | `en10088_1` | 5 | Not reached | not found |  | Standard not read. PREN windows of the signature classes computed from the Cr, Mo and N limits of 1.4006/1.4016/1.4021/17-4PH, 1.4301/1.4307/1.4541, 1.4401/1.4404/1.4571, 1.4462/1.4410/1.4539/1.4547 as quoted in producer data sheets; lean duplex 1.4362 lies below the duplex window. |
 | Sawyer, Sobkowiak & Roberts, Electrochemistry for Chemists, 2nd ed. (1995) | `sawyer1995` | 5 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The reference-electrode potentials agree with the Metrohm, Gamry, Pine and Horiba tables. |
 | ASTM, ASTM B275 Standard Practice for Codification of Certain Nonferrous Metals a… (2021) | `astm-b275` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | ASTM, ASTM B443 Standard Specification for Nickel-Chromium-Molybdenum-Columbium A… (2019) | `astm-b443` | 4 | Not reached | not compared |  | Catalogue status not listed in this edition. |
@@ -596,6 +599,7 @@ Statements counts how many compendium statements cite the source on the check da
 | NIOSH, NIOSH Pocket Guide to Chemical Hazards (2026) | `niosh` | 0 | Not reached | not compared |  | Open web source. Its values were not compared. |
 | cheminfo, OpenChemLib JS 9.26.0 (2026) | `openchemlib` | 0 | Not reached | not compared |  | Open web source. Its values were not compared. |
 | OSHA, OSHA Occupational Chemical Database (2026) | `osha` | 0 | Not reached | not compared |  | Open web source. Its values were not compared. |
+| Peukert, Elektrotechnische Zeitschrift 18 (1897) 287 | `peukert1897` | 0 | Not reached | not found |  | Cited for the form t = H (C/(I H))^k only; no values taken. |
 | Pilling, The oxidation of metals at high temperatures (1923) | `pilling1923` | 0 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Press, Numerical Recipes: The Art of Scientific Computing (2007) | `press2007` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
 | Ellison, EURACHEM/CITAC Guide CG 4: Quantifying Uncertainty in Analytical Measurement (2012) | `quam2012` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
@@ -606,4 +610,5 @@ Statements counts how many compendium statements cite the source on the check da
 | Socrates, Infrared and Raman Characteristic Group Frequencies: Tables and Charts (2001) | `socrates2001` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |
 | Treloar, The Physics of Rubber Elasticity (1975) | `treloar1975` | 0 | Not reached | not found | Library of Congress catalogue | The work is listed, the cited edition or year is not. |
 | Wagman, The NBS tables of chemical thermodynamic properties. Selected values for in… (1982) | `wagman1982` | 0 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. Crossref lists an erratum: J. Phys. Chem. Ref. Data 18 (1989) 1807, doi:10.1063/1.555845. |
+| Wagner & Traud, Z. Elektrochem. 44 (1938) 391 | `wagner1938` | 0 | Not reached | not found |  | Cited for the mixed-potential principle only; no values taken. |
 | Willis, Thermal Vibrations in Crystallography (1975) | `willis1975` | 0 | Not reached | not compared |  | Book without open full text. Not found in the catalogue search. |

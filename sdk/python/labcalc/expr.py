@@ -1780,7 +1780,7 @@ def to_json(v):
 
 # ----------------------------------------------------------------------------- Chemie-Funktionen
 def _register_chem():
-    from . import acidbase, chem, corrosion, ionization, materials, nuclear, potentials, prep, redox, substances, thermo, vapor
+    from . import acidbase, battery, chem, corrosion, ionization, materials, nuclear, potentials, prep, redox, substances, thermo, vapor
     ionization.register_calc_functions()
     vapor.register_calc_functions()
     nuclear.register_calc_functions()
@@ -1790,6 +1790,7 @@ def _register_chem():
     redox.register_calc_functions()
     potentials.register_calc_functions()
     corrosion.register_calc_functions()
+    battery.register_calc_functions()
     acidbase.register_calc_functions()
     prep.register_calc_functions()
     materials.register_calc_functions()

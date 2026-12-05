@@ -8,6 +8,36 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.2] – 2026-12-05
+
+- **Werkstoffe, Korrosion: galvanic series and couples** (ticket EC-5). `labcalc.galvanic` with the galvanic series
+  in flowing seawater (26 rows, V vs SCE, LaQue / ASTM G82 as transcribed in Calder 1995; the transcription was read
+  on the web and is marked "not checked against the original"). A couple of two materials gives the anode, ΔE
+  centre to centre and the worst and best case from the ranges, and the verdict against 0.15 / 0.30 / 0.50 V for a
+  harsh, normal or controlled environment (Eun 2020); a cathode/anode area ratio above 1 is flagged. A second
+  measured polarisation curve with its own area is coupled to the sample by mixed-potential theory (Evans diagram,
+  Wagner & Traud 1938): couple potential, galvanic current, current density on the anode. New views "Kopplung" and
+  "Galvanische Reihe", report text, two figures with parts, values with equations.
+- **Classification: better discriminators** (EC-14, first part). Feature weights (0 leaves a feature out), the sign of
+  the hysteresis from a cyclic scan (positive expected for classes with a pitting window, negative without
+  breakdown) and the PREN of a typed composition against ranges computed from the EN 10088-1 composition limits of
+  the grades in each class (pure-metal classes: no Cr, Mo, N). The result carries a verdict clear / unsure / weak;
+  unsure when two classes stay within 0.15. The table on the page and in the report shows the new columns only
+  when they were scored.
+- **Cell potential from the cell diagram** (EC-3, second part): `potentials.cell_from_notation("Zn|Zn2+(0.01)‖Cu2+|Cu")`
+  with activities in brackets, inert electrodes skipped, state labels ignored; Rechner function `Ecelln`.
+- **Batteries and plating on paper** (EC-8, first part): `labcalc.battery` with theoretical specific capacity n·F/M,
+  capacity per reactant mass, specific energy, open-circuit voltage from two couples, load voltage with the internal
+  resistance, Peukert run time and electroplated thickness and time (Faraday). Rechner functions `Qsp`, `dplate`,
+  `tplate`.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.12.0 |
+| Rechner | 1.15.0 |
+
+All other modules are unchanged from 0.9.1.
+
 ## [0.9.1] – 2026-12-05
 
 - **Werkstoffe, Korrosion: cyclic polarisation** (ticket EC-4, ASTM G61). A scan that rises to a vertex and falls

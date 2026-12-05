@@ -88,6 +88,7 @@ GROUPS = {
     "ident": ("Einordnung des Metalls", "Classification of the metal"),
     "zyklisch": ("Zyklische Polarisation", "Cyclic polarisation"),
     "lochfrass": ("Lochfrass-Kennwerte", "Pitting indices"),
+    "galvanisch": ("Galvanische Kopplung", "Galvanic coupling"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
     "norton": ("Norton", "Norton"),
@@ -1733,6 +1734,30 @@ def _cyclic(c: Cat, res: dict) -> None:
         c.say("CPT", "CPT", r"CPT = T(t_1),\quad |j(t)| > j_{c}\ \forall\, t \in [t_1, t_1 + t_h]",
               c.f(r"j_c = #,\quad t_h = #,\quad CPT = #", (res["cpt"]["level"], 0), (res["cpt"]["hold_s"], 0), (cp["CPT"], 1)), num=cp["CPT"], unit="°C")
         c.add("CPTt", c.t("Zeit bis zum Kriterium", "Time to the criterion"), cp["t"], 0, "s", sym="t_1", kind="measured")
+    _galvanic(c, res)
+
+
+def _galvanic(c: Cat, res: dict) -> None:
+    """Galvanische Reihe (Paar) und Evans-Kopplung zweier Kurven (EC-5)."""
+    g = res.get("galvanic") or {}
+    gs, ev = g.get("series"), g.get("evans")
+    if not (gs or ev):
+        return
+    c.use("galvanisch")
+    if gs:
+        a, k = gs["anode"], gs["cathode"]
+        c.say("galvDE", r"\Delta E", r"\Delta E = \bar E_{K} - \bar E_{A},\quad \bar E = (E_{lo} + E_{hi})/2",
+              c.f(r"\Delta E = # - # = #", (k["mid"], 3), (a["mid"], 3), (gs["dE"], 3)), num=gs["dE"], unit="V")
+        c.add("galvDEmax", c.t("Grösste Differenz der Spannen", "Largest difference of the ranges"), gs["dE_max"], 2, "V", sym=r"\Delta E_{max}",
+              eq=r"\Delta E_{max} = E_{K,hi} - E_{A,lo}", eqn=c.f(r"\Delta E_{max} = # - # = #", (k["E"][1], 2), (a["E"][0], 2), (gs["dE_max"], 2)))
+        c.add("galvLimit", c.t("Grenze der Umgebung", "Limit of the environment"), gs["limit"], 2, "V", sym=r"\Delta E_{zul}", kind="input")
+    if ev:
+        A1, A2 = ev["areas"]
+        c.say("Ecouple", "E_c", r"A_1\,j_1(E_c) + A_2\,j_2(E_c) = 0", c.f(r"A_1 = #,\quad A_2 = #,\quad E_c = #", (A1, 3), (A2, 3), (ev["E_couple"], 3)),
+              num=ev["E_couple"], unit="V")
+        c.say("Igalv", "I_g", r"I_g = A_A\,j_A(E_c)", c.f(r"I_g = #", _v(ev["I_galv"])), num=ev["I_galv"], unit="µA")
+        c.say("jGalvAnode", "j_A", r"j_A = I_g / A_A", c.f(r"j_A = # / # = #", _v(ev["I_galv"]), (A1 if ev["anode"] == 1 else A2, 3), _v(ev["j_anode"])),
+              num=ev["j_anode"], unit="µA/cm²")
 
 
 def _kriechen(c: Cat, res: dict, req: dict) -> None:

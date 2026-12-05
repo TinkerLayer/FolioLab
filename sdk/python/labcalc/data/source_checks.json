@@ -7077,6 +7077,59 @@
    "result": "not_found",
    "against": "Wikipedia citation",
    "note": "N factor 16 to 30 only via a secondary source."
+  },
+  "en10088_1": {
+   "cite": "EN 10088-1:2014 Stainless steels - Part 1: List of stainless steels",
+   "n": 5,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Standard not read. PREN windows of the signature classes computed from the Cr, Mo and N limits of 1.4006/1.4016/1.4021/17-4PH, 1.4301/1.4307/1.4541, 1.4401/1.4404/1.4571, 1.4462/1.4410/1.4539/1.4547 as quoted in producer data sheets; lean duplex 1.4362 lies below the duplex window."
+  },
+  "calder1995": {
+   "cite": "Calder, Corrosion in sea water, Professional BoatBuilder (Dec/Jan 1995), galvanic series table",
+   "n": 26,
+   "date": "2026-12-05",
+   "level": "partial",
+   "result": "match",
+   "against": "secondary transcription on a web page (VMA97 ship-log, 'Galvanic series for some metals and alloys in sea water')",
+   "url": "https://vma97.uskudar.biz/ship-log/materials/galvanic-corrosion-and-series-table-in-sea-water.html",
+   "compared": [
+    "E range"
+   ],
+   "note": "Reference electrode not stated on the page; the ranges agree with the LaQue / ASTM G82 figure as commonly quoted (V vs SCE). Two rows print without a minus sign (410 and 304 active) and were read as negative. Titanium agrees with a University of Delaware snippet. Original magazine not seen."
+  },
+  "eun2020": {
+   "cite": "Eun, Handbook of Engineering Practice of Materials and Corrosion, Springer (2020)",
+   "n": 3,
+   "date": "2026-12-05",
+   "level": "partial",
+   "result": "match",
+   "against": "academyofemc.com 'Galvanic Series' chapter quoting it",
+   "url": "https://academyofemc.com/galvanic-series",
+   "compared": [
+    "0.15 / 0.30 / 0.50 V limits"
+   ],
+   "note": "Book not seen; the page attributes the three environment limits to Eun, not to MIL-STD-889."
+  },
+  "wagner1938": {
+   "cite": "Wagner & Traud, Z. Elektrochem. 44 (1938) 391",
+   "n": 0,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Cited for the mixed-potential principle only; no values taken."
+  },
+  "peukert1897": {
+   "cite": "Peukert, Elektrotechnische Zeitschrift 18 (1897) 287",
+   "n": 0,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Cited for the form t = H (C/(I H))^k only; no values taken."
   }
  }
 }

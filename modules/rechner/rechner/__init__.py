@@ -1,2 +1,2 @@
 """Rechner: Taschenrechner, Formelsammlung, Matrizen und Diagramme fuer Folio Lab."""
-__version__ = "1.14.0"
+__version__ = "1.15.0"

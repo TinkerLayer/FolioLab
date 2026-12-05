@@ -34,6 +34,7 @@ __all__ = ["ocp_summary", "control_check", "passive_region", "breakdown", "trans
            "PREN_FORMS"]
 
 FEATURES = ("Ecorr", "passive", "ipass", "Eb", "transients", "icorr")
+FEATURES_ALL = FEATURES + ("hysteresis", "pren")          # the last two only when a cyclic scan / a composition is given
 
 
 class PolarisationError(ValueError):
@@ -238,17 +239,38 @@ def _pot_verdict(x, rng, tol):
 _W = {"ok": 1.0, "weak": 0.5, "no": 0.0}
 
 
-def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E_max: float | None = None) -> dict:
+def _expected_hysteresis(s: dict) -> str | None:
+    """Loop sign a class should show in a cyclic scan (ASTM G61 reading): a pitting window → positive (pits keep
+    growing on the way back), no breakdown → negative or none; active metals have no loop to compare."""
+    eb = s.get("Eb")
+    if s.get("passive") in ("yes", "pits") and isinstance(eb, list):
+        return "positive"
+    if eb == "none":
+        return "negative"
+    return None
+
+
+def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E_max: float | None = None,
+             weights: dict | None = None) -> dict:
     """Ranked consistency list of the signature classes.
 
     ``obs``: Ecorr [V, measured scale], passive (bool), ipass [µA/cm²] or None, Eb [V, measured scale] or None,
-    transients (int), icorr [µA/cm²]. ``ref``: id of the reference electrode (converts to SCE); None → potential
-    windows are not scored. ``E_max``: last potential of the scan (a breakdown that was never reached counts only up
-    to there).
+    transients (int), icorr [µA/cm²]; optional ``hysteresis`` ("positive"/"negative" from ``cyclic``) and ``pren``
+    (number, 16 N form, from a typed composition). ``ref``: id of the reference electrode (converts to SCE); None →
+    potential windows are not scored. ``E_max``: last potential of the scan (a breakdown that was never reached counts
+    only up to there). ``weights``: {feature: weight ≥ 0}, default 1 each; 0 leaves a feature out.
 
     Returns {electrolyte, scale_known, transpassive (bool: E_b lies above the transpassive limit), features used,
-    candidates: [{id, de, en, metal, score, n, verdicts: {feature: ok|weak|no|na}, src}], note}.
+    candidates: [{id, de, en, metal, score, n, verdicts: {feature: ok|weak|no|na}, src}], note,
+    verdict: clear | unsure (two classes within 0.15) | weak (best below 0.6) | none}.
     """
+    w = {f: 1.0 for f in FEATURES_ALL}
+    for k, x in (weights or {}).items():
+        if k not in w:
+            raise PolarisationError(f"unknown feature {k}")
+        if x is None or not np.isfinite(float(x)) or float(x) < 0:
+            raise PolarisationError(f"weight of {k} must be ≥ 0")
+        w[k] = float(x)
     sig = signatures()
     tol = sig["tolerance"]
     el = electrolyte if electrolyte in sig["electrolytes"] and electrolyte != "other" else None
@@ -266,6 +288,8 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
     passive = bool(obs.get("passive"))
     ntr = int(obs.get("transients") or 0)
     icorr = obs.get("icorr")
+    hyst = obs.get("hysteresis") if obs.get("hysteresis") in ("positive", "negative") else None
+    pren_obs = float(obs["pren"]) if obs.get("pren") is not None and np.isfinite(float(obs["pren"])) else None
     out = []
     for c in sig["classes"]:
         s = c.get(el) if el else None
@@ -299,13 +323,18 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
         else:
             v["transients"] = "ok" if ntr == 0 else ("weak" if ntr == 1 else "no")
         v["icorr"] = _cur_verdict(icorr, s.get("icorr"), tol["j_factor"])
-        used = [k for k, x in v.items() if x != "na"]
-        score = sum(_W[v[k]] for k in used) / len(used) if used else 0.0
+        exp_h = _expected_hysteresis(s)
+        v["hysteresis"] = "na" if hyst is None or exp_h is None else ("ok" if hyst == exp_h else "no")
+        pw = (c.get("pren") or {}).get("N16")
+        v["pren"] = _pot_verdict(pren_obs, pw, tol.get("pren", 3.0)) if pren_obs is not None and pw else "na"
+        used = [k for k, x in v.items() if x != "na" and w[k] > 0]
+        wsum = sum(w[k] for k in used)
+        score = sum(w[k] * _W[v[k]] for k in used) / wsum if wsum else 0.0
         out.append({"id": c["id"], "de": c["de"], "en": c["en"], "short": list(c.get("short") or [c["de"], c["en"]]),
                     "metal": c.get("metal"), "score": round(score, 3),
                     "n": len(used), "n_ok": sum(1 for k in used if v[k] == "ok"), "n_weak": sum(1 for k in used if v[k] == "weak"),
-                    "verdicts": v, "windows": {k: s.get(k) for k in ("Ecorr", "passive", "ipass", "Eb", "transients", "icorr")},
-                    "src": list(c.get("src") or [])})
+                    "verdicts": v, "windows": {**{k: s.get(k) for k in FEATURES}, "hysteresis": exp_h, "pren": pw},
+                    "src": list(c.get("src") or []) + [k for k in (c.get("pren") or {}).get("src", []) if v["pren"] != "na"]})
     out.sort(key=lambda r: (-r["score"], -r["n_ok"], r["id"]))
     note = ""
     if not out:
@@ -314,8 +343,10 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
         note = "ambiguous"
     elif out[0]["score"] < 0.6:
         note = "weak"
+    verdict = {"": "clear", "ambiguous": "unsure", "weak": "weak"}.get(note, "none")
     return {"electrolyte": electrolyte, "scale_known": scale, "ref": ref, "transpassive": transpassive, "scan_short": bool(scan_short),
-            "features": list(FEATURES), "candidates": out, "note": note,
+            "features": [f for f in FEATURES_ALL if f in FEATURES or any(c["verdicts"][f] != "na" for c in out)],
+            "weights": w, "candidates": out, "note": note, "verdict": verdict,
             # True: compared with the printed sources; "accessible": compared with accessible sources only; False: not checked
             "checked": sig.get("checked") or False, "check": dict(sig.get("check") or {}),
             "observed": {"Ecorr_sce": Ec, "Eb_sce": Eb, "passive": passive, "ipass": ipass, "transients": ntr, "icorr": icorr}}
