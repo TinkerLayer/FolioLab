@@ -468,8 +468,11 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   stainless (2205, 2507, 254 SMO, 904L, 317L; since 0.9.11, EC-11),
   titanium, nickel, aluminium, copper, zinc, magnesium, zirconium (since 0.9.18)). Window sets per electrolyte:
   chloride (3.5 % NaCl) for all classes; since 0.9.18 (EC-12) 0.5 M sulphuric acid (carbon steel, 304, 316,
-  copper) and physiological solution at 37 °C (316, titanium). Only classes with a block for the chosen electrolyte
-  are ranked; "other" ranks none. Each feature
+  copper) and physiological solution at 37 °C (316, titanium); since 0.9.19 concrete pore solution with about 0.6 M
+  chloride (carbon steel; E_corr and i_corr only). The chloride set also stands for 0.5-1 M NaCl and seawater (checked
+  with two carbon-steel blanks), for 0.1 M NaCl (pitting potentials about 30-80 mV higher, derived) and, at the lower
+  i_corr edge, for deaerated chloride; its note in the data file says so. Only classes with a block for the chosen
+  electrolyte are ranked; "other" ranks none. Each feature
   gets a verdict: inside (1), at the edge (0,5: within ±0,1 V or a factor of 3), outside (0), not scored (also when
   the window is empty, `null`, because no source reports it). The score
   is the mean over the scored features; potential windows are scored only when the reference electrode is named

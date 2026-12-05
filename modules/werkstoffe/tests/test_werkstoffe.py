@@ -937,6 +937,22 @@ class CorrCreepTest(unittest.TestCase):
         finally:
             PZ.set_library_classes([])
 
+    def test_concrete_pore_solution_report_text(self):
+        """EC-12: the pore-solution set ranks carbon steel alone; the methods text names the set, says "1 Klasse" and keeps
+        lg|i| in math mode (no raw | in LaTeX text)."""
+        import base64
+        import re
+        E = np.round(np.arange(-0.75, -0.30, 0.002), 4)
+        i = 2e-6 * (10 ** ((E + 0.50) / 0.06) - 10 ** (-(E + 0.50) / 0.12))
+        req = {"E": E.tolist(), "i": i.tolist(), "area": 1, "ref": "sce", "electrolyte": "concrete_cl", "ident": True}
+        r = T.run("korrosion", req, T.Ctx({}))
+        self.assertEqual([c["id"] for c in r["ident"]["candidates"]], ["steel_c"])
+        b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": "de"}, T.Ctx({}), {})
+        meth = base64.b64decode(b["files"]["text-methodik.tex"]).decode("utf-8")
+        self.assertIn("Betonporenlösung mit Chlorid", meth)
+        self.assertIn("(1 Klasse)", meth)
+        self.assertNotIn("|", re.sub(r"\$[^$]*\$", "", meth))
+
     def test_signature_sources_are_in_the_bibliography(self):
         """EC-15: every source a signature window or reference electrode names resolves to a bibliography entry."""
         from labcalc import polarisation as PZ

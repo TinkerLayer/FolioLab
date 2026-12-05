@@ -386,6 +386,17 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual({c["id"] for c in body["candidates"]}, {"titanium", "ss_316"})
         self.assertEqual(PZ.identify({"Ecorr": -0.5, "passive": False, "transients": 0, "icorr": 10}, "other", "sce")["candidates"], [])
 
+    def test_concrete_pore_solution_with_chloride(self):
+        """EC-12: corroding carbon steel in chloride-contaminated pore solution (the HR rebar of Materials 15 (2022) 7644,
+        Table 3, pH 12.5, 0.6 M Cl-) fits the carbon-steel block; only E_corr and i_corr are scored there."""
+        r = PZ.identify({"Ecorr": -0.506, "passive": True, "ipass": 4.6, "Eb": 0.178, "transients": 0, "icorr": 1.23},
+                        "concrete_cl", "sce", E_max=0.4)
+        self.assertEqual([c["id"] for c in r["candidates"]], ["steel_c"])
+        c = r["candidates"][0]
+        self.assertEqual(c["score"], 1.0)
+        self.assertEqual([k for k in PZ.FEATURES if c["verdicts"][k] != "na"], ["Ecorr", "icorr"])
+        self.assertIn("concrete_cl", PZ.electrolytes())
+
     def test_hg_hgo_reference_is_the_1m_value(self):
         """Hg|HgO in 1 M NaOH: 0.108 V vs SHE (Kawashima et al. 2023), not the 0.140 V of 0.1 M NaOH."""
         self.assertAlmostEqual(float(PZ.to_sce(0.0, "hgo_1m")), 0.108 - 0.2412, places=6)

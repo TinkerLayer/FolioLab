@@ -1328,11 +1328,11 @@ def _ident_text(s: Sec, res: dict, req: dict):
     else:
         state = s.L("und sind noch nicht am Original geprüft", "and have not yet been checked against the printed source")
     s.m.append(s.L(f"Einordnung des Metalls: jedes Merkmal ($E_{{corr}}$, Passivität, $i_{{pass}}$, $E_b$, Transienten, $i_{{corr}}$) wird mit den Fenstern "
-                   f"einer Signaturtabelle ({len(cands)} Klassen) verglichen ({tx(el.get('de', ''))}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
+                   f"einer Signaturtabelle ({len(cands)} {'Klasse' if len(cands) == 1 else 'Klassen'}) verglichen ({tx(el.get('de', ''))}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
                    f"sonst 0, der Anteil ist der Wert der Übereinstimmung. Die Liste ist eine Verträglichkeitsaussage, keine Bestimmung; die Fenster stammen aus den "
                    f"genannten Quellen{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} {state}.",
                    f"Classification of the metal: each feature ($E_{{corr}}$, passivity, $i_{{pass}}$, $E_b$, transients, $i_{{corr}}$) is compared with the windows "
-                   f"of a signature table ({len(cands)} classes) ({tx(el.get('en', ''))}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
+                   f"of a signature table ({len(cands)} {'class' if len(cands) == 1 else 'classes'}) ({tx(el.get('en', ''))}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
                    f"otherwise 0, and the fraction is the consistency score. The list is a consistency statement, not an identification; the windows come from the "
                    f"sources named{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} {state}."))
     top = cands[0]
@@ -1398,10 +1398,10 @@ def w_korrosion(s: Sec, res: dict, req: dict):
     vi = s.val("icorr", "i_corr", res["icorr"], 3, "µA/cm²")
     va = s.val("ba", "β_a", res["ba"], 0, "mV/dec")
     vc = s.val("bc", "β_c", res["bc"], 0, "mV/dec")
-    s.m.append(s.L(f"Tafel-Auswertung{s.c(['stern1957', 'bard'])}: je Ast eine Gerade E über lg|i| im Bereich η = "
+    s.m.append(s.L(f"Tafel-Auswertung{s.c(['stern1957', 'bard'])}: je Ast eine Gerade $E$ über $\\lg|i|$ im Bereich η = "
                    f"{num(1e3 * float(req.get('eta_min') or 0.05), 0, s.lang)} bis {num(1e3 * float(req.get('eta_max') or 0.15), 0, s.lang)}\\,mV; "
                    "der Schnittpunkt ergibt $E_{corr}$ und $i_{corr}$.",
-                   f"Tafel evaluation{s.c(['stern1957', 'bard'])}: one line E versus lg|i| per branch in the range η = "
+                   f"Tafel evaluation{s.c(['stern1957', 'bard'])}: one line $E$ versus $\\lg|i|$ per branch in the range η = "
                    f"{num(1e3 * float(req.get('eta_min') or 0.05), 0, s.lang)} to {num(1e3 * float(req.get('eta_max') or 0.15), 0, s.lang)}\\,mV; "
                    "their intersection gives $E_{corr}$ and $i_{corr}$.").replace("η", "$\\eta$"))
     s.r.append(s.L(f"$E_{{corr}}$ = {ve}, $i_{{corr}}$ = {vi}, $\\beta_a$ = {va}, $\\beta_c$ = {vc}.",

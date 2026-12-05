@@ -8,6 +8,24 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.19] – 2026-12-06
+
+- **Werkstoffe 0.19.4: concrete pore solution with chloride** (ticket EC-12). New window set "Betonporenlösung mit
+  Chlorid (pH 12,5-13, etwa 0,6 M Chlorid)" with a carbon-steel block (E_corr −0.62 to −0.41 V vs SCE, i_corr 0.4
+  to 15 µA/cm²) from the uninhibited samples of three open-access studies (Materials 15 (2022) 7644, Molecules 27
+  (2022) 8776, Materials 15 (2022) 7429; table values, check record in the block). Passive range and breakdown are
+  not scored there (the scans cover only ±0.2-0.25 V around the open-circuit potential).
+- The chloride set now documents, in its note, what it covers: natural and artificial seawater (two carbon-steel blanks
+  checked, inside the window, one i_corr at its edge), 0.1 M NaCl (pitting potentials about 30-80 mV higher, derived
+  from the chloride slope, not measured) and deaerated chloride (i_corr at the lower edge; no separate set).
+- Report text: the Tafel methods sentence writes $E$ over $\lg|i|$ in math mode (a raw | printed as a dash in some
+  LaTeX font encodings), and a signature table with one class says "1 Klasse" / "1 class".
+- Tests: `test_polarisation.test_concrete_pore_solution_with_chloride` (+1),
+  `CorrCreepTest.test_concrete_pore_solution_report_text` (+1).
+- Searched without an accessible table (EC-12, 2026-12-06, Europe PMC open-access full texts): 1 M NaOH, phosphate
+  buffer pH 7 at room temperature, chloride-free pore solution (one study only), deaerated E_corr, temperature bands
+  for stainless pitting potentials.
+
 ## [0.9.18] – 2026-12-05
 
 - **Werkstoffe 0.19.3: two more electrolytes and zirconium in the corrosion classification** (tickets EC-11, EC-12).
