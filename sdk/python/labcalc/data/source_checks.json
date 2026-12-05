@@ -7085,7 +7085,7 @@
    "level": "none",
    "result": "not_found",
    "against": "",
-   "note": "Standard not read. PREN windows of the signature classes computed from the Cr, Mo and N limits of 1.4006/1.4016/1.4021/17-4PH, 1.4301/1.4307/1.4541, 1.4401/1.4404/1.4571, 1.4462/1.4410/1.4539/1.4547 as quoted in producer data sheets; lean duplex 1.4362 lies below the duplex window."
+   "note": "Standard not read. PREN windows of the signature classes computed from the Cr, Mo and N limits of 1.4512/1.4016/1.4021/17-4PH, 1.4006, 1.4301/1.4307/1.4541, 1.4401/1.4404/1.4571, 1.4462/1.4410/1.4539/1.4547/1.4438 as quoted in producer data sheets (EC-11: 1.4006 / 410 is a class of its own, 317L joins the high-alloy class); lean duplex 1.4362 lies below the high-alloy window."
   },
   "calder1995": {
    "cite": "Calder, Corrosion in sea water, Professional BoatBuilder (Dec/Jan 1995), galvanic series table",

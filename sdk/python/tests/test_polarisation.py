@@ -169,7 +169,7 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(next(c for c in r["candidates"] if c["id"] == "titanium")["verdicts"]["Eb"], "no")
         self.assertEqual(r["candidates"][-1]["id"] in ("magnesium", "zinc"), True)
         # each candidate carries a short bilingual name and the windows it was scored against (for the signature figure)
-        self.assertEqual(c304["short"][1], "304")
+        self.assertEqual(c304["short"][1], "304/321")                  # EC-11: 304, 304L and 321 are one class
         self.assertEqual(len(c304["short"]), 2)
         w = c304["windows"]
         self.assertTrue({"Ecorr", "passive", "ipass", "Eb", "transients", "icorr"} <= set(w), w)
@@ -214,6 +214,27 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(r["candidates"][0]["short"][1], "Cr steel")
         c304 = next(c for c in r["candidates"] if c["id"] == "ss_304")
         self.assertEqual(c304["verdicts"]["Eb"], "weak")                   # 0.08 V below the 304 window: at the edge
+
+    def test_410_is_a_class_of_its_own(self):
+        """EC-11: 410 breaks down below −0.1 V vs SCE, under the other chromium steels (Materials 17 (2024) 4060)."""
+        r = PZ.identify({"Ecorr": -0.38, "passive": True, "ipass": 2.2, "Eb": -0.17, "transients": 3, "icorr": 1.1},
+                        "chloride", "sce", E_max=1.0)
+        self.assertEqual(r["candidates"][0]["id"], "ss_410")
+        by = {c["id"]: c for c in r["candidates"]}
+        self.assertEqual(by["ss_cr"]["verdicts"]["Eb"], "weak")             # 0.07 V below the 430/420/17-4PH window
+        self.assertEqual(by["ss_304"]["verdicts"]["Eb"], "no")
+
+    def test_high_alloy_class_without_breakdown(self):
+        """EC-11: duplex, super-duplex, 254 SMO, 904L and 317L show no pitting below the transpassive range; titanium
+        does the same, a typed composition (PREN 35) separates them."""
+        obs = {"Ecorr": -0.10, "passive": True, "ipass": 2.0, "Eb": None, "transients": 0, "icorr": 0.2}
+        r = PZ.identify({**obs, "pren": 35.0}, "chloride", "sce", E_max=1.2)
+        self.assertEqual(r["candidates"][0]["id"], "duplex")
+        self.assertEqual(r["candidates"][0]["short"][1], "High-alloy")
+        self.assertEqual(r["candidates"][0]["verdicts"]["Eb"], "ok")
+        by = {c["id"]: c for c in r["candidates"]}
+        self.assertEqual(by["titanium"]["verdicts"]["pren"], "no")
+        self.assertEqual(by["ss_316"]["verdicts"]["Eb"], "no")              # 316 would have pitted below +0.6 V
 
     def test_pren_and_hysteresis_separate_304_from_nickel(self):
         """EC-14: the 304 observation of the first test is level with nickel; a typed composition and a positive loop
@@ -276,7 +297,7 @@ class IdentifyTest(unittest.TestCase):
         sig = PZ.signatures()
         self.assertEqual(sig["checked"], "accessible")                      # accessible sources; printed books not reached
         self.assertEqual(sig["check"]["date"], "2026-12-05")
-        self.assertEqual(len(sig["classes"]), 11)
+        self.assertEqual(len(sig["classes"]), 12)                           # EC-11: 410 split from the chromium steels
         for c in sig["classes"]:
             chk = c["check"]
             self.assertIn(chk["result"], ("kept", "adjusted", "new"), c["id"])
