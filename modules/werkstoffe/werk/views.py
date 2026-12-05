@@ -29,7 +29,7 @@ V = {
     "korrosion": {"tafel": (["stern1957", "astmg102", "astmg5", "astmg61"],), "ocp": (["astmg59", "iso17475"],),
                   "cpt": (["astmg150"],), "signatur": (["astmg82", "revie2008", "sedriks1996"],),
                   "kopplung": (["wagner1938"],), "reihe": (["calder1995", "astmg82", "eun2020"],),
-                  "pourbaix": (["pourbaix1974", "cox1989", "wagman1982"],)},
+                  "pourbaix": (["pourbaix1974", "cox1989", "wagman1982"],), "vergleich": (["astmg5", "stern1957"],)},
     "kriechen": {"lmp": (["larsonmiller1952"],), "norton": (["norton1929", "dowling"],)},
     "elektrochemie": {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"],),
                       "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],),
@@ -118,6 +118,8 @@ def annotate(tool: str, out, req: dict, lang: str = "de"):
             if tool == "elektrochemie" and vid not in EC_VIEWS.get(out.get("mode"), ()):
                 continue
             if tool == "elektrochemie" and vid == "leistung" and not out.get("power"):   # Elektrolyseur: keine Leistungskurve
+                continue
+            if tool == "korrosion" and vid == "vergleich" and not out.get("overlay"):    # nur mit weiteren Kurven
                 continue
             ks = list(sp[0])
             if tool == "phasen" and vid == "diagram":

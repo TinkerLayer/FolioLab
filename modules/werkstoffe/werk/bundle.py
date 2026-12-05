@@ -1612,6 +1612,8 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         _pourbaix_text(s, res, req)
     if res.get("refcurve"):
         _refcurve_text(s, res, req)
+    if res.get("overlay"):
+        _overlay_text(s, res, req)
     if res.get("coupon"):
         _coupon_text(s, res)
     if res.get("cp"):
@@ -1717,6 +1719,51 @@ def _refcurve_text(s: Sec, res: dict, req: dict):
         parts.append(s.L("nur eine der beiden Kurven bricht durch", "only one of the two curves breaks down"))
     verdict = s.L("ähnlich", "similar") if d["similar"] else s.L("verschieden", "different")
     s.r.append(s.L(f"Gegen die Referenz {nm}: ", f"Against the reference {nm}: ") + ", ".join(parts) + f"; {verdict}.")
+
+
+def _overlay_text(s: Sec, res: dict, req: dict):
+    """Mehrere Proben in einem Bild (EC-5): Kennwerte je Kurve, Mittelwert und Streuung."""
+    ov = res["overlay"]
+    st, sam = ov["stats"], ov["samples"]
+    n = st["n"]
+    files = ", ".join(dict.fromkeys(_file_cite(s, s.ctx.get(x["item"])).lstrip("~") for x in sam[1:] if x.get("item") and s.ctx.get(x["item"])))
+    s.m.append(s.L(f"Vergleich mehrerer Kurven: {n} Kurven, jede wie die Probe ausgewertet (Hinlauf, gleiche Tafel-Fenster und gleiches "
+                   f"Durchbruchkriterium), jede mit ihrer eigenen Fläche{files and ' (' + files + ')'}. Über alle Kurven Mittelwert und "
+                   "Standardabweichung $s$ (Nenner $n - 1$) von $E_{corr}$ und $\\lg i_{corr}$; zurückgerechnet ergibt $\\lg i_{corr}$ das geometrische "
+                   "Mittel $10^{\\overline{\\lg i_{corr}}}$ und den Streufaktor $10^{s}$. $E_b$ wird nur über die Kurven gemittelt, die durchbrechen. "
+                   f"Darstellung von Wiederholungen als Mittelwert mit Streuung wie bei der Referenzkurve nach ASTM G5{s.c('astmg5')}.",
+                   f"Comparison of several curves: {n} curves, each evaluated like the sample (forward branch, the same Tafel windows and the same "
+                   f"breakdown criterion), each with its own area{files and ' (' + files + ')'}. Over all curves the mean and standard deviation $s$ "
+                   "(denominator $n - 1$) of $E_{corr}$ and $\\lg i_{corr}$; converted back, $\\lg i_{corr}$ gives the geometric mean "
+                   "$10^{\\overline{\\lg i_{corr}}}$ and the scatter factor $10^{s}$. $E_b$ is averaged only over the curves that break down. "
+                   f"Repeats are reported as a mean with its scatter as for the reference curve of ASTM G5{s.c('astmg5')}."))
+    head = [s.L("Kurve", "Curve"), "$A$ [cm$^2$]", "$E_{corr}$ [V]", "$i_{corr}$ [$\\mu$A/cm$^2$]", "$\\beta_a$ [mV/dec]", "$\\beta_c$ [mV/dec]", "$E_b$ [V]"]
+    rows = [[tex_escape(x.get("label") or x.get("name") or str(k + 1)) + (s.L(" (Probe)", " (sample)") if x.get("own") else ""),
+             num(x["area"], 3, s.lang), num(x["Ecorr"], 3, s.lang), num(x["icorr"], 3, s.lang),
+             num(x["ba"], 0, s.lang) if x.get("ba") is not None else "–", num(x["bc"], 0, s.lang) if x.get("bc") is not None else "–",
+             num(x["Eb"], 3, s.lang) if x.get("Eb") is not None else "–"] for k, x in enumerate(sam)]
+    s.table("vergleich", head, rows, "lrrrrrr", s.L("Kennwerte der verglichenen Kurven, gleich ausgewertet.", "Key values of the compared curves, evaluated alike."))
+    vn = s.val("ovN", s.L("Zahl der Kurven", "Number of curves"), n, 0, "")
+    e, lg, eb = st["Ecorr"], st["lg_icorr"], st["Eb"]
+    parts = []
+    vem = s.val("ovEm", s.L("Mittleres E_corr", "Mean E_corr"), e["mean"], 3, "V")
+    if e.get("s") is not None:
+        parts.append(f"$E_{{corr}}$ = {vem} $\\pm$ " + s.val("ovEs", s.L("Standardabweichung von E_corr", "Standard deviation of E_corr"), e["s"] * 1000, 0, "mV"))
+    vig = s.val("ovIgm", s.L("Geometrisches Mittel von i_corr", "Geometric mean of i_corr"), st["icorr_gm"], 3, "µA/cm²")
+    if lg.get("s") is not None:
+        s.val("ovLgm", s.L("Mittelwert von lg i_corr", "Mean of lg i_corr"), lg["mean"], 3, "")
+        s.val("ovLgs", s.L("Standardabweichung von lg i_corr", "Standard deviation of lg i_corr"), lg["s"], 3, "")
+        parts.append(s.L("$i_{corr}$ geometrisch gemittelt ", "$i_{corr}$ geometric mean ") + vig + s.L(", Streufaktor ", ", scatter factor ")
+                     + s.val("ovF", s.L("Streufaktor von i_corr", "Scatter factor of i_corr"), st["icorr_factor"], 2, ""))
+    if eb.get("s") is not None:
+        parts.append(f"$E_b$ = " + s.val("ovEbm", s.L("Mittleres E_b", "Mean E_b"), eb["mean"], 3, "V") + " $\\pm$ "
+                     + s.val("ovEbs", s.L("Standardabweichung von E_b", "Standard deviation of E_b"), eb["s"] * 1000, 0, "mV")
+                     + s.L(f" ({eb['n']} Kurven mit Durchbruch)", f" ({eb['n']} curves with breakdown)"))
+    elif 0 < eb["n"] < n:
+        parts.append(s.L(f"nur {eb['n']} von {n} Kurven brechen durch", f"only {eb['n']} of {n} curves break down"))
+    s.r.append(s.L(f"Über {vn} Kurven: ", f"Over {vn} curves: ") + "; ".join(parts) + ".")
+    s.fig(_draw(CH.fig_overlay, ov, s.lang), "vergleich", tx(s.L(f"{n} Polarisationskurven in einem Bild", f"{n} polarisation curves in one figure"))
+          + "{parts}.", cites=["astmg5"], width="0.7", **FP.overlay(ov, s.lang, s.pid))
 
 
 def _chem_tex(f: str) -> str:

@@ -1229,7 +1229,7 @@ def all_cases():
                     "convert": {"table": "t1", "to": "HRC"}, "grain": {"L": 500, "N": 100, "M": 100},
                     "hp": [{"d": 10, "s": 300}, {"d": 25, "s": 250}, {"d": 50, "s": 220}]}),
         ("korrosion", {"E": E.tolist(), "i": i.tolist(), "iunit": "A", "area": 1, "metal": "Fe", "bv": True}),
-        ("korrosion", {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride"}),
+        ("korrosion", {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride", "overlay_items": ["k4"]}),
         ("korrosion", {"E": Ec.tolist(), "i": ic.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
                        "pren_Cr": 17, "pren_Mo": 2.2, "pren_N": 0.05, "pren_form": "N30",
                        "cpt_item": "k3", "cpt_colt": 0, "cpt_colT": 1, "cpt_colI": 2,

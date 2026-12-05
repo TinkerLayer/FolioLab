@@ -93,6 +93,7 @@ GROUPS = {
     "coupon": ("Massenverlust (Coupons)", "Mass loss (coupons)"),
     "kks": ("Kathodischer Schutz", "Cathodic protection"),
     "referenz": ("Vergleich mit der Referenzkurve", "Comparison with the reference curve"),
+    "vergleich": ("Mehrere Proben", "Several samples"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
     "norton": ("Norton", "Norton"),
@@ -1751,8 +1752,50 @@ def _cyclic(c: Cat, res: dict) -> None:
     _galvanic(c, res)
     _pourbaix(c, res)
     _refcurve(c, res)
+    _overlay(c, res)
     _coupon(c, res)
     _cp(c, res)
+
+
+def _overlay(c: Cat, res: dict) -> None:
+    """Mehrere Proben in einem Bild (EC-5): Mittelwert und Standardabweichung über die Kurven."""
+    ov = res.get("overlay")
+    if not ov:
+        return
+    st = ov["stats"]
+    c.use("vergleich")
+    n = st["n"]
+    c.say("ovN", "n", num=n, kind="count")
+
+    def mean_sd(km, ks, sym, symk, d, nd):
+        """Mittelwert (und Standardabweichung) einer Grösse über die Kurven; ``symk`` ist ihr Zeichen mit Index k."""
+        v = d.get("values") or []
+        m = d["mean"]
+        c.say(km, r"\overline{" + sym + "}", r"\overline{" + sym + r"} = \frac{1}{n}\sum_k " + symk,
+              c.f(r"\overline{" + sym + r"} = \frac{" + " + ".join(["(#)"] * len(v)) + "}{#} = #", *[(x, nd) for x in v], (len(v), 0), (m, nd))
+              if 0 < len(v) <= 8 else c.f(r"\overline{" + sym + "} = #", (m, nd)), num=m, unit="V" if sym.startswith("E") else "")
+        if d.get("s") is not None and ks:
+            ss = sum((x - m) ** 2 for x in v)
+            c.say(ks, "s_{" + sym + "}", "s_{" + sym + r"} = \sqrt{\frac{\sum_k (" + symk + r" - \overline{" + sym + r"})^2}{n - 1}}",
+                  c.f("s_{" + sym + r"} = \sqrt{\frac{#}{#}} = #", (ss, 6), (len(v) - 1, 0), (d["s"], nd)), num=d["s"])
+    mean_sd("ovEm", None, "E_{corr}", "E_{corr,k}", st["Ecorr"], 3)
+    if st["Ecorr"].get("s") is not None:
+        e = st["Ecorr"]
+        ss = sum((x - e["mean"]) ** 2 for x in e["values"])
+        c.say("ovEs", r"s_{E_{corr}}", r"s_{E_{corr}} = \sqrt{\frac{\sum_k (E_{corr,k} - \overline{E_{corr}})^2}{n - 1}}",
+              c.f(r"s_{E_{corr}} = \sqrt{\frac{#\,\mathrm{mV^2}}{#}} = #", (ss * 1e6, 1), (e["n"] - 1, 0), (e["s"] * 1e3, 0)), num=e["s"] * 1e3, unit="mV")
+    lg = st["lg_icorr"]
+    if lg.get("s") is not None:
+        mean_sd("ovLgm", "ovLgs", r"\lg i_{corr}", r"\lg i_{corr,k}", lg, 3)
+        c.say("ovF", "f_s", r"f_s = 10^{s_{\lg i_{corr}}}", c.f(r"f_s = 10^{#} = #", (lg["s"], 3), (st["icorr_factor"], 2)), num=st["icorr_factor"])
+    c.say("ovIgm", r"i_{corr,g}", r"i_{corr,g} = 10^{\overline{\lg i_{corr}}}", c.f(r"i_{corr,g} = 10^{#} = #", (lg["mean"], 3), _v(st["icorr_gm"])),
+          num=st["icorr_gm"], unit="µA/cm²")
+    eb = st["Eb"]
+    if eb.get("s") is not None:
+        mean_sd("ovEbm", None, "E_b", "E_{b,k}", eb, 3)
+        ss = sum((x - eb["mean"]) ** 2 for x in eb["values"])
+        c.say("ovEbs", r"s_{E_b}", r"s_{E_b} = \sqrt{\frac{\sum_k (E_{b,k} - \overline{E_b})^2}{n_b - 1}}",
+              c.f(r"s_{E_b} = \sqrt{\frac{#\,\mathrm{mV^2}}{#}} = #", (ss * 1e6, 1), (eb["n"] - 1, 0), (eb["s"] * 1e3, 0)), num=eb["s"] * 1e3, unit="mV")
 
 
 def _coupon(c: Cat, res: dict) -> None:

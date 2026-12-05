@@ -8,6 +8,42 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.11] – 2026-12-05
+
+- **Export from the modules** (added): overview → Exportieren opens `/export`, laid out like the report import
+  (module → environment → figures, tables, data sets, values, texts, across any number of environments). One ZIP per
+  export: per environment figures (PDF + PNG), tables (LaTeX + CSV read from the tabular), data (CSV), values
+  (CSV/JSON/`values.tex` with equation, unit, sources), texts (LaTeX + plain text with the values filled in), the
+  original measurement files with SHA-256, `refs.bib`, `bundle.json` and `INHALT.md`; at the top `LIESMICH.md`, all
+  sources once (`quellen/literatur.bib`, `quellen.md` with where each is used) and `manifest.json`
+  (`folio-lab-export/1`, size + SHA-256 of every file). `server/exporter.js`, `POST /api/export/zip`.
+- **Import from Folio** (fixed): values that carry their own kind (input, count …) were listed as plain rows instead
+  of with the values (`server/folio.js` describe kept the value kind in the piece kind; now `vkind`).
+- **Corrosion classes (EC-11, stainless part):** the stainless steels are split where the published data separate them:
+  304/304L/321 (one class: same-lab data show no difference a polarisation curve resolves), 316/316L/316Ti, the
+  chromium steels 430/409/420/17-4PH, martensitic 410/416 as a class of its own (pitting breakdown below −0.1 V vs SCE),
+  and one high-alloy class for 2205, 2507, 254 SMO, 904L and 317L (no pitting below the transpassive range at room
+  temperature; a typed composition (PREN) separates them further). Twelve classes instead of eleven. Windows adjusted
+  from accessible papers, listed per class under check: 316 E_b up to 0.60 V, chromium-steel E_b from −0.10 V,
+  high-alloy i_pass up to 10 µA/cm². The chloride note now gives about 10–25 mV lower pitting potentials in 1 M NaCl;
+  this is interpolated from same-lab chloride series, not measured. 444 and 904L have no accessible room-temperature
+  data. (SDK data `corrosion_signatures.json`, `source_checks.json`.)
+- **Werkstoffe: several samples in one figure** (ticket EC-5, its last open part). The Korrosion tool has a new block
+  "Mehrere Proben in einem Bild": up to eight further stored polarisation curves, each with its own area, are
+  evaluated exactly like the sample (forward branch, the same Tafel windows and the same breakdown criterion) and drawn
+  together with E_corr of each curve marked. The page and the report list E_corr, i_corr, β_a, β_c and E_b per curve
+  and give the mean and standard deviation of E_corr, the geometric mean of i_corr with its scatter factor (mean and
+  standard deviation of lg i_corr) and the mean and standard deviation of E_b over the curves that break down. Equal
+  file names are numbered. View "Mehrere Proben" with its compendium entry; report values carry their equations.
+- **Werkstoffe:** the reference-curve comparison (EC-13) now uses the same per-curve evaluation as the overlay; its
+  results are unchanged.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.17.0 |
+
+All other modules are unchanged from 0.9.10 (the export is part of the hub). Tests: Werkstoffe 374 (+7); hub scripts 23 (new: `tools/test_export.js`; the count in VALIDATION had lagged by one).
+
 ## [0.9.10] – 2026-12-05
 
 - **Werkstoffe: mass-loss coupons and cathodic protection on the page** (ticket EC-6). The Korrosion tool has two new

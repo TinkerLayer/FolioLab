@@ -464,7 +464,8 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   whose |j| exceeds twice the running median of their neighbours; metastable pitting shows as many.
 - **Classification (`identify`):** the observed features E_corr, passivity, i_pass, E_b, transients and i_corr are
   compared with windows per alloy class in `sdk/python/labcalc/data/corrosion_signatures.json` (carbon steel,
-  chromium stainless steel (ferritic 430/409 and martensitic 410/420, 17-4PH as one class), 304, 316, duplex,
+  chromium stainless steel (430, 409, 420, 17-4PH), martensitic 410/416, 304/304L/321, 316/316L/316Ti, high-alloy
+  stainless (2205, 2507, 254 SMO, 904L, 317L; since 0.9.11, EC-11),
   titanium, nickel, aluminium, copper, zinc, magnesium; chloride and other electrolytes). Each feature
   gets a verdict: inside (1), at the edge (0,5: within ±0,1 V or a factor of 3), outside (0), not scored. The score
   is the mean over the scored features; potential windows are scored only when the reference electrode is named
@@ -564,6 +565,20 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   Butler–Volmer curves against a dense reference within 3 mV and 5 %, larger cathode → larger current, errors);
   `IdentifyTest.test_pren_and_hysteresis_separate_304_from_nickel`, `test_weights`;
   `CorrCreepTest.test_galvanic_couple_and_weights` (page request to report, both languages, no disclosure gaps).
+- **Several samples in one figure (0.17.0, `tools._overlay`, `tools._eval_curve`):** up to eight further stored curves
+  (`overlay_items`, area per curve in `overlay_area`, default the sample's area) are evaluated like the sample:
+  forward branch, Tafel fit in the same η windows, passive range and breakdown with the same criterion j_b. The sample
+  is the first curve; a file chosen as sample is not counted twice, and equal file names are numbered. Statistics over
+  the n curves (`overlay_stats`): mean and sample standard deviation (denominator n − 1) of E_corr and of lg i_corr,
+  the geometric mean 10^mean(lg i_corr) and the scatter factor 10^s; E_b only over the curves that break down (no
+  standard deviation below two). Page: fold "Mehrere Proben in einem Bild" (checkbox and area per stored table), table
+  per curve, mean ± s, view "Mehrere Proben" (all curves on a log axis, E_corr per curve, mean E_corr line). Report:
+  method paragraph citing ASTM G5 for reporting repeats as mean with scatter, table of the curves, values ovN, ovEm,
+  ovEs, ovIgm, ovLgm, ovLgs, ovF, ovEbm, ovEbs with equations (group "Mehrere Proben"), figure with parts (ecorr,
+  mittel, eb, k.n, k.ecorr, k.icorr, k.eb; legend below the axis). The reference-curve comparison (§11.5) uses the
+  same `_eval_curve`. Tests: `tests/test_overlay.py` (each curve equals the tool run on that file alone, statistics
+  against numpy, breakdown counted only where it happens, limits, report values without disclosure gaps in both
+  languages, figure parts, page wiring).
 
 ### 11.4 Pourbaix diagram (0.13.0, ticket EC-7)
 

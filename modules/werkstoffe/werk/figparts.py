@@ -563,6 +563,21 @@ def couple(res: dict, lang: str, step: str) -> dict:
     return p.spec(presets=[_preset("werte", p.t("Mit Kennwerten", "With values"), p.ids())], name=p.t("Galvanische Kopplung", "Galvanic couple"))
 
 
+def overlay(res: dict, lang: str, step: str) -> dict:
+    """Mehrere Proben in einem Bild (EC-5)."""
+    st = res["stats"]
+    p = _Parts(lang, step)
+    p.add("ecorr", "E_corr jeder Kurve", "E_corr of each curve", "m", caption=p.t("E_corr jeder Kurve", "the E_corr of each curve"))
+    p.add("mittel", "Mittleres E_corr", "Mean E_corr", "m", caption=p.t("dem mittleren E_corr", "the mean E_corr"))
+    if st["Eb"]["n"]:
+        p.add("eb", "E_b jeder Kurve", "E_b of each curve", "m", off=True, caption=p.t("E_b jeder Kurve", "the E_b of each curve"))
+    p.key("k.n", "Zahl der Kurven", "Number of curves")
+    p.key("k.ecorr", "E_corr: Mittelwert ± s", "E_corr: mean ± s", st["Ecorr"].get("s") is not None)
+    p.key("k.icorr", "i_corr: geometrisches Mittel und Streufaktor", "i_corr: geometric mean and scatter factor", st["lg_icorr"].get("s") is not None)
+    p.key("k.eb", "E_b: Mittelwert ± s", "E_b: mean ± s", st["Eb"].get("s") is not None)
+    return p.spec(presets=[_preset("werte", p.t("Mit Kennwerten", "With values"), p.ids())], name=p.t("Mehrere Proben", "Several samples"))
+
+
 def series(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)
     p.add("paar", "Paar in der Reihe", "Couple in the series", "m", caption=p.t("dem Paar", "the couple"), cites=["calder1995", "astmg82"])

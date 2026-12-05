@@ -40,6 +40,7 @@ python tools/e2e_datasets.py
 node tools/test_lab_revisions.js
 node tools/test_report_import.js
 node tools/test_folio_import.js
+node tools/test_export.js
 node tools/test_lab_forks.js
 node tools/test_report_parts.js
 node tools/test_lab_uses.js
@@ -78,6 +79,9 @@ node tools/test_install_data.js
   pieces not chosen are marked hidden; Short, Full and own choices of the methods sentences give the expected running
   text (same composition as `labbundle.compose_methods`); the "source changed" hash follows the environment's files
   and report request but not its view state.
+- `tools/test_export.js`: export ZIP from synthetic environments: file layout DE/EN, selection by piece, unchanged
+  measurement files and SHA-256 in manifest.json, values CSV quoting and decimal comma, table CSV from LaTeX, \labval
+  resolved in plain texts, sources de-duplicated across environments, route with the environment's raw store.
 - `tools/test_report_parts.js` (7 checks): report pieces cite and describe only what they show, on the hub side with a
   stand-in module: a plain curve has no reference source and one methods sentence; Full drops steps of pieces not
   shown; a hidden envelope loses its sentence and citation and gets them back when the variant is removed; a hidden
@@ -150,11 +154,11 @@ Elementrechner and FTIR suites with it.
 | Mikroskopie (microscopy) | 133 | 0 | [mikroskopie](methods/mikroskopie.md) |
 | Rechner (calculator) | 341 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
 | TGA | 168 | 1 or 2: one checks the hint shown when `pyngb` is missing (skipped when it is installed), one reads a table with the real `pyngb` (skipped when it is missing) | [tga](methods/tga.md) |
-| Werkstoffe (materials) | 367 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
+| Werkstoffe (materials) | 374 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
 | Zugversuch (tensile test) | 230 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 3580 | 57 | |
-| Hub scripts (`tools/test_*.js`), 21 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
+| **Total** | 3587 | 57 | |
+| Hub scripts (`tools/test_*.js`), 23 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 28.11.2026 (suite version 0.8.0): 3479 Python tests, 57 skipped, no failures; the 24 end-to-end checks and all 21
 hub scripts pass.
@@ -346,7 +350,7 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
     original at hand; checked by f(0) = Z and computed line orders) and the phase-diagram key points
     (`werk/data/diagrams.json`);
   - the corrosion signature windows (`labcalc/data/corrosion_signatures.json`: E_corr, i_pass and E_b windows of
-    eleven alloy classes, reference-electrode potentials), compiled from textbooks and standards named per row and
+    twelve alloy classes, reference-electrode potentials), compiled from textbooks and standards named per row and
     compared with accessible sources on 2026-12-05 (the printed textbooks themselves were not reached; `check` record
     per row); the classification they feed is a consistency statement and says so on the page and in the report;
   - in 0.9.1 (EC-3, EC-4, EC-6): the CRC values among the standard potentials (six couples, compared with a copy, not

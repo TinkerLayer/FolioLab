@@ -1390,7 +1390,7 @@ const DEF = {
   korrosion: { item: "", colE: 0, colI: 1, Eunit: "V", iunit: "A", area: 1, eta_min: 0.05, eta_max: 0.15, Ecorr: "", bv: false, eta_fit: 0.02, metal: "", EW: "", rho: "", data: null,
                ocp_item: "", ocp_colT: "", ocp_colE: "", ocp_window: 60, drift_limit: 1, ref: "", electrolyte: "chloride", ident: true, j_b: 100,
                pren_Cr: "", pren_Mo: "", pren_N: "", pren_W: "", pren_form: "N16", cpt_item: "", cpt_colt: "", cpt_colT: "", cpt_colI: "", cpt_level: 100, cpt_hold: 60,
-               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "", uc_text: "", refcurve_item: "", refcurve_area: "",
+               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "", uc_text: "", refcurve_item: "", refcurve_area: "", overlay_items: [], overlay_area: {},
                ml_W: "", ml_clean: "", ml_A: "", ml_t: "", ml_rho: "", cp_A: "", cp_tf: 25, cp_depth: "0-30", cp_climate: "temperate", cp_coating: "", cp_anode: "al_sw", cp_atype: "long_standoff" },
   kriechen: { rows: [], C: 20, fitC: false, deg: 2, ps: "", pT: "" },
   elektrochemie: { item: "", mode: "auto", device: "fuelcell", i_at: "", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
@@ -1411,6 +1411,7 @@ const VIEWS = {
     .concat(r && r.galvanic && r.galvanic.evans ? [["kopplung", "Kopplung", "Couple"]] : [])
     .concat(r && r.galvanic && r.galvanic.series ? [["reihe", "Galvanische Reihe", "Galvanic series"]] : [])
     .concat(r && r.pourbaix ? [["pourbaix", "Pourbaix", "Pourbaix"]] : [])
+    .concat(r && r.overlay ? [["vergleich", "Mehrere Proben", "Several samples"]] : [])
     .concat(r && r.ident && r.ident.candidates && r.ident.candidates.length ? [["signatur", "Einordnung", "Classification"]] : []),
   kriechen: [["lmp", "Larson–Miller", "Larson–Miller"], ["norton", "Norton", "Norton"]],
   elektrochemie: (r) => !r ? [] : r.mode === "eis" ? [["nyquist", "Nyquist", "Nyquist"], ["bode", "Bode", "Bode"]]
@@ -1519,6 +1520,8 @@ const REQ = {
     if (nz(i.cp_A) !== null) { r.cp_A = i.cp_A; r.cp_tf = nz(i.cp_tf); r.cp_depth = i.cp_depth; r.cp_climate = i.cp_climate; r.cp_coating = i.cp_coating || null; r.cp_anode = i.cp_anode; r.cp_atype = i.cp_atype; }
     if (i.ident && (i.uc_text || "").trim()) r.user_classes_json = i.uc_text;
     if (i.refcurve_item && S.items.some(x => x.id === i.refcurve_item)) { r.refcurve_item = i.refcurve_item; r.refcurve_area = nz(i.refcurve_area); }
+    const ovl = (i.overlay_items || []).filter(x => x !== i.item && S.items.some(y => y.id === x));
+    if (ovl.length) { r.overlay_items = ovl; r.overlay_area = Object.fromEntries(ovl.map(x => [x, nz((i.overlay_area || {})[x])]).filter(e => e[1] !== null)); }
     if (i.ident && KW_FEATS.some(f => nz(i["w_" + f]) !== null)) r.id_weights = Object.fromEntries(KW_FEATS.filter(f => nz(i["w_" + f]) !== null).map(f => [f, Number(i["w_" + f])]));
     if (nz(i.pren_Cr) !== null) { r.pren_Cr = i.pren_Cr; r.pren_Mo = nz(i.pren_Mo); r.pren_N = nz(i.pren_N); r.pren_W = nz(i.pren_W); r.pren_form = i.pren_form; }
     const c0 = (v) => (nz(v) === null ? null : Math.round(Number(v)) - 1);      // Spaltennummer ab 1 → Index ab 0
@@ -1811,6 +1814,12 @@ const PANE = {
         <div class="row"><button type="button" data-act="ucload">${esc(L("Datei laden …", "Load file …"))}</button> <button type="button" data-act="ucsave"${(i.uc_text || "").trim() ? "" : " disabled"}>${esc(L("Exportieren", "Export"))}</button></div>
         <div class="small">${esc(L("Potentiale gegen SCE, Stromdichten in µA/cm², je Elektrolyt ein Block; jede Klasse braucht eine Quelle. Eigene Klassen erscheinen in der Rangliste mit *.", "Potentials vs SCE, current densities in µA/cm², one block per electrolyte; each class needs a source. Own classes appear in the ranking with *."))}</div>`,
         (i.uc_text || "").trim() || i.refcurve_item ? "✓" : "")}
+      ${fold("vergleich", L("Mehrere Proben in einem Bild", "Several samples in one figure"), (() => {
+        const others = tabs.filter(([id]) => id !== i.item), on = (i.overlay_items || []).filter(x => others.some(o => o[0] === x));
+        if (!others.length) return `<div class="small">${esc(L("Weitere Messdateien öffnen: jede gespeicherte Polarisationskurve kann hier dazugenommen werden.", "Open more measurement files: every stored polarisation curve can be added here."))}</div>`;
+        return `<div class="list" style="max-height:200px">${others.map(([id, nm]) => `<div class="row2" style="align-items:end"><div><label class="chk"><input type="checkbox" data-ovl="${esc(id)}"${on.includes(id) ? " checked" : ""}> ${esc(nm)}</label></div><div>${on.includes(id) ? fld("overlay_area." + id, L("Fläche", "Area"), { u: "cm²", ph: L("wie Probe", "as sample") }) : ""}</div></div>`).join("")}</div>
+        <div class="small">${esc(L("Jede Kurve wird wie die Probe ausgewertet (Hinlauf, Tafel-Fenster, Durchbruchkriterium); Mittelwert und Standardabweichung von E_corr, lg i_corr und E_b über alle Kurven. Höchstens 8 weitere Kurven.", "Each curve is evaluated like the sample (forward branch, Tafel windows, breakdown criterion); mean and standard deviation of E_corr, lg i_corr and E_b over all curves. At most 8 further curves."))}</div>`;
+      })(), (i.overlay_items || []).filter(x => x !== i.item && S.items.some(y => y.id === x)).length ? String((i.overlay_items || []).filter(x => x !== i.item && S.items.some(y => y.id === x)).length + 1) : "")}
       <div id="res"></div>`;
   },
   kriechen: (i) => `${grid("rows", [{ k: "s", label: "σ", u: "MPa" }, { k: "T", label: "T", u: "°C" }, { k: "t", label: "t_r", u: "h" }, { k: "rate", label: "ε̇", u: "1/h" }], { file: true })}
@@ -2139,6 +2148,16 @@ const RES = {
         fc.a != null && ["f_c", `${dKey("korrosion-cpfci", fmt(fc.fci, 3))} / ${dKey("korrosion-cpfcm", fmt(fc.fcm, 3))} / ${dKey("korrosion-cpfcf", fmt(fc.fcf, 3))}`],
         [L("Anode", "Anode"), `ε ${dKey("korrosion-cpEps", fmt(d.eps, 0))} Ah/kg, u ${dKey("korrosion-cpU", fmt(d.u, 2))}, E ${dKey("korrosion-cpEcc", fmt(d.E_cc, 2))} V ${esc(L("vs. Ag/AgCl/Meerwasser", "vs Ag/AgCl/seawater"))}`]]);
       h += `<div class="small">${esc(L("Tabellen 10-1, 10-2, 10-4, 10-6, 10-8 der Ausgabe 2010; Netto-Masse ohne Zuschläge.", "Tables 10-1, 10-2, 10-4, 10-6, 10-8 of the 2010 edition; net mass without allowances."))}</div>`;
+    }
+    if (r.overlay) {                                                         // mehrere Proben (EC-5)
+      const ov = r.overlay, st = ov.stats, e = st.Ecorr, lg = st.lg_icorr, eb = st.Eb;
+      h += `<h4 class="sub">${esc(L("Mehrere Proben", "Several samples"))} (n = ${dKey("korrosion-ovN", ov.samples.length)})</h4>`;
+      h += tbl([esc(L("Kurve", "Curve")), "A [cm²]", "E_corr [V]", "i_corr [µA/cm²]", "β_a / β_c", "E_b [V]"], ov.samples.map(s => [esc(s.label || s.name || "") + (s.own ? " (" + esc(L("Probe", "sample")) + ")" : ""), fmt(s.area, 3), fmt(s.Ecorr, 3), sig(s.icorr, 3), `${s.ba != null ? fmt(s.ba, 0) : "–"} / ${s.bc != null ? fmt(s.bc, 0) : "–"}`, s.Eb != null ? fmt(s.Eb, 3) : "–"]));
+      const rows = [["E_corr", `${dKey("korrosion-ovEm", fmt(e.mean, 3))} V${e.s != null ? ` ± ${dKey("korrosion-ovEs", fmt(e.s * 1000, 0))} mV (s)` : ""}`]];
+      rows.push([L("i_corr geom. Mittel", "i_corr geom. mean"), `${dKey("korrosion-ovIgm", sig(st.icorr_gm, 3))} µA/cm²${st.icorr_factor != null ? `, ${L("Streufaktor", "scatter factor")} ${dKey("korrosion-ovF", fmt(st.icorr_factor, 2))}` : ""}`]);
+      if (eb.s != null) rows.push(["E_b", `${dKey("korrosion-ovEbm", fmt(eb.mean, 3))} V ± ${dKey("korrosion-ovEbs", fmt(eb.s * 1000, 0))} mV (n = ${eb.n})`]);
+      h += kv(rows);
+      if (eb.n > 0 && eb.n < ov.samples.length) h += caveat(esc(L(`Nur ${eb.n} von ${ov.samples.length} Kurven brechen durch; E_b ist nur über diese gemittelt.`, `Only ${eb.n} of ${ov.samples.length} curves break down; E_b is averaged over these only.`)), "warn");
     }
     if (r.refcurve) {
       const rc = r.refcurve, d = rc.compare || {};
@@ -2495,6 +2514,18 @@ const PLOT = {
         { t: "hline", v: cp.level, c: PAL[4], dash: "8 3 1 3", w: 0.8, keys: [[fmt(cp.level, 0), "korrosion-cptLevel"]], label: `|i| = ${fmt(cp.level, 0)} µA/cm²` }];
       if (cp.result) layers.push({ t: "vline", v: cp.result.CPT, c: css("--ink"), dash: "2 3", w: 1.5, keys: [[fmt(cp.result.CPT, 1), "korrosion-CPT"]], label: `CPT = ${fmt(cp.result.CPT, 1)} °C` });
       return { key: "cpt", ylog: true, xlab: "T [°C]", ylab: "|i| [µA/cm²]", layers, legendLeft: true };
+    }
+    if (v === "vergleich") {                                             // mehrere Proben in einem Bild (EC-5)
+      const ov = r.overlay;
+      if (!ov) return null;
+      const st = ov.stats, layers = [];
+      ov.samples.forEach((s, k) => {
+        const ok = s.curve.j.map((j, n) => Math.abs(j) > 0 ? n : -1).filter(n => n >= 0);
+        layers.push({ t: "line", x: ok.map(n => Math.abs(s.curve.j[n])), y: ok.map(n => s.curve.E[n]), c: PAL[k % PAL.length], w: k ? 1.1 : 1.6, name: String(s.label || s.name || k + 1).slice(0, 30) });
+        layers.push({ t: "pts", x: [s.icorr], y: [s.Ecorr], c: PAL[k % PAL.length], r: 4.5, nolegend: true, tips: [`${s.label || ""}\nE_corr = ${fmt(s.Ecorr, 3)} V\ni_corr = ${sig(s.icorr, 3)} µA/cm²${s.Eb != null ? `\nE_b = ${fmt(s.Eb, 3)} V` : ""}`] });
+      });
+      if (st.Ecorr.mean != null) layers.push({ t: "hline", v: st.Ecorr.mean, c: css("--ink"), dash: "2 3", keys: [[fmt(st.Ecorr.mean, 3), "korrosion-ovEm"]], label: `E_corr ${L("Mittel", "mean")} ${fmt(st.Ecorr.mean, 3)} V` });
+      return { key: "vergleich", xlog: true, xlab: "|i| [µA/cm²]", ylab: elab("V"), layers, legendLeft: true };
     }
     if (v === "kopplung") {
       const e = (r.galvanic || {}).evans;
@@ -3045,6 +3076,7 @@ function wirePane(pane) {
   });
   $$("[data-segk]", pane).forEach(sg => $$("button", sg).forEach(b => b.addEventListener("click", () => { setp(i, sg.dataset.segk, b.dataset.v); renderPane(); runSoon(0); })));
   $$("[data-cls]", pane).forEach(c => c.addEventListener("change", () => { const k = c.dataset.cls; i.classes = i.classes.filter(x => x !== k); if (c.checked) i.classes.push(k); runSoon(0); }));
+  $$("[data-ovl]", pane).forEach(c => c.addEventListener("change", () => { const a = i.overlay_items || (i.overlay_items = []); const id = c.dataset.ovl, p = a.indexOf(id); if (c.checked && p < 0) a.push(id); if (!c.checked && p >= 0) a.splice(p, 1); renderPane(); runSoon(0); }));
   $$("[data-multi]", pane).forEach(c => c.addEventListener("change", () => { const a = getp(i, "opt." + c.dataset.multi); const p = a.indexOf(c.value); if (c.checked && p < 0) a.push(c.value); if (!c.checked && p >= 0) a.splice(p, 1); runSoon(0); }));
   // Tabellen
   $$("[data-g]", pane).forEach(e => e.addEventListener(e.type === "checkbox" ? "change" : "input", () => {
@@ -3238,6 +3270,7 @@ function act(a) {
 async function removeItem(id) {
   await api("api/remove", { id });
   S.items = S.items.filter(x => x.id !== id);
+  if (S.inp.korrosion.overlay_items) { S.inp.korrosion.overlay_items = S.inp.korrosion.overlay_items.filter(x => x !== id); if ((S.res.korrosion || {}).overlay) delete S.res.korrosion; }
   for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["korrosion", "ocp_item"], ["korrosion", "cpt_item"], ["korrosion", "couple_item"], ["korrosion", "refcurve_item"], ["elektrochemie", "item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
   await loadPhases();
   renderChips(); renderPane(); showTool(); saveSoon();
@@ -3323,7 +3356,7 @@ const REPORT_FIG = {
   weibull: () => "diagramm",
   bruch: (r) => (r.crack ? "risslaenge" : ""),
   haerte: (r, i, v) => (v === "hp" && r.hp ? "hallpetch" : ""),
-  korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "cpt" ? (r.cpt ? "cpt" : "") : v === "kopplung" ? ((r.galvanic || {}).evans ? "kopplung" : "") : v === "reihe" ? ((r.galvanic || {}).series ? "reihe" : "") : v === "pourbaix" ? (r.pourbaix ? "pourbaix" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
+  korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "cpt" ? (r.cpt ? "cpt" : "") : v === "kopplung" ? ((r.galvanic || {}).evans ? "kopplung" : "") : v === "reihe" ? ((r.galvanic || {}).series ? "reihe" : "") : v === "pourbaix" ? (r.pourbaix ? "pourbaix" : "") : v === "vergleich" ? (r.overlay ? "vergleich" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
   kriechen: (r, i, v) => (v === "norton" ? (r.norton ? "norton" : "") : (r.lmp ? "lmp" : "")),
   elektrochemie: (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : v === "leistung" ? (r.power ? "leistung" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell", "polar"].includes(v) ? v : ""),
 };

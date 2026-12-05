@@ -1400,6 +1400,44 @@ def fig_couple(ev: dict, lang: str = "de", show=None, options=None):
     return fig
 
 
+def fig_overlay(ov: dict, lang: str = "de", show=None, options=None):
+    """Mehrere Proben in einem Bild (EC-5): E über |i| je Kurve, E_corr jeder Kurve markiert, auf Wunsch E_b; Mittelwert
+    und Streuung als Zeilen der Legende."""
+    de = _de(lang)
+    fig, ax = plt.subplots(figsize=(5.6, 4.0))
+    st = ov["stats"]
+    for k, s in enumerate(ov["samples"]):
+        col = COLORS[k % len(COLORS)]
+        j = np.abs(np.asarray(s["curve"]["j"], float))
+        E = np.asarray(s["curve"]["E"], float)
+        ok = j > 0
+        ax.plot(j[ok], E[ok], color=col, lw=1.0 if k else 1.4, label=str(s.get("label") or s.get("name") or k + 1)[:32])
+        if _on(show, "ecorr"):
+            _put(ax.plot([s["icorr"]], [s["Ecorr"]], "o", color=col, ms=4.5, mec=INK, mew=0.5, zorder=5)[0], "ecorr", show)
+        if _extra(show, "eb") and s.get("Eb") is not None and ok.any():
+            o = np.argsort(E[ok])                                  # E_b auf der eigenen Kurve (anodischer Ast)
+            labstyle.layer(ax.plot([float(np.interp(s["Eb"], E[ok][o], j[ok][o]))], [s["Eb"]], "D", color=col, ms=4.5, mec=INK, mew=0.5, zorder=5), "eb")
+    if _on(show, "mittel") and st["Ecorr"]["mean"] is not None:
+        _put(ax.axhline(st["Ecorr"]["mean"], color=INK, lw=0.8, ls=":", label=(f"E_corr Mittel {_fmt(st['Ecorr']['mean'], lang, 3)} V" if de
+                                                                              else f"E_corr mean {_fmt(st['Ecorr']['mean'], lang, 3)} V")), "mittel", show)
+    ax.set_xscale("log")
+    _ax(ax, "|i| [µA/cm²]", "E [V]")
+    ax.grid(True, which="minor", color=GRIDC, lw=0.3)
+    e, lg = st["Ecorr"], st["lg_icorr"]
+    rows = [("k.n", (f"n = {st['n']} Kurven" if de else f"n = {st['n']} curves"))]
+    if e.get("s") is not None:
+        rows.append(("k.ecorr", f"E_corr = {_fmt(e['mean'], lang, 3)} ± {_fmt(e['s'], lang, 3)} V (s)"))
+    if lg.get("s") is not None:
+        rows.append(("k.icorr", (f"i_corr geom. Mittel {_g(st['icorr_gm'], lang)} µA/cm², Faktor {_g(st['icorr_factor'], lang)}" if de
+                                 else f"i_corr geom. mean {_g(st['icorr_gm'], lang)} µA/cm², factor {_g(st['icorr_factor'], lang)}")))
+    if st["Eb"].get("s") is not None:
+        rows.append(("k.eb", f"E_b = {_fmt(st['Eb']['mean'], lang, 3)} ± {_fmt(st['Eb']['s'], lang, 3)} V (s, n = {st['Eb']['n']})"))
+    _rows(ax, show, rows)
+    _legend(ax, below=True)
+    fig.tight_layout()
+    return fig
+
+
 def fig_series(g: dict, lang: str = "de", show=None, options=None):
     """Galvanische Reihe in Meerwasser: je Werkstoff die Spanne in V vs. SCE als Balken, das Paar hervorgehoben, das
     gemessene E_corr als senkrechte Linie."""

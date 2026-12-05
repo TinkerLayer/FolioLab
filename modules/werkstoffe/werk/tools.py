@@ -960,10 +960,62 @@ def _refcurve(req: dict, ctx: Ctx, out: dict) -> dict | None:
     if not req.get("refcurve_item"):
         return None
     from labcalc import polarisation as PZ
-    tb = table({"item": req["refcurve_item"]}, ctx)
+    A = _f(req.get("refcurve_area"), "Fläche der Referenz", 0, None, _f(req.get("area"), "Fläche", 0, None, 1))
+    rf = _eval_curve(req, ctx, req["refcurve_item"], A, out.get("j_b", 100.0), "Referenzkurve")
+    me = {"Ecorr": out["Ecorr"], "icorr": out["icorr"], "Eb": (out.get("breakdown") or {}).get("E_b")}
+    return {"name": rf["name"], "Ecorr": rf["Ecorr"], "icorr": rf["icorr"], "Eb": rf["Eb"], "area": A, "curve": rf["curve"],
+            "compare": PZ.compare_reference(me, {k: rf[k] for k in ("Ecorr", "icorr", "Eb")})}
+
+
+OVERLAY_MAX = 8
+
+
+def _overlay(req: dict, ctx: Ctx, out: dict) -> dict | None:
+    """Mehrere Proben in einem Bild (EC-5): jede weitere Kurve wie die Probe ausgewertet (Hinlauf, Tafel-Fenster,
+    Durchbruchkriterium); über alle Proben Mittelwert und Standardabweichung (n − 1) von E_corr, lg i_corr und E_b."""
+    ids = [x for x in dict.fromkeys(req.get("overlay_items") or []) if x and x != req.get("item")]
+    if not ids:
+        return None
+    if len(ids) > OVERLAY_MAX:
+        raise ToolError(f"Vergleich: höchstens {OVERLAY_MAX} weitere Kurven")
+    A0 = _f(req.get("area"), "Fläche", 0, None, 1)
+    areas = req.get("overlay_area") or {}
+    name0 = table({"item": req["item"]}, ctx).get("name") if req.get("item") else None
+    sam = [{"item": req.get("item") or "", "name": name0 or "Probe", "own": True, "Ecorr": out["Ecorr"], "icorr": out["icorr"],
+            "Eb": (out.get("breakdown") or {}).get("E_b"), "ipass": (out.get("passive") or {}).get("j_pass"),
+            "ba": out.get("ba"), "bc": out.get("bc"), "area": A0, "curve": out["curve"]}]
+    for iid in ids:
+        a = areas.get(iid)
+        A = _f(a, "Fläche der Vergleichskurve", 0, None) if a not in (None, "") else A0
+        sam.append({"item": iid, "own": False, **_eval_curve(req, ctx, iid, A, out.get("j_b", 100.0), "Vergleich")})
+    seen = {}
+    for s in sam:                                                  # gleiche Dateinamen unterscheidbar machen
+        nm = str(s["name"] or "?")
+        seen[nm] = seen.get(nm, 0) + 1
+        s["label"] = nm if seen[nm] == 1 else f"{nm} ({seen[nm]})"
+    return {"samples": sam, "stats": overlay_stats(sam)}
+
+
+def overlay_stats(sam: list[dict]) -> dict:
+    """Mittelwert und Standardabweichung (n − 1) von E_corr, lg i_corr und E_b; E_b nur über die Proben, die durchbrechen."""
+    def ms(v):
+        v = np.asarray([x for x in v if x is not None and np.isfinite(x)], float)
+        if len(v) == 0:
+            return {"n": 0, "mean": None, "s": None, "min": None, "max": None}
+        return {"n": int(len(v)), "mean": float(v.mean()), "s": float(v.std(ddof=1)) if len(v) > 1 else None,
+                "min": float(v.min()), "max": float(v.max()), "values": v.tolist()}
+    lg = ms([math.log10(s["icorr"]) if s.get("icorr") and s["icorr"] > 0 else None for s in sam])
+    return {"n": len(sam), "Ecorr": ms([s.get("Ecorr") for s in sam]), "lg_icorr": lg,
+            "icorr_gm": 10 ** lg["mean"] if lg["mean"] is not None else None,
+            "icorr_factor": 10 ** lg["s"] if lg.get("s") is not None else None, "Eb": ms([s.get("Eb") for s in sam])}
+
+
+def _eval_curve(req: dict, ctx: Ctx, item: str, A: float, jb: float, what: str) -> dict:
+    """Eine gespeicherte Polarisationskurve wie die Probe auswerten: Hinlauf, Tafel-Fenster, Passivbereich, Durchbruch."""
+    from labcalc import polarisation as PZ
+    tb = table({"item": item}, ctx)
     ro = tb["roles"]
     E = _col(tb, ro.get("E", 0)) * {"V": 1, "mV": 1e-3}.get(req.get("Eunit") or "V", 1)
-    A = _f(req.get("refcurve_area"), "Fläche der Referenz", 0, None, _f(req.get("area"), "Fläche", 0, None, 1))
     i = _col(tb, ro.get("I", 1))
     bad = np.zeros(len(E), bool)
     if ro.get("over") is not None:
@@ -981,14 +1033,13 @@ def _refcurve(req: dict, ctx: Ctx, out: dict) -> dict | None:
         t = CC.tafel(E[use], i[use], req.get("iunit") or "A", A, _f(req.get("eta_min"), "η min", 0, 1, 0.05),
                      _f(req.get("eta_max"), "η max", 0, 2, 0.15), None, False, 0.02)
     except Exception as e:                                       # noqa: BLE001 – die Auswertung meldet ihre Fehler selbst
-        raise ToolError(f"Referenzkurve: {e}") from None
+        raise ToolError(f"{what} {tb.get('name') or ''}: {e}".replace("  ", " ")) from None
     Ef, jf = np.asarray(t["E"]), np.asarray(t["j"])
     pas = PZ.passive_region(Ef, jf, t["Ecorr"], j_max=_f(req.get("j_pass_max"), "i_pass max", 0, None, 1000.0))
-    br = PZ.breakdown(Ef, jf, t["Ecorr"], out.get("j_b", 100.0), E_from=pas["E0"] if pas else None)
+    br = PZ.breakdown(Ef, jf, t["Ecorr"], jb, E_from=pas["E0"] if pas else None)
     x, y = thin(Ef, jf)
-    me = {"Ecorr": out["Ecorr"], "icorr": out["icorr"], "Eb": (out.get("breakdown") or {}).get("E_b")}
-    rf = {"Ecorr": t["Ecorr"], "icorr": t["icorr"], "Eb": br["E_b"] if br else None}
-    return {"name": tb.get("name"), **rf, "area": A, "curve": {"E": x, "j": y}, "compare": PZ.compare_reference(me, rf)}
+    return {"name": tb.get("name"), "Ecorr": t["Ecorr"], "icorr": t["icorr"], "Eb": br["E_b"] if br else None,
+            "ipass": pas["j_pass"] if pas else None, "ba": t.get("ba"), "bc": t.get("bc"), "area": A, "curve": {"E": x, "j": y}}
 
 
 def _pourbaix(req: dict, Ecorr: float, ref) -> dict | None:
@@ -1197,6 +1248,9 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     rc = _refcurve(req, ctx, out)
     if rc:
         out["refcurve"] = rc
+    ov = _overlay(req, ctx, out)
+    if ov:
+        out["overlay"] = ov
     # Ruhepotential
     o = _ocp(req, ctx)
     if o:

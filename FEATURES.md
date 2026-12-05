@@ -21,7 +21,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.20.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 429 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.16.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry, fuel-cell and electrolyser polarisation curves) | 367 |
+| Werkstoffe (materials) | 0.17.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry, fuel-cell and electrolyser polarisation curves) | 374 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -99,6 +99,7 @@ sizes are kept in proportion to the window.
   methods text (equations, assumptions) as an optional paragraph; the references come along. The import is a result of
   the real module, linked to the environment (live/pinned/copy) with Refresh and Update; an environment changed in its
   module shows "source changed".
+- **built** **Export of module results as a ZIP** with data, measurement files and sources (overview → Exportieren).
 - **built** **Values panel (Ctrl+Shift+U):** all values of the report's results, grouped and searchable. A click inserts
   a live `\labval` at the cursor as often as needed, with a use count, autocomplete after `\labval{` and hover details.
   Each value can show its equation (ƒ) and insert it as a numbered equation, with numbers or inline, again as a live value.
@@ -746,8 +747,8 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - **Electrochemistry (0.10.0):** Autolab NOVA exports read by column name, overload and potential-not-held points
   excluded and marked; open-circuit potential from an OCP record (end value, drift against a limit, shape, difference
   to E_corr); passive range with i_pass, breakdown potential (transpassive above +1 V vs SCE), current transients;
-  ranked consistency list against signature windows of eleven alloy classes (carbon steel, chromium stainless, 304,
-  316, duplex, titanium, nickel, aluminium, copper, zinc, magnesium) with a verdict per feature, potential windows
+  ranked consistency list against signature windows of twelve alloy classes (carbon steel, chromium stainless 430/409/420/17-4PH,
+  martensitic 410/416, 304/304L/321, 316/316L/316Ti, high-alloy 2205/2507/254 SMO/904L/317L, titanium, nickel, aluminium, copper, zinc, magnesium) with a verdict per feature, potential windows
   scored only with a named reference electrode (SHE, SCE, Ag/AgCl, Hg/HgO, MSE, CSE). Windows are compiled from the
   cited sources and were compared with accessible sources on 2026-12-05 (the printed textbooks were not reached; log
   per row in the data file and in `docs/SOURCE_CHECKS.md`). Ticket list and the planned work (cyclic polarisation,
@@ -783,6 +784,9 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   efficiency, fade and end of life at a settable limit, dQ/dV with peaks) and chronoamperometry (Cottrell plot, D from
   the slope). Each mode with its figures, values with equation, report section and view sources. Interim home in
   Werkstoffe until the own module (EC-10).
+- **Several samples in one figure (0.17.0):** in the Korrosion tool, up to eight further stored polarisation curves
+  evaluated like the sample and drawn together; table per curve (E_corr, i_corr, β_a, β_c, E_b), mean ± s of E_corr,
+  geometric mean and scatter factor of i_corr, mean ± s of E_b over the curves that break down.
 - **Polarisation curve of a fuel cell or water electrolyser (0.16.0):** fifth mode of the Elektrochemie tool. Cell
   voltage against current density with the fitted model (fuel cell after Kim et al. 1995 with activation, ohmic and
   mass-transport terms; electrolyser with Tafel and ohmic terms), power density curve with its maximum, exchange
@@ -808,7 +812,7 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - Cubic indexing only; Cu–Ni from the ideal model deviates from the assessed diagram by up to about 25 K; the ideal
   critical diameter (Grossmann) is not built; Weibull MLE without the small-sample unbiasing factor.
 - No ICDD data and no hardness conversion tables are included.
-- Corrosion: the classification is a consistency statement over eleven alloy classes, not an identification; alloys
+- Corrosion: the classification is a consistency statement over twelve alloy classes, not an identification; alloys
   outside the list (brass, bronze, tool steels, …) match the nearest class or none, and the ferritic and martensitic
   chromium steels are one class (the split is ticket EC-11). Only chloride and "other" as
   electrolyte classes; E_prot does not yet enter the classification (EC-14); passive range and breakdown follow fixed
