@@ -1115,55 +1115,12 @@ def CH_slice(res, plane):
 
 # ============================================================================= alle Werkzeuge, Quellen
 def echem_items() -> dict:
-    """Synthetic files for the Elektrochemie tool (EC-10): CV in EC-Lab layout (two cycles, peaks at 0.20 / 0.14 V),
-    impedance in Gamry layout (R0-p(R1,Q1)), cycler in Arbin layout (three cycles, 1 % fade), chronoamperogram in
-    CHI layout (Cottrell, D = 1e-5 cm²/s)."""
-    from labcalc import eis as EI
-    from labcalc import voltammetry as VO
-    Ef = np.round(np.arange(-0.2, 0.5 + 1e-9, 0.002), 4)
-    E1 = np.concatenate([Ef, Ef[::-1][1:]])
-    up = np.r_[np.ones(len(Ef)), -np.ones(len(Ef) - 1)]
-    g = lambda x, c: np.exp(-((x - c) / 0.03) ** 2)                      # noqa: E731
-    lines = ["EC-Lab ASCII FILE", "Nb header lines : 5", "", "Cyclic Voltammetry", "time/s\tEwe/V\t<I>/mA\tcycle number"]
-    t0 = 0.0
-    for c, s in ((1, 1.0), (2, 0.95)):
-        I1 = 2e-6 * up + 1e-6 * E1 + s * np.where(up > 0, 10e-6 * g(E1, 0.2), -9e-6 * g(E1, 0.14))
-        for k, (e, i) in enumerate(zip(E1, I1)):
-            lines.append(f"{t0 + 0.02 * k:.3f}\t{e:.4f}\t{i * 1e3:.6e}\t{c}")
-        t0 += 0.02 * len(E1)
-    cv = "\n".join(lines) + "\n"
-    f = np.logspace(5, -1, 43)
-    z = EI.impedance("R0-p(R1,Q1)", f, [12.0, 300.0, 3e-5, 0.88])
-    eis = ["EXPLAIN", "TAG\tEISPOT", f"ZCURVE\tTABLE\t{len(f)}", "\tPt\tTime\tFreq\tZreal\tZimag\tZsig\tZmod\tZphz",
-           "\t#\ts\tHz\tohm\tohm\tV\tohm\t°"]
-    eis += [f"\t{k}\t{k}\t{ff:.6e}\t{zz.real:.6e}\t{zz.imag:.6e}\t1\t{abs(zz):.6e}\t0" for k, (ff, zz) in enumerate(zip(f, z))]
-    cyc = ["Data_Point,Test_Time(s),Cycle_Index,Current(A),Voltage(V)"]
-    t, k = 0.0, 0
-    for c in (1, 2, 3):
-        for cur, dur, u0, u1 in ((0.1, 36000, 3.0, 4.1), (0.0, 600, 4.1, 4.1), (-0.1, 36000 * (1 - 0.01 * (c - 1)), 4.0, 3.0), (0.0, 600, 3.0, 3.0)):
-            for s in np.arange(0, dur, 60.0):
-                x = (s / dur)
-                u = u0 + (u1 - u0) * x - (np.sign(u1 - u0) * 0.04 * np.tanh((x - 0.5) / 0.05) if cur else 0)   # plateau → dQ/dV peak
-                k += 1
-                cyc.append(f"{k},{t + s:.1f},{c},{cur:.4f},{u:.5f}")
-            t += dur
-    tt = np.arange(0.01, 10.0, 0.01)
-    ca = ["Nov. 5, 2026", "Chronoamperometry", "", "Time/sec, Current/A", ""] + [f"{a:.3f}, {b:.6e}" for a, b in zip(tt, VO.cottrell(1, 0.0707, 1e-5, 1e-3, tt))]
-    jf = np.linspace(0.0, 1.4, 57)                                      # fuel cell after Kim et al. (1995), 5 cm²
-    Uf = np.where(jf > 0, 0.98 - 0.06 * np.log10(np.maximum(jf, 1e-9)) - 0.18 * jf - 2e-4 * np.exp(5.5 * jf), 1.0)
-    fc = "E (V);I (A)\n" + "\n".join(f"{u:.7f};{x * 5:.7f}" for u, x in zip(Uf, jf)) + "\n"
-    return {"e1": {"kind": "table", "name": "cv.mpt", "obj": cv}, "e2": {"kind": "table", "name": "eis.DTA", "obj": "\n".join(eis) + "\n"},
-            "e3": {"kind": "table", "name": "zyklen.csv", "obj": "\n".join(cyc) + "\n"},
-            "e4": {"kind": "table", "name": "ca.txt", "obj": "\n".join(ca) + "\n"}, "e5": {"kind": "table", "name": "fc.csv", "obj": fc}}
+    """Synthetic files for the Elektrochemie tool (EC-10), shared with the module Elektrochemie (labechem.synth)."""
+    from labechem import synth
+    return synth.items()
 
 
-ECHEM_CASES = [
-    ("elektrochemie", {"item": "e1", "cycle": 1, "area": 0.0707, "n": 1, "T": 25, "C": 0.001,
-                       "rs_rows": [{"v": 0.025, "ip": 5.0}, {"v": 0.05, "ip": 7.1}, {"v": 0.1, "ip": 10.0}, {"v": 0.2, "ip": 14.1}]}),
-    ("elektrochemie", {"item": "e2", "circuit": "R0-p(R1,Q1)", "area": 0.5, "n": 1, "T": 25}),
-    ("elektrochemie", {"item": "e3", "mass": 6000, "limit": 80, "dq_cycle": 1, "dU": 5, "smooth": 5}),
-    ("elektrochemie", {"item": "e4", "n": 1, "area": 0.0707, "C": 0.001, "t_min": 0.1, "t_max": 8}),
-]
+from labechem.synth import CASES as ECHEM_CASES  # noqa: E402
 
 
 class ElektrochemieTest(unittest.TestCase):
@@ -1544,6 +1501,24 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(code, 200, b2)
         self.assertEqual(len(b2["items"]), n)
         self.assertEqual(b2["lang"], "en")
+
+    def test_old_mixed_report_with_electrochemistry_still_refreshes(self):
+        """Since 0.9.15 Elektrochemie is its own module; reports written here with korrosion and elektrochemie sections
+        must keep refreshing in Werkstoffe with the same value keys (rule 9)."""
+        it = echem_items()["e1"]
+        code, d = self.post("/api/load?name=cv.mpt&kind=table", raw=it["obj"].encode("utf-8"))
+        self.assertEqual(code, 200, d)
+        E, i = CorrCreepTest.bv()
+        secs = [{"tool": "korrosion", "req": {"E": E.tolist(), "i": i.tolist(), "iunit": "A", "area": 1, "metal": "Fe", "bv": True}},
+                {"tool": "elektrochemie", "req": {**ECHEM_CASES[0][1], "item": d["id"]}}]
+        code, b = self.post("/api/bundle", {"sections": secs, "lang": "de", "include": {"figures": False}})
+        self.assertEqual(code, 200, b)
+        code, b2 = self.post("/api/bundle/rebuild", {"source": b["source"], "lang": "de"})
+        self.assertEqual(code, 200, b2)
+        keys = lambda x: {v["key"]: v["num"] for t in x["items"] if t.get("kind") == "values" for v in t["values"]}   # noqa: E731
+        self.assertEqual(keys(b2), keys(b))
+        self.assertIn("elektrochemie-Epa", keys(b2))
+        self.assertTrue(any(k.startswith("korrosion-") for k in keys(b2)))
 
     def test_bad_files_and_origin(self):
         code, j = self.post("/api/load?name=neu.raw", raw=b"RAW4.00" + bytes(900))

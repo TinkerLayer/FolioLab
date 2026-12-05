@@ -63,6 +63,36 @@ def thin(x, *ys, n: int = MAX_POINTS):
     return [x[idx].tolist()] + [np.asarray(y, float)[idx].tolist() for y in ys]
 
 
+def check_request(o) -> None:
+    """NaN or ∞ in a request is never a valid input."""
+    if isinstance(o, float):
+        if not math.isfinite(o):
+            raise ToolError("Eingabe enthält einen ungültigen Zahlenwert")
+    elif isinstance(o, dict):
+        for v in o.values():
+            check_request(v)
+    elif isinstance(o, list):
+        for v in o:
+            check_request(v)
+
+
+def call_tool(fn, name: str, req: dict, ctx, errors=(ToolError,), log: str = "lab"):
+    """Run a tool ``fn(req, ctx)``: the module's own errors pass through; an empty field, text instead of a number or
+    a value outside the domain becomes one readable ToolError (the detail goes to the log)."""
+    import logging
+
+    import numpy as np
+    check_request(req or {})
+    try:
+        return fn(req or {}, ctx)
+    except errors:
+        raise
+    except (TypeError, ValueError, ArithmeticError, np.linalg.LinAlgError) as e:
+        logging.getLogger(log).info("%s: %s: %s", name, type(e).__name__, e)
+        raise ToolError("Eingabe unvollständig oder nicht auswertbar: bitte die Felder prüfen."
+                        if (req or {}).get("lang") != "en" else "Input incomplete or not computable: please check the fields.") from e
+
+
 # ----------------------------------------------------------------------------- Shared sources
 def ref_known(key: str) -> bool:
     from labcalc import sources as S
@@ -500,6 +530,19 @@ class Cat:
         self.b.describe_values(info)
 
 
+def name_section(s, tool: str, res: dict, req: dict, nth: int, used: set, names: dict) -> None:
+    """The same tool more than once in a bundle: the groups of each section carry the name of its subject (result or
+    request name, material, phase), else "<tool name> <n>"."""
+    item = next((x.strip() for x in (res.get("name"), req.get("name"), req.get("material"), req.get("phase"))
+                 if isinstance(x, str) and x.strip()), f"{names[tool][0 if s.lang == 'de' else 1]} {nth}")
+    if item in used:
+        item = f"{item} ({nth})"
+    used.add(item)
+    stem = s.pid + "-"
+    s.b.describe_values({v["key"]: {"group": f"{item}: {v['group']}"} for v in s.b.values
+                         if v["key"].startswith(stem) and v.get("group")})
+
+
 def sse_sst(x, y, a, b) -> tuple:
     """Sums of squares of the line y = a + b x, as the fit computes them."""
     import numpy as np
@@ -541,6 +584,64 @@ def unc_values(c: Cat, res: dict) -> None:
                 eq_u = r"u = \sqrt{\frac{1}{M - 1}\sum_k (y_k - \bar y)^2}"
                 info[f"{stem}-u"] = c._info("", "", eq_u, eq_u + c.f(" = #", v4(u)))
     c.b.describe_values({k: d for k, d in info.items() if k in c.have})
+
+
+# ----------------------------------------------------------------------------- The bundle of a report request
+def build_bundle(request: dict, ctx, files: dict, *, module: str, module_name: tuple, title_prefix: tuple, names: dict,
+                 writers: dict, run, extend, name_section=None, sec=Sec) -> dict:
+    """A report request {"sections": [{"tool", "req"}], "lang", "include", "title", "slug", "device"} as a bundle.
+
+    Each section is computed with the same ``run(tool, req, ctx)`` as on the page and written by ``writers[tool](s, res,
+    req)``; ``extend(s, tool, res, req)`` adds its values. The section id (``pid``) is the tool, from the second section
+    of the same tool on with a number (``elektrochemie2``); value keys are ``<pid>-<key>``. ``name_section(s, tool, res,
+    req, nth, used)`` names the value groups when a tool appears more than once. ``module_name``, ``title_prefix`` and
+    each entry of ``names``: (German, English)."""
+    from labbundle import step_tag
+    lang = request.get("lang") if request.get("lang") in ("de", "en") else "de"
+    i = 0 if lang == "de" else 1
+    inc = {"figures": True, "tables": True, "values": True, "data": True, "citations": True, "text": True,
+           **(request.get("include") or {})}
+    if inc["text"]:
+        inc["values"] = inc["citations"] = True
+    secs = [x for x in (request.get("sections") or []) if x.get("tool") in writers]
+    if not secs:
+        raise ToolError("Kein Abschnitt für den Bericht")
+    labels = [names[x["tool"]][i] for x in secs]
+    title = request.get("title") or (title_prefix[i] + ", ".join(dict.fromkeys(labels)))
+    b = Bundle(module=module, module_name=module_name[i], title=title, lang=lang,
+               slug=request.get("slug") or None, summary=" · ".join(dict.fromkeys(labels)))
+    b.use_device(request.get("device"), cite=inc.get("citations", True))
+    count: dict[str, int] = {}
+    named: set = set()
+    methods, results, pids = [], [], []
+    for x in secs:
+        tool = x["tool"]
+        count[tool] = count.get(tool, 0) + 1
+        pid = tool if count[tool] == 1 else f"{tool}{count[tool]}"
+        req = {**(x.get("req") or {}), "lang": lang}
+        res = run(tool, req, ctx)
+        s = sec(b, lang, inc, pid, ctx)
+        mark = b.added_mark()
+        writers[tool](s, res, req)
+        s.finish()
+        if inc.get("values", True):
+            extend(s, tool, res, req)                   # everything figure and table show, also as a value
+            if name_section and sum(1 for y in secs if y["tool"] == tool) > 1:
+                name_section(s, tool, res, req, count[tool], named)
+        b.needs_since(mark, [pid])                      # tables and values belong to the methods text of their tool
+        pids.append(pid)
+        head = names[tool][i]
+        if s.m:
+            methods.append(step_tag(pid) + f"\\paragraph{{{tex_escape(head)}}} " + " ".join(s.m) + unchecked(s, res))
+        if s.r:
+            results.append(f"\\paragraph{{{tex_escape(head)}}} " + " ".join(s.r))
+    if inc["text"]:
+        if methods:
+            b.add_methods(methods, "Methodik" if lang == "de" else "Methods")
+        if results:
+            b.add_text("ergebnisse", "\n\n".join(results) + "\n", "Ergebnisse" if lang == "de" else "Results", steps=pids)
+    b.set_source({**request, "slug": b.slug}, files)
+    return b.to_dict()
 
 
 # ----------------------------------------------------------------------------- Parts of a figure (labcompose)

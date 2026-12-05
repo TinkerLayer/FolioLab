@@ -21,7 +21,8 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.20.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 429 |
 | Datenaufbereitung (Data Purification) | 0.9.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; electrochemistry files and columns; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 197 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.18.1 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry, fuel-cell and electrolyser polarisation curves) | 375 |
+| Werkstoffe (materials) | 0.19.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep; electrochemistry moved to its own module (old reports still refresh here) | 376 |
+| Elektrochemie (electrochemistry) | 0.1.0 | Instrument files of CV, impedance, cycling, chronoamperometry and fuel-cell or electrolyser polarisation curves: peaks and Randles–Ševčík, circuit fit, capacity and fade, Cottrell, polarisation model; takes over earlier work from the Werkstoffe tool; see section 12 | 12 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -785,8 +786,9 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   Randles–Ševčík plot of i_p against √v with the diffusion coefficient), impedance (Nyquist and Bode, equivalent
   circuit fitted with weights, R_ct, CPE capacitance, i_0), cycling (capacity per cycle, coulombic and energy
   efficiency, fade and end of life at a settable limit, dQ/dV with peaks) and chronoamperometry (Cottrell plot, D from
-  the slope). Each mode with its figures, values with equation, report section and view sources. Interim home in
-  Werkstoffe until the own module (EC-10).
+  the slope). Each mode with its figures, values with equation, report section and view sources. Moved to the module
+  Elektrochemie in 0.19.0 (suite 0.9.15, section 12); an environment last left on the tool links there, and old reports
+  with electrochemistry sections still refresh here.
 - **Several samples in one figure (0.17.0):** in the Korrosion tool, up to eight further stored polarisation curves
   evaluated like the sample and drawn together; table per curve (E_corr, i_corr, β_a, β_c, E_b), mean ± s of E_corr,
   geometric mean and scatter factor of i_corr, mean ± s of E_b over the curves that break down.
@@ -851,7 +853,31 @@ preview is the report figure.
 **Limits.** Points are left out by click only (no box or lasso), 3D views are set through angle fields, and the script
 editor has no syntax highlighting. The Elementrechner holds no data tables, so its curves cannot be drawn here directly.
 
-## 12. Suite-wide plans
+## 12. Elektrochemie (electrochemistry)
+
+Module since suite 0.9.15 (ticket EC-10); the evaluation is the SDK package `labechem`, the same code the Werkstoffe
+tool used, so a file gives the same numbers in both. Methods in `docs/methods/elektrochemie.md`.
+
+### Built
+- **Files:** BioLogic EC-Lab `.mpt`, Gamry `.DTA`, Autolab NOVA, CHI, PalmSens, Arbin and Neware text exports, or any
+  table with potential, current and time; the technique is read on load and a file that cannot be read is refused
+  with its reason.
+- **Modes:** cyclic voltammetry (peaks, ΔE_p, E½, peak ratio, Randles–Ševčík with D), impedance (circuit fit, Nyquist
+  and Bode, R_ct, CPE capacitance, i_0), cycling (capacity, coulombic and energy efficiency, fade, end of life, dQ/dV),
+  chronoamperometry (Cottrell, D), fuel-cell and electrolyser polarisation (model fit, power maximum, apparent i_0,
+  water voltages, efficiency).
+- **Report:** sections with figures, values with equation and group, sources per view; the value keys are the same
+  as in the former Werkstoffe tool (`elektrochemie-…`).
+- **Takeover from Werkstoffe:** lists the Werkstoffe environments of the project that hold electrochemistry and copies
+  the files, inputs and view into a new environment; Werkstoffe stays unchanged.
+- Environments, overview, values window, project index, provenance and measurement uncertainty as in every module.
+
+### Limits
+- Binary formats (`.mpr`, Arbin `.res`, Neware `.nda`) are not read. Only NOVA has been checked against real files.
+- No rotating-disk mode yet (Levich and Koutecký–Levich exist in the SDK; the mode is the rest of EC-10); the fade and
+  dQ/dV statements in the compendium are open.
+
+## 13. Suite-wide plans
 
 ### Cross-module features – built
 - Values from the project index go into the own equations of Zugversuch, Mikroskopie, FTIR and TGA, the constants of

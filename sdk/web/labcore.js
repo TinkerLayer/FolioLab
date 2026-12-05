@@ -378,7 +378,10 @@
   function syncModel(src, scope) {
     const m = src || {};
     const old = m.library_error || m.sync_error;
-    const s = m.library_sync || (Array.isArray(m.items) ? m : null) || (old ? { items: [], de: String(old), en: String(old) } : null);
+    // A module's /api/meta has library_sync (null when fine) and its loaded files in `items`: never read those as the
+    // sync report. Only a bare sync_status dict (no library_sync key) is taken as it is.
+    const bare = !("library_sync" in m) && Array.isArray(m.items) ? m : null;
+    const s = m.library_sync || bare || (old ? { items: [], de: String(old), en: String(old) } : null);
     if (!s) return null;
     const items = (Array.isArray(s.items) ? s.items : []).map((i) => ({ name: String((i && i.name) || ""), de: String((i && i.de) ?? ""), en: String((i && (i.en ?? i.de)) ?? "") }));
     const flat = { de: String(s.de ?? ""), en: String(s.en ?? s.de ?? "") };

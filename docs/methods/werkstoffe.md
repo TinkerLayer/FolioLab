@@ -651,10 +651,13 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
 
 ### 11.6 Elektrochemie tool (0.15.0, ticket EC-10, `sdk/python/labechem` since 0.18.1)
 
-The code (computation, report section, values, figures) lives in the SDK package `labechem` since 0.18.1 (suite 0.9.14),
-shared with the coming module `elektrochemie`; the results are unchanged. An interim tool for files of the planned `elektrochemie` module: CV, impedance, cycling and chronoamperometry files
-read and evaluated with the SDK engines. Methods, inputs and limits in
-[elektrochemie.md](elektrochemie.md#5-werkstoffe-tool-elektrochemie-werkstoffe-0150-suite-098).
+**Moved (suite 0.9.15):** electrochemistry is now its own module `elektrochemie`; see
+[elektrochemie.md §7](elektrochemie.md#7-the-module-elektrochemie-010-suite-0915). The Werkstoffe page no longer offers
+the tool. An environment that was last left on it shows a notice with a link to the module, which can take the files
+and inputs over. The server keeps the tool so that old reports with electrochemistry sections still refresh here
+with the same value keys. The code (computation, report section, values, figures) lives in the SDK package
+`labechem` since 0.18.1 (suite 0.9.14), shared with the module. Methods, inputs and limits in
+[elektrochemie.md](elektrochemie.md#5-evaluation-modes-werkstoffe-tool-0150-suite-098-module-since-0915).
 
 - **Polarisation curve (0.16.0):** fifth mode "Polarisationskurve" for a hydrogen fuel cell or water electrolyser
   (device, active area, cell temperature, optional reference current density); fit, power maximum, apparent i₀,

@@ -19,7 +19,7 @@
 (function (g) {
   "use strict";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const MOD = { tga: "TGA", ftir: "FTIR", rechner: "Rechner", zugversuch: "Zugversuch", mikroskopie: "Mikroskopie", elementrechner: "Elementrechner", datenaufbereitung: "Datenaufbereitung" };
+  const MOD = { tga: "TGA", ftir: "FTIR", rechner: "Rechner", zugversuch: "Zugversuch", mikroskopie: "Mikroskopie", elementrechner: "Elementrechner", datenaufbereitung: "Datenaufbereitung", werkstoffe: "Werkstoffe", elektrochemie: "Elektrochemie" };
   const COL = ["#2563eb", "#dc2626", "#059669"];
   const CSS = `
 dialog.limp{width:min(980px,96vw);max-width:96vw;height:min(680px,90vh);padding:0;border:1px solid var(--line,#d8dce4);border-radius:12px;

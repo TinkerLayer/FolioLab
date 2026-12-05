@@ -8,3 +8,28 @@ V = {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"]
      "polar": (["kim1995", "larminie2003", "cox1989"],), "leistung": (["larminie2003"],)}
 # Views per mode (only these appear in the result)
 EC_VIEWS = {"cv": ("cv", "rs"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",), "polar": ("polar", "leistung")}
+
+
+def shown(vid: str, out: dict) -> bool:
+    """Does the result of this mode have the view? (An electrolyser has no power curve.)"""
+    if vid not in EC_VIEWS.get(out.get("mode"), ()):
+        return False
+    return not (vid == "leistung" and not out.get("power"))
+
+
+def annotate(out, lang: str = "de", entry=None):
+    """``views_info`` for a result: view → {keys, entry}; ``entry(view)`` may give a compendium link (else None).
+    A source a view names that is not yet in ``out["refs"]`` is added, so the page can write out every source."""
+    import labsection as LS
+    if not isinstance(out, dict) or out.get("error"):
+        return out
+    have = [r.get("key") for r in out.get("refs") or [] if isinstance(r, dict)]
+    info = {}
+    for vid, sp in V.items():
+        if shown(vid, out):
+            info[vid] = {"keys": [k for k in dict.fromkeys(sp[0]) if k and LS.ref_known(k)], "entry": entry(vid) if entry else None}
+    missing = [k for k in dict.fromkeys(k for e in info.values() for k in e["keys"]) if k not in have]
+    if missing:
+        out["refs"] = list(out.get("refs") or []) + LS.ref_listing(missing, lang)
+    out["views_info"] = info
+    return out

@@ -8,6 +8,32 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.15] – 2026-12-05
+
+- **New module Elektrochemie 0.1.0** (ticket EC-10). CV with Randles–Ševčík, impedance with circuit fit, cycling with
+  fade and dQ/dV, chronoamperometry (Cottrell) and fuel-cell or electrolyser polarisation curves, from EC-Lab, Gamry,
+  NOVA, CHI, PalmSens, Arbin and Neware text exports. It computes with the same SDK code as the former Werkstoffe tool
+  (`labechem`), so a file gives the same numbers in both (parity test over all five synthetic files). Report sections
+  keep the section name `elektrochemie`, so value keys such as `elektrochemie-Epa` stay the same. Unreadable files are
+  refused on load with their reason. Page with environments, overview, values window, report sending and figure view;
+  legends move to a free corner or below the axis, labels stay inside the plot.
+- **Taking over work from Werkstoffe:** "Aus Werkstoffe übernehmen" lists the Werkstoffe environments of the project
+  that hold electrochemistry. It copies the files, inputs and view of the chosen one into a new environment of the
+  module. The Werkstoffe folders are only read (test: byte-for-byte unchanged).
+- **Werkstoffe 0.19.0:** the tool "Elektrochemie" leaves the rail, tabs and menu. An environment last left on it, or
+  an `.mpt`/`.DTA` file opened in Werkstoffe, shows a notice with a link to the module. Saved inputs stay, and the
+  server keeps the tool, so old reports with electrochemistry sections still refresh with the same value keys (new
+  test with a mixed corrosion and electrochemistry report). Results are unchanged: the report bundles of every
+  Werkstoffe test case are identical before and after (figure PDFs vary between runs of the same code).
+- **SDK:** `labsection` gains the module side of a report (`build_bundle`, `call_tool`, `check_request`,
+  `name_section`), so a module that hands its sections to the SDK needs no copy of the Werkstoffe loop. `labechem`
+  gains `views.annotate`/`views.shown` and `synth` (synthetic test files shared by both modules). `test_rules` now
+  also reads the shared section code a module imports. The overview and import windows name the module.
+- **Fix, all modules:** the library sync note took a module's whole `/api/meta` for the sync report whenever files
+  were loaded (`items`), and could show "N entries are not used here" listing measurement files (`labcore.syncModel`).
+  New case in `tools/test_lab_web.js`; not run here (no Node on this machine).
+- Open in EC-10: a rotating-disk mode (Levich, Koutecký–Levich) in the module.
+
 ## [0.9.14] – 2026-12-05
 
 - **Report framework and electrochemistry in the SDK** (ticket EC-10, first of two steps towards the module

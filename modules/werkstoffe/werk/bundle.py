@@ -11,7 +11,7 @@ import re
 
 import labcite
 import labsection as LS
-from labbundle import Bundle, booktabs, num, slugify, step_tag, tex_escape
+from labbundle import Bundle, booktabs, num, slugify, tex_escape  # noqa: F401 - Bundle re-exported
 from labsection import EXTRA as _EXTRA  # noqa: F401 - re-exported
 from labsection import UNI_ONLY as _UNI_ONLY  # noqa: F401 - re-exported
 from labsection import decimal_ticks, tx, uni  # noqa: F401 - re-exported
@@ -1804,47 +1804,6 @@ def build(request: dict, ctx: T.Ctx, files: dict[str, bytes]) -> dict:
     if any(x.get("tool") == "infotafel" for x in request.get("sections") or []):     # Infotafel: aus den Pin-Datensätzen
         from . import infoboard as IB
         return IB.build_bundle(request)
-    lang = request.get("lang") if request.get("lang") in ("de", "en") else "de"
-    inc = {"figures": True, "tables": True, "values": True, "data": True, "citations": True, "text": True,
-           **(request.get("include") or {})}
-    if inc["text"]:
-        inc["values"] = inc["citations"] = True
-    secs = [x for x in (request.get("sections") or []) if x.get("tool") in WRITERS]
-    if not secs:
-        raise T.ToolError("Kein Abschnitt für den Bericht")
-    labels = [NAMES[x["tool"]][0 if lang == "de" else 1] for x in secs]
-    title = request.get("title") or ((("Werkstoffe: " if lang == "de" else "Materials: ") + ", ".join(dict.fromkeys(labels))))
-    b = Bundle(module="werkstoffe", module_name="Werkstoffe" if lang == "de" else "Materials", title=title, lang=lang,
-               slug=request.get("slug") or None, summary=" · ".join(dict.fromkeys(labels)))
-    b.use_device(request.get("device"), cite=inc.get("citations", True))
-    count: dict[str, int] = {}
-    named: set = set()
-    methods, results, pids = [], [], []
-    for x in secs:
-        tool = x["tool"]
-        count[tool] = count.get(tool, 0) + 1
-        pid = tool if count[tool] == 1 else f"{tool}{count[tool]}"
-        req = {**(x.get("req") or {}), "lang": lang}
-        res = T.run(tool, req, ctx)
-        s = Sec(b, lang, inc, pid, ctx)
-        mark = b.added_mark()
-        WRITERS[tool](s, res, req)
-        s.finish()
-        if inc.get("values", True):
-            VC.extend(s, tool, res, req)               # alles, was Abbildung und Tabelle zeigen, auch als Wert
-            if sum(1 for y in secs if y["tool"] == tool) > 1:
-                VC.name_section(s, tool, res, req, count[tool], named)
-        b.needs_since(mark, [pid])                     # Tabellen und Werte gehören zum Methodentext ihres Werkzeugs
-        pids.append(pid)
-        head = NAMES[tool][0 if lang == "de" else 1]
-        if s.m:
-            methods.append(step_tag(pid) + f"\\paragraph{{{tex_escape(head)}}} " + " ".join(s.m) + _unchecked(s, res))
-        if s.r:
-            results.append(f"\\paragraph{{{tex_escape(head)}}} " + " ".join(s.r))
-    if inc["text"]:
-        if methods:
-            b.add_methods(methods, "Methodik" if lang == "de" else "Methods")
-        if results:
-            b.add_text("ergebnisse", "\n\n".join(results) + "\n", "Ergebnisse" if lang == "de" else "Results", steps=pids)
-    b.set_source({**request, "slug": b.slug}, files)
-    return b.to_dict()
+    return LS.build_bundle(request, ctx, files, module="werkstoffe", module_name=("Werkstoffe", "Materials"),
+                           title_prefix=("Werkstoffe: ", "Materials: "), names=NAMES, writers=WRITERS, run=T.run,
+                           extend=VC.extend, name_section=VC.name_section, sec=Sec)

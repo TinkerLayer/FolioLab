@@ -1,0 +1,25 @@
+{
+  "id": "elektrochemie",
+  "name": "Elektrochemie",
+  "name_en": "Electrochemistry",
+  "description": "Elektrochemische Messdateien (BioLogic EC-Lab .mpt, Gamry .DTA, CH Instruments, PalmSens, Arbin, Neware, Metrohm NOVA, Tabellen): Zyklovoltammetrie mit Peaks und Randles–Ševčík, Impedanz mit Ersatzschaltbild, Zyklierdaten mit Kapazität, Effizienz, Kapazitätsverlust und dQ/dU, Chronoamperometrie nach Cottrell, Polarisationskurven von Brennstoffzellen und Elektrolyseuren; Übernahme aus dem Werkstoffe-Werkzeug.",
+  "description_en": "Electrochemical data files (BioLogic EC-Lab .mpt, Gamry .DTA, CH Instruments, PalmSens, Arbin, Neware, Metrohm NOVA, tables): cyclic voltammetry with peaks and Randles–Ševčík, impedance with an equivalent circuit, cycling data with capacity, efficiency, capacity fade and dQ/dU, chronoamperometry after Cottrell, polarisation curves of fuel cells and electrolysers; takes over work from the Werkstoffe tool.",
+  "icon": "chart",
+  "icon_svg": "<path d=\"M3 13c3 0 4-7 7-7s3 5 5 5 3-2 6-2\"/><path d=\"M21 12c-3 0-4 6-7 6s-3-4-5-4-3 2-6 2\"/>",
+  "color": "#0e7490",
+  "status": "ready",
+  "order": 32,
+  "version": "0.1.0",
+  "accepts": [".mpt", ".dta", ".txt", ".csv", ".tsv", ".dat"],
+  "produces": ["figure", "table", "values", "data", "citation", "text"],
+  "runtime": {
+    "type": "python",
+    "args": ["-m", "echem.server", "--port", "{port}", "--out", "{outputs}", "--no-browser"],
+    "health": "/api/meta",
+    "requires": ["numpy", "matplotlib"]
+  },
+  "bundle": {
+    "build": "/api/bundle",
+    "rebuild": "/api/bundle/rebuild"
+  }
+}

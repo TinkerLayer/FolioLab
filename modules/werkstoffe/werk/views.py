@@ -115,9 +115,7 @@ def annotate(tool: str, out, req: dict, lang: str = "de"):
         spec = V.get(tool) or {}
         ent = {}
         for vid, sp in spec.items():
-            if tool == "elektrochemie" and vid not in EC_VIEWS.get(out.get("mode"), ()):
-                continue
-            if tool == "elektrochemie" and vid == "leistung" and not out.get("power"):   # Elektrolyseur: keine Leistungskurve
+            if tool == "elektrochemie" and not EV.shown(vid, out):   # Ansichten der Messart; Elektrolyseur ohne Leistung
                 continue
             if tool == "korrosion" and vid == "vergleich" and not out.get("overlay"):    # nur mit weiteren Kurven
                 continue

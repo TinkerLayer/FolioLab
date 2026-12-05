@@ -24,7 +24,14 @@ def page_of(folder):
 
 
 def code_of(folder):
-    return "\n".join(p.read_text("utf-8", errors="ignore") for p in sorted(folder.rglob("*.py")) if "tests" not in p.parts)
+    """The module's own code plus the shared section code it imports (labsection and SDK packages such as labechem): a
+    module may hand its report sections to the SDK instead of keeping a copy (rule 2)."""
+    own = "\n".join(p.read_text("utf-8", errors="ignore") for p in sorted(folder.rglob("*.py")) if "tests" not in p.parts)
+    sdk = ROOT / "sdk" / "python"
+    used = set(re.findall(r"^\s*(?:from|import)\s+(lab\w+)", own, re.M))
+    files = [sdk / "labsection.py"] if "labsection" in used else []
+    files += [p for m in sorted(used) if (sdk / m / "__init__.py").is_file() for p in sorted((sdk / m).glob("*.py"))]
+    return "\n".join([own] + [p.read_text("utf-8", errors="ignore") for p in files])
 
 
 class EveryModule(unittest.TestCase):

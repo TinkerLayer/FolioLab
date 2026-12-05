@@ -1,11 +1,11 @@
 """Werkzeuge des Moduls als Funktionen req -> Ergebnis (JSON-tauglich). Server und Bericht rufen dieselben auf."""
 from __future__ import annotations
 
-import logging
 import math
 
 import numpy as np
 
+import labsection as LS
 import labtable
 from labsection import MAX_POINTS, ToolError, thin  # noqa: F401 - re-exported
 from labsection import field as _f
@@ -1446,32 +1446,14 @@ def _echem():
     return EC
 
 
-def _finite(o) -> None:
-    """NaN oder ∞ in einer Anfrage sind nie eine gültige Eingabe."""
-    if isinstance(o, float):
-        if not math.isfinite(o):
-            raise ToolError("Eingabe enthält einen ungültigen Zahlenwert")
-    elif isinstance(o, dict):
-        for v in o.values():
-            _finite(v)
-    elif isinstance(o, list):
-        for v in o:
-            _finite(v)
+_finite = LS.check_request
 
 
 def run(name: str, req: dict, ctx: Ctx) -> dict:
     fn = DISPATCH.get(name)
     if fn is None:
         raise LookupError(f"Werkzeug „{name}“ unbekannt")
-    _finite(req or {})
-    try:
-        out = fn(req or {}, ctx)
-    except ERRORS:
-        raise
-    except (TypeError, ValueError, ArithmeticError, np.linalg.LinAlgError) as e:   # leeres Feld, Text statt Zahl, Wert ausserhalb des Definitionsbereichs
-        logging.getLogger("werkstoffe").info("%s: %s: %s", name, type(e).__name__, e)
-        raise ToolError("Eingabe unvollständig oder nicht auswertbar: bitte die Felder prüfen."
-                        if (req or {}).get("lang") != "en" else "Input incomplete or not computable: please check the fields.") from e
+    out = LS.call_tool(fn, name, req, ctx, ERRORS, "werkstoffe")   # leeres Feld, Text statt Zahl, ausserhalb des Bereichs
     if name in TOOLS:                                    # Quellen und Kompendiumseintrag je Ansicht
         from . import views as VW
         VW.annotate(name, out, req or {}, (req or {}).get("lang", "de"))

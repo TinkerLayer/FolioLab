@@ -3021,7 +3021,23 @@ document.addEventListener("click", (e) => {        // Verweise ins Kompendium (A
   const k = e.target.closest("[data-kp]"); if (k) return kpOpen(k.dataset.kp);
   const b = e.target.closest("[data-atlas]"); if (b) kpOpen("atlas:" + b.dataset.atlas);
 });
+// Werkzeuge, die ein eigenes Modul geworden sind (0.19.0): nicht mehr in Leiste, Reitern und Menü. DEF, REQ und der Server
+// behalten sie, damit gespeicherte Eingaben bleiben und alte Berichte sich weiter aktualisieren lassen.
+const MOVED = { elektrochemie: { url: "/m/elektrochemie/", de: "Elektrochemie", en: "Electrochemistry", back: "korrosion" } };
+function movedNote(t) {
+  const m = MOVED[t]; if (!m) return;
+  let el = $("#movedNote");
+  if (!el) { el = document.createElement("div"); el.id = "movedNote"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:58px;z-index:60;max-width:min(640px,92vw);background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:8px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:13px;line-height:1.45";
+  el.innerHTML = `<b>${esc(L(`${m.de} ist jetzt ein eigenes Modul.`, `${m.en} is now a module of its own.`))}</b> ` +
+    esc(L("Dort lassen sich die Dateien und Eingaben dieser Umgebung mit „Aus Werkstoffe übernehmen“ weiterführen; hier bleibt alles, wie es war, und alte Berichte aktualisieren sich weiter.",
+      "There, “Take over from Materials” carries on with the files and inputs of this environment; nothing here changes, and old reports keep refreshing.")) +
+    `<div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end"><a class="primary" href="${esc(m.url)}" target="_blank" rel="noopener" style="padding:4px 12px;border-radius:6px;background:var(--accent);color:var(--accent-ink);text-decoration:none">${esc(L(`${m.de} öffnen`, `Open ${m.en}`))}</a><button type="button" id="movedClose">${esc(L("Schliessen", "Close"))}</button></div>`;
+  el.hidden = false;
+  $("#movedClose").addEventListener("click", () => { el.hidden = true; });
+}
 function switchTool(t) {
+  if (MOVED[t]) { movedNote(t); t = MOVED[t].back; }
   labViews();
   S.tool = t; S.grp = GROUPS.find(g => g.tools.includes(t)).id;
   S.last = S.last || {}; S.last[S.grp] = t;
@@ -3211,7 +3227,7 @@ async function openFiles(files, kind = "") {
   if (kind === "echem") kind = "table";
   for (const f of files) { const d = await loadFile(f, ec ? "table" : kind); if (d) { last = d; if (d.kind === "table") tables.push(d); } }
   if (!last) return;
-  if (ec && last.kind === "table") { S.inp.elektrochemie.item = last.id; switchTool("elektrochemie"); renderPane(); runSoon(0); return; }
+  if (ec && last.kind === "table") { movedNote("elektrochemie"); renderPane(); return; }      // Elektrochemie: eigenes Modul (0.19.0)
   if (last.kind === "xrd") { S.inp.xrd.item = last.id; switchTool("xrd"); runSoon(0); }
   else if (last.kind === "cif") { toast(L(`CIF „${last.phase}“ geladen: unter Kristall und XRD wählbar.`, `CIF “${last.phase}” loaded: available under Crystal and XRD.`)); if (S.tool === "kristall") { S.inp.kristall.phase = last.phase_id; S.inp.kristall.cust.on = false; } renderPane(); runSoon(0); }
   else if (last.kind === "hardtable") { S.inp.haerte.table = last.id; switchTool("haerte"); renderPane(); runSoon(0); }
@@ -3838,7 +3854,9 @@ async function init() {
   if (META.error) { toast(META.error, true); return; }
   if ((META.restore_errors || []).length) toast(L("Nicht wiederhergestellt: ", "Not restored: ") + META.restore_errors.join("; "), true);
   if (!META.groups) { $("#empty").hidden = false; $("#emptyBox").innerHTML = `<b>${esc(L("Modul neu starten", "Restart the module"))}</b>${esc(L("Der laufende Modulserver ist älter als diese Seite.", "The running module server is older than this page."))}`; return; }
-  Object.assign(NAMES, META.names); GROUPS.push(...META.groups.map(g => ({ ...g, icon: GROUP_ICON[g.id] })));
+  Object.assign(NAMES, META.names);
+  const keep = (a) => a && a.filter(t => !MOVED[t]);
+  GROUPS.push(...META.groups.map(g => ({ ...g, tools: keep(g.tools), ...(g.main ? { main: keep(g.main) } : {}), icon: GROUP_ICON[g.id] })));
   for (const [t, d] of Object.entries(DEF)) S.inp[t] = clone(d);
   if (META.plies && META.plies.length) S.inp.laminat.material = META.plies.find(n => /AS4|CFK|carbon/i.test(n)) || META.plies[0];
   S.items = META.items || [];
@@ -3891,7 +3909,7 @@ async function init() {
       for (const [t, d] of Object.entries(DEF)) S.inp[t] = merge(d, extra && extra.inp ? extra.inp[t] : undefined);
       if (!S.inp.laminat.material && META.plies && META.plies.length) S.inp.laminat.material = META.plies.find(n => /AS4|CFK|carbon/i.test(n)) || META.plies[0];
       S.view = (extra && extra.view) || {}; S.last = (extra && extra.last) || {}; S.seen = (extra && extra.seen) || {};
-      S.recent = ((extra && extra.recent) || []).filter(t => NAMES[t]); S.tabGrp = null;
+      S.recent = ((extra && extra.recent) || []).filter(t => NAMES[t] && !MOVED[t]); S.tabGrp = null;
       if (!["T", "temper"].includes(S.inp.struktur.mode)) S.inp.struktur.mode = "T";     // Mechanismen und Atlas stehen jetzt im Kompendium
       if (window.LabUnc) LabUnc.load((extra && extra.unc) || {});
       S.uncM = (extra && extra.unc_method) || { method: "gum", p: 0.95, k: null };

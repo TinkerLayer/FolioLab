@@ -1,0 +1,1292 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elektrochemie</title>
+<style>
+:root {
+  --bg: #f4f5f8; --panel: #ffffff; --ink: #1d2027; --muted: #5d6472; --line: #d8dce4; --soft: #eef0f5;
+  --accent: #0e7490; --accent-ink: #ffffff; --accent-soft: rgba(14,116,144,.11); --accent2: #b45309;
+  --err-bg: #fde7e7; --err-ink: #a50e0e; --ok-bg: #e6f4ef; --ok-ink: #12602a;
+  --plot: #ffffff; --grid: #e8eaf0; --warn-bg: #fff4e0; --warn-ink: #7a4a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131519; --panel: #1b1e24; --ink: #e8eaf0; --muted: #9ca3b0; --line: #343945; --soft: #242832;
+    --accent: #67c3d8; --accent-ink: #0c1619; --accent-soft: rgba(103,195,216,.15); --accent2: #f59e0b;
+    --err-bg: #3b1a1a; --err-ink: #f6aea9; --ok-bg: #163126; --ok-ink: #a8dab5;
+    --plot: #171a1f; --grid: #2a2f39; --warn-bg: #3a2c12; --warn-ink: #f0c98a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131519; --panel: #1b1e24; --ink: #e8eaf0; --muted: #9ca3b0; --line: #343945; --soft: #242832;
+  --accent: #67c3d8; --accent-ink: #0c1619; --accent-soft: rgba(103,195,216,.15); --accent2: #f59e0b;
+  --err-bg: #3b1a1a; --err-ink: #f6aea9; --ok-bg: #163126; --ok-ink: #a8dab5;
+  --plot: #171a1f; --grid: #2a2f39; --warn-bg: #3a2c12; --warn-ink: #f0c98a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.link { border: 0; background: transparent; color: var(--accent); padding: 0 2px; text-decoration: underline; }
+button:disabled { opacity: .45; cursor: default; }
+input[type=text], input[type=number], input:not([type]), select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; width: 100%; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 2px; }
+label.chk { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: 13px; margin: 6px 0; }
+label .u { color: var(--muted); font-size: 11px; }
+code { font-size: 12px; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+.small { font-size: 12px; color: var(--muted); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 8px; }
+
+header { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; white-space: nowrap; }
+.brand svg { color: var(--accent); }
+.chips { display: flex; gap: 6px; flex: 1; overflow-x: auto; min-width: 0; padding: 2px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--soft); white-space: nowrap; max-width: 260px; font-size: 12px; }
+.chip span { overflow: hidden; text-overflow: ellipsis; }
+.chip.sel { border-color: var(--accent); }
+.chip .k { color: var(--muted); font-size: 11px; }
+.chip .x { border: 0; background: transparent; padding: 0 5px; color: var(--muted); }
+.chip .nm { border: 0; background: transparent; padding: 0; color: inherit; overflow: hidden; text-overflow: ellipsis; }
+body.lov-board { grid-template-rows: auto minmax(0, 1fr) auto; }
+header .lov-only { display: none; }
+body.lov-board header .lov-only { display: block; flex: 1; }
+
+#menubar { display: flex; gap: 2px; padding: 2px 8px; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; z-index: 20; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) var(--lab-side, 420px); min-height: 0; }
+.viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#opts { display: flex; align-items: center; gap: 10px; padding: 5px 10px; background: var(--soft); border-bottom: 1px solid var(--line); min-height: 36px; font-size: 12px; flex-wrap: wrap; }
+#opts .hint { flex: 1; min-width: 100px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stage { position: relative; isolation: isolate; flex: 1; min-height: 0; background: var(--plot); overflow: hidden; }
+#plot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+#plot text { font: 11px system-ui, sans-serif; fill: var(--ink); }
+#plot .ax text { fill: var(--muted); }
+#html { position: absolute; inset: 0; overflow: auto; padding: 14px 18px; background: var(--plot); }
+#tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; font-size: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.15); max-width: 340px; z-index: 5; white-space: pre-line; }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; background: var(--plot); }
+#empty .box { border: 2px dashed var(--line); border-radius: 12px; padding: 24px 32px; max-width: 580px; }
+#empty .box b { font-size: 15px; color: var(--ink); display: block; margin-bottom: 6px; }
+#empty button { margin: 12px 4px 0; }
+#empty .tko { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; }
+#stage.drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.tag { position: absolute; right: 12px; bottom: 8px; font-style: italic; font-size: 11.5px; color: var(--muted); pointer-events: none; }
+
+aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.ptitle { padding: 8px 12px 6px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 13.5px; display: flex; align-items: baseline; gap: 8px; }
+.ptitle .small { font-weight: 400; }
+.pane { padding: 10px 12px 16px; overflow-y: auto; flex: 1; min-height: 0; }
+.pane h4.sub { margin: 16px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pane h4.sub:first-child { margin-top: 2px; }
+.pane details.lab-fold > summary { margin: 14px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; cursor: pointer; }
+.pane details.lab-fold > summary .cnt { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.note { padding: 8px 10px; border-radius: 6px; background: var(--accent-soft); font-size: 12px; margin: 6px 0; }
+.note.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.note.err { background: var(--err-bg); color: var(--err-ink); }
+.note.ok { background: var(--ok-bg); color: var(--ok-ink); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.kv b { font-weight: 600; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tw { overflow: auto; max-height: 300px; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
+table.res { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+table.res th, table.res td { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.res th { position: sticky; top: 0; background: var(--soft); font-weight: 600; z-index: 1; }
+table.res td.l, table.res th.l { text-align: left; }
+table.grid td { padding: 1px 2px; }
+table.grid td input[type=text] { padding: 2px 4px; min-width: 52px; text-align: right; }
+table.grid td button { padding: 0 6px; border: 0; background: transparent; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 3px 9px; font-size: 12px; }
+.seg button.sel { background: var(--accent); color: var(--accent-ink); }
+.badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; color: var(--muted); }
+.refs { font-size: 12px; margin: 4px 0 0; padding-left: 18px; }
+.refs li { margin: 2px 0; }
+
+/* Übernahme aus Werkstoffe */
+.tkl { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; max-height: 46vh; overflow-y: auto; }
+.tkl label.tk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: start; margin: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); font-size: 13px; cursor: pointer; }
+.tkl label.tk:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.tkl label.tk input { margin-top: 3px; }
+.tkl .nm { font-weight: 600; overflow-wrap: anywhere; }
+.tkl .sub { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+
+footer { display: flex; gap: 14px; align-items: center; padding: 4px 12px; background: var(--panel); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+footer #stPos { min-width: 260px; color: var(--ink); }
+footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#busy { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
+#busy::before { content: ""; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#toasts { position: fixed; right: 14px; bottom: 34px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: min(460px, calc(100vw - 28px)); }
+.toast { padding: 9px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.15); font-size: 12.5px; white-space: pre-line; }
+.toast.err { background: var(--err-bg); color: var(--err-ink); }
+
+@media (max-width: 980px) {
+  body { overflow: auto; height: auto; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  #stage { min-height: 60vh; }
+}
+@media (max-width: 700px) { header { flex-wrap: wrap; } header .chips { order: 9; flex-basis: 100%; } #menubar, #opts { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13c3 0 4-7 7-7s3 5 5 5 3-2 6-2"/><path d="M21 12c-3 0-4 6-7 6s-3-4-5-4-3 2-6 2"/></svg>
+    <span data-i18n="ec.brand">Elektrochemie</span>
+  </div>
+  <span id="crumbs"></span>
+  <div class="chips" id="chips" data-lov-detail></div>
+  <span class="hsp lov-only"></span>
+  <span id="langSw"></span>
+  <button id="labBtn" class="primary" hidden data-lov-detail data-i18n="ec.lab" data-i18n-title="ec.lab_t" title="Diagramme, Tabellen, Kennwerte und Quellen in einen Folio Lab Bericht übernehmen">Zum Bericht …</button>
+</header>
+
+<nav id="menubar" aria-label="Menü"></nav>
+
+<main>
+  <div class="viewer">
+    <div id="opts">
+      <span class="hint" id="optHint" data-lab-plain></span>
+      <div class="seg" id="viewSeg"></div>
+      <button id="viewAll" data-i18n="ec.all" data-i18n-title="ec.all_t" title="Ganzer Bereich (Doppelklick)">Ganz</button>
+    </div>
+    <div id="stage">
+      <svg id="plot"></svg>
+      <div id="html" hidden></div>
+      <div id="empty" hidden><div class="box" id="emptyBox"></div></div>
+      <div id="tip" data-lab-plain hidden></div>
+      <div class="tag" id="stageTag"></div>
+    </div>
+  </div>
+  <aside data-size-col="side">
+    <div class="ptitle"><span data-i18n="ec.tool">Elektrochemische Messung</span></div>
+    <section class="pane" id="pane"></section>
+  </aside>
+</main>
+
+<footer>
+  <span id="stPos" data-lab-plain>–</span>
+  <span id="stInfo"></span>
+  <span id="envName" hidden></span>
+  <span id="busy" hidden data-i18n="ec.busy">rechnet …</span>
+</footer>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script src="/lab/sdk.js"></script>
+<script src="labcore.js"></script>
+<script src="labui.js"></script>
+<script src="labdialog.js"></script>
+<script src="labtabs.js"></script>
+<script src="labtable.js"></script>
+<script src="labfile.js"></script>
+<script src="labplot.js"></script>
+<script src="labenv.js"></script>
+<script src="labindex.js"></script>
+<script src="labboard.js"></script>
+<script src="laboverview.js"></script>
+<script>/* Rückfall: Modulserver älter als die Seite (vor einer Aktualisierung gestartet) liefert labenv.js/labindex.js nicht.
+   Die Seite arbeitet dann ohne Umgebungen und Projektindex weiter und meldet, dass ein Neustart nötig ist. */
+(function (g) {
+  const L = g.LabCore ? g.LabCore.L : (de) => de;
+  const msg = L("Der laufende Modulserver ist älter als diese Seite. Bitte das Modul bzw. den Hub neu starten; bis dahin fehlen Umgebungen und Projektindex.",
+    "The running module server is older than this page. Please restart the module or the hub; until then environments and the project index are missing.");
+  if (!g.LabEnv) g.LabEnv = { stub: true, create: (o) => ({ ready: false, info: null, open: async () => o.toast(msg, true), save() {}, flush: () => Promise.resolve(), check() {}, switchTo: async () => o.toast(msg, true), dialog: () => o.toast(msg, true) }) };
+  const no = (a, t) => { t(msg, true); return Promise.resolve(null); };
+  if (!g.LabIndex) g.LabIndex = { stub: true, add: no, addMany: no, browse: no, history: no, exportDeps: no };
+})(window);</script>
+<script>
+"use strict";
+// Elektrochemie: dieselbe Oberfläche wie das Werkzeug „Elektrochemie“ der Werkstoffe (bis 0.9.14 lag es dort), als eigenes
+// Modul. Eingaben, Ansichten und Wertschlüssel (elektrochemie-…) sind dieselben, damit übernommene Umgebungen und Berichte
+// unverändert weiterlaufen. Gemeinsame Browserbasis aus sdk/web; fehlt labcore.js, zeigt LabUI.staleBanner() den Hinweis.
+if (!window.LabCore) { if (window.LabUI && LabUI.staleBanner) LabUI.staleBanner(); throw new Error("labcore.js fehlt: Modulserver neu starten"); }
+const { $, $$, esc, api, withBusy, toast } = LabCore;
+const EC_T = {
+  de: { "ec.brand": "Elektrochemie", "ec.lab": "Zum Bericht …", "ec.lab_t": "Diagramme, Tabellen, Kennwerte und Quellen in einen Folio Lab Bericht übernehmen",
+        "ec.all": "Ganz", "ec.all_t": "Ganzer Bereich (Doppelklick)", "ec.tool": "Elektrochemische Messung", "ec.busy": "rechnet …" },
+  en: { "ec.brand": "Electrochemistry", "ec.lab": "To report …", "ec.lab_t": "Send charts, tables, values and sources to a Folio Lab report",
+        "ec.all": "Full", "ec.all_t": "Full range (double-click)", "ec.tool": "Electrochemical measurement", "ec.busy": "computing …" },
+};
+if (window.LabUI) LabUI.strings(EC_T);
+const lang = LabCore.lang;
+const EN = () => lang() === "en";
+const L = LabCore.L;
+// Was beim Aufbau eines Berichts ausgelassen wurde (Abbildung nicht gezeichnet, Quelle nicht aufgelöst), nie stumm
+const bundleWarn = (j) => { if (j && !j.error && (j.warnings || []).length) toast(L("Im Bericht fehlt etwas: ", "Left out of the report: ") + j.warnings.map(w => w.msg).join("; "), true); return j; };
+let OV = null, META = null;
+const TOOL = "elektrochemie";                        // Abschnitt im Bericht und Präfix der Werte, wie in den Werkstoffen
+const tname = () => L("Elektrochemie", "Electrochemistry");
+const tnameIn = (lg) => (lg === "en" ? "Electrochemistry" : "Elektrochemie");
+
+// ---------------------------------------------------------------- Zahlen
+const NF = {};
+function fmt(v, nd = 3) {
+  if (v === null || v === undefined || v === "" || !isFinite(v)) return "–";
+  const k = lang() + nd;
+  NF[k] = NF[k] || new Intl.NumberFormat(EN() ? "en-GB" : "de-DE", { maximumFractionDigits: nd, minimumFractionDigits: 0, useGrouping: false });
+  return NF[k].format(v);
+}
+function sig(v, n = 4) {                     // signifikante Stellen, wissenschaftlich bei sehr grossen/kleinen Werten
+  if (v === null || v === undefined || v === "" || !isFinite(v)) return "–";
+  if (v === 0) return "0";
+  const a = Math.abs(v);
+  if (a >= 1e6 || a < 1e-3) {
+    const e = Math.floor(Math.log10(a)), m = v / 10 ** e;
+    return fmt(+m.toPrecision(n), n) + "·10" + String(e).replace(/-/, "⁻").replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+  }
+  return fmt(+v.toPrecision(n), Math.max(0, n - 1 - Math.floor(Math.log10(a))));
+}
+const pnum = LabCore.num.parse;
+
+// ---------------------------------------------------------------- Zustand, Dialoge
+// inp/res/err/view je Werkzeug wie in den Werkstoffen (ein Werkzeug: "elektrochemie"); from: Herkunft einer Übernahme
+const S = { tool: TOOL, inp: {}, res: {}, err: {}, view: {}, items: [], seq: {}, from: null, cands: null, hinted: false };
+// Dialog: Adapter auf LabDialog; Ergebnis ist der Wert der gedrückten Taste, "cancel" bei Abbruch.
+function dialog(title, bodyHtml, buttons, leftHtml = "", onOpen = null, wide = false) {
+  return LabDialog.open({
+    title, body: bodyHtml, wide, left: leftHtml || undefined, dirty: false, onOpen: onOpen ? (body) => onOpen(body) : undefined,
+    buttons: buttons.map(b => ({ value: b.value, label: b.label, primary: !!b.primary, cancel: b.value === "cancel", check: false })),
+  }).then(v => (v == null ? "cancel" : v));
+}
+// ---------------------------------------------------------------- Pfade in S.inp
+const getp = (o, p) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
+function setp(o, p, v) { const ks = p.split("."); let a = o; for (const k of ks.slice(0, -1)) { if (a[k] == null || typeof a[k] !== "object") a[k] = {}; a = a[k]; } a[ks[ks.length - 1]] = v; }
+const clone = (o) => JSON.parse(JSON.stringify(o));
+function merge(def, saved) {
+  if (saved === undefined || saved === null) return clone(def);
+  if (Array.isArray(def) || typeof def !== "object" || def === null) return clone(saved);
+  const out = clone(def);
+  for (const [k, v] of Object.entries(saved)) out[k] = (k in def) ? merge(def[k], v) : clone(v);
+  return out;
+}
+const I = () => S.inp[TOOL];
+
+// ---------------------------------------------------------------- Bausteine der Eingabe (an S.inp gebunden)
+function fld(k, label, o = {}) {
+  const v = getp(I(), k);
+  const val = v === null || v === undefined ? "" : (typeof v === "number" ? String(v).replace(".", EN() ? "." : ",") : v);
+  return `<label>${esc(label)}${o.u ? ` <span class="u">[${esc(o.u)}]</span>` : ""}</label><input type="text" inputmode="${o.text ? "text" : "decimal"}" data-k="${k}"${o.text ? " data-text" : ` data-u="${esc(o.u || "")}" data-lab="${esc(label)}"`} value="${esc(val)}"${o.ph ? ` placeholder="${esc(o.ph)}"` : ""}${o.title ? ` title="${esc(o.title)}"` : ""}>`;
+}
+function sel(k, label, opts, o = {}) {
+  const v = String(getp(I(), k) ?? "");
+  return `${label ? `<label>${esc(label)}</label>` : ""}<select data-k="${k}" data-text${o.num ? " data-numsel" : ""}>${opts.map(([a, b]) => `<option value="${esc(a)}"${String(a) === v ? " selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
+}
+const chk = (k, label, title = "") => `<label class="chk"${title ? ` title="${esc(title)}"` : ""}><input type="checkbox" data-k="${k}"${getp(I(), k) ? " checked" : ""}> ${esc(label)}</label>`;
+const fold = (id, title, inner, cnt = "") => `<details class="lab-fold" data-fold="${id}"><summary>${esc(title)} <span class="cnt" data-lab-kind="count" data-lab-label="${esc(title)}">${esc(cnt)}</span></summary>${inner}</details>`;
+// Tabelle mit Eingaben; Zeilen als Objekte in S.inp[k]; Einfügen aus Excel (Tab/Semikolon) in eine Zelle verteilt
+function grid(k, cols, o = {}) {
+  const rows = getp(I(), k) || [];
+  const head = cols.map(c => `<th class="l">${esc(c.label)}${c.u ? ` <span class="u">[${esc(c.u)}]</span>` : ""}</th>`).join("");
+  const body = rows.map((r, i) => `<tr>${cols.map(c => `<td><input type="text" inputmode="decimal" data-g="${k}" data-r="${i}" data-c="${c.k}" data-u="${esc(c.u || "")}" data-lab="${esc(c.label)}" value="${esc(r[c.k] === null || r[c.k] === undefined ? "" : String(r[c.k]).replace(".", EN() ? "." : ","))}"></td>`).join("")}<td><button type="button" data-gdel="${k}" data-r="${i}" title="${esc(L("Zeile löschen", "Delete row"))}">✕</button></td></tr>`).join("");
+  return `<div class="tw" style="max-height:${o.h || 220}px"><table class="res grid"><thead><tr>${head}<th></th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="row"><button type="button" data-gadd="${k}">+ ${esc(L("Zeile", "Row"))}</button><button type="button" data-gpaste="${k}" title="${esc(L("Spalten aus der Zwischenablage (Excel, Tab oder Semikolon) einfügen", "Paste columns from the clipboard (Excel, tab or semicolon)"))}">${esc(L("Einfügen", "Paste"))}</button><button type="button" data-gclr="${k}">${esc(L("Leeren", "Clear"))}</button></div>`;
+}
+function refsHtml(refs) {
+  if (!refs || !refs.length) return "";
+  const un = refs.some(r => r.unchecked);
+  // Quellen der Ansicht auf dem Bildschirm zuerst, danach die übrigen des Werkzeugs
+  const vk = S.vkeys || [], a = refs.filter(r => vk.includes(r.key)), b = refs.filter(r => !vk.includes(r.key));
+  const li = (r) => `<li>${esc(r.text)}${r.unchecked ? " †" : ""}</li>`;
+  const list = a.length && b.length
+    ? `<div class="small"><b>${esc(L("Diese Ansicht", "This view"))}</b></div><ol class="refs" data-lab-plain>${a.map(li).join("")}</ol><div class="small"><b>${esc(L("Weitere Quellen des Werkzeugs", "Other sources of the tool"))}</b></div><ol class="refs" data-lab-plain start="${a.length + 1}">${b.map(li).join("")}</ol>`
+    : `<ol class="refs" data-lab-plain>${refs.map(li).join("")}</ol>`;
+  return fold("refs", L("Quellen", "Sources"), list +
+    (un ? `<div class="small">† ${esc(L("nicht gegen das Original geprüft (aus dem Gedächtnis nach der genannten Quelle)", "not checked against the original (from memory after the cited source)"))}</div>` : ""), `(${refs.length})`);
+}
+function tbl(head, rows, o = {}) {
+  return `<div class="tw"${o.h ? ` style="max-height:${o.h}px"` : ""}><table class="res"><thead><tr>${head.map((h, i) => `<th${i === 0 ? ' class="l"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) =>
+    `<tr>${r.map((c, i) => `<td${i === 0 ? ' class="l"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+const kv = (pairs) => `<div class="kv">${pairs.filter(Boolean).map(([a, b]) => `<span data-lab-plain>${a}</span><b>${b}</b>`).join("")}</div>`;
+const note = (t, cls = "") => `<div class="note ${cls}">${t}</div>`;
+// Ergebnisfenster (disclose.mjs): eine Zahl an ihren Katalogwert binden oder sagen, was sie ist; die Anzeige bleibt dieselbe
+const dKey = (key, html) => `<data data-lab-key="${esc(key)}">${html}</data>`;
+const dKind = (kind, html) => `<data data-lab-kind="${kind}">${html}</data>`;
+const dPlain = (html) => `<data data-lab-plain>${html}</data>`;
+// Beschriftung im Diagramm: Zahlen darin als tspan an ihren Wert binden, der Text bleibt derselbe
+function labelText(t, text, keys) {
+  t.textContent = "";
+  let at = 0;
+  for (const [part, key] of keys || []) {
+    const k = text.indexOf(part, at);
+    if (k < 0) continue;
+    if (k > at) t.appendChild(document.createTextNode(text.slice(at, k)));
+    const sp = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+    sp.setAttribute("data-lab-key", key); sp.textContent = part; t.appendChild(sp);
+    at = k + part.length;
+  }
+  if (at < text.length) t.appendChild(document.createTextNode(text.slice(at)));
+}
+
+// ---------------------------------------------------------------- Plotter (SVG)
+// Wie in den Werkstoffen; dazu: die Legende sucht sich eine freie Ecke im Diagramm und geht unter die x-Achse, wenn
+// jede Ecke Daten oder Beschriftungen verdeckt; Beschriftungen an Punkten und Linien klappen nach innen, statt über den
+// Rand zu ragen.
+const PL = { spec: null, view: null, key: "", hits: [], drag: null, tx: null };
+const SVGNS = "http://www.w3.org/2000/svg";
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const PAL = ["#3d5f70", "#b45309", "#15803d", "#a21caf", "#be123c", "#0e7490", "#4d7c0f", "#7c3aed", "#c2410c", "#0369a1"];
+function niceTicks(a, b, n = 6) {
+  const span = b - a; if (!(span > 0)) return [a];
+  const step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0)), f = step0 / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  const out = []; for (let k = Math.ceil(a / step); k * step <= b + step * 1e-9; k++) out.push(k === 0 ? 0 : +(k * step).toPrecision(12));
+  return out;
+}
+function logTicks(a, b) {                  // a, b in log10
+  const out = [], d0 = Math.floor(a), d1 = Math.ceil(b), many = d1 - d0 > 6;
+  for (let d = d0; d <= d1; d++) {
+    if (!many || d % 2 === 0) out.push({ v: d, major: true });
+    if (b - a < 1.3) for (const m of [2, 3, 4, 5, 6, 7, 8, 9]) out.push({ v: d + Math.log10(m), major: false });
+    else if (d1 - d0 <= 3) for (const m of [2, 5]) out.push({ v: d + Math.log10(m), major: false });
+  }
+  return out.filter(t => t.v >= a - 1e-9 && t.v <= b + 1e-9);
+}
+const supNum = (e) => String(e).replace(/-/, "⁻").replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+function tickLabel(v, log) {
+  if (log) { const e = Math.round(v); if (Math.abs(v - e) < 1e-6) return Math.abs(e) <= 3 ? fmt(10 ** e, 3) : "10" + supNum(e); return fmt(+(10 ** v).toPrecision(2), 4); }
+  const a = Math.abs(v); return a !== 0 && (a >= 1e5 || a < 1e-3) ? sig(v, 3) : fmt(v, 6);
+}
+const textW = (s, size = 11) => String(s || "").length * size * 0.58 + 2;      // Breite eines Textes, grob (Systemschrift)
+function plot(spec) {
+  if (!spec) { PL.spec = null; drawPlot(); return; }
+  if (spec.key !== PL.key) PL.view = null;
+  PL.key = spec.key || ""; PL.spec = spec; drawPlot();
+}
+function dataBounds(sp) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const ax = (v) => { if (v == null || !isFinite(v) || (sp.xlog && v <= 0)) return; const t = sp.xlog ? Math.log10(v) : v; if (t < x0) x0 = t; if (t > x1) x1 = t; };
+  const ay = (v) => { if (v == null || !isFinite(v) || (sp.ylog && v <= 0)) return; const t = sp.ylog ? Math.log10(v) : v; if (t < y0) y0 = t; if (t > y1) y1 = t; };
+  for (const l of sp.layers) {
+    if (l.nofit || !Array.isArray(l.x)) continue;
+    l.x.forEach(ax); if (Array.isArray(l.y)) l.y.forEach(ay);
+    if (l.lo) l.lo.forEach(ay); if (l.hi) l.hi.forEach(ay);
+  }
+  if (!isFinite(x0)) { x0 = 0; x1 = 1; } if (!isFinite(y0)) { y0 = 0; y1 = 1; }
+  if (x1 - x0 < 1e-12) { x0 -= sp.xlog ? 0.5 : Math.abs(x0) * 0.1 || 1; x1 += sp.xlog ? 0.5 : Math.abs(x1) * 0.1 || 1; }
+  if (y1 - y0 < 1e-12) { y0 -= sp.ylog ? 0.5 : Math.abs(y0) * 0.1 || 1; y1 += sp.ylog ? 0.5 : Math.abs(y1) * 0.1 || 1; }
+  else if (!sp.ylog && y1 - y0 < 1e-4 * Math.max(Math.abs(y0), Math.abs(y1))) { const m = (y0 + y1) / 2, h = 5e-5 * Math.abs(m); y0 = m - h; y1 = m + h; }
+  const px = sp.xpad ?? 0.03, py = sp.ypad ?? 0.06;
+  const dx = (x1 - x0) * px, dy = (y1 - y0) * py;
+  const T = (v, log) => (v == null ? null : log ? Math.log10(v) : v);
+  return { x0: sp.xr ? T(sp.xr[0], sp.xlog) : x0 - dx, x1: sp.xr ? T(sp.xr[1], sp.xlog) : x1 + dx,
+           y0: sp.yr ? T(sp.yr[0], sp.ylog) : y0 - dy, y1: sp.yr ? T(sp.yr[1], sp.ylog) : y1 + dy };
+}
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v !== undefined && v !== null) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function drawPlot() {
+  const svg = $("#plot"), st = $("#stage");
+  svg.innerHTML = ""; PL.hits = [];
+  const sp = PL.spec;
+  $("#stageTag").textContent = sp && sp.tag ? sp.tag : "";
+  if (!sp) return;
+  const W = st.clientWidth, H = st.clientHeight;
+  if (W < 50 || H < 50) return;
+  if (!renderPlot(svg, sp, W, H, false)) { svg.innerHTML = ""; PL.hits = []; renderPlot(svg, sp, W, H, true); }
+}
+// Zeichnet das Diagramm; false, wenn die Legende in keiner Ecke frei steht (dann noch einmal mit der Legende unter der Achse)
+function renderPlot(svg, sp, W, H, below) {
+  const legend = [];
+  sp.layers.forEach((l, li) => { if (l.name && !l.nolegend) legend.push({ name: l.name, keys: l.keys, c: l.c || PAL[li % PAL.length], t: l.t, hollow: l.hollow, dash: l.dash, shape: l.shape, plain: l.plain }); });
+  const showLeg = legend.length > 0 && !sp.nolegend;
+  const lh = legend.length * 16 + 8, lw = showLeg ? Math.max(...legend.map(x => textW(x.name))) + 32 : 0;
+  const db = dataBounds(sp), v = PL.view || db;
+  const M = { l: 70, r: 24, t: sp.title ? 26 : 14, b: 46 + (below && showLeg ? lh + 6 : 0) };
+  const pw = W - M.l - M.r, ph = H - M.t - M.b;
+  if (pw < 20 || ph < 20) return true;
+  const tx = (x) => { const t = sp.xlog ? Math.log10(x) : x; return M.l + (t - v.x0) / (v.x1 - v.x0) * pw; };
+  const ty = (y) => { const t = sp.ylog ? Math.log10(y) : y; return M.t + ph - (t - v.y0) / (v.y1 - v.y0) * ph; };
+  PL.tx = { tx, ty, M, pw, ph, v,
+    ix: (px) => { const t = v.x0 + (px - M.l) / pw * (v.x1 - v.x0); return sp.xlog ? 10 ** t : t; },
+    iy: (py) => { const t = v.y0 + (M.t + ph - py) / ph * (v.y1 - v.y0); return sp.ylog ? 10 ** t : t; } };
+  const ink = css("--ink"), gridc = css("--grid"), line = css("--line");
+  const inside = (X, Y) => X >= M.l && X <= M.l + pw && Y >= M.t && Y <= M.t + ph;
+  const OB = [];                                                    // belegte Flächen im Bild (Daten, Beschriftungen)
+  const occupy = (X, Y, r = 2) => { if (inside(X, Y)) OB.push([X - r, Y - r, X + r, Y + r]); };
+  const ax = el("g", { class: "ax", "data-lab-plain": "" }, svg);
+  // Gitter und Teilung; Teilstrichzahlen, die über den Rand ragten, entfallen
+  const xt = sp.xlog ? logTicks(v.x0, v.x1) : niceTicks(v.x0, v.x1, Math.max(3, Math.floor(pw / 90))).map(t => ({ v: t, major: true }));
+  const yt = sp.ylog ? logTicks(v.y0, v.y1) : niceTicks(v.y0, v.y1, Math.max(3, Math.floor(ph / 60))).map(t => ({ v: t, major: true }));
+  for (const t of xt) {
+    const X = M.l + (t.v - v.x0) / (v.x1 - v.x0) * pw;
+    el("line", { x1: X, x2: X, y1: M.t, y2: M.t + ph, stroke: gridc, "stroke-width": t.major ? 1 : 0.5 }, ax);
+    if (t.major || xt.length < 12) { const s = tickLabel(t.v, sp.xlog), w = textW(s); if (X + w / 2 <= W - 1 && X - w / 2 >= 1) { const tt = el("text", { x: X, y: M.t + ph + 15, "text-anchor": "middle" }, ax); tt.textContent = s; } }
+  }
+  for (const t of yt) {
+    const Y = M.t + ph - (t.v - v.y0) / (v.y1 - v.y0) * ph;
+    if (Y < M.t - 1 || Y > M.t + ph + 1) continue;
+    el("line", { x1: M.l, x2: M.l + pw, y1: Y, y2: Y, stroke: gridc, "stroke-width": t.major ? 1 : 0.5 }, ax);
+    if (t.major || yt.length < 10) { const s = tickLabel(t.v, sp.ylog); if (textW(s) <= M.l - 30) { const tt = el("text", { x: M.l - 6, y: Y + 4, "text-anchor": "end" }, ax); tt.textContent = s; } }
+  }
+  el("rect", { x: M.l, y: M.t, width: pw, height: ph, fill: "none", stroke: line }, ax);
+  const xl = el("text", { x: M.l + pw / 2, y: M.t + ph + 34, "text-anchor": "middle" }, ax); labelText(xl, sp.xlab || "", sp.xkeys);
+  const yl = el("text", { x: 14, y: M.t + ph / 2, "text-anchor": "middle", transform: `rotate(-90 14 ${M.t + ph / 2})` }, ax); yl.textContent = sp.ylab || "";
+  if (sp.title) { const t = el("text", { x: M.l, y: 16, "font-weight": 600 }, ax); t.textContent = sp.title; }
+  // Daten (geclippt), Beschriftungen darüber (nicht geclippt, aber im Rahmen gehalten)
+  const defs = el("defs", {}, svg), cp = el("clipPath", { id: "clipP" }, defs);
+  el("rect", { x: M.l, y: M.t, width: pw, height: ph }, cp);
+  const g = el("g", { "clip-path": "url(#clipP)" }, svg);
+  const top = el("g", {}, svg);
+  const okx = (x) => x != null && isFinite(x) && (!sp.xlog || x > 0), oky = (y) => y != null && isFinite(y) && (!sp.ylog || y > 0);
+  const labels = [];                                                // erst nach den Daten setzen: sie weichen den Daten nicht aus, aber dem Rand
+  const trace = (P) => {                                            // Linienzug als belegte Fläche (alle ~5 px ein Punkt)
+    for (let k = 0; k < P.length; k++) {
+      const [X, Y] = P[k]; occupy(X, Y);
+      if (k && P[k - 1]) { const [X0, Y0] = P[k - 1], d = Math.hypot(X - X0, Y - Y0); for (let s = 5; s < d; s += 5) occupy(X0 + (X - X0) * s / d, Y0 + (Y - Y0) * s / d); }
+    }
+  };
+  sp.layers.forEach((l, li) => {
+    const c = l.c || PAL[li % PAL.length];
+    if (l.t === "line") {
+      let d = "", pen = false; const P = [];
+      for (let i = 0; i < l.x.length; i++) {
+        if (!okx(l.x[i]) || !oky(l.y[i])) { pen = false; P.push(null); continue; }
+        const X = tx(l.x[i]), Y = ty(l.y[i]);
+        d += (pen ? "L" : "M") + X.toFixed(1) + " " + Y.toFixed(1); pen = true; P.push([X, Y]);
+      }
+      el("path", { d, fill: "none", stroke: c, "stroke-width": l.w || 1.5, "stroke-dasharray": l.dash, opacity: l.op }, g);
+      const stride = Math.max(1, Math.floor(P.length / 3000));
+      trace(P.filter((p, k) => p && (k % stride === 0 || k === P.length - 1)));
+    } else if (l.t === "band") {
+      const up = [], dn = [];
+      for (let i = 0; i < l.x.length; i++) if (okx(l.x[i]) && oky(l.lo[i]) && oky(l.hi[i])) { up.push([tx(l.x[i]), ty(l.hi[i])]); dn.push([tx(l.x[i]), ty(l.lo[i])]); }
+      if (up.length) el("path", { d: "M" + up.concat(dn.reverse()).map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L") + "Z", fill: c, opacity: l.op || 0.15, stroke: "none" }, g);
+    } else if (l.t === "pts") {
+      const r = l.r ?? 4;
+      for (let i = 0; i < l.x.length; i++) {
+        if (!okx(l.x[i]) || !oky(l.y[i])) continue;
+        const X = tx(l.x[i]), Y = ty(l.y[i]);
+        if (r > 0) {
+          const a = { fill: l.hollow ? "none" : c, stroke: c, "stroke-width": l.sw || (l.hollow ? 1.5 : 0.8) };
+          const sh = (l.shapes && l.shapes[i]) || l.shape;
+          if (sh === "tri") el("path", { d: `M${X} ${Y - r - 1}L${X + r + 1} ${Y + r}L${X - r - 1} ${Y + r}Z`, ...a }, g);
+          else if (sh === "sq") el("rect", { x: X - r, y: Y - r, width: 2 * r, height: 2 * r, ...a }, g);
+          else if (sh === "dia") el("path", { d: `M${X} ${Y - r - 1.5}L${X + r + 1.5} ${Y}L${X} ${Y + r + 1.5}L${X - r - 1.5} ${Y}Z`, ...a }, g);
+          else el("circle", { cx: X, cy: Y, r, ...a }, g);
+          occupy(X, Y, r + 1);
+        }
+        if (l.tips) PL.hits.push({ X, Y, tip: l.tips[i], li, i });
+        if (l.labels && l.labels[i] && inside(X, Y)) {
+          const keys = l.keys && l.labels.length > 1 ? (l.keys[i] ? [l.keys[i]] : null) : l.keys;
+          labels.push({ kind: "pt", X, Y, r: Math.max(r, 2), text: l.labels[i], keys, c });
+        }
+      }
+    } else if (l.t === "seg") {
+      if (okx(l.x1) && okx(l.x2) && oky(l.y1) && oky(l.y2)) { el("line", { x1: tx(l.x1), x2: tx(l.x2), y1: ty(l.y1), y2: ty(l.y2), stroke: c, "stroke-width": l.w || 1.5, "stroke-dasharray": l.dash }, g); trace([[tx(l.x1), ty(l.y1)], [tx(l.x2), ty(l.y2)]]); }
+    } else if (l.t === "hline" || l.t === "vline") {
+      const H_ = l.t === "hline";
+      if (H_ ? !oky(l.v) : !okx(l.v)) return;
+      const p = H_ ? ty(l.v) : tx(l.v);
+      const a = H_ ? { x1: l.from != null ? tx(l.from) : M.l, x2: l.to != null ? tx(l.to) : M.l + pw, y1: p, y2: p } : { y1: M.t, y2: M.t + ph, x1: p, x2: p };
+      el("line", { ...a, stroke: c, "stroke-width": l.w || 1, "stroke-dasharray": l.dash ?? "5 4" }, g);
+      trace([[a.x1, a.y1], [a.x2, a.y2]]);
+      if (l.label && (H_ ? p >= M.t && p <= M.t + ph : p >= M.l && p <= M.l + pw)) labels.push({ kind: H_ ? "h" : "v", p, x2: a.x2, text: l.label, keys: l.keys, c });
+    } else if (l.t === "text") {
+      if (!okx(l.x) || !oky(l.y)) return;
+      const t = el("text", { x: tx(l.x) + (l.dx || 0), y: ty(l.y) + (l.dy || 0), "text-anchor": l.anchor || "start", fill: l.c || ink, "font-size": l.size || 11, "font-weight": l.bold ? 600 : null, "data-lab-kind": l.dk }, g); t.textContent = l.s;
+    }
+  });
+  // Beschriftungen an Punkten und Linien: innerhalb des Rahmens, sonst zur anderen Seite
+  const fs = 10.5, lab = (x, y, anchor, it) => {
+    const t = el("text", { x, y, "text-anchor": anchor, "font-size": fs, fill: it.c }, top);
+    if (it.keys && it.keys.length) labelText(t, it.text, it.keys); else { t.textContent = it.text; t.setAttribute("data-lab-plain", ""); }
+    const w = textW(it.text, fs), x0 = anchor === "end" ? x - w : anchor === "middle" ? x - w / 2 : x;
+    OB.push([x0, y - fs, x0 + w, y + 2]);
+  };
+  for (const it of labels) {
+    const w = textW(it.text, fs);
+    if (it.kind === "pt") {
+      let x = it.X + it.r + 3, anchor = "start";
+      if (x + w > M.l + pw - 2) { x = it.X - it.r - 3; anchor = "end"; if (x - w < M.l + 2) { x = Math.min(Math.max(it.X, M.l + 2 + w / 2), M.l + pw - 2 - w / 2); anchor = "middle"; } }
+      let y = it.Y - it.r - 2;
+      if (y - fs < M.t + 2) y = it.Y + it.r + fs + 2;
+      lab(x, y, anchor, it);
+    } else if (it.kind === "h") {
+      const x = Math.min(it.x2, M.l + pw) - 4;
+      lab(x, it.p - 4 - fs < M.t + 2 ? it.p + fs + 3 : it.p - 4, "end", it);
+    } else {
+      const right = it.p + 4 + w <= M.l + pw - 2;
+      lab(right ? it.p + 4 : it.p - 4, M.t + 12, right ? "start" : "end", it);
+    }
+  }
+  // Legende: die erste freie Ecke (bevorzugt wie angegeben), sonst unter der x-Achse
+  if (showLeg) {
+    let x0, ytop;
+    if (below) { x0 = M.l + 4; ytop = M.t + ph + 42; }
+    else {
+      const L_ = M.l + 8, R_ = M.l + pw - lw - 4, T_ = M.t + 4, B_ = M.t + ph - lh - 4;
+      const corners = sp.legendLeft ? [[L_, T_], [R_, T_], [L_, B_], [R_, B_]] : [[R_, T_], [L_, T_], [R_, B_], [L_, B_]];
+      const free = (bx, by) => bx >= M.l && by >= M.t && bx + lw <= M.l + pw + 0.5 && by + lh <= M.t + ph + 0.5 &&
+        !OB.some(o => o[0] < bx + lw + 2 && bx - 6 < o[2] && o[1] < by + lh + 2 && by - 2 < o[3]);
+      const hit = corners.find(([bx, by]) => free(bx - 4, by));
+      if (!hit) return false;
+      x0 = hit[0]; ytop = hit[1];
+    }
+    const lg = el("g", {}, top);
+    let y = ytop + 6;
+    el("rect", { x: x0 - 4, y: ytop, width: lw, height: lh, fill: css("--plot"), opacity: 0.88, stroke: line, rx: 4 }, lg);
+    for (const it of legend) {
+      if (it.t === "pts") {
+        if (it.shape === "tri") el("path", { d: `M${x0 + 9} ${y + 1}l4 7h-8z`, fill: it.hollow ? "none" : it.c, stroke: it.c }, lg);
+        else if (it.shape === "dia") el("path", { d: `M${x0 + 9} ${y}l5 5l-5 5l-5 -5z`, fill: it.hollow ? "none" : it.c, stroke: it.c, "stroke-width": 1.5 }, lg);
+        else if (it.shape === "sq") el("rect", { x: x0 + 5.5, y: y + 1.5, width: 7, height: 7, fill: it.hollow ? "none" : it.c, stroke: it.c }, lg);
+        else el("circle", { cx: x0 + 9, cy: y + 5, r: 3.5, fill: it.hollow ? "none" : it.c, stroke: it.c }, lg);
+      } else el("line", { x1: x0, x2: x0 + 18, y1: y + 5, y2: y + 5, stroke: it.c, "stroke-width": it.t === "band" ? 6 : 2, opacity: it.t === "band" ? 0.3 : 1, "stroke-dasharray": it.dash }, lg);
+      const t = el("text", { x: x0 + 24, y: y + 9 }, lg); labelText(t, it.name, it.keys);
+      if (it.plain) t.setAttribute("data-lab-plain", "");                      // a name with a fixed number, not a result
+      y += 16;
+    }
+  }
+  return true;
+}
+function resetView() { PL.view = null; drawPlot(); }
+function bindPlot() {
+  const svg = $("#plot");
+  const pos = (e) => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  svg.addEventListener("pointerdown", (e) => {
+    if (!PL.spec || e.button !== 0 || !PL.tx) return;
+    const [X, Y] = pos(e);
+    PL.drag = { X, Y, moved: false, view: { ...(PL.view || PL.tx.v) } };
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove", (e) => {
+    const [X, Y] = pos(e), d = PL.drag;
+    if (!PL.tx || !PL.spec) return;
+    const T = PL.tx;
+    $("#stPos").textContent = (X >= T.M.l && X <= T.M.l + T.pw && Y >= T.M.t && Y <= T.M.t + T.ph) ? `x = ${sig(T.ix(X), 5)}   y = ${sig(T.iy(Y), 5)}` : "–";
+    if (d) {
+      if (Math.abs(X - d.X) + Math.abs(Y - d.Y) > 3) d.moved = true;
+      if (d.moved) {
+        const fx = (d.view.x1 - d.view.x0) / T.pw, fy = (d.view.y1 - d.view.y0) / T.ph;
+        const ddx = (X - d.X) * fx, ddy = (Y - d.Y) * fy;
+        PL.view = { x0: d.view.x0 - ddx, x1: d.view.x1 - ddx, y0: d.view.y0 + ddy, y1: d.view.y1 + ddy };
+        drawPlot();
+      }
+      return;
+    }
+    // Hinweis am nächsten Punkt
+    let best = null, bd = 144;
+    for (const h of PL.hits) { const dd = (h.X - X) ** 2 + (h.Y - Y) ** 2; if (dd < bd) { bd = dd; best = h; } }
+    const tip = $("#tip");
+    if (best && best.tip) { tip.hidden = false; tip.textContent = best.tip; tip.style.left = Math.min(best.X + 12, $("#stage").clientWidth - 240) + "px"; tip.style.top = Math.max(best.Y - 30, 4) + "px"; }
+    else tip.hidden = true;
+  });
+  svg.addEventListener("pointerup", () => { PL.drag = null; });
+  svg.addEventListener("pointerleave", () => { $("#tip").hidden = true; $("#stPos").textContent = "–"; });
+  svg.addEventListener("dblclick", resetView);
+  svg.addEventListener("wheel", (e) => {
+    if (!PL.spec || !PL.tx) return;
+    e.preventDefault();
+    const [X, Y] = pos(e), T = PL.tx, v = PL.view || T.v, k = e.deltaY < 0 ? 1 / 1.25 : 1.25;
+    const cx = v.x0 + (X - T.M.l) / T.pw * (v.x1 - v.x0), cy = v.y0 + (T.M.t + T.ph - Y) / T.ph * (v.y1 - v.y0);
+    const zy = !e.shiftKey, zx = !e.altKey;
+    PL.view = { x0: zx ? cx - (cx - v.x0) * k : v.x0, x1: zx ? cx + (v.x1 - cx) * k : v.x1, y0: zy ? cy - (cy - v.y0) * k : v.y0, y1: zy ? cy + (v.y1 - cy) * k : v.y1 };
+    drawPlot();
+  }, { passive: false });
+  new ResizeObserver(() => drawPlot()).observe($("#stage"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => drawPlot());
+}
+function stageMode(m, html = "") {               // "plot" | "html" | "empty"
+  $("#plot").style.display = m === "plot" ? "" : "none";
+  $("#html").hidden = m !== "html"; $("#empty").hidden = m !== "empty";
+  if (m === "html") $("#html").innerHTML = html;
+  if (m === "empty") $("#emptyBox").innerHTML = html;
+  if (m !== "plot") { $("#tip").hidden = true; $("#stageTag").textContent = ""; }
+}
+
+// ---------------------------------------------------------------- Werkzeug: Eingaben, Ansichten, Anfrage
+// Schlüssel wie DEF.elektrochemie der Werkstoffe: eine übernommene Umgebung bringt ihre Eingaben unter diesen Namen mit
+const DEF = { item: "", mode: "auto", device: "fuelcell", i_at: "", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
+              circuit: "R0-p(R1,Q1)", fmin: "", fmax: "", mass: "", limit: 80, dq_cycle: "", dU: 5, smooth: 5, own_cycles: false,
+              charge_positive: true, t_min: 0.1, t_max: "", intercept: false };
+const VIEWS = (r) => !r ? [] : r.mode === "eis" ? [["nyquist", "Nyquist", "Nyquist"], ["bode", "Bode", "Bode"]]
+  : r.mode === "zyklen" ? [["zyklen", "Kapazität je Zyklus", "Capacity per cycle"]].concat(r.dqdv && Object.keys(r.dqdv).length ? [["dqdv", "dQ/dV", "dQ/dV"]] : [])
+  : r.mode === "ca" ? [["cottrell", "Cottrell", "Cottrell"]]
+  : r.mode === "polar" ? [["polar", "Polarisationskurve", "Polarisation curve"]].concat(r.power ? [["leistung", "Leistungsdichte", "Power density"]] : [])
+  : [["cv", "Zyklovoltammogramm", "Cyclic voltammogram"]].concat(r.rs ? [["rs", "Randles–Ševčík", "Randles–Ševčík"]] : []);
+const result = () => (S.res[TOOL] && !S.err[TOOL] ? S.res[TOOL] : null);
+const viewsOf = () => VIEWS(S.res[TOOL]);
+const view = () => {                                  // Ansichten je Ergebnis: gewählte Ansicht, sonst die erste
+  const vs = viewsOf(), v = S.view[TOOL];
+  return vs.some(x => x[0] === v) ? v : (vs[0] ? vs[0][0] : "");
+};
+const nz = (v) => (v === "" || v === undefined ? null : v);
+const REQ = (i) => ({ item: i.item, mode: i.mode || "auto", area: i.area, n: i.n, T: i.T, C: nz(i.C), v: nz(i.v), cycle: nz(i.cycle), foot: i.foot,
+  rs_rows: (i.rs_rows || []).filter(x => nz(x.v) !== null && nz(x.ip) !== null).map(x => ({ v: x.v, ip: x.ip })), rs_intercept: !!i.rs_intercept,
+  circuit: i.circuit || null, fmin: nz(i.fmin), fmax: nz(i.fmax), mass: nz(i.mass), limit: i.limit, dq_cycle: nz(i.dq_cycle), dU: i.dU, smooth: i.smooth,
+  own_cycles: !!i.own_cycles, charge_positive: i.charge_positive !== false, t_min: i.t_min, t_max: nz(i.t_max), intercept: !!i.intercept,
+  device: i.device || "fuelcell", i_at: nz(i.i_at) });
+const reqOf = () => REQ(I());
+const READY = (i) => !!i.item && S.items.some(x => x.id === i.item);
+const EMPTY = () => [L("Elektrochemische Messung auswerten", "Evaluate an electrochemical measurement"),
+  L("Messdatei öffnen: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin oder Neware (CSV), Autolab NOVA oder eine Tabelle. Die Technik (Zyklovoltammetrie, Impedanz, Zyklen, Chronoamperometrie) wird aus der Datei erkannt; Polarisationskurven von Brennstoffzellen und Elektrolyseuren rechts unter „Technik“ wählen.",
+    "Open a data file: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin or Neware (CSV), Autolab NOVA or a table. The technique (cyclic voltammetry, impedance, cycling, chronoamperometry) is recognised from the file; for polarisation curves of fuel cells and electrolysers choose it under “Technique” on the right.")];
+const EC_MODE = () => ({ cv: L("Zyklovoltammetrie (CV, LSV)", "Cyclic voltammetry (CV, LSV)"), eis: L("Impedanz (EIS)", "Impedance (EIS)"), zyklen: L("Zyklen (Batterie)", "Cycling (battery)"), ca: L("Chronoamperometrie", "Chronoamperometry"), polar: L("Polarisationskurve (Brennstoffzelle, Elektrolyse)", "Polarisation curve (fuel cell, electrolysis)") });
+const KIND_NAME = () => ({ cv: "CV", lsv: "LSV", eis: "EIS", cycler: L("Zyklen", "Cycling"), ca: "CA", ocp: "OCP", table: L("Tabelle", "Table"), "": L("Tabelle", "Table") });
+const kindName = (k) => KIND_NAME()[k || ""] || k;
+
+// ---- Eingabebereich
+function PANE(i) {
+  const files = S.items.map(x => [x.id, `${x.name}${x.kind ? " · " + kindName(x.kind) : ""}`]);
+  const r = result();
+  const m = i.mode === "auto" ? (r ? r.mode : "") : i.mode;
+  S.ecMode = m;
+  let h = `${files.length ? sel("item", L("Messdatei", "Data file"), files) : note(esc(L("Noch keine Messdatei geladen.", "No data file loaded yet.")))}
+    <div class="row"><button type="button" data-act="echem">${esc(L("Messdatei öffnen …", "Open data file …"))}</button><button type="button" data-act="takeover" title="${esc(L("Dateien und Eingaben des Werkzeugs Elektrochemie aus einer Werkstoffe-Umgebung in eine neue Umgebung hier kopieren", "Copy files and inputs of the Electrochemistry tool from a Materials environment into a new environment here"))}">${esc(L("Aus Werkstoffe übernehmen …", "Take over from Materials …"))}</button></div>
+    ${S.from && S.from.module === "werkstoffe" ? `<div class="small" style="margin-top:6px">${esc(L("Aus den Werkstoffen übernommen; die Werkstoffe-Umgebung ist unverändert.", "Taken over from Materials; the Materials environment is unchanged."))}</div>` : ""}
+    ${sel("mode", L("Technik", "Technique"), [["auto", L("aus der Datei", "from the file") + (i.mode === "auto" && r ? ` (${EC_MODE()[r.mode]})` : "")], ...Object.entries(EC_MODE())])}`;
+  if (m === "cv" || m === "eis" || m === "ca") h += `<div class="row3"><div>${fld("area", L("Fläche", "Area"), { u: "cm²" })}</div><div>${fld("n", L("Elektronen n", "Electrons n"))}</div><div>${fld("T", "T", { u: "°C" })}</div></div>`;
+  if (m === "cv") h += `<div class="row3"><div>${fld("cycle", L("Zyklus", "Cycle"), { ph: L("erster", "first") })}</div><div>${fld("v", "v", { u: "V/s", ph: L("aus Datei", "from file") })}</div><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div></div>
+    ${fold("ecrs", L("Randles–Ševčík: Peakströme bei mehreren v", "Randles–Ševčík: peak currents at several v"), grid("rs_rows", [{ k: "v", label: "v", u: "V/s" }, { k: "ip", label: "i_p", u: "µA" }], { h: 160 }) + chk("rs_intercept", L("Achsenabschnitt frei", "Free intercept")), (i.rs_rows || []).length ? "✓" : "")}
+    ${fold("eccv", L("Auswertung", "Evaluation"), fld("foot", L("Fuss der Grundlinie (Anteil des Asts)", "Foot of the baseline (fraction of the branch)")))}`;
+  if (m === "eis") h += `${fld("circuit", L("Ersatzschaltbild", "Equivalent circuit"), { text: true, ph: "R0-p(R1,Q1)" })}
+    <div class="small">${esc(L("Elemente R, C, Q (CPE), W (Warburg), L; in Reihe mit -, parallel mit p(…,…), z. B. R0-p(R1-W1,Q1).", "Elements R, C, Q (CPE), W (Warburg), L; in series with -, in parallel with p(…,…), e.g. R0-p(R1-W1,Q1)."))}</div>
+    <div class="row2"><div>${fld("fmin", "f min", { u: "Hz", ph: L("alle", "all") })}</div><div>${fld("fmax", "f max", { u: "Hz", ph: L("alle", "all") })}</div></div>`;
+  if (m === "zyklen") h += `<div class="row3"><div>${fld("mass", L("Aktivmasse", "Active mass"), { u: "mg", ph: L("optional", "optional") })}</div><div>${fld("limit", L("Lebensende bei", "End of life at"), { u: "%" })}</div><div>${fld("dq_cycle", L("Zyklus für dQ/dV", "Cycle for dQ/dV"), { ph: L("erster", "first") })}</div></div>
+    ${fold("ecdq", L("Auswertung", "Evaluation"), `<div class="row2"><div>${fld("dU", L("Spannungsraster", "Voltage grid"), { u: "mV" })}</div><div>${fld("smooth", L("Glättung", "Smoothing"), { u: L("Punkte", "points") })}</div></div>
+      ${chk("own_cycles", L("Zyklen selbst zählen (nicht aus der Datei)", "Count cycles here (not from the file)"))}${chk("charge_positive", L("Laden mit positivem Strom", "Charge with positive current"))}`)}`;
+  if (m === "ca") h += `<div class="row3"><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div><div>${fld("t_min", "t min", { u: "s" })}</div><div>${fld("t_max", "t max", { u: "s", ph: L("Ende", "end") })}</div></div>${chk("intercept", L("Achsenabschnitt frei", "Free intercept"))}`;
+  if (m === "polar") h += `<div class="row3"><div>${sel("device", L("Gerät", "Device"), [["fuelcell", L("Brennstoffzelle (H₂/O₂)", "Fuel cell (H₂/O₂)")], ["electrolyser", L("Elektrolyseur (Wasser)", "Electrolyser (water)")]])}</div><div>${fld("area", L("Aktive Fläche", "Active area"), { u: "cm²" })}</div><div>${fld("T", "T", { u: "°C" })}</div></div>
+    ${fld("i_at", L("Bezugsstromdichte", "Reference current density"), { u: "A/cm²", ph: i.device === "electrolyser" ? L("1 A/cm²", "1 A/cm²") : L("Leistungsmaximum", "power maximum") })}
+    <div class="small">${esc(L("Spalte E ist die Zellspannung, der Betrag des Stroms durch die Fläche die Stromdichte; Punkte mit i = 0 bleiben aus der Anpassung.", "Column E is the cell voltage, the magnitude of the current over the area the current density; points with i = 0 stay out of the fit."))}</div>`;
+  return h + `<div id="res"></div>`;
+}
+
+// ---- Ergebnisse (rechts)
+function RES(r) {
+  const K = (k) => "elektrochemie-" + String(k).replace(/[^A-Za-z0-9-]+/g, "-");
+  const f = r.file || {};
+  let h = `<div class="small" style="margin-top:8px">${esc(f.name || "")} · ${esc(f.format || "")} · ${dKey(K("nRows"), f.n)} ${esc(L("Zeilen", "rows"))} · ${esc(EC_MODE()[r.mode] || r.mode)}</div>`;
+  const amp = (x) => { const a = Math.abs(x); return a >= 1 ? [1, "A"] : a >= 1e-3 ? [1e3, "mA"] : a >= 1e-6 ? [1e6, "µA"] : [1e9, "nA"]; };
+  if (r.mode === "cv") {
+    const pk = r.peaks || {}, rows = [];
+    for (const [side, s] of [["anodic", "a"], ["cathodic", "c"]]) {
+      const q = pk[side]; if (!q) continue;
+      const [fa, u] = amp(q.ip);
+      rows.push([`E_p${s}`, `${dKey(K("Ep" + s), fmt(q.E, 3))} V`], [`i_p${s}`, `${dKey(K("ip" + s), fmt(q.ip * fa, 2))} ${u}`]);
+    }
+    if (pk.dEp != null) rows.push(["ΔE_p", `${dKey(K("dEp"), fmt(pk.dEp * 1000, 0))} mV (${L("reversibel", "reversible")} ${dKey(K("dEpRev"), fmt(pk.dEp_rev * 1000, 1))} mV)`],
+      ["E½", `${dKey(K("Ehalf"), fmt(pk.E_half, 3))} V`], ["|i_pc/i_pa|", dKey(K("ratio"), fmt(pk.ratio, 3))]);
+    if (r.v) rows.push(["v", `${dKey(K("v"), fmt(r.v * 1000, 2))} mV/s${r.v_file && I().v === "" ? " (" + L("aus Datei", "from file") + ")" : ""}`]);
+    h += `<h4 class="sub">${esc(L("Peaks", "Peaks"))}${r.cycle ? ` · ${esc(L("Zyklus", "cycle"))} ${dKind("input", r.cycle)}` : ""}</h4>` + kv(rows);
+    if (pk.dEp != null) h += note(esc(pk.reversible ? L("Reversibel: ΔE_p und Peakverhältnis wie erwartet.", "Reversible: ΔE_p and peak ratio as expected.") : L("Nicht reversibel: ΔE_p oder Peakverhältnis weicht ab.", "Not reversible: ΔE_p or the peak ratio deviates.")));
+    else h += note(esc(L("Nicht beide Peaks gefunden.", "Not both peaks found.")));
+    if (r.D_peak) h += kv([["D (i_pa)", `${dKey(K("Dpeak"), sig(r.D_peak.D, 3))} cm²/s`]]);
+    if (r.rs) h += `<h4 class="sub">Randles–Ševčík</h4>` + kv([["D", `${dKey(K("rsD"), sig(r.rs.D, 3))} cm²/s`], ["R²", dKey(K("rsR2"), fmt(r.rs.r2, 4))], ["N", dKey(K("rsN"), r.rs.n)]]);
+  } else if (r.mode === "eis") {
+    h += `<h4 class="sub">${esc(L("Ersatzschaltbild", "Equivalent circuit"))} ${esc(r.circuit)}</h4>` +
+      tbl([L("Parameter", "Parameter"), L("Wert", "Value"), "±"], r.names.map(n => [esc(n), dKey(K("p-" + n), sig(r.params[n], 4)), r.stderr && r.stderr[n] != null ? dKey(K("se-" + n), sig(r.stderr[n], 2)) : "–"]));
+    h += kv([["χ²_red", dKey(K("chi2"), sig(r.chi2_red, 3))], [L("max. Abweichung", "max. deviation"), `${dKey(K("resMax"), fmt(100 * r.rel_res_max, 2))} %`], ["N", dKey(K("nF"), r.n_points)]]);
+    if (!r.converged) h += note(esc(L("Die Anpassung ist nicht konvergiert.", "The fit did not converge.")), "warn");
+    for (const d of r.derived || []) h += `<h4 class="sub">${esc(d.R)} ∥ ${esc(d.el)}</h4>` + kv([["R_ct", `${dKey(K("Rct-" + d.R), fmt(d.Rct, 2))} Ω`], ["C", `${dKey(K("C-" + d.R), sig(d.C, 3))} F`],
+      ["C/A", `${dKey(K("Ca-" + d.R), sig(d.C_area * 1e6, 3))} µF/cm²`], ["f_max", `${dKey(K("fp-" + d.R), sig(d.f_peak, 3))} Hz`], ["i₀", `${dKey(K("i0-" + d.R), sig(d.i0, 3))} A`], ["j₀", `${dKey(K("j0-" + d.R), sig(d.j0, 3))} A/cm²`]]);
+  } else if (r.mode === "zyklen") {
+    const sp = !!r.mass, key = sp ? "q" : "Q", u = sp ? "mAh/g" : "mAh";
+    h += `<h4 class="sub">${esc(L("Zyklen", "Cycles"))} · ${dKey(K("nCyc"), r.n_cycles)}</h4>` +
+      tbl([L("Zyklus", "Cycle"), `${key}_ch [${u}]`, `${key}_dis [${u}]`, "CE [%]"], r.cycles.slice(0, 60).map(c => [c.cycle, c.cycle <= 30 ? dKey(K(`c${c.cycle}-ch`), fmt(c[key + "_ch"], 2)) : dPlain(fmt(c[key + "_ch"], 2)),
+        c.cycle <= 30 ? dKey(K(`c${c.cycle}-dis`), fmt(c[key + "_dis"], 2)) : dPlain(fmt(c[key + "_dis"], 2)), c.CE == null ? "–" : c.cycle <= 30 ? dKey(K(`c${c.cycle}-ce`), fmt(100 * c.CE, 2)) : dPlain(fmt(100 * c.CE, 2))]), { h: 220 });
+    if (r.fade) h += kv([[L("Verlust je Zyklus", "Loss per cycle"), `${dKey(K("loss"), fmt(r.fade.loss_pct_per_cycle, 3))} %`], [L("Erhalt (letzter)", "Retention (last)"), `${dKey(K("ret"), fmt(100 * r.fade.retention_last, 1))} %`],
+      r.fade.cycle_at_limit != null && [L(`${fmt(100 * r.fade.limit, 0)} % bei Zyklus`, `${fmt(100 * r.fade.limit, 0)} % at cycle`), `${dKey(K("eol"), fmt(r.fade.cycle_at_limit, 0))}${r.fade.extrapolated ? " (" + L("extrapoliert", "extrapolated") + ")" : ""}`]]);
+    for (const [kind, nm] of [["charge", L("Laden", "Charge")], ["discharge", L("Entladen", "Discharge")]]) {
+      const pk = ((r.dqdv || {})[kind] || {}).peaks || [];
+      if (pk.length) h += kv([[`dQ/dU ${nm}`, pk.slice(0, 6).map((q, j) => dKey(K(`${kind.slice(0, 2)}${j + 1}-U`), fmt(q.U, 3))).join(", ") + " V"]]);
+    }
+  } else if (r.mode === "ca") {
+    h += kv([[L("Zeitfenster", "Time window"), `${dKey(K("t0"), fmt(r.window[0], 3))} … ${dKey(K("t1"), fmt(r.window[1], 2))} s`], ["N", dKey(K("nFit"), r.n_fit)]]);
+    if (r.cottrell) h += kv([["D", `${dKey(K("D"), sig(r.cottrell.D, 3))} cm²/s`], ["R²", dKey(K("r2"), fmt(r.cottrell.r2, 4))]]);
+    else h += note(esc(L("Für D die Konzentration c angeben.", "Enter the concentration c for D.")));
+  } else if (r.mode === "polar") {
+    const f2 = r.fit, w = r.water, fc = r.device === "fuelcell";
+    h += `<div class="big">U ${dKey(K("polUat"), fmt(r.U_at, 3))} V · η_HHV ${dKey(K("polEffH"), fmt(100 * r.eff.hhv, 1))} %</div>`;
+    h += kv([[L("bei i", "at i"), `${dKey(K("polIat"), sig(r.i_at, 3))} A/cm²${r.at_src === "pmax" ? " (" + L("Leistungsmaximum", "power maximum") + ")" : ""}`],
+      ["b", `${dKey(K("polB"), fmt(f2.b * 1000, 1))} mV/dec`], ["R", `${dKey(K("polR"), sig(f2.R, 3))} Ω·cm²`],
+      f2.m ? [L("Stofftransport", "Mass transport"), `m ${dKey(K("polM"), sig(f2.m, 3))} V, n ${dKey(K("polNexp"), fmt(f2.n, 2))} cm²/A`] : null,
+      ["E₀", `${dKey(K("polE0"), fmt(f2.E0, 4))} V`], [L("RMS-Abweichung", "RMS deviation"), `${dKey(K("polRmse"), fmt(f2.rmse * 1000, 2))} mV (N = ${dKey(K("polN"), r.n_fit)})`],
+      ["E_rev / E_tn", `${dKey(K("polErev"), fmt(w.E_rev, 4))} / ${dKey(K("polEtn"), fmt(w.E_tn, 4))} V`],
+      ["η_rev", `${dKey(K("polEffR"), fmt(100 * r.eff.rev, 1))} %`],
+      r.i0 ? [L("i₀ (scheinbar)", "i₀ (apparent)"), `${dKey(K("polI0"), sig(r.i0, 3))} A/cm²`] : null,
+      r.power ? ["P_max", `${dKey(K("polPmax"), fmt(r.power.P_max, 3))} W/cm² ${esc(L("bei", "at"))} ${sig(r.power.i_Pmax, 3)} A/cm², ${dKey(K("polUP"), fmt(r.power.U_Pmax, 3))} V`] : null]);
+    if (r.power && r.power.at_end) h += note(esc(L("Das Leistungsmaximum liegt am Ende der Messung; es kann höher liegen.", "The power maximum lies at the end of the measurement; it may lie higher.")), "warn");
+    if (!fc && !(r.i_range[0] <= 1 && 1 <= r.i_range[1]) && r.at_src !== "input") h += note(esc(L("1 A/cm² liegt nicht in der Messung: Bezug ist die grösste gemessene Stromdichte.", "1 A/cm² is not in the measurement: the reference is the largest measured current density.")));
+  }
+  return h + refsHtml(r.refs);
+}
+
+// ---- Diagramme (Mitte); Werte an Linien und Punkten sind an ihre Schlüssel gebunden
+function PLOT(r, i, v) {
+  const K = (k) => "elektrochemie-" + k;
+  const amp = (xs) => { const a = Math.max(0, ...xs.filter(x => isFinite(x)).map(Math.abs)); return a >= 1 ? [1, "A"] : a >= 1e-3 ? [1e3, "mA"] : a >= 1e-6 ? [1e6, "µA"] : [1e9, "nA"]; };
+  if (r.mode === "cv") {
+    if (v === "rs") {
+      if (!r.rs) return null;
+      const x = r.rs.v.map(Math.sqrt), y = r.rs.ip.map(q => q * 1e6), xs = [0, Math.max(...x) * 1.08];
+      return { key: "ecrs", xlab: "√v [(V/s)^½]", ylab: "i_p [µA]", xr: [0, xs[1]], legendLeft: true, layers: [
+        { t: "pts", x, y, c: PAL[0], name: "i_p", tips: x.map((q, k) => `v = ${sig(r.rs.v[k], 3)} V/s\ni_p = ${sig(y[k], 4)} µA`) },
+        { t: "line", x: xs, y: xs.map(q => (r.rs.intercept + r.rs.slope * q) * 1e6), c: css("--accent2"), w: 2, keys: [[sig(r.rs.D, 3), K("rsD")]], name: `D = ${sig(r.rs.D, 3)} cm²/s` }] };
+    }
+    const [fa, u] = amp(r.curve.I), pk = r.peaks || {};
+    const layers = [{ t: "line", x: r.curve.E, y: r.curve.I.map(q => q * fa), c: PAL[0], name: r.cycle ? L(`Zyklus ${r.cycle}`, `Cycle ${r.cycle}`) : L("Messung", "Measurement") }];
+    for (const [side, s, c] of [["anodic", "a", PAL[1]], ["cathodic", "c", PAL[2]]]) {
+      const q = pk[side]; if (!q) continue;
+      layers.push({ t: "pts", x: [q.E], y: [q.i * fa], c, r: 5, shape: "dia", nolegend: true, labels: [`E_p${s} = ${fmt(q.E, 3)} V`], keys: [[fmt(q.E, 3), K("Ep" + s)]],
+                    tips: [`E_p${s} = ${fmt(q.E, 3)} V\ni_p${s} = ${sig(q.ip * fa, 3)} ${u}`] });
+    }
+    if (pk.dEp != null) layers.push({ t: "pts", x: [pk.E_half], y: [0], c: "none", r: 0, name: `ΔE_p = ${fmt(pk.dEp * 1000, 0)} mV, E½ = ${fmt(pk.E_half, 3)} V`, keys: [[fmt(pk.dEp * 1000, 0), K("dEp")], [fmt(pk.E_half, 3), K("Ehalf")]] });
+    return { key: "eccv", xlab: "E [V]", ylab: `I [${u}]`, layers, legendLeft: true, ypad: 0.18 };
+  }
+  if (r.mode === "eis") {
+    const d = r.data, m = r.model;
+    if (v === "bode") {
+      const ph = (re, im) => re.map((x, k) => -Math.atan2(im[k], x) * 180 / Math.PI);
+      const layers = [{ t: "pts", x: d.f, y: ph(d.Zre, d.Zim), c: PAL[0], hollow: true, name: L("Messung", "Measurement") },
+        { t: "line", x: m.f, y: ph(m.Zre, m.Zim), c: css("--accent2"), w: 2, name: L("Modell ", "Model ") + r.circuit }];
+      (r.derived || []).forEach((q, k) => layers.push({ t: "vline", v: q.f_peak, c: PAL[(k + 2) % PAL.length], dash: "4 3", keys: [[sig(q.f_peak, 3), K("fp-" + q.R)]], label: `f_max = ${sig(q.f_peak, 3)} Hz` }));
+      return { key: "ecbode", xlog: true, xlab: "f [Hz]", ylab: "−φ [°]", layers, legendLeft: true, ypad: 0.15 };
+    }
+    const layers = [{ t: "pts", x: d.Zre, y: d.Zim.map(x => -x), c: PAL[0], hollow: true, name: L("Messung", "Measurement"), tips: d.f.map(f => `f = ${sig(f, 3)} Hz`) },
+      { t: "line", x: m.Zre, y: m.Zim.map(x => -x), c: css("--accent2"), w: 2, name: L("Modell ", "Model ") + r.circuit }];
+    (r.derived || []).forEach((q, k) => q.Z_peak && layers.push({ t: "pts", x: [q.Z_peak[0]], y: [-q.Z_peak[1]], c: PAL[(k + 2) % PAL.length], r: 5, shape: "dia", nolegend: true,
+      labels: [`R_ct = ${fmt(q.Rct, 1)} Ω`], keys: [[fmt(q.Rct, 1), K("Rct-" + q.R)]], tips: [`f_max = ${sig(q.f_peak, 3)} Hz`] }));
+    return { key: "ecnyq", xlab: "Z' [Ω]", ylab: "−Z'' [Ω]", layers, legendLeft: true, ypad: 0.15 };
+  }
+  if (r.mode === "zyklen") {
+    if (v === "dqdv") {
+      const dq = r.dqdv || {}, layers = [];
+      for (const [kind, sgn, c, nm] of [["charge", 1, PAL[1], L("Laden", "Charge")], ["discharge", -1, PAL[0], L("Entladen (negativ)", "Discharge (negative)")]]) {
+        const q = dq[kind]; if (!q) continue;
+        layers.push({ t: "line", x: q.U, y: q.dQdV.map(y => sgn * y), c, name: nm });
+        if (q.peaks.length) layers.push({ t: "pts", x: q.peaks.slice(0, 4).map(p => p.U), y: q.peaks.slice(0, 4).map(p => sgn * p.dQdV), c, r: 4.5, shape: "dia", nolegend: true,
+          labels: q.peaks.slice(0, 4).map(p => `${fmt(p.U, 3)} V`), keys: q.peaks.slice(0, 4).map((p, j) => [fmt(p.U, 3), K(`${kind.slice(0, 2)}${j + 1}-U`)]) });
+      }
+      return { key: "ecdq", xlab: "U [V]", ylab: "dQ/dU [mAh/V]", layers, legendLeft: true, ypad: 0.15 };
+    }
+    const sp = !!r.mass, key = sp ? "q" : "Q", cy = r.cycles, k = cy.map(c => c.cycle);
+    const layers = [{ t: "pts", x: k, y: cy.map(c => c[key + "_dis"]), c: PAL[0], name: L("Entladen", "Discharge") },
+      { t: "pts", x: k, y: cy.map(c => c[key + "_ch"]), c: PAL[2], hollow: true, shape: "sq", name: L("Laden", "Charge") }];
+    if (r.fade) {
+      const f = sp ? cy[0][key + "_dis"] / cy[0].Q_dis : 1;
+      layers.push({ t: "line", x: [k[0], k[k.length - 1]], y: [k[0], k[k.length - 1]].map(x => (r.fade.intercept + r.fade.slope * x) * f), c: css("--accent2"), dash: "6 4",
+        keys: [[fmt(r.fade.loss_pct_per_cycle, 3), K("loss")]], name: L(`Verlust ${fmt(r.fade.loss_pct_per_cycle, 3)} %/Zyklus`, `loss ${fmt(r.fade.loss_pct_per_cycle, 3)} %/cycle`) });
+    }
+    return { key: "eczyk", xlab: L("Zyklus", "Cycle"), ylab: `${key} [${sp ? "mAh/g" : "mAh"}]`, layers, legendLeft: true, ypad: 0.15 };
+  }
+  if (r.mode === "ca") {
+    const [fa, u] = amp(r.fitpts.y), x = r.fitpts.x, layers = [{ t: "pts", x, y: r.fitpts.y.map(y => y * fa), c: PAL[0], r: 2.5, hollow: true, name: L("|I| im Zeitfenster", "|I| in the time window") }];
+    if (r.cottrell) { const xs = [0, Math.max(...x) * 1.05]; layers.push({ t: "line", x: xs, y: xs.map(q => (r.cottrell.intercept + r.cottrell.slope * q) * fa), c: css("--accent2"), w: 2, keys: [[sig(r.cottrell.D, 3), K("D")]], name: `D = ${sig(r.cottrell.D, 3)} cm²/s` }); }
+    return { key: "ecca", xlab: "t^(−1/2) [s^(−1/2)]", ylab: `|I| [${u}]`, layers, legendLeft: true, xr: [0, Math.max(...x) * 1.05] };
+  }
+  if (r.mode === "polar") {
+    const c = r.curve, xr = [0, Math.max(...c.i) * 1.05];
+    if (v === "leistung") {
+      if (!r.power) return null;
+      const p = r.power;
+      return { key: "ecpow", xlab: "i [A/cm²]", ylab: "P [W/cm²]", xr, legendLeft: true, ypad: 0.2, layers: [
+        { t: "line", x: c.i, y: c.P, c: PAL[0], name: "P = U·i" },
+        { t: "pts", x: [p.i_Pmax], y: [p.P_max], c: css("--accent2"), r: 5, shape: "dia", nolegend: true, labels: [`P_max = ${fmt(p.P_max, 3)} W/cm²`], keys: [[fmt(p.P_max, 3), K("polPmax")]],
+          tips: [`i = ${sig(p.i_Pmax, 3)} A/cm²\nU = ${fmt(p.U_Pmax, 3)} V`] }] };
+    }
+    const w = r.water, layers = [{ t: "pts", x: c.i, y: c.U, c: PAL[0], r: 2.5, hollow: true, name: L("Messung", "Measurement") },
+      { t: "line", x: c.i, y: c.U_fit, c: css("--accent2"), w: 2, name: r.device === "fuelcell" ? L("Anpassung (Kim et al.)", "Fit (Kim et al.)") : L("Anpassung (Tafel + R)", "Fit (Tafel + R)") },
+      { t: "hline", v: w.E_rev, c: css("--muted"), dash: "6 3", keys: [[fmt(w.E_rev, 3), K("polErev")]], label: `E_rev = ${fmt(w.E_rev, 3)} V` },
+      { t: "pts", x: [r.i_at], y: [r.U_at], c: PAL[2], r: 5, shape: "dia", nolegend: true, labels: [`U = ${fmt(r.U_at, 3)} V`], keys: [[fmt(r.U_at, 3), K("polUat")]],
+        tips: [`i = ${sig(r.i_at, 3)} A/cm²\nη_HHV = ${fmt(100 * r.eff.hhv, 1)} %`] }];
+    if (r.device === "electrolyser") layers.push({ t: "hline", v: w.E_tn, c: css("--muted"), dash: "1 3", keys: [[fmt(w.E_tn, 3), K("polEtn")]], label: `E_tn = ${fmt(w.E_tn, 3)} V` });
+    return { key: "ecpol", xlab: "i [A/cm²]", ylab: "U [V]", xr, layers, legendLeft: r.device !== "fuelcell", ypad: 0.15 };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- Rechnen, Darstellen
+let runT = null;
+function runSoon(ms = 350) { clearTimeout(runT); runT = setTimeout(() => runTool(), ms); }
+let saveT = null;
+function saveSoon() { clearTimeout(saveT); saveT = setTimeout(() => { if (window.ENVS) ENVS.save(); if (OV && OV.changed) OV.changed(); }, 600); }
+async function runTool() {
+  const i = I();
+  if (!READY(i)) { S.res[TOOL] = null; S.err[TOOL] = null; showTool(); return; }
+  const seq = (S.seq[TOOL] = (S.seq[TOOL] || 0) + 1);
+  const j = await withBusy(() => api("api/tool/" + TOOL, { ...reqOf(), lang: lang() }));
+  if (seq !== S.seq[TOOL]) return;
+  if (j.error) { S.err[TOOL] = j.error; S.res[TOOL] = null; }
+  else { S.err[TOOL] = null; delete j._status; S.res[TOOL] = j; }
+  if (((j && j.mode) || "") !== (S.ecMode || "")) renderPane();     // Felder der erkannten Technik
+  showTool();
+  saveSoon();
+}
+// ---- Quellen der Ansicht (views_info: Ansicht → {keys, entry})
+function viewInfo(r) {
+  const vi = r && r.views_info; if (!vi) return null;
+  const e = vi[view()] || vi._; if (!e) return null;
+  return { e, keys: e.keys || [] };
+}
+function showTool() {
+  const r = S.res[TOOL], resEl = $("#res");
+  labViews();
+  const vs = viewsOf();
+  $("#viewSeg").innerHTML = vs.map(([id, de, en]) => `<button type="button" data-view="${id}"${view() === id ? ' class="sel"' : ""}>${esc(EN() ? en : de)}</button>`).join("");
+  $("#viewSeg").hidden = vs.length < 2;
+  const vx = !S.err[TOOL] && r ? viewInfo(r) : null; S.vkeys = vx ? vx.keys : [];
+  const f = r && !S.err[TOOL] ? r.file || {} : null;
+  $("#optHint").textContent = f ? `${f.name || ""} · ${EC_MODE()[r.mode] || r.mode}` : "";
+  $("#optHint").title = $("#optHint").textContent;
+  if (resEl) resEl.innerHTML = S.err[TOOL] ? note(esc(S.err[TOOL]), "err") : (r ? RES(r) : "");
+  if (resEl && window.LabUI) LabUI.folds("elektrochemie", resEl);
+  enhanceTables(resEl);
+  renderChips();
+  if (!r) {
+    const e = EMPTY();
+    const err = S.err[TOOL] ? `<div class="note err" style="text-align:left">${esc(S.err[TOOL])}</div>` : "";
+    stageMode("empty", `<b>${esc(e[0])}</b>${err}${esc(e[1])}<div><button class="primary" data-eact="echem">${esc(L("Messdatei öffnen …", "Open data file …"))}</button></div>${takeoverOffer()}`);
+    plot(null);
+    return;
+  }
+  const sp = PLOT(r, I(), view());
+  if (!sp) { stageMode("empty", `<b>${esc(tname())}</b>${esc(L("Für diese Ansicht fehlen Daten.", "This view has no data yet."))}`); plot(null); return; }
+  stageMode("plot"); plot(sp);
+}
+// Ergebnistabellen: sortierbar, als TSV kopieren, als CSV speichern (LabTable); Eingabetabellen (grid) bleiben unberührt
+function enhanceTables(root) {
+  if (!window.LabTable || !root) return;
+  $$("table.res", root).forEach((tb, n) => {
+    if (tb.classList.contains("grid") || !tb.tHead) return;
+    try { LabTable.enhance(tb, { sort: true, tool: true, csv: `elektrochemie${n ? "_" + (n + 1) : ""}.csv` }); } catch (e) { console.warn("LabTable", e); }
+  });
+}
+function renderPane() {
+  const pane = $("#pane"), top = pane.scrollTop;
+  pane.innerHTML = PANE(I());
+  if (window.LabUI) LabUI.folds("elektrochemie", pane);
+  wirePane(pane);
+  pane.scrollTop = top;
+  const resEl = $("#res");
+  if (resEl) { resEl.innerHTML = S.err[TOOL] ? note(esc(S.err[TOOL]), "err") : (S.res[TOOL] ? RES(S.res[TOOL]) : ""); if (window.LabUI) LabUI.folds("elektrochemie", resEl); enhanceTables(resEl); }
+}
+// Felder, deren Änderung den Eingabebereich neu aufbaut (andere Felder erscheinen)
+const REBUILD = new Set(["item", "mode", "device"]);
+function wirePane(pane) {
+  const i = I();
+  $$("[data-k]", pane).forEach(e => {
+    const k = e.dataset.k;
+    const ev = e.tagName === "SELECT" || e.type === "checkbox" ? "change" : "input";
+    e.addEventListener(ev, () => {
+      let v;
+      if (e.type === "checkbox") v = e.checked;
+      else if (e.dataset.numsel !== undefined) v = pnum(e.value);
+      else if (e.dataset.text !== undefined) v = e.value;
+      else { v = pnum(e.value); if (v === null && e.value.trim() !== "") return; }
+      setp(i, k, v);
+      if (REBUILD.has(k)) renderPane();
+      runSoon(e.type === "checkbox" || e.tagName === "SELECT" ? 0 : 450);
+    });
+  });
+  // Tabelle (Randles–Ševčík)
+  $$("[data-g]", pane).forEach(e => e.addEventListener("input", () => {
+    const rows = getp(i, e.dataset.g), row = rows[+e.dataset.r];
+    const tx = e.value.trim(); const n = pnum(tx); row[e.dataset.c] = n === null ? tx : n;
+    runSoon(450);
+  }));
+  $$("[data-g]", pane).forEach(e => e.addEventListener("paste", (ev) => {
+    const tx = (ev.clipboardData || window.clipboardData).getData("text");
+    if (!/[\t;\n]/.test(tx)) return;
+    ev.preventDefault();
+    pasteInto(e.dataset.g, tx, +e.dataset.r, e.dataset.c);
+  }));
+  $$("[data-gadd]", pane).forEach(b => b.addEventListener("click", () => { const a = getp(i, b.dataset.gadd) || []; a.push({}); setp(i, b.dataset.gadd, a); renderPane(); const ins = $$(`[data-g="${b.dataset.gadd}"][data-r="${a.length - 1}"]`, $("#pane")); if (ins[0]) ins[0].focus(); }));
+  $$("[data-gdel]", pane).forEach(b => b.addEventListener("click", () => { getp(i, b.dataset.gdel).splice(+b.dataset.r, 1); renderPane(); runSoon(0); }));
+  $$("[data-gclr]", pane).forEach(b => b.addEventListener("click", async () => { if (!(getp(i, b.dataset.gclr) || []).length || await LabDialog.confirm(L("Tabelle leeren?", "Clear the table?"), { danger: true, okLabel: L("Leeren", "Clear") })) { setp(i, b.dataset.gclr, []); renderPane(); runSoon(0); } }));
+  $$("[data-gpaste]", pane).forEach(b => b.addEventListener("click", async () => {
+    try { const tx = await navigator.clipboard.readText(); pasteInto(b.dataset.gpaste, tx, (getp(i, b.dataset.gpaste) || []).length, null); }
+    catch (e) { toast(L("Zwischenablage nicht lesbar; in eine Zelle klicken und Strg+V drücken.", "Clipboard not readable; click a cell and press Ctrl+V."), true); }
+  }));
+  $$("[data-act]", pane).forEach(b => b.addEventListener("click", () => act(b.dataset.act)));
+}
+const GRID_COLS = { rs_rows: [{ k: "v" }, { k: "ip" }] };
+function pasteInto(k, text, r0, c0) {
+  const i = I(), cols = GRID_COLS[k] || [];
+  const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim() !== "");
+  const rows = getp(i, k) || [];
+  const c = Math.max(0, cols.findIndex(x => x.k === c0));
+  lines.forEach((ln, n) => {
+    const parts = ln.split(/\t|;/);
+    if (n === 0 && parts.every(p => pnum(p) === null && p.trim() !== "")) return;          // Kopfzeile
+    const row = rows[r0 + n] || (rows[r0 + n] = {});
+    parts.forEach((p, q) => { const col = cols[c + q]; if (!col) return; const v = pnum(p); row[col.k] = v === null ? p.trim() : v; });
+  });
+  setp(i, k, rows);
+  renderPane(); runSoon(0);
+}
+
+// ---------------------------------------------------------------- Dateien
+const ACCEPT = () => [...new Set([...(META && META.accepts) || [".mpt", ".dta", ".txt", ".csv", ".tsv", ".dat"], ".DTA"])].join(",");
+function pickFile(accept, cb, multiple = false) { LabFile.pick({ accept, multiple }).then(fs => { if (fs && fs.length) cb(fs); }); }
+async function loadFile(f) {
+  const buf = await f.arrayBuffer();
+  const j = await withBusy(() => api("api/load?name=" + encodeURIComponent(f.name), buf, true));
+  if (j.error) { toast(`${f.name}: ${j.error}`, true); return null; }
+  delete j._status;
+  S.items = S.items.filter(x => x.id !== j.id); S.items.push(j);
+  renderChips(); saveSoon();
+  return j;
+}
+// Jede Messdatei wird ein Eintrag; die zuletzt geöffnete wird ausgewertet (die Technik kommt aus der Datei)
+async function openFiles(files) {
+  let last = null;
+  for (const f of files) { const d = await loadFile(f); if (d) last = d; }
+  if (!last) return;
+  I().item = last.id;
+  if (OV && OV.showDetail) OV.showDetail();
+  renderPane(); runSoon(0);
+}
+function act(a) {
+  if (a === "echem") pickFile(ACCEPT(), (fs) => openFiles(fs), true);
+  if (a === "takeover") takeoverDialog();
+}
+async function removeItem(id) {
+  await api("api/remove", { id });
+  S.items = S.items.filter(x => x.id !== id);
+  if (I().item === id) { I().item = ""; delete S.res[TOOL]; }
+  renderChips(); renderPane(); showTool(); saveSoon();
+  if (!S.items.length) loadCands();
+}
+function renderChips() {
+  const cur = I() ? I().item : "";
+  $("#chips").innerHTML = S.items.map(x => `<span class="chip${x.id === cur ? " sel" : ""}" title="${esc(x.name)}"><span class="k">${esc(kindName(x.kind))}</span><button type="button" class="nm" data-pick="${esc(x.id)}" title="${esc(L("auswerten", "evaluate"))}">${esc(x.name)}</button><button type="button" class="x" data-rm="${esc(x.id)}" title="${esc(L("schliessen", "close"))}">✕</button></span>`).join("");
+  $$("#chips [data-rm]").forEach(b => b.addEventListener("click", () => removeItem(b.dataset.rm)));
+  $$("#chips [data-pick]").forEach(b => b.addEventListener("click", () => { if (I().item === b.dataset.pick) return; I().item = b.dataset.pick; renderPane(); runSoon(0); }));
+}
+
+// ---------------------------------------------------------------- Übernahme aus dem Werkstoffe-Werkzeug „Elektrochemie“
+// Der Server kopiert Rohdateien und Eingaben einer Werkstoffe-Umgebung in eine neue Umgebung dieses Moduls und schaltet
+// auf sie um. In den Werkstoffen wird nur gelesen.
+async function loadCands() {
+  const j = await api("api/takeover/list", {}, { quiet: true });
+  S.cands = j && !j.error && Array.isArray(j.envs) ? j.envs : [];
+  if (!S.items.length && !S.res[TOOL]) showTool();
+  if (!S.items.length && S.cands.length && !S.hinted) {           // einmal je Seite: Angebot, auch über der Übersicht sichtbar
+    S.hinted = true;
+    toast(L(`Noch keine Messdatei. In den Werkstoffen ${S.cands.length === 1 ? "liegt eine Umgebung" : `liegen ${S.cands.length} Umgebungen`} mit elektrochemischer Messung; sie lassen sich hierher übernehmen (die Werkstoffe bleiben unverändert).`,
+      `No data file yet. Materials has ${S.cands.length === 1 ? "an environment" : `${S.cands.length} environments`} with an electrochemical measurement; ${S.cands.length === 1 ? "it" : "they"} can be taken over here (Materials stays unchanged).`),
+      { ms: 15000, action: { label: L("Übernehmen …", "Take over …"), onClick: takeoverDialog } });
+  }
+}
+function takeoverOffer() {
+  if (S.items.length || !S.cands || !S.cands.length) return "";
+  const n = S.cands.length;
+  return `<div class="tko">${esc(L(`In den Werkstoffen ${n === 1 ? "liegt eine Umgebung" : `liegen ${n} Umgebungen`} mit elektrochemischer Messung.`, `Materials has ${n === 1 ? "an environment" : `${n} environments`} with an electrochemical measurement.`))}
+    <div><button type="button" data-eact="takeover">${esc(L("Aus Werkstoffe übernehmen …", "Take over from Materials …"))}</button></div>
+    <div class="small" style="margin-top:6px">${esc(L("Die Werkstoffe bleiben unverändert: Dateien und Eingaben werden kopiert.", "Materials stays unchanged: files and inputs are copied."))}</div></div>`;
+}
+const fmtDate = (s) => { if (!s) return ""; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString(EN() ? "en-GB" : "de-CH", { dateStyle: "medium", timeStyle: "short" }); };
+async function takeoverDialog() {
+  const j = await withBusy(() => api("api/takeover/list", {}));
+  if (j.error) return toast(j.error, true);
+  const list = S.cands = Array.isArray(j.envs) ? j.envs : [];
+  const head = L("Aus Werkstoffe übernehmen", "Take over from Materials");
+  const unchanged = esc(L("Die Werkstoffe bleiben unverändert: dort wird nur gelesen; Messdateien und Eingaben des Werkzeugs Elektrochemie werden in eine neue Umgebung dieses Moduls kopiert.",
+    "Materials stays unchanged: it is only read; data files and inputs of the Electrochemistry tool are copied into a new environment of this module."));
+  if (!list.length) {
+    return LabDialog.alert(L("Im aktiven Projekt hält keine Werkstoffe-Umgebung eine elektrochemische Messung (.mpt, .DTA oder eine Datei des Werkzeugs Elektrochemie).",
+      "No Materials environment of the active project holds an electrochemical measurement (.mpt, .DTA or a file of the Electrochemistry tool)."), { title: head });
+  }
+  const pre = Math.max(0, list.findIndex(c => c.last_tool));
+  const row = (c, k) => {
+    const sub = [c.files.length ? c.files.join(", ") : "", c.mode ? `${L("Technik", "Technique")}: ${EC_MODE()[c.mode] || c.mode}` : (c.item ? `${L("Technik", "Technique")}: ${L("aus der Datei", "from the file")}` : L("ohne Eingaben", "without inputs")),
+      c.item ? `${L("ausgewertet", "evaluated")}: ${c.item}` : "", fmtDate(c.modified)].filter(Boolean).join(" · ");
+    return `<label class="tk"><input type="radio" name="tk" value="${esc(c.id)}"${k === pre ? " checked" : ""}><span class="nm">${esc(c.name)}${c.last_tool ? ` <span class="badge">${esc(L("Elektrochemie zuletzt offen", "Electrochemistry last open"))}</span>` : ""}</span><span class="sub">${esc(sub)}</span></label>`;
+  };
+  const body = `<div class="small">${esc(L("Werkstoffe-Umgebungen des aktiven Projekts mit elektrochemischer Messung:", "Materials environments of the active project with an electrochemical measurement:"))}</div>
+    <div class="tkl" role="radiogroup" aria-label="${esc(head)}">${list.map(row).join("")}</div>
+    <label for="tkName">${esc(L("Name der neuen Umgebung (leer: wie in den Werkstoffen)", "Name of the new environment (empty: as in Materials)"))}</label>
+    <input id="tkName" name="tkname" type="text" maxlength="80" placeholder="${esc(list[pre].name)}">
+    <div class="note" style="margin-top:10px">${unchanged}</div>`;
+  const pick = await LabDialog.open({
+    title: head, body, wide: true, dirty: false, ok: L("Übernehmen", "Take over"),
+    onOpen: (root) => { root.addEventListener("change", (e) => { if (e.target.name === "tk") { const c = list.find(x => x.id === e.target.value); if (c) root.querySelector("[name=tkname]").placeholder = c.name; } }); },
+    check: (root) => {
+      const r = root.querySelector("[name=tk]:checked");
+      if (!r) return { error: L("Bitte eine Umgebung wählen.", "Please choose an environment.") };
+      return { id: r.value, name: root.querySelector("[name=tkname]").value.trim() };
+    },
+  });
+  if (!pick || typeof pick !== "object") return;
+  await takeoverRun(list.find(c => c.id === pick.id) || { id: pick.id, name: pick.id }, pick.name);
+}
+async function takeoverRun(c, name) {
+  const E = window.ENVS;
+  if (!E || LabEnv.stub) return toast(L("Ohne Umgebungen (Modulserver neu starten) ist keine Übernahme möglich.", "Without environments (restart the module server) no takeover is possible."), true);
+  clearTimeout(saveT);
+  await E.flush();                                                 // Stand der offenen Umgebung zuerst sichern
+  const old = E.info && E.info.active;
+  const j = await withBusy(() => api("api/takeover/run", { id: c.id, name }));
+  if (j.error) return toast(j.error, true);
+  // Der Server ist schon auf der neuen Umgebung. LabEnv speichert beim Wechsel zuerst den Seitenstand in die Umgebung, die
+  // der Server gerade offen hat; damit das die alte ist (und nicht die eben angelegte überschreibt), zurück auf die alte
+  // und dann wie bei jedem Umgebungswechsel auf die neue (Dateien neu einlesen, Eingaben aus dem Seitenzustand).
+  let back = old && old !== j.env ? await api("api/env/switch", { id: old }) : null;
+  if (back && back.error) {
+    // Rückfall: Seitenstand aus der neuen Umgebung setzen, damit das Speichern beim Wechsel ihn nicht verfälscht
+    const o = await api("api/env/open", {});
+    if (o && !o.error) { S.items = o.items || []; applyExtra(o.client && o.client.extra); S.res = {}; S.err = {}; }
+  }
+  await withBusy(() => E.switchTo(j.env));
+  if (OV && OV.showDetail) OV.showDetail();
+  const nm = name || c.name;
+  toast(L(`Übernommen: ${j.files.length} ${j.files.length === 1 ? "Datei" : "Dateien"} (${j.files.join(", ")}) und die Eingaben in die neue Umgebung „${nm}“. Die Werkstoffe sind unverändert.`,
+    `Taken over: ${j.files.length} ${j.files.length === 1 ? "file" : "files"} (${j.files.join(", ")}) and the inputs into the new environment “${nm}”. Materials is unchanged.`));
+}
+
+// ---------------------------------------------------------------- Bericht, Projektindex, Übersicht
+const reportable = () => !!result();
+// Im Grafikfenster Gewähltes im Diagramm der Seite zeigen (Lab.figureView): je Ansicht die Berichtsabbildung, die dasselbe zeigt
+const REPORT_FIG = (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : v === "leistung" ? (r.power ? "leistung" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell", "polar"].includes(v) ? v : "");
+function reportFigure() {
+  const r = result();
+  const id = r ? REPORT_FIG(r, I(), view()) : "";
+  return id ? `${TOOL}-${id}` : "";
+}
+// Wovon die Abbildung abhängt, kurz; Zoom und Hover gehören nicht dazu
+function reportState() {
+  const s = JSON.stringify(reqOf());
+  let h = 0;
+  for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) | 0;
+  return { tool: TOOL, n: s.length, h };
+}
+function labViews() { if (window.Lab && Lab.viewsChanged) Lab.viewsChanged(); }
+const fileName = () => { const r = result(); return (r && r.file && r.file.name) || ((S.items.find(x => x.id === I().item) || {}).name) || ""; };
+const reportTitle = (lg) => tnameIn(lg) + (fileName() ? ": " + fileName() : "");
+function sendToReport() {
+  if (!window.Lab) return;
+  if (!reportable()) return toast(L("Noch nichts berechnet.", "Nothing computed yet."), true);
+  window.Lab.sendToReport({
+    module: "elektrochemie",
+    title: reportTitle,
+    scopes: [{ id: "cur", label: L(`Aktuelle Auswertung (${fileName() || tname()})`, `Current evaluation (${fileName() || tname()})`) }],
+    include: [
+      { id: "figures", label: L("Abbildungen (Voltammogramm, Nyquist, Bode, Zyklen, Cottrell, Polarisationskurve …)", "Figures (voltammogram, Nyquist, Bode, cycles, Cottrell, polarisation curve …)") },
+      { id: "tables", label: L("Tabellen (Parameter, Zyklen, Kennwerte …)", "Tables (parameters, cycles, values …)") },
+      { id: "values", label: L("Kennwerte als \\labval", "Values as \\labval") },
+      { id: "data", label: L("Daten als CSV (für pgfplots)", "Data as CSV (for pgfplots)") },
+      { id: "citations", label: L("Quellen (Gleichungen, Modelle, Dateien)", "Sources (equations, models, files)") },
+      { id: "text", label: L("Textbausteine (Methodik, Ergebnisse)", "Text blocks (methods, results)") },
+    ],
+    build: ({ scope, lang: lg, include, title, view: figView }) => {
+      const body = { sections: [{ tool: TOOL, req: reqOf() }], lang: lg, include, title, ...LabUI.deviceBody(), ...figView };
+      return figView ? api("api/bundle", body, { quiet: true }) : api("api/bundle", body).then(bundleWarn);    // im Diagramm der Seite: still
+    },
+  });
+}
+// Kennwerte für Projektindex, Wertekanal und Übersicht (je Technik die tragenden Werte)
+function indexEntries() {
+  const r = result(); if (!r) return [];
+  const f = fileName(), prov = { item: TOOL, item_name: f || tname() }, e = [];
+  const add = (key, label, value, unit, type = "measured") => { if (value != null && isFinite(value)) e.push({ key: `${key}${f ? ` (${f})` : ""}`, label, type, quantity: { value: +(+value).toPrecision(5), unit }, provenance: prov }); };
+  if (r.mode === "cv") {
+    const pk = r.peaks || {};
+    if (pk.dEp != null) { add("E½", L("Halbstufenpotential", "Half-wave potential"), pk.E_half, "V"); add("ΔE_p", L("Peakabstand", "Peak separation"), pk.dEp * 1000, "mV"); }
+    if (r.rs) add("D (Randles–Ševčík)", L("Diffusionskoeffizient", "Diffusion coefficient"), r.rs.D, "cm²/s", "calculated");
+  } else if (r.mode === "eis") {
+    for (const d of r.derived || []) { add(`R_ct (${d.R})`, L("Durchtrittswiderstand", "Charge-transfer resistance"), d.Rct, "Ω"); add(`C (${d.R} ∥ ${d.el})`, L("Kapazität", "Capacitance"), d.C, "F", "calculated"); }
+  } else if (r.mode === "zyklen") {
+    if (r.fade) { add(L("Kapazitätsverlust", "Capacity fade"), L("Verlust je Zyklus", "Loss per cycle"), r.fade.loss_pct_per_cycle, "%"); add(L("Kapazitätserhalt", "Capacity retention"), L("letzter Zyklus", "last cycle"), 100 * r.fade.retention_last, "%"); }
+  } else if (r.mode === "ca") {
+    if (r.cottrell) add("D (Cottrell)", L("Diffusionskoeffizient", "Diffusion coefficient"), r.cottrell.D, "cm²/s", "calculated");
+  } else if (r.mode === "polar") {
+    add(`U (i = ${sig(r.i_at, 3)} A/cm²)`, L("Zellspannung", "Cell voltage"), r.U_at, "V");
+    if (r.power) add("P_max", L("Maximale Leistungsdichte", "Maximum power density"), r.power.P_max, "W/cm²");
+  }
+  return e;
+}
+function indexAll() {
+  const e = indexEntries();
+  if (!e.length) return toast(L("Keine Ergebnisse für den Projektindex.", "No results for the project index."), true);
+  return LabIndex.addMany(api, toast, e, L("Ergebnisse in den Projektindex", "Results to the project index"));
+}
+function valCatalogue() {
+  return indexEntries().map(x => ({ sym: x.key.replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24) || "wert", label: x.key, value: x.quantity.value, unit: x.quantity.unit, kind: x.type }));
+}
+function envSummary() {
+  const r = result(), tags = [];
+  if (r) tags.push(EC_MODE()[r.mode] || r.mode);
+  if (S.items.length) tags.push(L(`${S.items.length} ${S.items.length === 1 ? "Datei" : "Dateien"}`, `${S.items.length} ${S.items.length === 1 ? "file" : "files"}`));
+  let values = []; try { values = LabOverview.summaryValues(valCatalogue()); } catch (e) { values = []; }
+  const plots = [];
+  const thin = (x, y, n = 400) => { const s = Math.max(1, Math.ceil(x.length / n)); return { x: x.filter((_, k) => k % s === 0), y: y.filter((_, k) => k % s === 0) }; };
+  const nm = fileName() || tname();
+  if (r && r.mode === "cv" && r.curve) plots.push({ title: L("Zyklovoltammogramm", "Cyclic voltammogram"), xlab: "E [V]", ylab: "I [µA]", series: [{ name: nm, ...thin(r.curve.E, r.curve.I.map(q => q * 1e6)) }] });
+  if (r && r.mode === "eis" && r.data) plots.push({ title: "Nyquist", xlab: "Z' [Ω]", ylab: "−Z'' [Ω]", series: [{ name: nm, ...thin(r.data.Zre, r.data.Zim.map(q => -q)) }] });
+  if (r && r.mode === "zyklen" && r.cycles) { const k = r.mass ? "q_dis" : "Q_dis"; plots.push({ title: L("Kapazität je Zyklus", "Capacity per cycle"), xlab: L("Zyklus", "Cycle"), ylab: r.mass ? "q [mAh/g]" : "Q [mAh]", series: [{ name: nm, x: r.cycles.map(c => c.cycle), y: r.cycles.map(c => c[k]) }] }); }
+  if (r && r.mode === "ca" && r.fitpts) plots.push({ title: "Cottrell", xlab: "t^(−1/2)", ylab: "|I| [µA]", series: [{ name: nm, ...thin(r.fitpts.x, r.fitpts.y.map(q => q * 1e6)) }] });
+  if (r && r.mode === "polar" && r.curve) plots.push({ title: L("Polarisationskurve", "Polarisation curve"), xlab: "i [A/cm²]", ylab: "U [V]", series: [{ name: nm, ...thin(r.curve.i, r.curve.U) }] });
+  return { title: L("Elektrochemie", "Electrochemistry") + (fileName() ? ": " + fileName() : ""), tags: tags.slice(0, 8), values, plots };
+}
+
+// ---------------------------------------------------------------- Menüs, Hilfe
+function helpDialog() {
+  const p = (t) => `<p>${esc(t)}</p>`;
+  return dialog(L("Kurzanleitung", "Quick guide"), [
+    p(L("Messdatei öffnen (Datei ▸ Messdatei öffnen, Strg+O, oder auf die Fläche ziehen). Gelesen werden BioLogic EC-Lab .mpt, Gamry .DTA, CH Instruments, PalmSens, Arbin, Neware, Autolab NOVA und Tabellen mit Spaltenköpfen.",
+      "Open a data file (File ▸ Open data file, Ctrl+O, or drop it on the plot area). Read are BioLogic EC-Lab .mpt, Gamry .DTA, CH Instruments, PalmSens, Arbin, Neware, Autolab NOVA and tables with column headers.")),
+    p(L("Die Technik kommt aus der Datei; rechts unter „Technik“ lässt sie sich festlegen: Zyklovoltammetrie (Peaks, ΔE_p, E½, Randles–Ševčík mit mehreren Vorschubgeschwindigkeiten), Impedanz (Ersatzschaltbild, R_ct, Doppelschichtkapazität), Zyklen (Kapazität, Effizienz, Verlust, dQ/dU), Chronoamperometrie (Cottrell) und Polarisationskurven von Brennstoffzellen und Elektrolyseuren.",
+      "The technique comes from the file; it can be fixed under “Technique” on the right: cyclic voltammetry (peaks, ΔE_p, E½, Randles–Ševčík over several scan rates), impedance (equivalent circuit, R_ct, double-layer capacitance), cycling (capacity, efficiency, fade, dQ/dU), chronoamperometry (Cottrell) and polarisation curves of fuel cells and electrolysers.")),
+    p(L("Oben über dem Diagramm wechseln die Ansichten der Technik. Mausrad zoomt (Umschalt: nur x, Alt: nur y), Ziehen verschiebt, Doppelklick zeigt alles.",
+      "The views of the technique switch above the plot. The wheel zooms (Shift: x only, Alt: y only), dragging pans, a double-click shows everything.")),
+    p(L("„Aus Werkstoffe übernehmen“ kopiert Messdateien und Eingaben des früheren Werkstoffe-Werkzeugs Elektrochemie in eine neue Umgebung hier. Die Werkstoffe bleiben unverändert; die Wertschlüssel (elektrochemie-…) sind dieselben, Berichte laufen weiter.",
+      "“Take over from Materials” copies data files and inputs of the former Materials tool Electrochemistry into a new environment here. Materials stays unchanged; the value keys (elektrochemie-…) are the same, so reports keep working.")),
+  ].join(""), [{ value: "ok", label: "OK", primary: true }], "", null, true);
+}
+const MENUS = [
+  { label: () => L("Datei", "File"), items: [
+    { label: () => L("Messdatei öffnen …", "Open data file …"), hotkey: L("Strg+O", "Ctrl+O"), act: () => act("echem") },
+    { label: () => L("Aus Werkstoffe übernehmen …", "Take over from Materials …"), act: () => act("takeover") },
+    "-",
+    { label: () => L("Umgebungen …", "Environments …"), act: () => ENVS.dialog() },
+    "-",
+    { label: () => L("Zum Bericht …", "To report …"), enabled: () => !!window.Lab && reportable(), act: sendToReport },
+    { label: () => L("Ergebnisse in den Projektindex …", "Results to the project index …"), enabled: () => indexEntries().length > 0, act: indexAll },
+    { label: () => L("Projektindex …", "Project index …"), act: () => LabIndex.browse(api, toast) },
+    { label: () => L("Ansicht als SVG speichern", "Save view as SVG"), enabled: () => !!PL.spec && $("#plot").style.display !== "none", act: saveSvg },
+    { label: () => L("Ansicht als PNG speichern", "Save view as PNG"), enabled: () => !!PL.spec && $("#plot").style.display !== "none", act: savePng },
+    "-",
+    { label: () => L("Alle Dateien schliessen", "Close all files"), enabled: () => S.items.length > 0, act: async () => { if (await LabDialog.confirm(L("Alle geladenen Dateien schliessen?", "Close all loaded files?"), { danger: true, okLabel: L("Schliessen", "Close") })) { for (const x of [...S.items]) await removeItem(x.id); } } },
+  ] },
+  { label: () => L("Ansicht", "View"), items: () => [
+    ...viewsOf().map(([id, de, en]) => ({ label: () => (EN() ? en : de), check: () => view() === id, act: () => { S.view[TOOL] = id; showTool(); saveSoon(); } })),
+    ...(viewsOf().length ? ["-"] : []),
+    { label: () => L("Ganzer Bereich", "Full range"), hotkey: "0", act: resetView },
+    { label: () => L("Fenstergrössen zurücksetzen", "Reset window sizes"), enabled: () => !!(window.LabUI && LabUI.resetSizes), act: () => LabUI.resetSizes("elektrochemie") },
+  ] },
+  { label: () => L("Hilfe", "Help"), items: [
+    { label: () => L("Kurzanleitung …", "Quick guide …"), act: helpDialog },
+    { label: () => L("Kennzeichnungen …", "Labels …"), act: () => dialog(L("Kennzeichnungen", "Labels"), `<p>${esc(L("† nicht gegen das Original geprüft (aus dem Gedächtnis nach der genannten Quelle).", "† not checked against the original (from memory after the cited source)."))}</p>
+      <p>${esc(L("Werte im Ergebnis und an den Linien sind an ihre Schlüssel (elektrochemie-…) gebunden: ein Klick zeigt, wie sie entstanden sind, „Zum Bericht“ übernimmt sie als \\labval.", "Values in the result and at the lines are bound to their keys (elektrochemie-…): a click shows how they were obtained, “To report” takes them as \\labval."))}</p>`, [{ value: "ok", label: "OK", primary: true }]) },
+  ] },
+];
+const plotName = () => `elektrochemie_${view() || "ansicht"}`;
+function saveSvg() { LabPlot.exportSvg($("#plot"), plotName()); }
+function savePng() { LabPlot.exportSvgAsPng($("#plot"), plotName(), { scale: 2 }); }
+let MB = null;
+function buildMenus() { if (MB) MB.rebuild(); else MB = LabMenu.bar($("#menubar"), MENUS, { label: () => L("Menü", "Menu") }); }
+function chromeText() {
+  if ($("#envName")) $("#envName").title = L("Projekt · Umgebung (Datei ▸ Umgebungen …)", "Project · environment (File ▸ Environments …)");
+  $("#menubar").setAttribute("aria-label", L("Menü", "Menu"));
+}
+
+// ---------------------------------------------------------------- Umgebung: Seitenzustand
+// Gespeichert: {items: {iid: {name, kind}}, extra: {tool, inp: {elektrochemie}, view: {elektrochemie}, from?}, sel, summary};
+// so schreibt ihn auch die Übernahme aus den Werkstoffen.
+function applyExtra(extra) {
+  const x = extra && typeof extra === "object" ? extra : {};
+  S.inp[TOOL] = merge(DEF, x.inp && typeof x.inp === "object" ? x.inp[TOOL] : undefined);
+  S.view = x.view && typeof x.view === "object" && x.view[TOOL] ? { [TOOL]: x.view[TOOL] } : {};
+  S.from = x.from && typeof x.from === "object" ? { module: String(x.from.module || ""), env: String(x.from.env || "") } : null;
+  // eine Datei, aber noch keine Wahl (oder die gewählte fehlt): die zuletzt geladene auswerten
+  if (!S.items.some(y => y.id === S.inp[TOOL].item) && S.items.length) S.inp[TOOL].item = S.items[S.items.length - 1].id;
+}
+const extraState = () => ({ tool: TOOL, inp: { [TOOL]: I() }, view: S.view[TOOL] ? { [TOOL]: S.view[TOOL] } : {}, ...(S.from ? { from: S.from } : {}) });
+
+// ---------------------------------------------------------------- Start
+function bind() {
+  bindPlot();
+  $("#viewSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (!b) return; S.view[TOOL] = b.dataset.view; showTool(); saveSoon(); });
+  $("#viewAll").addEventListener("click", resetView);
+  $("#stage").addEventListener("click", (e) => { const b = e.target.closest("[data-eact]"); if (b) act(b.dataset.eact); });
+  LabFile.drop($("#stage"), { onFiles: (fs) => openFiles(fs) });
+  LabKeys.bind({ "mod+o": () => act("echem"), "0": resetView });
+}
+async function init() {
+  META = await api("api/meta");
+  // nur die Angaben zur Bibliothek: LabCore.syncModel hielte sonst META.items (die Messdateien) für Bibliothekseinträge
+  if (window.LabUI && LabUI.syncNote) LabUI.syncNote({ library_sync: META.library_sync || null, library_error: META.library_error || null });
+  if (window.LabUI) LabUI.apply();
+  if (META.error) { toast(META.error, true); return; }
+  if ((META.restore_errors || []).length) toast(L("Nicht wiederhergestellt: ", "Not restored: ") + META.restore_errors.join("; "), true);
+  S.items = META.items || [];
+  applyExtra(null);
+  bind(); chromeText(); buildMenus(); renderPane(); renderChips();
+  if (window.Lab) {
+    $("#labBtn").hidden = false; $("#labBtn").addEventListener("click", sendToReport);
+    const wp = $("#plot");
+    if (Lab.figureView) Lab.figureView({ host: "#stage", report: sendToReport, state: reportState, figure: reportFigure, scope: () => "cur", live: {
+      el: wp,
+      link: (a) => {                   // folgt die Berichtsabbildung denselben Achsen?
+        const sp = PL.spec;
+        if (!sp) return null;
+        const b = dataBounds(sp), X = (n) => (sp.xlog ? 10 ** n : n), Y = (n) => (sp.ylog ? 10 ** n : n);
+        const same = (lim, p, q) => {
+          const lo = Math.min(lim[0], lim[1]), hi = Math.max(lim[0], lim[1]);
+          return Math.min(hi, q) - Math.max(lo, p) > 0.3 * Math.min(hi - lo, q - p);
+        };
+        return same(a.xlim, X(b.x0), X(b.x1)) && same(a.ylim, Y(b.y0), Y(b.y1)) ? { x: 1, y: 1 } : null;
+      },
+      toClient: (x, y) => { const T = PL.tx, b = wp.getBoundingClientRect(); return T ? [b.left + T.tx(x), b.top + T.ty(y)] : [NaN, NaN]; },
+      rect: () => { const T = PL.tx, b = wp.getBoundingClientRect(); return T ? { l: b.left + T.M.l, t: b.top + T.M.t, r: b.left + T.M.l + T.pw, b: b.top + T.M.t + T.ph } : null; },
+      view: () => {                   // PL.view holds log10 on a log axis
+        const T = PL.tx, sp = PL.spec;
+        if (!T || !sp) return null;
+        const X = (n) => (sp.xlog ? 10 ** n : n), Y = (n) => (sp.ylog ? 10 ** n : n);
+        return { x0: X(T.v.x0), x1: X(T.v.x1), y0: Y(T.v.y0), y1: Y(T.v.y1) };
+      },
+      setView: (v) => {
+        const sp = PL.spec;
+        if (!sp) return;
+        const X = (n) => (sp.xlog ? Math.log10(n) : n), Y = (n) => (sp.ylog ? Math.log10(n) : n);
+        PL.view = { x0: X(v.x0), x1: X(v.x1), y0: Y(v.y0), y1: Y(v.y1) };
+        drawPlot();
+      },
+      auto: () => !PL.view,
+    } });
+  }
+  window.ENVS = LabEnv.create({
+    api, toast, label: $("#envName"),
+    keep: ["name", "kind"],
+    list: () => S.items, sel: () => 0,
+    reset: () => { S.items = []; S.res = {}; S.err = {}; },
+    add: async (d) => { S.items.push(d); },
+    extra: extraState, summary: envSummary,
+    // Berichtsauftrag, damit „Import“ im Bericht diese Umgebung lesen kann
+    report: () => (reportable() ? { sections: [{ tool: TOOL, req: reqOf() }], lang: lang(), include: {}, title: reportTitle(lang()) } : null),
+    done: async (_sel, extra) => {
+      applyExtra(extra);
+      S.res = {}; S.err = {}; PL.view = null;
+      renderChips(); renderPane();
+      if (READY(I())) { stageMode("empty", `<b>${esc(tname())}</b>${esc(L("rechnet …", "computing …"))}`); plot(null); $("#viewSeg").hidden = true; }
+      runTool();
+      if (OV) setTimeout(() => OV.sync(), 0);
+      if (!S.items.length) loadCands();
+    },
+  });
+  await withBusy(() => ENVS.open());
+  if (!ENVS.ready) runTool();
+  if (window.LabUI) {
+    LabUI.langSwitch($("#langSw")); LabUI.deviceSlot({ category: "other" }); LabUI.apply(); if (LabUI.sizes) LabUI.sizes("elektrochemie");
+    LabUI.onLang(() => { chromeText(); buildMenus(); renderPane(); renderChips(); runTool(); });     // Quellen und Texte kommen in der Sprache vom Server
+  }
+  if (window.LabOverview) {
+    OV = LabOverview.create({
+      api: (p, b) => api(p, b), toast, module: "elektrochemie", envs: () => window.ENVS,
+      detail: [$("#menubar"), $("main")], crumbs: $("#crumbs"),
+      values: { catalogue: valCatalogue, apply: () => {}, version: META.version || "" },
+      onView: (v) => { if (v === "detail") setTimeout(drawPlot, 0); },
+    });
+    if (OV) { OV.start(); if (OV.ok) $("#envName").remove(); }
+  }
+  loadCands();
+}
+init();
+</script>
+</body>
+</html>

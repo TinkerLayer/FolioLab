@@ -1854,11 +1854,4 @@ def name_section(s, tool: str, res: dict, req: dict, nth: int, used: set) -> Non
     from .bundle import NAMES
     if tool == "karten":                         # dort steht schon der Werkstoff in der Gruppe
         return
-    item = next((x.strip() for x in (res.get("name"), req.get("name"), req.get("material"), req.get("phase"))
-                 if isinstance(x, str) and x.strip()), f"{NAMES[tool][0 if s.lang == 'de' else 1]} {nth}")
-    if item in used:
-        item = f"{item} ({nth})"
-    used.add(item)
-    stem = s.pid + "-"
-    s.b.describe_values({v["key"]: {"group": f"{item}: {v['group']}"} for v in s.b.values
-                         if v["key"].startswith(stem) and v.get("group")})
+    LS.name_section(s, tool, res, req, nth, used, NAMES)

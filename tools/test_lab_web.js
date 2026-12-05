@@ -162,6 +162,9 @@ test('syncModel: reads library_sync first, then library_error / sync_error; null
   assert.equal(flat.n, 0); assert.equal(flat.flat.de, 'kaputt'); assert.equal(flat.head.en, 'Library not fully loaded');
   assert.equal(J(C.syncModel({ sync_error: 'bad' })).flat.en, 'bad');
   assert.equal(J(C.syncModel(sync)).n, 1, 'a sync_status dict itself is accepted');
+  // a module's whole meta: its loaded files in `items` are not library entries
+  assert.equal(C.syncModel({ library_sync: null, items: [{ id: 'a1', name: 'cv.mpt' }] }), null);
+  assert.equal(J(C.syncModel({ library_sync: sync, items: [{ id: 'a1' }, { id: 'a2' }] })).n, 1);
 });
 
 test('syncNoteHtml: German and English, escaped, folded (no open attribute), own classes', () => {

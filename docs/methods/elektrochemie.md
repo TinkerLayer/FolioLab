@@ -1,9 +1,9 @@
 # Elektrochemie (electrochemistry measurements): methods
 
-Ticket EC-10 of [ELECTROCHEMISTRY.md](../ELECTROCHEMISTRY.md). The measurement module `elektrochemie` does not exist
-yet. This page describes the SDK engines it will use, which ship first (suite 0.9.6). They can be called from Python
-and, since suite 0.9.8, from the Werkstoffe tool "Elektrochemie" (section 5). Data sources, units and tests are listed
-per engine.
+Ticket EC-10 of [ELECTROCHEMISTRY.md](../ELECTROCHEMISTRY.md). Since suite 0.9.15 the measurement module
+`elektrochemie` exists (section 7). This page describes the SDK engines it uses (suite 0.9.6 onwards), the evaluation
+it shares with the former Werkstoffe tool "Elektrochemie" (sections 5 and 6) and the module itself. Data sources, units
+and tests are listed per engine.
 
 ## 1 Voltammetry and chronoamperometry (`labcalc/voltammetry.py`)
 
@@ -100,10 +100,11 @@ one, and the total time over a step time.
 those layouts. Only NOVA has been checked against real files (the polarisation and OCP files of the corrosion
 course). BioLogic binary `.mpr`, Gamry binary formats and native Arbin `.res` and Neware `.nda` files are not read.
 
-## 5 Werkstoffe tool "Elektrochemie" (Werkstoffe 0.15.0, suite 0.9.8)
+## 5 Evaluation modes (Werkstoffe tool 0.15.0, suite 0.9.8; module since 0.9.15)
 
-An interim surface until the own module exists. A file opened in the tool (or a `.mpt` / `.DTA` file opened anywhere
-in Werkstoffe) is read with section 4. The mode follows the detected technique and can be set by hand:
+First built as an interim tool in Werkstoffe; since suite 0.9.14 the code is the SDK package `labechem` and since 0.9.15
+the module `elektrochemie` (section 7) uses the same code. A file opened in the tool is read with section 4. The mode
+follows the detected technique and can be set by hand:
 
 - **CV:** peaks of the chosen cycle (section 1) with ΔE_p, E½ and |i_pc/i_pa|; the peak baseline is the straight
   line through the first part of the sweep (fraction settable, default 15 %) and can be drawn. With a table of
@@ -156,6 +157,28 @@ fuel cell only). Report: paragraph with model, fit quality (RMSE, R²), water vo
 reference point. Every value comes with its equation (group `ec-polar`), and the report cites Kim et al. or
 Larminie & Dicks and Cox et al.
 
+## 7 The module `elektrochemie` (0.1.0, suite 0.9.15)
+
+**Code.** `modules/elektrochemie/echem`: `server.py` (local page and API, port 8781 when started alone), `tools.py`
+(runs `labechem.tool`), `bundle.py` (report through `labsection.build_bundle` with the writers of `labechem.report`
+and the values of `labechem.values`), `takeover.py`. There is no evaluation code in the module: Werkstoffe and this
+module compute with the same SDK functions, so a file gives the same numbers in both.
+
+**Files.** `.mpt`, `.DTA`, `.txt`, `.csv`, `.tsv`, `.dat`, read with section 4 when the file is loaded. A file that
+section 4 cannot read is refused at once with its reason, not later in the tool.
+
+**Report.** Sections `{tool: "elektrochemie", req}`, the same section name as in Werkstoffe. The value keys are
+therefore the same (`elektrochemie-Epa`, `elektrochemie2-Rct-R1`, …), and a text that cites a value keeps working
+when the measurement moves from Werkstoffe to this module. Refreshing a report rebuilds it from its own source
+files in the module that wrote it: old Werkstoffe reports with electrochemistry sections keep refreshing in
+Werkstoffe, which keeps the tool on its server for that purpose.
+
+**Taking over from Werkstoffe.** "Aus Werkstoffe übernehmen" lists the Werkstoffe environments of the active project
+that hold electrochemistry: the file named in the tool's inputs, or files ending in `.mpt` / `.DTA`. Taking one over
+creates a new environment of this module with copies of those raw files (same entry IDs, so the inputs still point
+at them), the tool's inputs and view, and a note of where they came from. The Werkstoffe folders are only read:
+nothing is moved, renamed, repaired or deleted there.
+
 ## Tests
 
 The tests use synthetic data. `sdk/python/tests/test_echem_files.py` covers each export layout above: format,
@@ -180,6 +203,15 @@ technique, roles, unit conversion, sign of Z'', h:mm:ss times, and refused files
     opposite sign convention and with a cycle column;
   - fade rate and the 80 % cycle, measured and extrapolated;
   - the dQ/dV peak of a tanh plateau, on charge and on discharge.
+- **Module** (`modules/elektrochemie/tests/test_elektrochemie.py`, synthetic files from `labechem.synth`):
+  - technique read on load, modes, view sources, readable errors, unreadable file refused;
+  - report values with the Werkstoffe keys, each with a kind or equation and a group, sources cited, English figures;
+  - parity: the same keys and numbers as the Werkstoffe tool for all five synthetic files;
+  - server: meta, page, load, tool, bundle and refresh from the bundle's source;
+  - takeover from a synthetic Werkstoffe environment: files and inputs copied, the XRD file left behind, the
+    Werkstoffe folder byte-for-byte unchanged, bad IDs and environments without electrochemistry refused.
+- **Werkstoffe:** `ServerTest.test_old_mixed_report_with_electrochemistry_still_refreshes` (a report with korrosion
+  and elektrochemie sections refreshes with the same value keys).
 
 ## Sources
 
