@@ -8,6 +8,23 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.16] – 2026-12-05
+
+- **Elektrochemie 0.2.0: rotating disk electrode** (closes ticket EC-10). In the CV/LSV mode, a table of rotation
+  rates with the limiting current i_L and/or the current i at one potential, and the kinematic viscosity ν.
+  **Levich:** D from the line i_L against ω^½ (needs c). **Koutecký–Levich:** i_k and B from 1/i against ω^−½
+  (at least three rows); when 1/i_k is below 2 % of 1/i the currents count as diffusion limited and no i_k is given
+  (a rule of this tool, stated on the methods page). Views "Levich" and "Koutecký–Levich" with values bound to their
+  keys, report figures, methods and results text, and every value with its equation (group "Rotating disk
+  electrode"). The views and values appear only with rows, so existing results and reports are unchanged.
+- SDK `labechem`: `tool._rde`, `figures.fig_levich`/`fig_kl`, `parts.levich`/`kl`, `values._rde`,
+  `synth.rde_rows`/`synth.RDE`. Tests: `test_labechem.RotatingDiskTest` (+4: D, i_k and B recovered to six digits,
+  partial rows and refused input, report values in German and English); module tests and the Werkstoffe parity
+  check include the RDE case.
+- **Werkstoffe 0.19.1:** the compendium explains the two new views (Levich and Koutecký–Levich equations with their
+  source, and the 2 % rule as program behaviour), so every view of the shared electrochemistry code keeps its entry.
+- Hub tests (`tools/test_*.js`, 23 files) run and pass, including the `syncModel` cases added in 0.9.15.
+
 ## [0.9.15] – 2026-12-05
 
 - **New module Elektrochemie 0.1.0** (ticket EC-10). CV with Randles–Ševčík, impedance with circuit fit, cycling with

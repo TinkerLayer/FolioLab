@@ -197,6 +197,13 @@
    "rs": [
     ["gleichung", "Der Peakstrom eines reversiblen Paars wächst mit der Wurzel der Vorschubgeschwindigkeit: i_p = 0,4463·nFAC·√(nFvD/(RT)) (Randles–Ševčík). Aus der Steigung von i_p über √v folgt D.", "The peak current of a reversible couple grows with the square root of the scan rate: i_p = 0.4463·nFAC·√(nFvD/(RT)) (Randles–Ševčík). D follows from the slope of i_p against √v.", ["bard"]]
    ],
+   "levich": [
+    ["levich", "An der rotierenden Scheibenelektrode ist der Grenzstrom i_L = 0,620·nFAC·D^(2/3)·ω^(1/2)·ν^(−1/6) (Levich), mit ω in rad/s und der kinematischen Viskosität ν. Aus der Steigung von i_L über √ω folgt D.", "At the rotating disk electrode the limiting current is i_L = 0.620·nFAC·D^(2/3)·ω^(1/2)·ν^(−1/6) (Levich), with ω in rad/s and the kinematic viscosity ν. D follows from the slope of i_L against √ω.", ["bard"]]
+   ],
+   "kl": [
+    ["kl", "Unterhalb des Plateaus gilt 1/i = 1/i_k + 1/(B·√ω) (Koutecký–Levich): der Achsenabschnitt von 1/i über 1/√ω gibt den kinetischen Strom i_k, die Steigung 1/B.", "Below the plateau 1/i = 1/i_k + 1/(B·√ω) (Koutecký–Levich): the intercept of 1/i against 1/√ω gives the kinetic current i_k, the slope 1/B.", ["bard"]],
+    ["anteil", "Das Programm gibt i_k nur an, wenn der Achsenabschnitt mindestens 2 % zu 1/i beim grössten Strom beiträgt; sonst ist der Strom praktisch rein diffusionsbegrenzt.", "The program gives i_k only if the intercept contributes at least 2 % to 1/i at the largest current; otherwise the current is practically purely diffusion-limited.", [], "sw"]
+   ],
    "nyquist": [
     ["kreis", "Im Nyquist-Diagramm (−Z'' über Z') gibt eine Parallelschaltung aus Widerstand und Kapazität einen Halbkreis; der hochfrequente Schnitt ist der Elektrolytwiderstand, der Durchmesser der Durchtrittswiderstand.", "In the Nyquist plot (−Z'' against Z') a resistance in parallel with a capacitance gives a semicircle; the high-frequency intercept is the electrolyte resistance, the diameter the charge-transfer resistance.", ["orazem2008"]],
     ["cpe", "Ein Konstantphasenelement Z = 1/(Q·(jω)^α) beschreibt einen abgeflachten Halbkreis; parallel zu R entspricht es der Kapazität C = Q^(1/α)·R^((1−α)/α).", "A constant-phase element Z = 1/(Q·(jω)^α) describes a depressed semicircle; in parallel with R it corresponds to the capacitance C = Q^(1/α)·R^((1−α)/α).", ["orazem2008", "hsu2001"]],

@@ -28,6 +28,45 @@ def w_elektrochemie(s: Sec, res: dict, req: dict):
     s.m.append(s.L(f"Messdatei {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} Zeilen), ausgewertet als {what[0]}.",
                    f"Data file {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} rows), evaluated as {what[1].lower()}."))
     {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca, "polar": _ec_polar}[res["mode"]](s, res, req)
+    if res.get("rde"):
+        _ec_rde(s, res, req)
+
+
+def _ec_rde(s: Sec, res: dict, req: dict):
+    """Rotating disk (0.9.16): Levich and Koutecký–Levich from the typed rows."""
+    rde = res["rde"]
+    nu = num(rde["nu"], 4, s.lang)
+    rpm = ", ".join(num(r, 0, s.lang) for r in rde["rpm"])
+    s.m.append(s.L(f"Rotierende Scheibenelektrode bei {rpm}\\,min$^{{-1}}$ ($\\omega = 2\\pi \\cdot$ Drehzahl/60), kinematische Viskosität "
+                   f"$\\nu$ = {nu}\\,cm$^2$/s{s.c('bard')}.",
+                   f"Rotating disk electrode at {rpm}\\,min$^{{-1}}$ ($\\omega = 2\\pi \\cdot$ rate/60), kinematic viscosity "
+                   f"$\\nu$ = {nu}\\,cm$^2$/s{s.c('bard')}."))
+    lv = rde.get("levich")
+    if lv:
+        s.fig(_draw(CH.fig_levich, res, s.lang), "levich", tx(s.L("Grenzströme über der Wurzel der Winkelgeschwindigkeit (Levich)",
+                                                                  "Limiting currents against the square root of the angular velocity (Levich)")) + "{parts}.",
+              cites=["bard"], width="0.6", **FP.levich(res, s.lang, s.pid))
+        s.m.append(s.L("Gerade der Grenzströme $i_L$ über $\\sqrt{\\omega}$" + (" durch den Ursprung" if not req.get("rde_intercept") else "")
+                       + ", $D = (s/(0{,}620\\,nFA\\,\\nu^{-1/6}\\,c))^{3/2}$" + s.c("bard") + ".",
+                       "Line of the limiting currents $i_L$ against $\\sqrt{\\omega}$" + (" through the origin" if not req.get("rde_intercept") else "")
+                       + ", $D = (s/(0.620\\,nFA\\,\\nu^{-1/6}\\,c))^{3/2}$" + s.c("bard") + "."))
+        vd = f"{_sci(lv['D'], s.lang)}\\,cm$^2$/s"
+        s.r.append(s.L(f"Levich: $D$ = {vd}, $R^2$ = {num(lv['r2'], 4, s.lang)}.", f"Levich: $D$ = {vd}, $R^2$ = {num(lv['r2'], 4, s.lang)}."))
+    kl = rde.get("kl")
+    if kl:
+        E = rde.get("E_kl")
+        at = (s.L(f" bei $E$ = {num(E, 3, s.lang)}\\,V", f" at $E$ = {num(E, 3, s.lang)}\\,V") if E is not None else "")
+        s.fig(_draw(CH.fig_kl, res, s.lang), "kl", tx(s.L("Koutecký–Levich-Auftragung", "Koutecký–Levich plot")) + at + "{parts}.",
+              cites=["bard"], width="0.6", **FP.kl(res, s.lang, s.pid))
+        s.m.append(s.L(f"Koutecký–Levich: Gerade $1/i$ über $\\omega^{{-1/2}}$ für die Ströme{at}, $1/i = 1/i_k + (1/B)\\,\\omega^{{-1/2}}${s.c('bard')}.",
+                       f"Koutecký–Levich: line $1/i$ against $\\omega^{{-1/2}}$ for the currents{at}, $1/i = 1/i_k + (1/B)\\,\\omega^{{-1/2}}${s.c('bard')}."))
+        u, f = _amp(kl["i_k"], s.lang)
+        ut = u.replace("µ", "$\\mu$")                                       # no raw µ in the LaTeX text
+        vk = f"{num(kl['i_k'] * f, 3, s.lang)}\\,{ut}"
+        s.r.append(s.L(f"Koutecký–Levich: $i_k$ = {vk}, $R^2$ = {num(kl['r2'], 4, s.lang)}.",
+                       f"Koutecký–Levich: $i_k$ = {vk}, $R^2$ = {num(kl['r2'], 4, s.lang)}."))
+    elif rde.get("kl_error"):
+        s.r.append(s.L("Koutecký–Levich nicht ausgewertet: ", "Koutecký–Levich not evaluated: ") + tex_escape(rde["kl_error"]) + ".")
 
 
 def _ec_cv(s: Sec, res: dict, req: dict):

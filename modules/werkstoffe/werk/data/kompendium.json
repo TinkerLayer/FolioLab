@@ -65,7 +65,7 @@
                "zelle": ["Kristallzelle", "Crystal cell"], "polymer": ["Kette, Knäuel, Morphologie", "Chain, coil, morphology"],
                "zustand": ["Zustand der Wärmebehandlung", "Heat-treatment state"], "weg": ["Weg T(t)", "Path T(t)"],
                "mech": ["Mechanismen (Bildfolgen)", "Mechanisms (sequences)"], "atlas": ["Gefügeatlas", "Microstructure atlas"]},
-  "elektrochemie": {"cv": ["Zyklovoltammogramm", "Cyclic voltammogram"], "rs": ["Randles–Ševčík", "Randles–Ševčík"], "nyquist": ["Nyquist", "Nyquist"], "bode": ["Bode", "Bode"], "zyklen": ["Kapazität je Zyklus", "Capacity per cycle"], "dqdv": ["dQ/dV", "dQ/dV"], "cottrell": ["Cottrell", "Cottrell"], "polar": ["Polarisationskurve", "Polarisation curve"], "leistung": ["Leistungsdichte", "Power density"]}
+  "elektrochemie": {"cv": ["Zyklovoltammogramm", "Cyclic voltammogram"], "rs": ["Randles–Ševčík", "Randles–Ševčík"], "levich": ["Levich (rotierende Scheibe)", "Levich (rotating disk)"], "kl": ["Koutecký–Levich", "Koutecký–Levich"], "nyquist": ["Nyquist", "Nyquist"], "bode": ["Bode", "Bode"], "zyklen": ["Kapazität je Zyklus", "Capacity per cycle"], "dqdv": ["dQ/dV", "dQ/dV"], "cottrell": ["Cottrell", "Cottrell"], "polar": ["Polarisationskurve", "Polarisation curve"], "leistung": ["Leistungsdichte", "Power density"]}
  },
  "examples": {
   "ermuedung": [{"id": "ermuedung", "de": "Beispiel laden: Wöhlerversuch (synthetisch, keine Messung)", "en": "Load example: S–N test (synthetic, not a measurement)"}],

@@ -16,6 +16,7 @@ GROUPS = {
     "ec-datei": ("Messdatei und Eingaben", "Data file and inputs"),
     "ec-cv": ("Zyklovoltammogramm", "Cyclic voltammogram"),
     "ec-rs": ("Randles–Ševčík", "Randles–Ševčík"),
+    "ec-rde": ("Rotierende Scheibenelektrode", "Rotating disk electrode"),
     "ec-eis": ("Ersatzschaltbild", "Equivalent circuit"),
     "ec-rc": ("RC-Glieder", "RC elements"),
     "ec-zyklen": ("Kapazität je Zyklus (erste 30)", "Capacity per cycle (first 30)"),
@@ -27,6 +28,45 @@ GROUPS = {
 
 
 _F, _RG = 96485.33212, 8.314462618
+
+
+def _rde(c: Cat, res: dict, req: dict) -> None:
+    """Rotating disk (0.9.16): Levich D and Koutecký–Levich i_k and B with their lines; currents in µA."""
+    rde = res["rde"]
+    c.use("ec-rde")
+    c.add("nu", c.t("Kinematische Viskosität", "Kinematic viscosity"), rde["nu"], 4, "cm²/s", sym=r"\nu", kind="input")
+    c.add("rdeN", c.t("Drehzahlen", "Rotation rates"), len(rde["rpm"]), 0, sym="N", kind="count")
+    lv = rde.get("levich")
+    if lv:
+        C = float(req.get("C"))
+        c.add("levD", c.t("D aus Levich", "D from Levich"), lv["D"], 3, "cm²/s", sym="D",
+              eq=r"D = \left(\frac{s}{0.620\,nFA\,\nu^{-1/6}\,c}\right)^{3/2}",
+              eqn=c.f(r"D = \left(\frac{#}{0.620 \cdot # \cdot 96485 \cdot # \cdot #^{-1/6} \cdot #}\right)^{3/2} = #",
+                      (lv["slope"], 4), (res["n"], 0), (res["area"], 4), (rde["nu"], 4), (C / 1000, 4), (lv["D"], 3)))
+        a6, b6 = lv["intercept"] * 1e6, lv["slope"] * 1e6
+        ln = r"i_L = # + # \sqrt{\omega}"
+        c.add("levS", c.t("Steigung i_L über √ω", "Slope i_L against √ω"), b6, 4, "µA/(rad/s)^0.5", sym="s", eq=r"i_L = a + s\,\sqrt{\omega}",
+              eqn=_fit_eqn(c, ln, a6, b6, lv["n"], "s", b6))
+        c.add("levA", c.t("Achsenabschnitt (Levich)", "Intercept (Levich)"), a6, 4, "µA", sym="a", eq=r"i_L = a + s\,\sqrt{\omega}",
+              eqn=_fit_eqn(c, ln, a6, b6, lv["n"], "a", a6))
+        c.add("levR2", "R² (Levich)", lv.get("r2"), 4, sym="R^2", eq=_R2,
+              eqn=_r2n(c, [w ** 0.5 for w in lv["omega"]], [i * 1e6 for i in lv["iL"]], a6, b6, lv.get("r2")))
+    kl = rde.get("kl")
+    if kl:
+        a, b = kl["intercept"] * 1e-6, kl["slope"] * 1e-6                # 1/A → 1/µA
+        ln = r"1/i = # + # \,\omega^{-1/2}"
+        c.add("klIk", c.t("Kinetischer Strom i_k", "Kinetic current i_k"), kl["i_k"] * 1e6, 4, "µA", sym="i_k", eq=r"i_k = 1/a",
+              eqn=c.f(r"i_k = 1/# = #", _v(a), (kl["i_k"] * 1e6, 4)))
+        c.add("klB", c.t("Levich-Faktor B", "Levich factor B"), kl["B"] * 1e6, 4, "µA·(rad/s)^0.5", sym="B", eq=r"B = 1/s",
+              eqn=c.f(r"B = 1/# = #", _v(b), (kl["B"] * 1e6, 4)))
+        c.add("klA", c.t("Achsenabschnitt 1/i_k", "Intercept 1/i_k"), a, 4, "1/µA", sym="a", eq=r"1/i = a + s\,\omega^{-1/2}",
+              eqn=_fit_eqn(c, ln, a, b, kl["n"], "a", a))
+        c.add("klS", c.t("Steigung 1/i über ω^-1/2", "Slope 1/i against ω^-1/2"), b, 4, "(rad/s)^0.5/µA", sym="s", eq=r"1/i = a + s\,\omega^{-1/2}",
+              eqn=_fit_eqn(c, ln, a, b, kl["n"], "s", b))
+        c.add("klR2", "R² (Koutecký–Levich)", kl.get("r2"), 4, sym="R^2", eq=_R2,
+              eqn=_r2n(c, [w ** -0.5 for w in kl["omega"]], [1e-6 / i for i in kl["i"]], a, b, kl.get("r2")))
+        if rde.get("E_kl") is not None:
+            c.add("klE", c.t("Potential der Ströme i", "Potential of the currents i"), rde["E_kl"], 3, "V", sym="E", kind="input")
 
 
 def _elektrochemie(c: Cat, res: dict, req: dict) -> None:
@@ -93,6 +133,8 @@ def _elektrochemie(c: Cat, res: dict, req: dict) -> None:
             if rs.get("s_D") is not None:
                 c.add("rsSD", c.t("Standardfehler von D", "Standard error of D"), rs["s_D"], 3, "cm²/s", sym="s_D", eq=r"s_D = 2D\,s_s/|s|",
                       eqn=c.f(r"s_D = 2 \cdot # \cdot #/|#| = #", (rs["D"], 3), _v(rs["s_slope"] * 1e6), _v(b6), (rs["s_D"], 3)))
+        if res.get("rde"):
+            _rde(c, res, req)
     elif mode == "eis":
         c.use("ec-eis")
         c.add("nF", c.t("Frequenzen im Ausgleich", "Frequencies in the fit"), res["n_points"], 0, sym="N", kind="count")

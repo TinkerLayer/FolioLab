@@ -28,6 +28,27 @@ def rs(res: dict, lang: str, step: str) -> dict:
     return p.spec(name="Randles–Ševčík")
 
 
+def levich(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("punkte", "Grenzströme", "Limiting currents", "d", calc=False)
+    p.add("gerade", "Ausgleichsgerade mit D", "Fit line with D", "f")
+    p.key("k.r2", "Bestimmtheitsmass R²", "R²", res["rde"]["levich"].get("r2") is not None)
+    p.key("k.s", "Steigung", "Slope")
+    p.key("k.nu", "Kinematische Viskosität ν", "Kinematic viscosity ν")
+    return p.spec(name="Levich")
+
+
+def kl(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("punkte", "Kehrwerte der Ströme", "Reciprocal currents", "d", calc=False)
+    p.add("gerade", "Ausgleichsgerade mit i_k", "Fit line with i_k", "f")
+    p.add("ik", "Achsenabschnitt 1/i_k", "Intercept 1/i_k", "m")
+    p.key("k.r2", "Bestimmtheitsmass R²", "R²", res["rde"]["kl"].get("r2") is not None)
+    p.key("k.B", "Levich-Faktor B", "Levich factor B")
+    p.key("k.E", "Potential", "Potential", res["rde"].get("E_kl") is not None)
+    return p.spec(name="Koutecký–Levich")
+
+
 def eis(res: dict, lang: str, step: str, bode: bool = False) -> dict:
     p = _Parts(lang, step)
     p.add("punkte", "Messpunkte", "Measured points", "d", calc=False)

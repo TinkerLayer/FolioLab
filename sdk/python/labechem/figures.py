@@ -103,6 +103,52 @@ def fig_rs(res: dict, lang: str = "de", show=None, options=None):
     return _done(fig)
 
 
+def fig_levich(res: dict, lang: str = "de", show=None, options=None):
+    """Levich plot (0.9.16): limiting currents against ω^½ with the fitted line and D."""
+    de = _de(lang)
+    lv = res["rde"]["levich"]
+    fig, ax = plt.subplots(figsize=(5.0, 3.4))
+    x = np.sqrt(np.asarray(lv["omega"], float))
+    f, u = _iscale(lv["iL"])
+    y = np.asarray(lv["iL"], float) * f
+    _put(ax.plot(x, y, "o", color=COLORS[0], ms=4.5, label="i_L" + (" (Eingabe)" if de else " (input)")), "punkte", show)
+    xs = np.linspace(0, x.max() * 1.08, 20)
+    _put(ax.plot(xs, (lv["intercept"] + lv["slope"] * xs) * f, color=COLORS[1], lw=1.0,
+                 label=("Gerade, D = " if de else "Line, D = ") + _g(lv["D"], lang) + " cm²/s"), "gerade", show)
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=min(0.0, ax.get_ylim()[0]))
+    _ax(ax, r"$\omega^{1/2}$ [(rad/s)$^{1/2}$]", rf"$i_L$ [{u}]")
+    _rows(ax, show, [("k.r2", f"R² = {_fmt(lv['r2'], lang, 4)}" if lv.get("r2") is not None else ""),
+                     ("k.s", ("Steigung = " if de else "Slope = ") + _g(lv["slope"] * f, lang) + f" {u}/(rad/s)^½"),
+                     ("k.nu", f"ν = {_g(res['rde']['nu'], lang)} cm²/s")])
+    _legend(ax, below=True)
+    return _done(fig)
+
+
+def fig_kl(res: dict, lang: str = "de", show=None, options=None):
+    """Koutecký–Levich plot (0.9.16): 1/i against ω^−½; the intercept is 1/i_k, the slope 1/B."""
+    de = _de(lang)
+    kl = res["rde"]["kl"]
+    fig, ax = plt.subplots(figsize=(5.0, 3.4))
+    x = np.asarray(kl["omega"], float) ** -0.5
+    f, u = _iscale(kl["i"])                                               # i in u (e.g. µA), 1/i in 1/u
+    y = 1.0 / (np.asarray(kl["i"], float) * f)
+    _put(ax.plot(x, y, "o", color=COLORS[0], ms=4.5, label="1/i" + (" (Eingabe)" if de else " (input)")), "punkte", show)
+    xs = np.linspace(0, x.max() * 1.08, 20)
+    _put(ax.plot(xs, (kl["intercept"] + kl["slope"] * xs) / f, color=COLORS[1], lw=1.0,
+                 label=("Gerade, i_k = " if de else "Line, i_k = ") + _g(kl["i_k"] * f, lang) + f" {u}"), "gerade", show)
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0, top=max(y.max(), (kl["intercept"] + kl["slope"] * xs[-1]) / f) * 1.25)
+    _mark(ax, 0.0, kl["intercept"] / f, f"1/i_k = {_g(kl['intercept'] / f, lang)} 1/{u}", COLORS[1], "ik", show, below=False)
+    _ax(ax, r"$\omega^{-1/2}$ [(rad/s)$^{-1/2}$]", rf"$1/i$ [1/{u}]")
+    E = res["rde"].get("E_kl")
+    _rows(ax, show, [("k.r2", f"R² = {_fmt(kl['r2'], lang, 4)}" if kl.get("r2") is not None else ""),
+                     ("k.B", f"B = {_g(kl['B'] * f, lang)} {u}·(rad/s)^½"),
+                     ("k.E", f"E = {_fmt(E, lang, 3)} V" if E is not None else "")])
+    _legend(ax, below=True)
+    return _done(fig)
+
+
 def _eis_fine(res: dict):
     """Modell auf einem feinen Frequenzraster für die Linie (die Punkte der Messung bleiben die Punkte)."""
     from labcalc import eis as EI

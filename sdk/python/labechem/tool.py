@@ -111,7 +111,63 @@ def _cv(req, a, out):
         ips = [field(r["ip"], "i_p", -1e9, 1e9) * 1e-6 for r in rows]          # µA → A
         out["rs"] = {**VO.diffusion_from_scan_rates(vs, ips, n, A, field(req.get("C"), "c", 1e-9, 20), Tk, origin=not req.get("rs_intercept")),
                      "v": vs, "ip": [abs(x) for x in ips]}
+    rde = _rde(req, n, A)
+    if rde:
+        out["rde"] = rde
     return VO.REFS
+
+
+# Below this share of 1/i (at the largest current) the intercept 1/i_k is taken as zero: the currents are diffusion
+# limited and i_k is not determinable. A rule of this tool (0.9.16), not from a standard.
+KL_MIN_SHARE = 0.02
+
+
+def _rde(req, n, A):
+    """Rotating disk (0.9.16): rows {rpm, iL [µA], i [µA]}. Levich: D from the limiting currents i_L against ω^½ (needs c).
+    Koutecký–Levich: 1/i against ω^−½ for the currents i at one potential in the mixed region (at least three rows);
+    i_k from the intercept, B from the slope. Returns None without rows."""
+    from labcalc import voltammetry as VO
+    num = lambda r, k: r.get(k) not in (None, "")                       # noqa: E731
+    rows = [r for r in (req.get("rde_rows") or []) if num(r, "rpm") and (num(r, "iL") or num(r, "i"))]
+    if not rows:
+        return None
+    if len(rows) < 2:
+        raise ToolError("Rotierende Scheibe: mindestens zwei Drehzahlen angeben")
+    nu = field(req.get("nu"), "ν", 1e-4, 1.0, 0.01)
+    out = {"nu": nu, "rpm": [], "iL": [], "i": []}
+    for r in rows:
+        out["rpm"].append(field(r["rpm"], "Drehzahl", 1, 1e5))
+        out["iL"].append(abs(field(r["iL"], "i_L", -1e9, 1e9)) * 1e-6 if num(r, "iL") else None)       # µA → A
+        out["i"].append(abs(field(r["i"], "i", -1e9, 1e9)) * 1e-6 if num(r, "i") else None)
+    out["omega"] = [float(w) for w in VO.rpm_to_omega(out["rpm"])]
+    if len(set(out["rpm"])) < len(out["rpm"]):
+        raise ToolError("Rotierende Scheibe: jede Drehzahl nur einmal")
+    lv = [(w, x) for w, x in zip(out["omega"], out["iL"]) if x is not None]
+    if len(lv) >= 2:
+        if req.get("C") in (None, ""):
+            raise ToolError("Konzentration c für die Levich-Auswertung angeben")
+        try:
+            out["levich"] = {**VO.diffusion_from_levich([w for w, _ in lv], [x for _, x in lv], n, A, field(req.get("C"), "c", 1e-9, 20), nu,
+                                                        origin=not req.get("rde_intercept")), "omega": [w for w, _ in lv], "iL": [x for _, x in lv]}
+        except VO.VoltammetryError as e:
+            raise ToolError(f"Levich: {e}") from None
+    kl = [(w, x) for w, x in zip(out["omega"], out["i"]) if x is not None]
+    if len(kl) >= 3:
+        try:
+            fit = VO.koutecky_levich([w for w, _ in kl], [x for _, x in kl])
+            share = fit["intercept"] * max(x for _, x in kl)              # 1/i_k as a share of 1/i at the largest current
+            if share < KL_MIN_SHARE:
+                raise VO.VoltammetryError(f"kinetischer Anteil 1/i_k nur {100 * share:.2g} % von 1/i: praktisch rein diffusionsbegrenzt, i_k nicht bestimmbar")
+            out["kl"] = {**fit, "share": share, "omega": [w for w, _ in kl], "i": [x for _, x in kl]}
+        except VO.VoltammetryError as e:
+            out["kl_error"] = str(e)                                       # shown on the page, not an error of the whole tool
+        if req.get("E_kl") not in (None, ""):
+            out["E_kl"] = field(req.get("E_kl"), "E", -10, 10)
+    elif kl:
+        out["kl_error"] = "Koutecký–Levich: mindestens drei Ströme i angeben"
+    if "levich" not in out and "kl" not in out and "kl_error" not in out:
+        raise ToolError("Rotierende Scheibe: Grenzströme i_L (Levich) oder Ströme i bei einem Potential (Koutecký–Levich) angeben")
+    return out
 
 
 # ----------------------------------------------------------------------------- Impedanz

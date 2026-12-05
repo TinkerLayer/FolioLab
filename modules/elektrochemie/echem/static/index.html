@@ -612,12 +612,14 @@ function stageMode(m, html = "") {               // "plot" | "html" | "empty"
 // Schlüssel wie DEF.elektrochemie der Werkstoffe: eine übernommene Umgebung bringt ihre Eingaben unter diesen Namen mit
 const DEF = { item: "", mode: "auto", device: "fuelcell", i_at: "", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
               circuit: "R0-p(R1,Q1)", fmin: "", fmax: "", mass: "", limit: 80, dq_cycle: "", dU: 5, smooth: 5, own_cycles: false,
-              charge_positive: true, t_min: 0.1, t_max: "", intercept: false };
+              charge_positive: true, t_min: 0.1, t_max: "", intercept: false,
+              rde_rows: [], rde_intercept: false, nu: 0.01, E_kl: "" };   // rotierende Scheibe (0.2.0)
 const VIEWS = (r) => !r ? [] : r.mode === "eis" ? [["nyquist", "Nyquist", "Nyquist"], ["bode", "Bode", "Bode"]]
   : r.mode === "zyklen" ? [["zyklen", "Kapazität je Zyklus", "Capacity per cycle"]].concat(r.dqdv && Object.keys(r.dqdv).length ? [["dqdv", "dQ/dV", "dQ/dV"]] : [])
   : r.mode === "ca" ? [["cottrell", "Cottrell", "Cottrell"]]
   : r.mode === "polar" ? [["polar", "Polarisationskurve", "Polarisation curve"]].concat(r.power ? [["leistung", "Leistungsdichte", "Power density"]] : [])
-  : [["cv", "Zyklovoltammogramm", "Cyclic voltammogram"]].concat(r.rs ? [["rs", "Randles–Ševčík", "Randles–Ševčík"]] : []);
+  : [["cv", "Zyklovoltammogramm", "Cyclic voltammogram"]].concat(r.rs ? [["rs", "Randles–Ševčík", "Randles–Ševčík"]] : [])
+    .concat(r.rde && r.rde.levich ? [["levich", "Levich", "Levich"]] : []).concat(r.rde && r.rde.kl ? [["kl", "Koutecký–Levich", "Koutecký–Levich"]] : []);
 const result = () => (S.res[TOOL] && !S.err[TOOL] ? S.res[TOOL] : null);
 const viewsOf = () => VIEWS(S.res[TOOL]);
 const view = () => {                                  // Ansichten je Ergebnis: gewählte Ansicht, sonst die erste
@@ -629,7 +631,9 @@ const REQ = (i) => ({ item: i.item, mode: i.mode || "auto", area: i.area, n: i.n
   rs_rows: (i.rs_rows || []).filter(x => nz(x.v) !== null && nz(x.ip) !== null).map(x => ({ v: x.v, ip: x.ip })), rs_intercept: !!i.rs_intercept,
   circuit: i.circuit || null, fmin: nz(i.fmin), fmax: nz(i.fmax), mass: nz(i.mass), limit: i.limit, dq_cycle: nz(i.dq_cycle), dU: i.dU, smooth: i.smooth,
   own_cycles: !!i.own_cycles, charge_positive: i.charge_positive !== false, t_min: i.t_min, t_max: nz(i.t_max), intercept: !!i.intercept,
-  device: i.device || "fuelcell", i_at: nz(i.i_at) });
+  device: i.device || "fuelcell", i_at: nz(i.i_at),
+  rde_rows: (i.rde_rows || []).filter(x => nz(x.rpm) !== null && (nz(x.iL) !== null || nz(x.i) !== null)).map(x => ({ rpm: x.rpm, iL: nz(x.iL), i: nz(x.i) })),
+  rde_intercept: !!i.rde_intercept, nu: nz(i.nu), E_kl: nz(i.E_kl) });
 const reqOf = () => REQ(I());
 const READY = (i) => !!i.item && S.items.some(x => x.id === i.item);
 const EMPTY = () => [L("Elektrochemische Messung auswerten", "Evaluate an electrochemical measurement"),
@@ -652,6 +656,11 @@ function PANE(i) {
   if (m === "cv" || m === "eis" || m === "ca") h += `<div class="row3"><div>${fld("area", L("Fläche", "Area"), { u: "cm²" })}</div><div>${fld("n", L("Elektronen n", "Electrons n"))}</div><div>${fld("T", "T", { u: "°C" })}</div></div>`;
   if (m === "cv") h += `<div class="row3"><div>${fld("cycle", L("Zyklus", "Cycle"), { ph: L("erster", "first") })}</div><div>${fld("v", "v", { u: "V/s", ph: L("aus Datei", "from file") })}</div><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div></div>
     ${fold("ecrs", L("Randles–Ševčík: Peakströme bei mehreren v", "Randles–Ševčík: peak currents at several v"), grid("rs_rows", [{ k: "v", label: "v", u: "V/s" }, { k: "ip", label: "i_p", u: "µA" }], { h: 160 }) + chk("rs_intercept", L("Achsenabschnitt frei", "Free intercept")), (i.rs_rows || []).length ? "✓" : "")}
+    ${fold("ecrde", L("Rotierende Scheibe: Levich und Koutecký–Levich", "Rotating disk: Levich and Koutecký–Levich"),
+      `<div class="small">${esc(L("Je Drehzahl der Grenzstrom i_L (Levich, braucht c) und/oder der Strom i bei einem Potential im gemischten Bereich (Koutecký–Levich, mindestens drei Zeilen).", "Per rotation rate the limiting current i_L (Levich, needs c) and/or the current i at one potential in the mixed region (Koutecký–Levich, at least three rows)."))}</div>` +
+      grid("rde_rows", [{ k: "rpm", label: L("Drehzahl", "Rate"), u: "1/min" }, { k: "iL", label: "i_L", u: "µA" }, { k: "i", label: "i", u: "µA" }], { h: 160 }) +
+      `<div class="row2"><div>${fld("nu", "ν", { u: "cm²/s" })}</div><div>${fld("E_kl", L("Potential von i", "Potential of i"), { u: "V", ph: L("optional", "optional") })}</div></div>` +
+      chk("rde_intercept", L("Levich: Achsenabschnitt frei", "Levich: free intercept")), (i.rde_rows || []).length ? "✓" : "")}
     ${fold("eccv", L("Auswertung", "Evaluation"), fld("foot", L("Fuss der Grundlinie (Anteil des Asts)", "Foot of the baseline (fraction of the branch)")))}`;
   if (m === "eis") h += `${fld("circuit", L("Ersatzschaltbild", "Equivalent circuit"), { text: true, ph: "R0-p(R1,Q1)" })}
     <div class="small">${esc(L("Elemente R, C, Q (CPE), W (Warburg), L; in Reihe mit -, parallel mit p(…,…), z. B. R0-p(R1-W1,Q1).", "Elements R, C, Q (CPE), W (Warburg), L; in series with -, in parallel with p(…,…), e.g. R0-p(R1-W1,Q1)."))}</div>
@@ -687,6 +696,10 @@ function RES(r) {
     else h += note(esc(L("Nicht beide Peaks gefunden.", "Not both peaks found.")));
     if (r.D_peak) h += kv([["D (i_pa)", `${dKey(K("Dpeak"), sig(r.D_peak.D, 3))} cm²/s`]]);
     if (r.rs) h += `<h4 class="sub">Randles–Ševčík</h4>` + kv([["D", `${dKey(K("rsD"), sig(r.rs.D, 3))} cm²/s`], ["R²", dKey(K("rsR2"), fmt(r.rs.r2, 4))], ["N", dKey(K("rsN"), r.rs.n)]]);
+    const rde = r.rde;
+    if (rde && rde.levich) h += `<h4 class="sub">Levich</h4>` + kv([["D", `${dKey(K("levD"), sig(rde.levich.D, 3))} cm²/s`], ["R²", dKey(K("levR2"), fmt(rde.levich.r2, 4))], ["ν", `${dKey(K("nu"), sig(rde.nu, 3))} cm²/s`]]);
+    if (rde && rde.kl) h += `<h4 class="sub">Koutecký–Levich</h4>` + kv([["i_k", `${dKey(K("klIk"), sig(rde.kl.i_k * 1e6, 4))} µA`], ["B", `${dKey(K("klB"), sig(rde.kl.B * 1e6, 4))} µA·(rad/s)^½`], ["R²", dKey(K("klR2"), fmt(rde.kl.r2, 4))]]);
+    if (rde && rde.kl_error) h += note(esc("Koutecký–Levich: " + rde.kl_error), "warn");
   } else if (r.mode === "eis") {
     h += `<h4 class="sub">${esc(L("Ersatzschaltbild", "Equivalent circuit"))} ${esc(r.circuit)}</h4>` +
       tbl([L("Parameter", "Parameter"), L("Wert", "Value"), "±"], r.names.map(n => [esc(n), dKey(K("p-" + n), sig(r.params[n], 4)), r.stderr && r.stderr[n] != null ? dKey(K("se-" + n), sig(r.stderr[n], 2)) : "–"]));
@@ -737,6 +750,20 @@ function PLOT(r, i, v) {
       return { key: "ecrs", xlab: "√v [(V/s)^½]", ylab: "i_p [µA]", xr: [0, xs[1]], legendLeft: true, layers: [
         { t: "pts", x, y, c: PAL[0], name: "i_p", tips: x.map((q, k) => `v = ${sig(r.rs.v[k], 3)} V/s\ni_p = ${sig(y[k], 4)} µA`) },
         { t: "line", x: xs, y: xs.map(q => (r.rs.intercept + r.rs.slope * q) * 1e6), c: css("--accent2"), w: 2, keys: [[sig(r.rs.D, 3), K("rsD")]], name: `D = ${sig(r.rs.D, 3)} cm²/s` }] };
+    }
+    if (v === "levich") {                                // rotierende Scheibe: i_L über √ω
+      const lv = r.rde && r.rde.levich; if (!lv) return null;
+      const x = lv.omega.map(Math.sqrt), y = lv.iL.map(q => q * 1e6), xs = [0, Math.max(...x) * 1.08];
+      return { key: "eclev", xlab: "√ω [(rad/s)^½]", ylab: "i_L [µA]", xr: [0, xs[1]], legendLeft: true, layers: [
+        { t: "pts", x, y, c: PAL[0], name: "i_L", tips: x.map((q, k) => `ω = ${sig(lv.omega[k], 4)} rad/s\ni_L = ${sig(y[k], 4)} µA`) },
+        { t: "line", x: xs, y: xs.map(q => (lv.intercept + lv.slope * q) * 1e6), c: css("--accent2"), w: 2, keys: [[sig(lv.D, 3), K("levD")]], name: `D = ${sig(lv.D, 3)} cm²/s` }] };
+    }
+    if (v === "kl") {                                    // Koutecký–Levich: 1/i über ω^-½, Achsenabschnitt 1/i_k
+      const kl = r.rde && r.rde.kl; if (!kl) return null;
+      const x = kl.omega.map(w => 1 / Math.sqrt(w)), y = kl.i.map(q => 1 / (q * 1e6)), xs = [0, Math.max(...x) * 1.08];
+      return { key: "eckl", xlab: "ω^-½ [(rad/s)^-½]", ylab: "1/i [1/µA]", xr: [0, xs[1]], legendLeft: true, layers: [
+        { t: "pts", x, y, c: PAL[0], name: "1/i", tips: x.map((q, k) => `ω = ${sig(kl.omega[k], 4)} rad/s\ni = ${sig(kl.i[k] * 1e6, 4)} µA`) },
+        { t: "line", x: xs, y: xs.map(q => (kl.intercept + kl.slope * q) * 1e-6), c: css("--accent2"), w: 2, keys: [[sig(kl.i_k * 1e6, 3), K("klIk")]], name: `i_k = ${sig(kl.i_k * 1e6, 3)} µA` }] };
     }
     const [fa, u] = amp(r.curve.I), pk = r.peaks || {};
     const layers = [{ t: "line", x: r.curve.E, y: r.curve.I.map(q => q * fa), c: PAL[0], name: r.cycle ? L(`Zyklus ${r.cycle}`, `Cycle ${r.cycle}`) : L("Messung", "Measurement") }];
@@ -914,7 +941,7 @@ function wirePane(pane) {
   }));
   $$("[data-act]", pane).forEach(b => b.addEventListener("click", () => act(b.dataset.act)));
 }
-const GRID_COLS = { rs_rows: [{ k: "v" }, { k: "ip" }] };
+const GRID_COLS = { rs_rows: [{ k: "v" }, { k: "ip" }], rde_rows: [{ k: "rpm" }, { k: "iL" }, { k: "i" }] };
 function pasteInto(k, text, r0, c0) {
   const i = I(), cols = GRID_COLS[k] || [];
   const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim() !== "");
@@ -1052,7 +1079,7 @@ async function takeoverRun(c, name) {
 // ---------------------------------------------------------------- Bericht, Projektindex, Übersicht
 const reportable = () => !!result();
 // Im Grafikfenster Gewähltes im Diagramm der Seite zeigen (Lab.figureView): je Ansicht die Berichtsabbildung, die dasselbe zeigt
-const REPORT_FIG = (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : v === "leistung" ? (r.power ? "leistung" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell", "polar"].includes(v) ? v : "");
+const REPORT_FIG = (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "levich" || v === "kl" ? (r.rde && r.rde[v] ? v : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : v === "leistung" ? (r.power ? "leistung" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell", "polar"].includes(v) ? v : "");
 function reportFigure() {
   const r = result();
   const id = r ? REPORT_FIG(r, I(), view()) : "";

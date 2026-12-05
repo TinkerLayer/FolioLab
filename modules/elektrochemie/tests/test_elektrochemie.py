@@ -31,7 +31,7 @@ from echem import server as S                    # noqa: E402
 from echem import takeover as TK                 # noqa: E402
 from echem import tools as T                     # noqa: E402
 
-SECTIONS = [{"tool": t, "req": q} for t, q in synth.CASES + [synth.POLAR]]
+SECTIONS = [{"tool": t, "req": q} for t, q in synth.CASES + [synth.POLAR, synth.RDE]]
 
 
 def ctx_items() -> dict:
@@ -63,11 +63,12 @@ class ToolTest(unittest.TestCase):
 
     def test_files_are_read_with_their_technique(self):
         self.assertEqual([it["info"]["kind"] for it in self.ctx.items.values()], ["cv", "eis", "cycler", "ca", "cv"])
-        self.assertEqual([r["mode"] for r in self.r], ["cv", "eis", "zyklen", "ca", "polar"])
+        self.assertEqual([r["mode"] for r in self.r], ["cv", "eis", "zyklen", "ca", "polar", "cv"])
 
     def test_every_view_names_its_sources(self):
         info = [sorted(r["views_info"]) for r in self.r]
-        self.assertEqual(info, [["cv", "rs"], ["bode", "nyquist"], ["dqdv", "zyklen"], ["cottrell"], ["leistung", "polar"]])
+        self.assertEqual(info, [["cv", "rs"], ["bode", "nyquist"], ["dqdv", "zyklen"], ["cottrell"], ["leistung", "polar"],
+                                ["cv", "kl", "levich", "rs"]])
         for r in self.r:
             have = {x["key"] for x in r.get("refs") or []}
             for v in r["views_info"].values():
@@ -92,7 +93,8 @@ class ReportTest(unittest.TestCase):
 
     def test_values_keep_the_keys_of_the_werkstoffe_tool(self):
         self.assertLessEqual({"elektrochemie-Epa", "elektrochemie-rsD", "elektrochemie2-Rct-R1", "elektrochemie2-p-Q1-alpha",
-                              "elektrochemie3-loss", "elektrochemie3-c1-ce", "elektrochemie4-D"}, set(values_of(self.b)))
+                              "elektrochemie3-loss", "elektrochemie3-c1-ce", "elektrochemie4-D",
+                              "elektrochemie6-levD", "elektrochemie6-klIk"}, set(values_of(self.b)))
         self.assertEqual(self.b["module"], "elektrochemie")
 
     def test_every_value_says_how_it_was_obtained(self):
@@ -118,7 +120,7 @@ class ParityTest(unittest.TestCase):
     def test_same_values_as_werkstoffe(self):
         werk = HERE.parents[1] / "werkstoffe"
         code = ("import json,sys\nfrom labechem import synth\nfrom werk import bundle as B, tools as T\n"
-                "s=[{'tool':t,'req':q} for t,q in synth.CASES+[synth.POLAR]]\n"
+                "s=[{'tool':t,'req':q} for t,q in synth.CASES+[synth.POLAR,synth.RDE]]\n"
                 "b=B.build({'sections':s,'lang':'de','include':{'figures':False}},T.Ctx(synth.items()),{})\n"
                 "v={x['key']:x for it in b['items'] if it.get('kind')=='values' for x in it['values']}\n"
                 "sys.stdout.write(json.dumps(v))\n")

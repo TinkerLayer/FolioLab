@@ -62,3 +62,19 @@ CASES = [
     ("elektrochemie", {"item": "e4", "n": 1, "area": 0.0707, "C": 0.001, "t_min": 0.1, "t_max": 8}),
 ]
 POLAR = ("elektrochemie", {"item": "e5", "mode": "polar", "device": "fuelcell", "area": 5, "T": 80})
+
+
+def rde_rows(D=1e-5, C=1e-3, n=1, A=0.196, nu=0.01, i_k=50e-6, rpm=(400, 900, 1600, 2500)) -> list[dict]:
+    """Rotating-disk rows (0.9.16) from the Levich equation (i_L) and Koutecký–Levich with a kinetic current i_k (i),
+    currents in µA as the page takes them."""
+    from labcalc import voltammetry as VO
+    out = []
+    for r in rpm:
+        w = VO.rpm_to_omega(r)
+        iL = VO.levich(n, A, D, C, w, nu)
+        out.append({"rpm": r, "iL": round(iL * 1e6, 6), "i": round(1e6 / (1 / i_k + 1 / iL), 6)})
+    return out
+
+
+RDE = ("elektrochemie", {"item": "e1", "cycle": 1, "area": 0.196, "n": 1, "T": 25, "C": 0.001, "nu": 0.01, "E_kl": 0.1,
+                         "rde_rows": rde_rows()})

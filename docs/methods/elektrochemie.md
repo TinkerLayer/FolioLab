@@ -115,6 +115,14 @@ follows the detected technique and can be set by hand:
 - **Cycling:** capacities per cycle (section 3), per gram when the active mass is typed; coulombic and energy
   efficiency, fade per cycle and the cycle at the limit (default 80 %); dQ/dV of a chosen cycle with smoothing and
   voltage step, discharge drawn negative.
+- **Rotating disk** (module 0.2.0, suite 0.9.16; part of the CV/LSV mode): a table of rotation rates (min⁻¹, ω = 2π·rate/60)
+  with the limiting current i_L and/or the current i at one potential in the mixed region (µA), and the kinematic
+  viscosity ν (default 0.01 cm²/s, water at about 20 °C). **Levich:** line i_L against ω^½ (through the origin unless
+  "free intercept"), D = (s/(0.620·n·F·A·ν^(−1/6)·c))^(3/2); needs c. **Koutecký–Levich:** line 1/i against ω^(−½)
+  from at least three rows, i_k = 1/intercept, B = 1/slope (section 1). When 1/i_k is below 2 % of 1/i at the largest
+  current, the currents count as diffusion limited and i_k is not given: a rule of this tool, not from a standard,
+  because such an intercept cannot be told apart from scatter. Views `levich` and `kl` appear only with their rows.
+  Each rotation rate may occur once.
 - **Chronoamperometry:** i against t^-½ in a settable time window, D from the Cottrell slope.
 - **Polarisation curve** (Werkstoffe 0.16.0, suite 0.9.10): see section 6.
 
@@ -204,9 +212,14 @@ technique, roles, unit conversion, sign of Z'', h:mm:ss times, and refused files
   - fade rate and the 80 % cycle, measured and extrapolated;
   - the dQ/dV peak of a tanh plateau, on charge and on discharge.
 - **Module** (`modules/elektrochemie/tests/test_elektrochemie.py`, synthetic files from `labechem.synth`):
-  - technique read on load, modes, view sources, readable errors, unreadable file refused;
+  - technique read on load, modes (with a rotating-disk case), view sources, readable errors, unreadable file refused;
   - report values with the Werkstoffe keys, each with a kind or equation and a group, sources cited, English figures;
-  - parity: the same keys and numbers as the Werkstoffe tool for all five synthetic files;
+  - parity: the same keys and numbers as the Werkstoffe tool for all five synthetic files and the rotating-disk case;
+- **Rotating disk** (`sdk/python/tests/test_labechem.py` `RotatingDiskTest`): rows written from the Levich equation
+  and from Koutecký–Levich with i_k = 50 µA (`labechem.synth.rde_rows`) give back D = 10⁻⁵ cm²/s, i_k and B to six
+  digits; views only with rows; Levich alone, too few currents for KL, purely limiting currents (no i_k), one row,
+  a repeated rate, a negative rate and a missing c; report figures and values (each with an equation or kind, group
+  "Rotating disk electrode") in German and English, no raw µ in the LaTeX text.
   - server: meta, page, load, tool, bundle and refresh from the bundle's source;
   - takeover from a synthetic Werkstoffe environment: files and inputs copied, the XRD file left behind, the
     Werkstoffe folder byte-for-byte unchanged, bad IDs and environments without electrochemistry refused.

@@ -28,7 +28,8 @@ by hand. Binary formats (`.mpr`, Arbin `.res`, Neware `.nda`) are not read: expo
 ## Modes
 
 - **CV:** peaks of a chosen cycle with ΔE_p, E½ and |i_pc/i_pa|; with a table of scan rates and peak currents the
-  Randles–Ševčík plot gives the diffusion coefficient.
+  Randles–Ševčík plot gives the diffusion coefficient. **Rotating disk:** a table of rotation rates with limiting
+  currents (Levich, diffusion coefficient) and/or currents at one potential (Koutecký–Levich, kinetic current i_k).
 - **Impedance:** circuit fit (default `R0-p(R1,Q1)`), Nyquist and Bode plots, R_ct, CPE capacitance and i₀.
 - **Cycling:** capacity and efficiency per cycle, fade and the cycle at a limit, dQ/dV of one cycle.
 - **Chronoamperometry:** Cottrell plot and diffusion coefficient.

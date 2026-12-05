@@ -87,5 +87,74 @@ class ReportTest(unittest.TestCase):
                 self.assertIn(key, text)
 
 
+class RotatingDiskTest(unittest.TestCase):
+    """0.9.16: Levich and Koutecký–Levich from typed rows (labechem.synth.rde_rows: D = 1e-5 cm²/s, i_k = 50 µA)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from labechem import synth
+        cls.synth = synth
+        cls.ctx = Ctx({k: {"kind": v["kind"], "name": v["name"], "obj": v["obj"]} for k, v in synth.items().items()})
+        cls.req = dict(synth.RDE[1])
+
+    def run_(self, **kw):
+        return ET.elektrochemie({**self.req, **kw}, self.ctx)
+
+    def test_levich_d_and_kl_ik_recovered(self):
+        from labcalc import voltammetry as VO
+        r = self.run_()["rde"]
+        self.assertAlmostEqual(r["levich"]["D"] / 1e-5, 1.0, places=5)
+        self.assertAlmostEqual(r["kl"]["i_k"] / 50e-6, 1.0, places=5)
+        B = 0.620 * 1 * VO.F * 0.196 * (1e-5) ** (2 / 3) * 0.01 ** (-1 / 6) * 1e-6
+        self.assertAlmostEqual(r["kl"]["B"] / B, 1.0, places=5)
+        self.assertEqual(r["E_kl"], 0.1)
+        self.assertAlmostEqual(r["omega"][0], 2 * np.pi * 400 / 60, places=9)
+
+    def test_views_only_with_rows(self):
+        out = EW.annotate(self.run_())
+        self.assertEqual(sorted(out["views_info"]), ["cv", "kl", "levich", "rs"])
+        plain = EW.annotate(self.run_(rde_rows=[]))
+        self.assertEqual(sorted(plain["views_info"]), ["cv", "rs"])
+        self.assertNotIn("rde", plain)
+
+    def test_partial_rows_and_errors(self):
+        rows = self.synth.rde_rows()
+        only_l = self.run_(rde_rows=[{"rpm": x["rpm"], "iL": x["iL"]} for x in rows])["rde"]
+        self.assertIn("levich", only_l)
+        self.assertNotIn("kl", only_l)
+        two_i = self.run_(rde_rows=[{"rpm": x["rpm"], "i": x["i"]} for x in rows[:2]])["rde"]
+        self.assertIn("mindestens drei", two_i["kl_error"])
+        pure = self.run_(rde_rows=[{"rpm": x["rpm"], "i": x["iL"]} for x in rows])["rde"]   # limiting currents: no kinetic part
+        self.assertNotIn("kl", pure)
+        self.assertTrue(pure["kl_error"])
+        for bad in ([rows[0]], [rows[0], rows[0]], [{"rpm": -5, "iL": 1}, {"rpm": 900, "iL": 2}]):
+            with self.assertRaises(LS.ToolError):
+                self.run_(rde_rows=bad)
+        with self.assertRaises(LS.ToolError):                          # Levich needs c
+            self.run_(C="")
+
+    def test_report_values_and_figures(self):
+        for lang in ("de", "en"):
+            req = {**self.req, "lang": lang}
+            res = ET.elektrochemie(req, self.ctx)
+            b = Bundle(module="test", module_name="Test", title="T", lang=lang, slug="t", summary="")
+            s = LS.Sec(b, lang, {}, "elektrochemie", self.ctx)
+            ER.w_elektrochemie(s, res, req)
+            s.finish()
+            c = Cat(s)
+            EV._elektrochemie(c, res, req)
+            c.finish("elektrochemie")
+            d = b.to_dict()
+            self.assertLessEqual({"elektrochemie-levich", "elektrochemie-kl"}, {it.get("id") for it in d["items"]})
+            vals = {v["key"]: v for v in b.values}
+            for k in ("levD", "levS", "levR2", "klIk", "klB", "klA", "klS", "klR2", "nu", "klE"):
+                v = vals["elektrochemie-" + k]
+                self.assertTrue(v.get("eq") or v.get("kind"), k)
+                self.assertEqual(v["group"].split(": ")[-1], EV.GROUPS["ec-rde"][0 if lang == "de" else 1])
+            self.assertAlmostEqual(vals["elektrochemie-klIk"]["num"], 50.0, places=3)
+            tex = json.dumps([it for it in d["items"] if it.get("kind") in ("text", "methods", "results")], ensure_ascii=False)
+            self.assertNotIn("µ", tex)
+
+
 if __name__ == "__main__":
     unittest.main()

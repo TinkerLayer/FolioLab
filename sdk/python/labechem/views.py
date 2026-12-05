@@ -5,15 +5,19 @@ from __future__ import annotations
 # Sources per view (figure in the report, source list of the tool)
 V = {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"],),
      "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],),
-     "polar": (["kim1995", "larminie2003", "cox1989"],), "leistung": (["larminie2003"],)}
+     "polar": (["kim1995", "larminie2003", "cox1989"],), "leistung": (["larminie2003"],),
+     "levich": (["bard"],), "kl": (["bard"],)}
 # Views per mode (only these appear in the result)
-EC_VIEWS = {"cv": ("cv", "rs"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",), "polar": ("polar", "leistung")}
+EC_VIEWS = {"cv": ("cv", "rs", "levich", "kl"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",), "polar": ("polar", "leistung")}
 
 
 def shown(vid: str, out: dict) -> bool:
-    """Does the result of this mode have the view? (An electrolyser has no power curve.)"""
+    """Does the result of this mode have the view? (An electrolyser has no power curve; the rotating-disk views need
+    their rows, 0.9.16.)"""
     if vid not in EC_VIEWS.get(out.get("mode"), ()):
         return False
+    if vid in ("levich", "kl"):
+        return bool((out.get("rde") or {}).get(vid))
     return not (vid == "leistung" and not out.get("power"))
 
 

@@ -21,8 +21,8 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.20.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 429 |
 | Datenaufbereitung (Data Purification) | 0.9.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; electrochemistry files and columns; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 197 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.19.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep; electrochemistry moved to its own module (old reports still refresh here) | 376 |
-| Elektrochemie (electrochemistry) | 0.1.0 | Instrument files of CV, impedance, cycling, chronoamperometry and fuel-cell or electrolyser polarisation curves: peaks and Randles–Ševčík, circuit fit, capacity and fade, Cottrell, polarisation model; takes over earlier work from the Werkstoffe tool; see section 12 | 12 |
+| Werkstoffe (materials) | 0.19.1 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep; electrochemistry moved to its own module (old reports still refresh here) | 376 |
+| Elektrochemie (electrochemistry) | 0.2.0 | Instrument files of CV, impedance, cycling, chronoamperometry and fuel-cell or electrolyser polarisation curves: peaks and Randles–Ševčík, rotating disk (Levich, Koutecký–Levich), circuit fit, capacity and fade, Cottrell, polarisation model; takes over earlier work from the Werkstoffe tool; see section 12 | 12 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -862,7 +862,8 @@ tool used, so a file gives the same numbers in both. Methods in `docs/methods/el
 - **Files:** BioLogic EC-Lab `.mpt`, Gamry `.DTA`, Autolab NOVA, CHI, PalmSens, Arbin and Neware text exports, or any
   table with potential, current and time; the technique is read on load and a file that cannot be read is refused
   with its reason.
-- **Modes:** cyclic voltammetry (peaks, ΔE_p, E½, peak ratio, Randles–Ševčík with D), impedance (circuit fit, Nyquist
+- **Modes:** cyclic voltammetry (peaks, ΔE_p, E½, peak ratio, Randles–Ševčík with D; rotating disk since 0.2.0:
+  Levich D from limiting currents, Koutecký–Levich kinetic current i_k and factor B), impedance (circuit fit, Nyquist
   and Bode, R_ct, CPE capacitance, i_0), cycling (capacity, coulombic and energy efficiency, fade, end of life, dQ/dV),
   chronoamperometry (Cottrell, D), fuel-cell and electrolyser polarisation (model fit, power maximum, apparent i_0,
   water voltages, efficiency).
@@ -874,7 +875,7 @@ tool used, so a file gives the same numbers in both. Methods in `docs/methods/el
 
 ### Limits
 - Binary formats (`.mpr`, Arbin `.res`, Neware `.nda`) are not read. Only NOVA has been checked against real files.
-- No rotating-disk mode yet (Levich and Koutecký–Levich exist in the SDK; the mode is the rest of EC-10); the fade and
+- Rotating disk from typed rows only: the limiting currents are not yet read from a series of LSV files. The fade and
   dQ/dV statements in the compendium are open.
 
 ## 13. Suite-wide plans
