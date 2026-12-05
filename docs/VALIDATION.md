@@ -142,7 +142,7 @@ Elementrechner and FTIR suites with it.
 
 | Suite | Tests | Skipped in the public repository | Methods page |
 |---|---|---|---|
-| SDK (`sdk/python/tests`) | 1336 | 2: the ionisation-energy unit test needs the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
+| SDK (`sdk/python/tests`) | 1339 | 2: the ionisation-energy unit test needs the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
 | Datenaufbereitung (data preparation) | 185 | 5: four page checks need the local Node in `tools/node`; writing `.xls` needs a writer that is not installed; reading `.xls` is tested via xlrd. Without pyarrow the Parquet tests are skipped too | [datenaufbereitung](methods/datenaufbereitung.md) |
 | Diagramme (graphs) | 271 | 0 | [diagramme](../modules/diagramme/README.md) |
 | Elementrechner | 412 | 43: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
@@ -153,7 +153,7 @@ Elementrechner and FTIR suites with it.
 | Werkstoffe (materials) | 342 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
 | Zugversuch (tensile test) | 230 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 3509 | 57 | |
+| **Total** | 3512 | 57 | |
 | Hub scripts (`tools/test_*.js`), 21 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 28.11.2026 (suite version 0.8.0): 3479 Python tests, 57 skipped, no failures; the 24 end-to-end checks and all 21
@@ -359,7 +359,10 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
   - in 0.9.3 (EC-7, EC-9): the 26 limiting ionic conductivities (CRC table) and the KCl calibration values (ASTM
     D1125), both as commonly quoted; Pourbaix's atlas was not seen, its Cu and Zn lines are compared with textbook
     quotations. The Pourbaix diagrams themselves are computed from `thermo.json`, whose CODATA and NBS values are
-    checked as before.
+    checked as before;
+  - in 0.9.5 (EC-8): the battery materials table (potentials, practical capacities, anode densities as commonly
+    quoted from Nitta et al. 2015; the article's tables were not opened). The theoretical capacities are checked
+    against n·F/M.
 
   The data file or code records this. For ionic radii and colligative constants, the result in the Elementrechner also
   shows it. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

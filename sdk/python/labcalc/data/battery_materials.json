@@ -1,0 +1,34 @@
+{
+ "_meta": {
+  "what": "Electrode materials of lithium-ion cells: host formula and electrons per formula unit for the theoretical capacity n·F/M, average potential vs Li/Li+, theoretical and typical practical capacity, density of the anode hosts.",
+  "units": {"E": "V vs Li/Li+", "Q_th": "mAh/g", "Q_prac": "mAh/g", "rho": "g/cm3"},
+  "note": "Values as tabulated by Nitta et al. 2015 (Tables 1 and 2), transcribed from memory of the commonly quoted table and not yet checked against the printed source; Q_th is recomputed from formula and n (labcalc.battery) and agrees within 1.5 %. Q_prac null for the anodes: the table gives theoretical values only, the program uses Q_th.",
+  "checked": false
+ },
+ "materials": [
+  {"id": "LiTiS2", "role": "cathode", "de": "Lithiumtitandisulfid", "en": "Lithium titanium disulfide", "formula": "LiTiS2", "n": 1, "E": 1.9, "Q_th": 225, "Q_prac": 210, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "LCO", "role": "cathode", "de": "Lithiumcobaltoxid (LCO)", "en": "Lithium cobalt oxide (LCO)", "formula": "LiCoO2", "n": 1, "E": 3.8, "Q_th": 274, "Q_prac": 148, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "LNO", "role": "cathode", "de": "Lithiumnickeloxid (LNO)", "en": "Lithium nickel oxide (LNO)", "formula": "LiNiO2", "n": 1, "E": 3.8, "Q_th": 275, "Q_prac": 150, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "LiMnO2", "role": "cathode", "de": "Lithiummanganoxid, geschichtet", "en": "Lithium manganese oxide, layered", "formula": "LiMnO2", "n": 1, "E": 3.3, "Q_th": 285, "Q_prac": 140, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "NMC111", "role": "cathode", "de": "NMC 111", "en": "NMC 111", "formula": "LiNi0.33Mn0.33Co0.33O2", "n": 1, "E": 3.7, "Q_th": 280, "Q_prac": 160, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "NCA", "role": "cathode", "de": "NCA", "en": "NCA", "formula": "LiNi0.8Co0.15Al0.05O2", "n": 1, "E": 3.7, "Q_th": 279, "Q_prac": 199, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "Li2MnO3", "role": "cathode", "de": "Li2MnO3", "en": "Li2MnO3", "formula": "Li2MnO3", "n": 2, "E": 3.8, "Q_th": 458, "Q_prac": 180, "structure": "layered", "src": ["nitta2015"]},
+  {"id": "LMO", "role": "cathode", "de": "Lithiummanganspinell (LMO)", "en": "Lithium manganese spinel (LMO)", "formula": "LiMn2O4", "n": 1, "E": 4.1, "Q_th": 148, "Q_prac": 120, "structure": "spinel", "src": ["nitta2015"]},
+  {"id": "LiCo2O4", "role": "cathode", "de": "LiCo2O4", "en": "LiCo2O4", "formula": "LiCo2O4", "n": 1, "E": 4.0, "Q_th": 142, "Q_prac": 84, "structure": "spinel", "src": ["nitta2015"]},
+  {"id": "LFP", "role": "cathode", "de": "Lithiumeisenphosphat (LFP)", "en": "Lithium iron phosphate (LFP)", "formula": "LiFePO4", "n": 1, "E": 3.4, "Q_th": 170, "Q_prac": 165, "structure": "olivine", "src": ["nitta2015"]},
+  {"id": "LMP", "role": "cathode", "de": "Lithiummanganphosphat", "en": "Lithium manganese phosphate", "formula": "LiMnPO4", "n": 1, "E": 3.8, "Q_th": 171, "Q_prac": 168, "structure": "olivine", "src": ["nitta2015"]},
+  {"id": "LCP", "role": "cathode", "de": "Lithiumcobaltphosphat", "en": "Lithium cobalt phosphate", "formula": "LiCoPO4", "n": 1, "E": 4.2, "Q_th": 167, "Q_prac": 125, "structure": "olivine", "src": ["nitta2015"]},
+  {"id": "LiFeSO4F", "role": "cathode", "de": "LiFeSO4F", "en": "LiFeSO4F", "formula": "LiFeSO4F", "n": 1, "E": 3.7, "Q_th": 151, "Q_prac": 120, "structure": "tavorite", "src": ["nitta2015"]},
+  {"id": "LiVPO4F", "role": "cathode", "de": "LiVPO4F", "en": "LiVPO4F", "formula": "LiVPO4F", "n": 1, "E": 4.2, "Q_th": 156, "Q_prac": 129, "structure": "tavorite", "src": ["nitta2015"]},
+  {"id": "Li", "role": "anode", "de": "Lithiummetall", "en": "Lithium metal", "formula": "Li", "n": 1, "E": 0.0, "Q_th": 3862, "Q_prac": null, "rho": 0.53, "lithiated": "Li", "src": ["nitta2015"]},
+  {"id": "graphite", "role": "anode", "de": "Graphit", "en": "Graphite", "formula": "C6", "n": 1, "E": 0.05, "Q_th": 372, "Q_prac": null, "rho": 2.25, "lithiated": "LiC6", "src": ["nitta2015"]},
+  {"id": "LTO", "role": "anode", "de": "Lithiumtitanat (LTO)", "en": "Lithium titanate (LTO)", "formula": "Li4Ti5O12", "n": 3, "E": 1.6, "Q_th": 175, "Q_prac": null, "rho": 3.5, "lithiated": "Li7Ti5O12", "src": ["nitta2015"]},
+  {"id": "Si", "role": "anode", "de": "Silicium", "en": "Silicon", "formula": "Si", "n": 4.4, "E": 0.4, "Q_th": 4200, "Q_prac": null, "rho": 2.33, "lithiated": "Li4.4Si", "src": ["nitta2015"]},
+  {"id": "Ge", "role": "anode", "de": "Germanium", "en": "Germanium", "formula": "Ge", "n": 4.4, "E": 0.5, "Q_th": 1625, "Q_prac": null, "rho": 5.32, "lithiated": "Li4.4Ge", "src": ["nitta2015"]},
+  {"id": "Sn", "role": "anode", "de": "Zinn", "en": "Tin", "formula": "Sn", "n": 4.4, "E": 0.6, "Q_th": 994, "Q_prac": null, "rho": 7.29, "lithiated": "Li4.4Sn", "src": ["nitta2015"]},
+  {"id": "Sb", "role": "anode", "de": "Antimon", "en": "Antimony", "formula": "Sb", "n": 3, "E": 0.9, "Q_th": 660, "Q_prac": null, "rho": 6.7, "lithiated": "Li3Sb", "src": ["nitta2015"]},
+  {"id": "Al", "role": "anode", "de": "Aluminium", "en": "Aluminium", "formula": "Al", "n": 1, "E": 0.3, "Q_th": 993, "Q_prac": null, "rho": 2.7, "lithiated": "LiAl", "src": ["nitta2015"]},
+  {"id": "Mg", "role": "anode", "de": "Magnesium", "en": "Magnesium", "formula": "Mg", "n": 3, "E": 0.1, "Q_th": 3350, "Q_prac": null, "rho": 1.3, "lithiated": "Li3Mg", "src": ["nitta2015"]},
+  {"id": "Bi", "role": "anode", "de": "Bismut", "en": "Bismuth", "formula": "Bi", "n": 3, "E": 0.8, "Q_th": 385, "Q_prac": null, "rho": 9.78, "lithiated": "Li3Bi", "src": ["nitta2015"]}
+ ]
+}

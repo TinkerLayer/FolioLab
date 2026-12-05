@@ -8,6 +8,22 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.5] – 2026-12-05
+
+- **Battery materials table** (ticket EC-8). `battery_materials.json` lists 24 lithium-ion electrode materials
+  (14 cathodes from LiTiS₂ and LCO to LFP and LiVPO₄F, 10 anodes from Li metal and graphite to Si, Sn and LTO) with
+  host formula, electrons per formula unit, average potential vs Li/Li⁺, theoretical and practical capacity and the
+  anode densities, after the tables of Nitta et al. 2015 (values as commonly quoted, marked "not checked against the
+  article"; every theoretical capacity is recomputed from n·F/M and agrees within 1.5 %). `labcalc.battery.cell`
+  builds a balanced cell from two rows: U = E_c − E_a, Q = Q_c·Q_a/(Q_c + Q_a) on the active masses, W = U·Q, and the
+  anode-to-cathode mass ratio. Rechner functions `Qmat("NCA")` and `Wcell("LFP", "graphite")`.
+
+| Component | Version |
+|---|---|
+| Rechner | 1.17.0 |
+
+All other modules are unchanged from 0.9.4.
+
 ## [0.9.4] – 2026-12-05
 
 - **Werkstoffe, Korrosion: own classes and reference curves** (ticket EC-13). `labcalc.polarisation` checks own

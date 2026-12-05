@@ -7175,6 +7175,15 @@
    "result": "not_found",
    "against": "",
    "note": "Cited for the Gran function only; no values taken."
+  },
+  "nitta2015": {
+   "cite": "Nitta, Wu, Lee, Yushin, Li-ion battery materials: present and future, Materials Today 18 (2015) 252-264",
+   "n": 24,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_found",
+   "against": "",
+   "note": "Article tables not opened. The 24 rows (average potential vs Li/Li+, theoretical and practical capacity, anode densities) are the values commonly quoted from Tables 1 and 2; the theoretical capacities are recomputed from n F / M and agree within 1.5 %. Check potentials, practical capacities and densities against the article."
   }
  }
 }

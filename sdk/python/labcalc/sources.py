@@ -697,6 +697,11 @@ REFS: dict[str, dict] = {
         "type": "book", "authors": "Vanýsek, P.", "title": "Ionic Conductivity and Diffusion at Infinite Dilution",
         "container": "CRC Handbook of Chemistry and Physics, CRC Press", "year": "2000",
         "note": "Grenzleitfähigkeiten λ° der Ionen bei 25 °C (je Äquivalent); Werte wie verbreitet zitiert, am gedruckten Band nicht geprüft"},
+    "nitta2015": {
+        "type": "article", "authors": "Nitta, N.; Wu, F.; Lee, J. T.; Yushin, G.",
+        "title": "Li-ion battery materials: present and future", "container": "Materials Today", "year": "2015",
+        "volume": "18", "pages": "252-264", "doi": "10.1016/j.mattod.2014.10.040",
+        "note": "Elektrodenmaterialien: Potential gegen Li/Li⁺, theoretische und praktische Kapazität, Dichte der Anoden; Werte wie verbreitet zitiert, an der Tabelle des Artikels nicht geprüft"},
     "astmd1125": {
         "type": "standard", "authors": "ASTM", "container": "ASTM International",
         "title": "ASTM D1125 Standard Test Methods for Electrical Conductivity and Resistivity of Water", "year": "2014",

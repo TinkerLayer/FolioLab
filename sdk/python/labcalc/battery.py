@@ -1,6 +1,7 @@
-"""Batteries and electroplating on paper (ticket EC-8, first part).
+"""Batteries and electroplating on paper (ticket EC-8).
 
-All from Faraday's law and the potential table, no materials table yet:
+From Faraday's law, the potential table and a table of lithium-ion electrode materials (``materials``,
+``material``, ``cell``: balanced cell on the active masses, Nitta et al. 2015):
 
 * ``specific_capacity`` – theoretical capacity of one active material, Q = n·F / M (mAh/g = n·F / (3.6·M));
 * ``reaction_capacity`` – capacity per mass of all reactants of a cell reaction, Q = n·F / Σ ν_i·M_i;
@@ -112,10 +113,54 @@ def plating(formula, n: float, I: float, t: float | None, rho: float, A: float, 
     return out
 
 
+_MAT = None
+
+
+def materials() -> dict:
+    """The electrode materials table (``data/battery_materials.json``): {"_meta": …, "materials": [...]}."""
+    global _MAT
+    if _MAT is None:
+        import json
+        from pathlib import Path
+        _MAT = json.loads((Path(__file__).with_name("data") / "battery_materials.json").read_text(encoding="utf-8"))
+    return _MAT
+
+
+def material(key: str) -> dict:
+    """One row by id (LFP, graphite, …) or host formula (LiFePO4), case-insensitive."""
+    k = str(key or "").strip().lower()
+    for m in materials()["materials"]:
+        if k in (m["id"].lower(), m["formula"].lower()):
+            return m
+    raise BatteryError(f"Elektrodenmaterial {key!r} nicht in der Tabelle")
+
+
+def cell(cathode: str, anode: str, basis: str = "practical") -> dict:
+    """A lithium-ion cell on paper from two rows of the table: U = E_c − E_a (average potentials vs Li/Li⁺),
+    capacity per mass of both active materials for a balanced cell Q = Q_c·Q_a / (Q_c + Q_a), specific energy
+    W = U·Q. ``basis`` "practical" uses Q_prac where the table has one (else Q_th), "theoretical" always Q_th.
+    Real cells (with electrolyte, separator, current collectors, housing) reach roughly a third to a half of W."""
+    c, a = material(cathode), material(anode)
+    if c["role"] != "cathode" or a["role"] != "anode":
+        raise BatteryError("erst die Kathode, dann die Anode aus der Tabelle")
+    if basis not in ("practical", "theoretical"):
+        raise BatteryError("basis = practical oder theoretical")
+    q = lambda m: (m["Q_prac"] if basis == "practical" and m.get("Q_prac") else m["Q_th"])   # noqa: E731
+    Qc, Qa = float(q(c)), float(q(a))
+    U = float(c["E"]) - float(a["E"])
+    if not (U > 0):
+        raise BatteryError("die Kathode muss ein höheres Potential haben als die Anode")
+    Q = Qc * Qa / (Qc + Qa)
+    return {"cathode": c["id"], "anode": a["id"], "U": U, "Q_c": Qc, "Q_a": Qa, "Q": Q, "Wh_kg": U * Q,
+            "m_ratio": Qc / Qa, "basis": basis, "src": sorted(set(c["src"]) | set(a["src"]))}
+
+
 def cite_sources(src: str) -> list[str]:
     keys = []
     if re.search(r"\b(Qsp|dplate|tplate)\s*\(", src or ""):
         keys += REFS_FARADAY
+    if re.search(r"\b(Wcell|Qmat)\s*\(", src or ""):
+        keys += ["nitta2015"]
     return keys
 
 
@@ -138,11 +183,29 @@ def calc_tplate(ctx, formula, n, I, d, rho, A, eta=1.0):
     return plating(formula, n, I, None, rho, A, eta, d_target=d)["t_for_d"]
 
 
+def calc_Wcell(ctx, cathode, anode):
+    if not (isinstance(cathode, str) and isinstance(anode, str)):
+        raise BatteryError('Wcell("LFP", "graphite") – Materialien in Anführungszeichen')
+    return cell(cathode, anode)["Wh_kg"] * 3600.0               # J/kg
+
+
+def calc_Qmat(ctx, key):
+    if not isinstance(key, str):
+        raise BatteryError('Qmat("LFP") – Material in Anführungszeichen')
+    m = material(key)
+    return float(m.get("Q_prac") or m["Q_th"]) * 3.6 * 1000.0   # mAh/g → C/kg
+
+
 def register_calc_functions():
     from . import expr as E
     from . import units as U
     g = "Elektrochemie"
     qm = tuple(a - b for a, b in zip(U.kind_dims("charge"), U.kind_dims("mass")))
+    wm = tuple(a - b for a, b in zip(U.kind_dims("energy"), U.kind_dims("mass")))
+    E.register_string_function("Wcell", calc_Wcell, 2, 2, wm,
+                               'Wcell("LFP", "graphite") – spezifische Energie der Aktivmassen einer Li-Ionen-Zelle (Nitta 2015)', g)
+    E.register_string_function("Qmat", calc_Qmat, 1, 1, qm,
+                               'Qmat("NCA") – praktische spezifische Kapazität eines Elektrodenmaterials (Nitta 2015)', g)
     E.register_string_function("Qsp", calc_Qsp, 2, 2, qm,
                                'Qsp("LiFePO4", 1) – theoretische spezifische Kapazität n·F/M (in mAh/g umrechenbar)', g)
     E.register_string_function("dplate", calc_dplate, 6, 7, U.kind_dims("length"),

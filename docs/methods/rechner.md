@@ -1082,6 +1082,8 @@ Group "Elektrochemie" in the function overview; code in `sdk/python/labcalc/pote
 | `L0("NaCl")` (1.16.0) | limiting molar conductivity Λ° = ν₊λ₊ + ν₋λ₋ (S·m²/mol); salt, acid or base by formula (`"CaCl2"`, `"CH3COOH"`) or two ions (`"Ca2+, Cl-"`) | `labcalc.conductometry`: 26 ionic conductivities at 25 °C as commonly quoted from the CRC table (Vanýsek), not checked against the printed edition |
 | `kKCl("0.01")` (1.16.0) | conductivity of a KCl calibration solution, 0.001 / 0.01 / 0.1 / 1 mol/L, 25 °C (S/m) | values as commonly quoted after ASTM D1125 (standard not read) |
 | `Snernst("Ca2+"[, T])` (1.16.0) | ideal slope of an ion-selective electrode ln10·RT/(zF) per decade (V), sign of z | IUPAC terms (Buck & Lindner 1994) |
+| `Qmat("NCA")` (1.17.0) | practical specific capacity of an electrode material from the table (theoretical where the table has no practical value), C/kg | `battery_materials.json` after Nitta et al. 2015, not checked against the article |
+| `Wcell("LFP", "graphite")` (1.17.0) | specific energy of the active masses of a balanced Li-ion cell, W = (E_c − E_a)·Q_c·Q_a/(Q_c + Q_a) (J/kg; 1 Wh/kg = 3600 J/kg); a real cell reaches roughly a third to a half | as `Qmat` |
 
 Couple names accept `Cu2+/Cu`, `Cu^2+/Cu` and `Cu²⁺/Cu`. The report cites, per calculation line, the sources of the
 electrodes and couples named in these calls and the standard behind `CRml`, `icp` and `Mcp`

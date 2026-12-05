@@ -15,7 +15,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1190 |
 | Zugversuch (tensile test) | 1.8.0 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, graphs in N, MPa or both with a preferred legend unit, PDF report | 223 |
 | Mikroskopie (microscopy) | 1.7.0 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions, comparison with a dataset | 128 |
-| Rechner (calculator) | 1.16.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 341 |
+| Rechner (calculator) | 1.17.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 341 |
 | FTIR | 1.9.0 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 138 |
 | TGA | 0.18.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 157 |
 | Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
@@ -595,7 +595,8 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
   `Cpm0`, `dHr`, `dSr`, `dGr`, `lgKr`, `E0r`, `ne`, `oxn`, `pH`, `m_prep`, `V_reag`, `m_buf`, `rho_gas`, `AE`,
   `Qval`, `Bnuc`, `Thalf`, `Aspec`, `Ma`; electrochemistry `Eref`, `Econv`, `E0c`, `Enernst`, `Ecell` (15 reference
   electrodes, 47 couples after Bratsch 1989 with dE°/dT), `Ecelln` (cell diagram with activities), batteries and
-  plating `Qsp`, `dplate`, `tplate` (Faraday), corrosion `CRml` (ASTM G1), `icp`, `Mcp`
+  plating `Qsp`, `dplate`, `tplate` (Faraday), `Qmat`, `Wcell` (24 Li-ion electrode materials after Nitta 2015,
+  balanced cell on the active masses), corrosion `CRml` (ASTM G1), `icp`, `Mcp`
   (DNV-RP-B401), conductometry `L0` (Λ° from 26 ionic conductivities), `kKCl` (KCl calibration solutions) and the
   ISE slope `Snernst`; results sent to the Rechner as named quantities.
 - **Temperature dependence and kinetics (phase 7):** Cp(T) from NASA-7 polynomials, ΔH/ΔS/ΔG/K(T), van 't Hoff,

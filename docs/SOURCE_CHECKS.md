@@ -16,8 +16,8 @@ A confirmed reference and a confirmed value are different things. A source keeps
 | Values compared | 19 |
 | Partly compared | 14 |
 | Catalogue only | 251 |
-| Not reached | 166 |
-| **All** | **450** |
+| Not reached | 167 |
+| **All** | **451** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -456,6 +456,7 @@ Statements counts how many compendium statements cite the source on the check da
 | ISO, ISO 1190-1:1982 Copper and copper alloys – Code of designation – Part 1: De… (1982) | `iso-1190-1` | 30 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | Vanysek, Ionic Conductivity and Diffusion at Infinite Dilution, CRC Handbook (2000) | `crc_ionic` | 26 | Not reached | not found |  | Printed table not seen. The 26 limiting equivalent conductivities at 25 C are the values commonly quoted from this table (H+ 349.65, Na+ 50.08, K+ 73.48, Cl- 76.31, OH- 198 ...); check against the printed edition before relying on the third digit. |
 | ASTM, ASTM B265 Standard Specification for Titanium and Titanium Alloy Strip, She… (2020) | `astm-b265` | 24 | Not reached | not compared |  | Catalogue status not listed in this edition. |
+| Nitta, Wu, Lee, Yushin, Li-ion battery materials: present and future, Materials Today 18 (2015) 252-264 | `nitta2015` | 24 | Not reached | not found |  | Article tables not opened. The 24 rows (average potential vs Li/Li+, theoretical and practical capacity, anode densities) are the values commonly quoted from Tables 1 and 2; the theoretical capacities are recomputed from n F / M and agree within 1.5 %. Check potentials, practical capacities and densities against the article. |
 | ASTM, ASTM B348 Standard Specification for Titanium and Titanium Alloy Bars and B… (2021) | `astm-b348` | 20 | Not reached | not compared |  | Catalogue status not listed in this edition. |
 | Bain, The nature of martensite (1924) | `bain1924` | 14 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | ASTM, ASTM B265 Standard Specification for Titanium and Titanium Alloy Strip, She… | `astm_b265` | 12 | Not reached | not compared |  | Catalogue status not listed in this edition. |

@@ -59,6 +59,49 @@ class LoadPeukertPlatingTest(unittest.TestCase):
             B.plating("Ni", 2, 1.0, 3600, 8908, 0.01, eta=1.5)
 
 
+class MaterialsTest(unittest.TestCase):
+    def test_table_capacities_agree_with_faraday(self):
+        """Every row: Q_th of the table within 1.5 % of n·F/M of the host formula (Mg: 3308 against 3350, 1.3 %)."""
+        rows = B.materials()["materials"]
+        self.assertGreaterEqual(len(rows), 20)
+        self.assertEqual(len({m["id"] for m in rows}), len(rows))
+        for m in rows:
+            q = B.specific_capacity(m["formula"], m["n"])["mAh_g"]
+            self.assertAlmostEqual(q / m["Q_th"], 1.0, delta=0.015, msg=m["id"])
+            self.assertIn(m["role"], ("cathode", "anode"))
+            self.assertTrue(m["src"] and all(k in S.REFS for k in m["src"]), m["id"])
+            if m.get("Q_prac"):
+                self.assertLessEqual(m["Q_prac"], m["Q_th"], m["id"])
+            if m["role"] == "anode":
+                self.assertLess(m["E"], 2.0, m["id"])
+                self.assertGreater(m["rho"], 0, m["id"])
+            else:
+                self.assertGreater(m["E"], 1.5, m["id"])
+
+    def test_cell_lfp_graphite(self):
+        """LFP 165 mAh/g at 3.4 V against graphite 372 mAh/g at 0.05 V: Q = 165·372/537, W = 3.35·Q."""
+        c = B.cell("LFP", "graphite")
+        Q = 165 * 372 / (165 + 372)
+        self.assertAlmostEqual(c["Q"], Q, places=9)
+        self.assertAlmostEqual(c["U"], 3.35, places=12)
+        self.assertAlmostEqual(c["Wh_kg"], 3.35 * Q, places=9)
+        self.assertAlmostEqual(c["m_ratio"], 165 / 372, places=12)        # anode mass per cathode mass for balance
+        th = B.cell("LiFePO4", "C6", "theoretical")
+        self.assertAlmostEqual(th["Q"], 170 * 372 / 542, places=9)
+        self.assertEqual(B.material("lfp")["formula"], "LiFePO4")
+        with self.assertRaises(B.BatteryError):
+            B.cell("graphite", "LFP")
+        with self.assertRaises(B.BatteryError):
+            B.cell("LFP", "unobtainium")
+        with self.assertRaises(B.BatteryError):
+            B.cell("LTO", "LTO")
+
+    def test_rechner(self):
+        self.assertAlmostEqual(float(E.evaluate(E.parse('Wcell("NCA", "Si")'), E.Ctx())), B.cell("NCA", "Si")["Wh_kg"] * 3600, places=6)
+        self.assertAlmostEqual(float(E.evaluate(E.parse('Qmat("NCA")'), E.Ctx())), 199 * 3600, places=6)
+        self.assertEqual(B.cite_sources('w = Wcell("LFP", "graphite")'), ["nitta2015"])
+
+
 class RechnerTest(unittest.TestCase):
     def ev(self, src):
         return float(E.evaluate(E.parse(src), E.Ctx()))

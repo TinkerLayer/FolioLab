@@ -4,7 +4,7 @@ Tickets for the electrochemistry expansion of Folio Lab. Each ticket is one ship
 surface, catalogue keys and report text (DE/EN), `docs/methods`, CHANGELOG and version bump (RULES.md). Status:
 **open** · **in work** · **done** (version).
 
-Order of delivery: EC-1 and EC-2 shipped as **v0.9.0**; EC-3, EC-4, EC-6 and EC-15 as **v0.9.1**; EC-5, the cell diagram of EC-3 and first parts of EC-8 and EC-14 as **v0.9.2**; EC-7 and EC-9 as **v0.9.3**; EC-13 as **v0.9.4**; the rest follows in later releases.
+Order of delivery: EC-1 and EC-2 shipped as **v0.9.0**; EC-3, EC-4, EC-6 and EC-15 as **v0.9.1**; EC-5, the cell diagram of EC-3 and first parts of EC-8 and EC-14 as **v0.9.2**; EC-7 and EC-9 as **v0.9.3**; EC-13 as **v0.9.4**; the EC-8 materials table as **v0.9.5**; the rest follows in later releases.
 
 ## v0.9.0 – polarisation measurements
 
@@ -42,7 +42,7 @@ printed source (`docs/SOURCE_CHECKS.md`) before they count.
 
 | # | Ticket | Scope | Where | Status |
 |---|---|---|---|---|
-| EC-8 | **Batteries on paper** | OCV from thermodynamics, theoretical capacity and energy per mass and volume, materials table with per-row source, load voltage with DC-IR, Peukert, plating/electrolysis thickness and time. | SDK `battery.py`, `data/battery_materials.json` · Elementrechner tab | in work (0.9.2): `labcalc.battery` with n·F/M capacity, capacity per reactant mass, specific energy, OCV from two couples, load voltage, Peukert, plating thickness and time; Rechner `Qsp`, `dplate`, `tplate`. Open: materials table with sources, Elementrechner tab. |
+| EC-8 | **Batteries on paper** | OCV from thermodynamics, theoretical capacity and energy per mass and volume, materials table with per-row source, load voltage with DC-IR, Peukert, plating/electrolysis thickness and time. | SDK `battery.py`, `data/battery_materials.json` · Elementrechner tab | in work (0.9.2): `labcalc.battery` with n·F/M capacity, capacity per reactant mass, specific energy, OCV from two couples, load voltage, Peukert, plating thickness and time; Rechner `Qsp`, `dplate`, `tplate`. 0.9.5: materials table `battery_materials.json` (24 Li-ion electrodes after Nitta 2015, not checked against the article), balanced cell `cell`, Rechner `Qmat`, `Wcell`. Open: Elementrechner tab. |
 | EC-9 | **Analytical electrochemistry** | Redox titration curve and end point (reuses the titration code), ion-selective electrodes (slope, standard addition, Gran), conductometry (cell constant, Kohlrausch, Ostwald, conductometric end point). | SDK `voltammetry.py`, `conductometry.py` · Elementrechner titration/pH tabs | done (0.9.3) in the SDK: `labcalc.conductometry` (cell constant, Λ, Λ° from 26 ion conductivities, Kohlrausch, Ostwald, conductometric end point with dilution correction) and `labcalc.potentiometry` (ISE slope and calibration, standard addition, Gran for additions and titrations, redox titration curve from two couples, end point at max dE/dV); Rechner `L0`, `kKCl`, `Snernst`. Ion conductivities and KCl values not checked against the printed sources. Open: Elementrechner titration/pH tabs. |
 | EC-10 | **Measurement module `elektrochemie`** | Cycler data (capacity, efficiency, dQ/dV, fade), CV/CA/RDE (Randles–Ševčík, Cottrell, Levich), EIS with circuit fit, fuel-cell/electrolyser polarisation; readers for BioLogic `.mpt`, Gamry `.DTA`, PalmSens, CH Instruments, Arbin, Neware; electrochemistry column roles in the Datenaufbereitung. | new module · Datenaufbereitung readers | open |
 
