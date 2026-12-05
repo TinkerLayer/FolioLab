@@ -21,6 +21,7 @@ const suite = require('./suite');
 const portable = require('./portable');
 const importer = require('./importer');
 const folio = require('./folio');
+const exporter = require('./exporter');
 
 // 4330 by default so Folio Lab can run next to a plain Folio (4321). Override with FOLIO_PORT or --port=N.
 const PORT = +(process.argv.find((a) => a.startsWith('--port=')) || '').slice(7) || +process.env.FOLIO_PORT || 4330;
@@ -380,6 +381,11 @@ route('POST', '/api/import/stage', stageUpload);
 route('GET', '/api/folio/modules', async (req, res) => json(res, await folio.listModules()));
 route('GET', '/api/folio/env', async (req, res, p, q) => json(res, await folio.envPieces(q.get('module'), q.get('env'), q.get('lang'), q.get('target'))));
 route('GET', '/api/folio/file', async (req, res, p, q) => sendFile(res, await folio.stageFile(q.get('stage'), q.get('path')), {}, { user: true }));
+// Export (overview → Export): chosen pieces of module environments, with data, measurement files and sources, as a ZIP
+route('POST', '/api/export/zip', async (req, res) => {
+  const out = await exporter.zip(await readJson(req));
+  send(res, 200, out.buffer, { 'Content-Type': 'application/zip', 'Content-Disposition': contentDisposition(out.filename) });
+});
 route('POST', '/api/projects/:id/import', async (req, res, p) => json(res, await importer.importPieces(p.id, await readJson(req)), 201));
 route('GET', '/api/projects/:id/import/links', async (req, res, p) => json(res, await importer.linkStates(p.id)));
 route('POST', '/api/projects/:id/import/:slug/update', async (req, res, p) => json(res, await importer.update(p.id, p.slug, await readJson(req))));
@@ -390,6 +396,7 @@ async function serveStatic(req, res, pathname) {
   const head = req.method === 'HEAD';
   if (pathname === '/' || pathname === '/index.html') return sendFile(res, path.join(PUBLIC, 'index.html'), {}, { head });
   if (/^\/project\/[a-f0-9]{12}\/?$/.test(pathname)) return sendFile(res, path.join(PUBLIC, 'editor.html'), {}, { head });
+  if (pathname === '/export' || pathname === '/export/') return sendFile(res, path.join(PUBLIC, 'export.html'), {}, { head });
   for (const [prefix, dir] of STATIC_MOUNTS) {
     if (!pathname.startsWith(prefix)) continue;
     const rel = decodeURIComponent(pathname.slice(prefix.length)); // a bad %-sequence throws URIError -> 400

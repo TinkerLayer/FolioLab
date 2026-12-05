@@ -476,6 +476,18 @@ result is copied with its own module, so its Refresh still goes to that module. 
 same as Update. `GET /api/projects/<id>/zip?portable=1[&prefix=]` writes the portable LaTeX ZIP (see
 `docs/methods/provenance.md`, section 6).
 
+**Export from the modules** (overview → *Exportieren*, page `/export`, `server/exporter.js`): the same module →
+environment → pieces list as the import (`GET /api/folio/modules`, `GET /api/folio/env`), across any number of
+environments. `POST /api/export/zip` `{lang, envs: [{module, env, keys: null | ['item:<id>', 'value:<key>'], raw}]}`
+returns one ZIP: per environment `<module>/<environment>/` with figures (PDF, PNG, SVG if written), tables (`.tex` and a
+CSV read from the tabular), data sets (CSV), values (CSV with equation, unit and sources; JSON; `values.tex`), texts
+(`.tex` and plain text with the values filled in), the measurement files from the environment's `raw/` store (only
+those the page still uses; `raw: false` leaves them out), the whole `refs.bib`, `bundle.json` (manifest without file
+contents, with the module's request and version) and `INHALT.md`/`CONTENTS.md`; at the top `LIESMICH.md`/`README.md`,
+all sources once (`quellen/literatur.bib`, `quellen.md` with where each is used) and `manifest.json`
+(`folio-lab-export/1`: every file with size, SHA-256 and origin). `keys: null` exports everything the environment has
+when the ZIP is built. Limits: 60 environments, 1.5 GB. Tests: `node tools/test_export.js`.
+
 ## 5. Own references, own equations, sources
 
 Every module that compares a measurement with reference data lets the user add references that are not bundled, and

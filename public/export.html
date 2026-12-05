@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Export · Folio Lab</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script>
+    try { const t = localStorage.getItem('folio.theme'); if (t && t !== 'system') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; }
+    .exp-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 16px 24px 0; box-sizing: border-box; }
+    .exp-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+    .exp-top h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+    .exp-top .muted { font-size: 13px; }
+    .exp-main .lab-dlg { flex: 1 1 auto; min-height: 0; height: auto; --lab-list-w: 290px; }
+    .exp-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+    .exp-mod { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 6px; }
+    .exp-mod > input, .exp-env > input { margin: 0 2px 0 4px; }
+    .exp-env { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 4px; }
+    .exp-env .lab-item { padding: 6px 8px; }
+    .exp-env .lab-item[disabled] { opacity: .5; cursor: default; }
+    .exp-env .lab-item em { font-style: normal; font-weight: 400; }
+    .exp-tag { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--accent); }
+    .exp-sec { margin: 14px 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+    .exp-sec .btn { text-transform: none; letter-spacing: 0; }
+    .exp-raw { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; }
+    .exp-raw.on { border-color: var(--accent); background: var(--accent-soft); }
+    .exp-group > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 3px 0; display: flex; align-items: center; gap: 6px; }
+    .exp-group > summary i { font-style: normal; font-weight: 400; color: var(--text-muted); }
+    .exp-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 24px; border-top: 1px solid var(--border); background: var(--bg); }
+    .exp-foot .exp-sum { flex: 1 1 320px; min-width: 0; font-size: 13px; }
+    .exp-foot label { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--text-muted); }
+    .exp-foot select { width: auto; height: 30px; }
+    .exp-what { margin: 12px 0 4px; font-size: 12.5px; }
+    .exp-what summary { cursor: pointer; color: var(--text-muted); }
+    .exp-what ul { margin: 6px 0; padding-left: 18px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <header class="dash-header">
+    <a class="brand" href="/"><span class="logo">F</span>Folio Lab</a>
+    <a class="btn ghost sm" href="/" id="exp-back"></a>
+    <span class="spacer"></span>
+    <span id="lang-slot"></span>
+    <button id="theme-btn" class="btn ghost icon" title="Toggle theme" data-de-title="Darstellung wechseln" aria-label="Toggle theme" data-de-label="Darstellung wechseln"></button>
+  </header>
+  <main class="exp-main">
+    <div class="exp-top"><h1 data-de="Exportieren">Export</h1><span class="muted" id="exp-intro"></span></div>
+    <div class="lab-dlg exp-dlg">
+      <aside class="lab-list imp-sources" id="exp-list"></aside>
+      <section class="lab-detail imp-detail" id="exp-detail"></section>
+    </div>
+  </main>
+  <footer class="exp-foot">
+    <div class="exp-sum" id="exp-sum" role="status"></div>
+    <label><span data-de="Beschriftungen">Captions</span> <select class="input" id="exp-lang"><option value="de">Deutsch</option><option value="en">English</option></select></label>
+    <button class="btn primary" id="exp-go" disabled></button>
+  </footer>
+  <script type="module" src="/js/export.js"></script>
+</body>
+</html>

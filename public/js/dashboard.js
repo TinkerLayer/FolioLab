@@ -10,6 +10,7 @@ applyStatic();
 $('#lang-slot').replaceWith(langSwitch());
 $('#new-btn').innerHTML = `${icon('plus')}${esc(L('Neuer Bericht', 'New report'))}`;
 $('#upload-btn').innerHTML = `${icon('upload')}${esc(L('.zip hochladen', 'Upload .zip'))}`;
+$('#export-btn').innerHTML = `${icon('download')}${esc(L('Exportieren…', 'Export…'))}`;
 $('#combine-btn').innerHTML = `${icon('merge')}${esc(L('Projekte zusammenführen', 'Combine projects'))}`;
 $('#dash-tip').innerHTML = L(
   'Tipp: Ziehe ein <b>.zip</b> eines bestehenden LaTeX-Projekts (z. B. einen Overleaf-Download oder ein Folio-Backup) irgendwo auf diese Seite, um es zu importieren. Arbeitest du mit Co-Autoren? Mit <b>Projekte zusammenführen</b> fügst du deren .zip-Exporte zu einem Dokument zusammen.',
