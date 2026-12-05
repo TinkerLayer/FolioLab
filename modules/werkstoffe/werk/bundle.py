@@ -101,7 +101,7 @@ def used_items(sections: list[dict]) -> list[str]:
     out = []
     for s in sections:
         r = s.get("req") or {}
-        for k in ("item",):
+        for k in ("item", "ocp_item"):
             if r.get(k) and r[k] not in out:
                 out.append(str(r[k]))
         conv = (r.get("convert") or {}).get("table")
@@ -1424,12 +1424,124 @@ def w_haerte(s: Sec, res: dict, req: dict):
 
 
 # ----------------------------------------------------------------------------- Korrosion, Kriechen
+def _ocp_text(s: Sec, o: dict, req: dict):
+    fc = _file_cite(s, s.ctx.get(req["ocp_item"])) if req.get("ocp_item") else ""
+    s.fig(_draw(CH.fig_ocp, o, s.lang), "ocp",
+          tx(s.L("Ruhepotential über der Zeit", "Open-circuit potential over time")) + "{parts}." + fc,
+          cites=["astmg59"], width="0.65", **FP.ocp(o, s.lang, s.pid))
+    ve = s.val("ocpE", s.L("Ruhepotential", "Open-circuit potential"), o["E_end"] * 1e3, 1, "mV")
+    vd = s.val("ocpDrift", s.L("Drift des Ruhepotentials", "Drift of the open-circuit potential"), o["drift"], 2, "mV/min")
+    w = num(o["window_s"], 0, s.lang)
+    s.m.append(s.L(f"Ruhepotential: Mittel über die letzten {w}\\,s der Aufzeichnung, Drift als Steigung einer Geraden über dasselbe Fenster; "
+                   f"vor der Polarisation soll das Potential stabil sein (ASTM G59{s.c('astmg59')}, ISO 17475{s.c('iso17475')}), "
+                   f"Grenze hier {num(o['drift_limit'], 1, s.lang)}\\,mV/min.",
+                   f"Open-circuit potential: mean over the last {w}\\,s of the record, drift as the slope of a straight line over the same window; "
+                   f"the potential is to be stable before the scan (ASTM G59{s.c('astmg59')}, ISO 17475{s.c('iso17475')}), "
+                   f"limit here {num(o['drift_limit'], 1, s.lang)}\\,mV/min."))
+    shape = {"ennobling": ("steigt (Deckschichtbildung)", "rises (film growth)"), "activating": ("fällt (Aktivierung)", "falls (activation)"),
+             "peak": ("durchläuft ein Maximum", "passes a maximum"), "flat": ("bleibt flach", "stays flat")}[o["shape"]]
+    stab = s.L("stabil", "stable") if o["stable"] else s.L("noch nicht stabil: $E_{corr}$ und $i_{corr}$ gelten als vorläufig",
+                                                           "not yet stable: $E_{corr}$ and $i_{corr}$ count as provisional")
+    s.r.append(s.L(f"Ruhepotential nach {num(o['t_total'], 0, s.lang)}\\,s: {ve}, Drift {vd} ({stab}); der Verlauf {shape[0]}.",
+                   f"Open-circuit potential after {num(o['t_total'], 0, s.lang)}\\,s: {ve}, drift {vd} ({stab}); the record {shape[1]}."))
+    if o.get("dE_corr") is not None and abs(o["dE_corr"]) > 0.03:
+        s.r.append(s.L(f"Das $E_{{corr}}$ der Polarisation liegt {num(o['dE_corr'] * 1e3, 0, s.lang)}\\,mV vom Ruhepotential entfernt: "
+                       "der kathodische Beginn des Durchlaufs hat die Oberfläche verändert.",
+                       f"The $E_{{corr}}$ of the scan lies {num(o['dE_corr'] * 1e3, 0, s.lang)}\\,mV from the open-circuit potential: "
+                       "the cathodic start of the scan altered the surface."))
+
+
+def _pdp_text(s: Sec, res: dict, req: dict):
+    pas, br, fl = res.get("passive"), res.get("breakdown"), res.get("flags") or {}
+    if fl.get("n_over") or fl.get("n_lost"):
+        s.m.append(s.L(f"Punkte mit Gerätemeldung \\emph{{Overload}} ({fl.get('n_over', 0)}) und Punkte, an denen das Arbeitselektrodenpotential "
+                       f"mehr als 50\\,mV vom angelegten abweicht ({fl.get('n_lost', 0)}; iR-Abfall, Strombegrenzung), gehen in keinen Ausgleich ein.",
+                       f"Points flagged \\emph{{Overload}} by the instrument ({fl.get('n_over', 0)}) and points where the working-electrode potential "
+                       f"deviates by more than 50\\,mV from the applied one ({fl.get('n_lost', 0)}; iR drop, current limit) enter no fit."))
+    s.m.append(s.L(f"Passivbereich: längster Abschnitt oberhalb $E_{{corr}}$ + 0{{,}}1\\,V mit $|\\mathrm{{d}}\\lg j/\\mathrm{{d}}E| < 0{{,}}5$\\,dec/V, "
+                   f"mindestens 0{{,}}2\\,V breit und unter 1\\,mA/cm$^2$; $i_{{pass}}$ als Median. Durchbruchpotential $E_b$: erstes Potential, "
+                   f"an dem $|j|$ {num(res['j_b'], 0, s.lang)}\\,µA/cm$^2$ überschreitet und darüber bleibt (ASTM G5{s.c('astmg5')}, G61{s.c('astmg61')}, "
+                   "ISO 17475); Stromtransienten als Abfälle um mehr als das Doppelte zwischen zwei Schritten bei steigendem Potential (metastabile Lochkeime).",
+                   f"Passive range: longest stretch above $E_{{corr}}$ + 0.1\\,V with $|\\mathrm{{d}}\\lg j/\\mathrm{{d}}E| < 0.5$\\,dec/V, "
+                   f"at least 0.2\\,V wide and below 1\\,mA/cm$^2$; $i_{{pass}}$ as the median. Breakdown potential $E_b$: first potential where "
+                   f"$|j|$ exceeds {num(res['j_b'], 0, s.lang)}\\,µA/cm$^2$ and stays above (ASTM G5{s.c('astmg5')}, G61{s.c('astmg61')}, "
+                   "ISO 17475); current transients as drops by more than a factor of two between two steps while the potential rises (metastable pits)."))
+    if pas:
+        v0 = s.val("passE0", s.L("Beginn des Passivbereichs", "Start of the passive range"), pas["E0"], 3, "V")
+        v1 = s.val("passE1", s.L("Ende des Passivbereichs", "End of the passive range"), pas["E1"], 3, "V")
+        vp = s.val("ipass", "i_pass", pas["j_pass"], 3, "µA/cm²")
+        s.r.append(s.L(f"Passivbereich von {v0} bis {v1} ({num(pas['width'], 2, s.lang)}\\,V), $i_{{pass}}$ = {vp}.",
+                       f"Passive range from {v0} to {v1} ({num(pas['width'], 2, s.lang)}\\,V), $i_{{pass}}$ = {vp}."))
+    else:
+        s.r.append(s.L("Kein Passivbereich im Durchlauf.", "No passive range in the scan."))
+    ide = res.get("ident") or {}
+    if br:
+        vb = s.val("Eb", "E_b", br["E_b"], 3, "V")
+        tp = s.L(" (oberhalb von +1\\,V vs. SCE: Sauerstoffentwicklung bzw. Transpassivität, kein Lochfrass)",
+                 " (above +1\\,V vs SCE: oxygen evolution or transpassivity, not pitting)") if ide.get("transpassive") else ""
+        s.r.append(s.L(f"$|j|$ überschreitet {num(res['j_b'], 0, s.lang)}\\,µA/cm$^2$ bei $E_b$ = {vb}{tp}.",
+                       f"$|j|$ exceeds {num(res['j_b'], 0, s.lang)}\\,µA/cm$^2$ at $E_b$ = {vb}{tp}."))
+    elif res.get("E_max") is not None:
+        s.r.append(s.L(f"$|j|$ bleibt bis {num(res['E_max'], 2, s.lang)}\\,V unter {num(res['j_b'], 0, s.lang)}\\,µA/cm$^2$.",
+                       f"$|j|$ stays below {num(res['j_b'], 0, s.lang)}\\,µA/cm$^2$ up to {num(res['E_max'], 2, s.lang)}\\,V."))
+    n = res.get("transients") or 0
+    vt = s.val("nTrans", s.L("Stromtransienten", "Current transients"), n, 0)
+    s.r.append(s.L(f"Stromtransienten vor dem Durchbruch: {vt}.", f"Current transients before breakdown: {vt}."))
+
+
+def _ident_text(s: Sec, res: dict, req: dict):
+    from labcalc import polarisation as PZ
+    ide = res["ident"]
+    cands = ide.get("candidates") or []
+    if not cands:
+        return
+    refs = PZ.references()
+    el = PZ.electrolytes().get(ide.get("electrolyte") or "other") or {}
+    rn = refs.get(ide.get("ref") or "")
+    scale = s.L(f"Potentiale gegen {rn['de']} gemessen und zum Vergleich auf SCE umgerechnet", f"potentials measured against {rn['en']} and converted to SCE for comparison") if rn \
+        else s.L("Bezugselektrode nicht angegeben: Potentialfenster nicht gewertet, nur Formmerkmale", "reference electrode not given: potential windows not scored, shape features only")
+    s.m.append(s.L(f"Einordnung des Metalls: jedes Merkmal ($E_{{corr}}$, Passivität, $i_{{pass}}$, $E_b$, Transienten, $i_{{corr}}$) wird mit den Fenstern "
+                   f"einer Signaturtabelle verglichen ({el.get('de', '')}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
+                   f"sonst 0, der Anteil ist der Wert der Übereinstimmung. Die Liste ist eine Verträglichkeitsaussage, keine Bestimmung; die Fenster stammen aus den "
+                   f"genannten Quellen{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} und sind noch nicht am Original geprüft.",
+                   f"Classification of the metal: each feature ($E_{{corr}}$, passivity, $i_{{pass}}$, $E_b$, transients, $i_{{corr}}$) is compared with the windows "
+                   f"of a signature table ({el.get('en', '')}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
+                   f"otherwise 0, and the fraction is the consistency score. The list is a consistency statement, not an identification; the windows come from the "
+                   f"sources named{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} and have not yet been checked against the printed source."))
+    top = cands[0]
+    vs = s.val("identScore", s.L("Übereinstimmung", "Consistency"), top["score"] * 100, 0, "%")
+    name = top["de"] if s.de else top["en"]
+    tail = ""
+    if ide.get("note") == "ambiguous" and len(cands) > 1:
+        tail = s.L(f"; {cands[1]['de']} liegt gleichauf ({num(cands[1]['score'] * 100, 0, s.lang)}\\,\\%)",
+                   f"; {cands[1]['en']} is level with it ({num(cands[1]['score'] * 100, 0, s.lang)}\\,\\%)")
+    s.r.append(s.L(f"Am besten verträglich mit \\emph{{{tex_escape(name)}}}: {vs} ({top['n_ok']} von {top['n']} Merkmalen im Fenster){tail}.",
+                   f"Most consistent with \\emph{{{tex_escape(name)}}}: {vs} ({top['n_ok']} of {top['n']} features inside their window){tail}."))
+    sym = {"ok": "+", "weak": "(+)", "no": "–", "na": "·"}
+    head = [s.L("Klasse", "Class"), s.L("Wert", "Score"), "E_corr", s.L("passiv", "passive"), "i_pass", "E_b", s.L("Trans.", "trans."), "i_corr", "CR [mm/a]"]
+    rows = []
+    for c in cands[:6]:
+        v = c["verdicts"]
+        rows.append([tex_escape(c["de"] if s.de else c["en"]), num(c["score"] * 100, 0, s.lang)] + [sym[v[k]] for k in PZ.FEATURES]
+                    + [num(c["rate"]["mm_a"], 3, s.lang) if c.get("rate") else "–"])
+    s.table("ident", head, rows, "lrccccccr",
+            tx(s.L("Verträglichkeit der Messung mit den Signaturen der Metallklassen (+ im Fenster, (+) am Rand, – ausserhalb, · nicht gewertet); Wert in Prozent; CR: Abtragsrate, falls es dieses Metall wäre.",
+                   "Consistency of the measurement with the signatures of the metal classes (+ inside the window, (+) at the edge, – outside, · not scored); score in percent; CR: corrosion rate if it were this metal.")),
+            cites=sorted({k for c in cands[:3] for k in c.get("src", [])}), small=True)
+    feat = "{opt:merkmal}" if ide.get("scale_known") else s.L("i_corr und i_pass", "i_corr and i_pass")
+    s.fig(_draw(CH.fig_signatures, res, s.lang), "signatur",
+          tx(s.L("Signaturfenster der Metallklassen für ", "Signature windows of the metal classes for ")) + feat
+          + tx(s.L(", eingefärbt nach dem Urteil", ", coloured by the verdict")) + "{parts}.",
+          cites=["astmg82"], width="0.7", **FP.signatures(res, s.lang, s.pid))
+
+
 def w_korrosion(s: Sec, res: dict, req: dict):
     fc = ""
     if req.get("item"):
         fc = _file_cite(s, s.ctx.get(req["item"]))
-    s.fig(_draw(CH.fig_tafel, res, s.lang), "tafel",
-          tx(s.L("Polarisationskurve", "Polarisation curve")) + _only(tx(s.L(" mit Tafel-Geraden", " with Tafel lines")), "tafel") + "." + fc,
+    if res.get("ocp"):
+        _ocp_text(s, res["ocp"], req)
+    s.fig(_draw(CH.fig_tafel, res, s.lang), "tafel", tx(s.L("Polarisationskurve", "Polarisation curve")) + "{parts}." + fc,
           cites=["stern1957"], width="0.65", **FP.tafel(res, s.lang, s.pid))
     ve = s.val("Ecorr", "E_corr", res["Ecorr"], 3, "V")
     vi = s.val("icorr", "i_corr", res["icorr"], 3, "µA/cm²")
@@ -1463,6 +1575,10 @@ def w_korrosion(s: Sec, res: dict, req: dict):
                        f"Corrosion rate after ASTM G102{s.c('astmg102')}: $CR = K_1\\,i_{{corr}}\\,EW/\\rho$ with EW = {num(res['EW'], 2, s.lang)} and "
                        f"ρ = {num(res['rho'], 3, s.lang)}\\,g/cm$^3$.").replace("ρ", "$\\rho$"))
         s.r.append(s.L(f"Abtragsrate {vcr}.", f"Corrosion rate {vcr}."))
+    if res.get("passive") or res.get("breakdown") or res.get("flags") or res.get("ident"):
+        _pdp_text(s, res, req)
+    if res.get("ident"):
+        _ident_text(s, res, req)
 
 
 def w_kriechen(s: Sec, res: dict, req: dict):

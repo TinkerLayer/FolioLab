@@ -92,6 +92,7 @@ these citations to a report automatically whenever a value from the source is us
 | `labcalc/radii.py` (table in code) | effective ionic radii, a selection | Shannon 1976 | individual values with citation | Acta Cryst. A 32, 751, doi:10.1107/S0567739476001551. **Not yet checked against the original table**; the result shows this note |
 | `labcalc/bonds.py`, `labcalc/vapor.py` (tables in code) | mean bond enthalpies and lengths (34); cryoscopic and ebullioscopic constants (8 solvents); Antoine coefficients (9 substances) | Atkins, *Physical Chemistry*, 11th ed.; Antoine coefficients from the original sources named per entry (as listed in the NIST Chemistry WebBook) | individual values with citation | per entry. **Not yet checked against the originals** |
 | `labcalc/units.py`, `sources.py` | physical constants | CODATA 2022 (NIST), SI Brochure | reference values | Mohr et al. 2025, Rev. Mod. Phys. 97, 025002, doi:10.1103/RevModPhys.97.025002 |
+| `corrosion_signatures.json` | reference-electrode potentials vs SHE; typical windows of E_corr, passive current density and breakdown potential of ten alloy classes in chloride and other electrolytes | textbook and standard values: Revie & Uhlig 2008, Sedriks 1996, Szklarska-Smialowska 1986, Schutz 2005, Song & Atrens 1999, Sawyer et al. 1995, ASTM G5/G61 | rounded windows compiled by Folio Lab from the sources named per row; no table is copied | per row (`src`). **Not yet checked against the originals**; `checked: false` in the file, the report says so |
 
 Literature values that are marked "not yet checked" are listed again in [docs/VALIDATION.md](docs/VALIDATION.md).
 Check them before you rely on them in a publication.
@@ -166,10 +167,11 @@ computed by Folio Lab from those positions. They are labelled "modelled" everywh
 
 ## Optional data (not in the repository)
 
-These parts are downloaded from the original publisher by `python tools/fetch_optional_data.py <part>` (or `all`).
-They are built on your computer and are listed in `.gitignore`. **Do not commit or redistribute them.** By running the
-script you accept the terms of each source. Several allow non-commercial use only, so check them before using
-Folio Lab commercially.
+These parts are downloaded from the original publisher by `python tools/install_data.py` (all of them, one question
+for the terms; also `npm run data` or `Install Reference Data.bat`) or by `python tools/fetch_optional_data.py <part>`
+(single parts, `--from`, `--remove`). They are built on your computer and are listed in `.gitignore`. **Do not commit
+or redistribute them.** By running the script you accept the terms of each source, printed before the download.
+Several allow non-commercial use only, so check them before using Folio Lab commercially.
 
 | Part | Content | Terms (why it is not in the repository) | Cite |
 |---|---|---|---|

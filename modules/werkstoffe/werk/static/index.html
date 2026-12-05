@@ -555,7 +555,9 @@ function drawPlot() {
   const W = st.clientWidth, H = st.clientHeight;
   if (W < 50 || H < 50) return;
   const db = dataBounds(sp), v = PL.view || db;
-  const M = { l: 70, r: sp.right ? 70 : 18, t: sp.title ? 26 : 14, b: 46 };
+  // benannte y-Teilstriche (z. B. Metallklassen): der linke Rand folgt dem längsten Text, nichts ragt über den Rand hinaus
+  const ytw = sp.yticks ? Math.max(0, ...sp.yticks.map(([, lab]) => String(lab ?? "").length)) * 6.6 + 14 + (sp.ylab ? 18 : 0) : 0;
+  const M = { l: Math.max(70, Math.ceil(ytw)), r: sp.right ? 70 : 18, t: sp.title ? 26 : 14, b: 46 };
   const pw = W - M.l - M.r, ph = H - M.t - M.b;
   const tx = (x) => { const t = sp.xlog ? Math.log10(x) : x; return M.l + (t - v.x0) / (v.x1 - v.x0) * pw; };
   const ty = (y) => { const t = sp.ylog ? Math.log10(y) : y; return M.t + ph - (t - v.y0) / (v.y1 - v.y0) * ph; };
@@ -1384,7 +1386,8 @@ const DEF = {
   weibull: { values: "", method: "mle", boot: true, B: 1000, level: 0.9, seed: 20261118, size: { on: false, V1: "", kind1: "zug", Li1: "", L1: "", V2: "", kind2: "zug", Li2: "", L2: "" } },
   bruch: { kq: { geom: "senb", P: "", Pmax: "", B: "", W: "", a: "", S: "", Rp: "" }, crack: { KIc: "", sigma: "", Y: 1 } },
   haerte: { method: "HV", rows: [], D: 10, table: "", from: "", to: "", grain: { mode: "L", L: "", N: "", M: 1, NA: "" }, hp: [] },
-  korrosion: { item: "", colE: 0, colI: 1, Eunit: "V", iunit: "A", area: 1, eta_min: 0.05, eta_max: 0.15, Ecorr: "", bv: false, eta_fit: 0.02, metal: "Fe", EW: "", rho: "", data: null },
+  korrosion: { item: "", colE: 0, colI: 1, Eunit: "V", iunit: "A", area: 1, eta_min: 0.05, eta_max: 0.15, Ecorr: "", bv: false, eta_fit: 0.02, metal: "", EW: "", rho: "", data: null,
+               ocp_item: "", ocp_colT: "", ocp_colE: "", ocp_window: 60, drift_limit: 1, ref: "", electrolyte: "chloride", ident: true, j_b: 100 },
   kriechen: { rows: [], C: 20, fitC: false, deg: 2, ps: "", pT: "" },
 };
 const VIEWS = {
@@ -1396,6 +1399,8 @@ const VIEWS = {
   laminat: [["s1", "σ₁", "σ₁"], ["s2", "σ₂", "σ₂"], ["t12", "τ₁₂", "τ₁₂"]],
   ermuedung: [["sn", "Wöhler", "S–N"], ["haigh", "Haigh", "Haigh"], ["rf", "Rainflow", "Rainflow"]],
   haerte: [["ind", "Eindrücke", "Indents"], ["hp", "Hall–Petch", "Hall–Petch"]],
+  korrosion: (r) => [["tafel", "Polarisationskurve", "Polarisation curve"]].concat(r && r.ocp ? [["ocp", "Ruhepotential", "Open-circuit potential"]] : [])
+    .concat(r && r.ident && r.ident.candidates && r.ident.candidates.length ? [["signatur", "Einordnung", "Classification"]] : []),
   kriechen: [["lmp", "Larson–Miller", "Larson–Miller"], ["norton", "Norton", "Norton"]],
 };
 const viewsOf = (t) => typeof VIEWS[t] === "function" ? VIEWS[t](S.res[t], S.inp[t]) : (VIEWS[t] || []);
@@ -1488,8 +1493,9 @@ const REQ = {
   },
   korrosion: (i) => {
     const r = { Eunit: i.Eunit, iunit: i.iunit, area: i.area, eta_min: i.eta_min, eta_max: i.eta_max, Ecorr: nz(i.Ecorr), bv: !!i.bv, eta_fit: i.eta_fit,
-                metal: i.metal || null, EW: nz(i.EW), rho: nz(i.rho) };
+                metal: i.metal || null, EW: nz(i.EW), rho: nz(i.rho), ref: i.ref || null, electrolyte: i.electrolyte || "other", ident: !!i.ident, j_b: i.j_b };
     if (i.data) { r.E = i.data.E; r.i = i.data.i; } else { r.item = i.item; r.colE = i.colE; r.colI = i.colI; }
+    if (i.ocp_item && S.items.some(x => x.id === i.ocp_item)) { r.ocp_item = i.ocp_item; r.ocp_colT = nz(i.ocp_colT); r.ocp_colE = nz(i.ocp_colE); r.ocp_window = i.ocp_window; r.drift_limit = i.drift_limit; }
     return r;
   },
   kriechen: (i) => ({ rows: i.rows, C: i.C, fitC: !!i.fitC, deg: i.deg, predict: { s: i.ps, T: i.pT } }),
@@ -1511,7 +1517,7 @@ const EMPTY = {
   weibull: () => [L("Festigkeiten auswerten", "Evaluate strengths"), L("Rechts mindestens drei Festigkeitswerte eintragen.", "Enter at least three strength values on the right."), ""],
   bruch: () => [L("Bruchzähigkeit", "Fracture toughness"), L("Rechts Kraft und Probenmasse für K_Q eintragen, oder K_Ic und Spannung für die kritische Risslänge.", "Enter force and specimen dimensions for K_Q, or K_Ic and stress for the critical crack length."), ""],
   haerte: () => [L("Härteeindrücke auswerten", "Evaluate hardness indents"), L("Rechts Prüfkraft und Diagonalen (bzw. Durchmesser) eintragen.", "Enter test force and diagonals (or diameters) on the right."), ""],
-  korrosion: () => [L("Polarisationskurve auswerten", "Evaluate a polarisation curve"), L("Tabelle mit Potential und Strom öffnen (CSV/TXT) oder aus einem Datensatz übernehmen.", "Open a table with potential and current (CSV/TXT) or take it from a dataset."), "table"],
+  korrosion: () => [L("Polarisationskurve auswerten", "Evaluate a polarisation curve"), L("Tabelle mit Potential und Strom öffnen (CSV/TXT, Autolab-NOVA-Export) oder aus einem Datensatz übernehmen; eine OCP-Datei dazu gibt Ruhepotential und Drift.", "Open a table with potential and current (CSV/TXT, Autolab NOVA export) or take it from a dataset; an OCP file beside it gives the open-circuit potential and its drift."), "table"],
   kriechen: () => [L("Zeitstandversuche auswerten", "Evaluate creep-rupture tests"), L("Rechts σ, T und Bruchzeit (für Larson–Miller) oder Kriechrate (für Norton) eintragen.", "Enter σ, T and rupture time (Larson–Miller) or creep rate (Norton) on the right."), ""],
 };
 
@@ -1721,14 +1727,24 @@ const PANE = {
   korrosion: (i) => {
     const tabs = S.items.filter(x => x.kind === "table").map(x => [x.id, x.name]);
     const cols = (S.kcols || []).map((c, k) => [k, `${c.name}${c.unit ? " [" + c.unit + "]" : ""}`]);
+    const ocols = (S.ocols || []).map((c, k) => [k, `${c.name}${c.unit ? " [" + c.unit + "]" : ""}`]);
+    const nova = S.kroles && S.kroles.kind === "nova_pdp";
+    const refs = [["", L("nicht angegeben (nur Formmerkmale)", "not given (shape features only)")], ...(META.refel || []).map(r => [r[0], EN() ? r[2] : r[1]])];
+    const els = (META.electrolytes || []).map(e => [e[0], EN() ? e[2] : e[1]]);
     return `${i.data ? note(esc(L("Daten aus Datensatz", "Data from dataset")) + ` „${esc(i.data.title || "")}“ (${i.data.E.length}) <button type="button" class="link" data-act="kdrop">${esc(L("entfernen", "remove"))}</button>`) :
-        (tabs.length ? sel("item", L("Tabelle", "Table"), tabs) : note(esc(L("Noch keine Tabelle geladen.", "No table loaded yet."))))}
+        (tabs.length ? sel("item", L("Polarisation (Tabelle)", "Polarisation (table)"), tabs) : note(esc(L("Noch keine Tabelle geladen.", "No table loaded yet."))))}
       <div class="row"><button type="button" data-act="table">${esc(L("Tabelle öffnen …", "Open table …"))}</button></div>
+      ${nova ? note(esc(L("Autolab-NOVA-Export erkannt: Spalten WE(1).Potential und WE(1).Current; Überlast und nicht gehaltenes Potential werden ausgeschlossen.", "Autolab NOVA export recognised: columns WE(1).Potential and WE(1).Current; overload and potential-not-held points are excluded."))) : ""}
       ${!i.data && cols.length ? `<div class="row2"><div>${sel("colE", L("Spalte Potential", "Potential column"), cols, { num: true })}</div><div>${sel("colI", L("Spalte Strom", "Current column"), cols, { num: true })}</div></div>` : ""}
       <div class="row3"><div>${sel("Eunit", "E", [["V", "V"], ["mV", "mV"]])}</div><div>${sel("iunit", "i", [["A", "A"], ["mA", "mA"], ["uA", "µA"], ["nA", "nA"], ["A/cm2", "A/cm²"], ["mA/cm2", "mA/cm²"], ["uA/cm2", "µA/cm²"], ["A/m2", "A/m²"]])}</div><div>${fld("area", L("Fläche", "Area"), { u: "cm²" })}</div></div>
-      <div class="row2"><div>${sel("metal", L("Metall", "Metal"), [["", L("eigene Werte", "own values")], ...META.metals.map(m => [m, m])])}</div><div>${i.metal ? "" : `<div class="row2"><div>${fld("EW", "EW", { u: "g" })}</div><div>${fld("rho", "ρ", { u: "g/cm³" })}</div></div>`}</div></div>
+      ${tabs.length ? sel("ocp_item", L("Ruhepotential OCP (Tabelle, optional)", "Open-circuit potential OCP (table, optional)"), [["", "–"], ...tabs]) : ""}
+      ${i.ocp_item && ocols.length ? `<div class="row2"><div>${sel("ocp_colT", L("Spalte Zeit", "Time column"), [["", L("auto", "auto")], ...ocols], { num: true })}</div><div>${sel("ocp_colE", L("Spalte Potential", "Potential column"), [["", L("auto", "auto")], ...ocols], { num: true })}</div></div>` : ""}
+      <div class="row2"><div>${sel("ref", L("Bezugselektrode", "Reference electrode"), refs)}</div><div>${sel("electrolyte", L("Elektrolyt", "Electrolyte"), els)}</div></div>
+      ${chk("ident", L("Metall einordnen (Rangliste der Verträglichkeit)", "Classify the metal (ranked consistency list)"))}
+      <div class="row2"><div>${sel("metal", L("Metall für die Abtragsrate", "Metal for the corrosion rate"), [["", L("aus der Einordnung / eigene Werte", "from the classification / own values")], ...META.metals.map(m => [m, m])])}</div><div>${i.metal ? "" : `<div class="row2"><div>${fld("EW", "EW", { u: "g" })}</div><div>${fld("rho", "ρ", { u: "g/cm³" })}</div></div>`}</div></div>
       ${fold("kopt", L("Auswertung", "Evaluation"), `<div class="row3"><div>${fld("eta_min", "η min", { u: "V" })}</div><div>${fld("eta_max", "η max", { u: "V" })}</div><div>${fld("Ecorr", "E_corr", { u: "V", ph: L("auto", "auto") })}</div></div>
-        ${chk("bv", L("Butler–Volmer-Anpassung zusätzlich", "Also fit Butler–Volmer"))}${fld("eta_fit", L("Bereich Butler–Volmer ±", "Butler–Volmer range ±"), { u: "V" })}`)}
+        ${chk("bv", L("Butler–Volmer-Anpassung zusätzlich", "Also fit Butler–Volmer"))}${fld("eta_fit", L("Bereich Butler–Volmer ±", "Butler–Volmer range ±"), { u: "V" })}
+        <div class="row3"><div>${fld("j_b", L("Durchbruch bei |i| >", "Breakdown at |i| >"), { u: "µA/cm²" })}</div><div>${fld("ocp_window", L("OCP-Fenster", "OCP window"), { u: "s" })}</div><div>${fld("drift_limit", L("Driftgrenze", "Drift limit"), { u: "mV/min" })}</div></div>`)}
       <div id="res"></div>`;
   },
   kriechen: (i) => `${grid("rows", [{ k: "s", label: "σ", u: "MPa" }, { k: "T", label: "T", u: "°C" }, { k: "t", label: "t_r", u: "h" }, { k: "rate", label: "ε̇", u: "1/h" }], { file: true })}
@@ -1940,6 +1956,39 @@ const RES = {
     if (r.Rp) h += `<h4 class="sub">${esc(L("Polarisationswiderstand", "Polarisation resistance"))}</h4>` + kv([["R_p", `${dKey("korrosion-Rp", sig(r.Rp, 4))} Ω·cm²`], ["B", `${dKey("korrosion-B", fmt(r.B * 1000, 1))} mV`], ["i_corr = B/R_p", `${dKey("korrosion-icorrSG", sig(r.icorr_sg, 4))} µA/cm²`]]);
     if (r.bv) h += `<h4 class="sub">Butler–Volmer</h4>` + kv([["i_corr", `${dKey("korrosion-bvI", sig(r.bv.icorr, 4))} µA/cm²`], ["β_a / β_c", `${dKey("korrosion-bvBa", fmt(r.bv.ba, 1))} / ${dKey("korrosion-bvBc", fmt(r.bv.bc, 1))} mV/dec`], ["E_corr", `${dKey("korrosion-bvE", fmt(r.bv.Ecorr * 1000, 1))} mV`]]);
     if (r.rate) h += `<h4 class="sub">${esc(L("Korrosionsrate (ASTM G102)", "Corrosion rate (ASTM G102)"))}</h4><div class="big">${dKey("korrosion-CR", fmt(r.rate.mm_a, 4))} mm/a</div>` + kv([["mpy", dKey("korrosion-mpy", fmt(r.rate.mpy, 3))], ["EW, ρ", `${dKey("korrosion-EW", fmt(r.EW, 3))} g, ${dKey("korrosion-rho", fmt(r.rho, 3))} g/cm³`]]);
+    const fl = r.flags || {};
+    if (fl.n_over || fl.n_lost) h += caveat(esc(L(`Ausgeschlossen: ${fl.n_over || 0} Punkte mit Überlastmeldung, ${fl.n_lost || 0} Punkte mit nicht gehaltenem Potential (|E_appl − E_WE| > 50 mV).`, `Excluded: ${fl.n_over || 0} points flagged overload, ${fl.n_lost || 0} points with the potential not held (|E_appl − E_WE| > 50 mV).`)), "warn");
+    if (r.ocp) {
+      const o = r.ocp;
+      const shape = { ennobling: L("steigt (Deckschichtbildung)", "rises (film growth)"), activating: L("fällt (Aktivierung)", "falls (activation)"), peak: L("durchläuft ein Maximum", "passes a maximum"), flat: L("bleibt flach", "stays flat") }[o.shape] || "";
+      h += `<h4 class="sub">${esc(L("Ruhepotential", "Open-circuit potential"))}</h4>` + kv([["E_OCP", `${dKey("korrosion-ocpE", fmt(o.E_end * 1000, 1))} mV`], [L("Drift", "Drift"), `${dKey("korrosion-ocpDrift", fmt(o.drift, 2))} mV/min`],
+        [L("Fenster", "Window"), `${L("letzte", "last")} ${dKey("korrosion-ocpWindow", fmt(o.window_s, 0))} s, ${dKey("korrosion-ocpN", o.n)} ${L("Punkte", "points")}`], [L("Dauer", "Length"), `${dKey("korrosion-ocpT", fmt(o.t_total, 0))} s`],
+        o.E_device != null && [L("laut Gerät", "per instrument"), `${dKey("korrosion-ocpDevice", fmt(o.E_device * 1000, 1))} mV`], o.dE_corr != null && ["E_corr − E_OCP", `${dKey("korrosion-ocpDE", fmt(o.dE_corr * 1000, 1))} mV`]]);
+      h += caveat(esc(o.stable ? L(`Stabil (Grenze ${fmt(o.drift_limit, 1)} mV/min); der Verlauf ${shape}.`, `Stable (limit ${fmt(o.drift_limit, 1)} mV/min); the record ${shape}.`)
+        : L(`Noch nicht stabil (Grenze ${fmt(o.drift_limit, 1)} mV/min): E_corr und i_corr gelten als vorläufig; der Verlauf ${shape}.`, `Not yet stable (limit ${fmt(o.drift_limit, 1)} mV/min): E_corr and i_corr count as provisional; the record ${shape}.`)), o.stable ? "" : "warn");
+    }
+    const p = r.passive, b = r.breakdown;
+    h += `<h4 class="sub">${esc(L("Passivbereich und Durchbruch", "Passive range and breakdown"))}</h4>` + kv([
+      [L("Passivbereich", "Passive range"), p ? `${dKey("korrosion-passE0", fmt(p.E0, 3))} … ${dKey("korrosion-passE1", fmt(p.E1, 3))} V (${dKey("korrosion-passWidth", fmt(p.width, 2))} V)` : dKind("count", L("keiner", "none"))],
+      p && ["i_pass", `${dKey("korrosion-ipass", sig(p.j_pass, 3))} µA/cm²`],
+      [`E_b (|i| > ${fmt(r.j_b, 0)} µA/cm²)`, b ? `${dKey("korrosion-Eb", fmt(b.E_b, 3))} V${r.ident && r.ident.transpassive ? " · " + esc(L("oberhalb +1 V vs. SCE: O₂-Entwicklung, kein Lochfrass", "above +1 V vs SCE: O₂ evolution, not pitting")) : ""}` : `${esc(L("nicht erreicht bis", "not reached up to"))} ${dKey("korrosion-Emax", fmt(r.E_max, 2))} V`],
+      [L("Stromtransienten", "Current transients"), dKey("korrosion-nTrans", r.transients)]]);
+    const ide = r.ident;
+    if (ide && ide.candidates && ide.candidates.length) {
+      const sym = { ok: "✓", weak: "(✓)", no: "–", na: "·" };
+      const tip = { ok: L("im Fenster", "inside the window"), weak: L("am Rand", "at the edge"), no: L("ausserhalb", "outside"), na: L("nicht gewertet", "not scored") };
+      const top = ide.candidates[0];
+      h += `<h4 class="sub">${esc(L("Einordnung des Metalls", "Classification of the metal"))}</h4>`;
+      h += `<div class="big">${esc(EN() ? top.en : top.de)} <span class="small">${dKey("korrosion-identScore", fmt(top.score * 100, 0))} %</span></div>`;
+      if (ide.note === "ambiguous") h += caveat(esc(L(`Nicht eindeutig: ${EN() ? ide.candidates[1].en : ide.candidates[1].de} liegt gleichauf.`, `Ambiguous: ${EN() ? ide.candidates[1].en : ide.candidates[1].de} is level with it.`)), "warn");
+      if (!ide.scale_known) h += caveat(esc(L("Ohne Bezugselektrode werden die Potentialfenster nicht gewertet (nur Passivität, i_pass, Transienten, i_corr).", "Without a reference electrode the potential windows are not scored (only passivity, i_pass, transients, i_corr).")), "warn");
+      h += tbl([L("Klasse", "Class"), "%", "E_corr", L("passiv", "passive"), "i_pass", "E_b", L("Trans.", "trans."), "i_corr", "CR [mm/a]"],
+        ide.candidates.slice(0, 6).map((c, k) => [esc(EN() ? c.en : c.de), dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}`, fmt(c.score * 100, 0))]
+          .concat(["Ecorr", "passive", "ipass", "Eb", "transients", "icorr"].map(f => `<span title="${esc(tip[c.verdicts[f]])}">${sym[c.verdicts[f]]}</span>`))
+          .concat([c.rate ? dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}-CR`, fmt(c.rate.mm_a, 3)) : "–"])), { names: [0] });
+      h += `<div class="small" data-lab-plain>${esc(L("Verträglichkeitsaussage, keine Bestimmung: ✓ im Fenster, (✓) am Rand (±0,1 V bzw. Faktor 3), – ausserhalb, · nicht gewertet. Fenster aus den genannten Quellen, noch nicht am Original geprüft †. CR: Abtragsrate, falls es dieses Metall wäre.",
+        "Consistency statement, not an identification: ✓ inside the window, (✓) at the edge (±0.1 V or a factor of 3), – outside, · not scored. Windows from the sources named, not yet checked against the original †. CR: corrosion rate if it were this metal."))}</div>`;
+    }
     return h + refsHtml(r.refs);
   },
   kriechen: (r) => {
@@ -2181,13 +2230,65 @@ const PLOT = {
     if (r.stats) { layers.push({ t: "hline", v: r.stats.mean, c: css("--accent2"), dash: "", keys: [[fmt(r.stats.mean, 1), "haerte-mean"]], label: `${L("Mittel", "Mean")} ${fmt(r.stats.mean, 1)}` }); if (r.stats.n > 1) layers.push({ t: "band", x: [0.5, n.length + 0.5], lo: [r.stats.mean - r.stats.sd, r.stats.mean - r.stats.sd], hi: [r.stats.mean + r.stats.sd, r.stats.mean + r.stats.sd], c: css("--accent2"), name: "± s", nofit: true }); }
     return { key: "ind" + i.method, xlab: L("Eindruck", "Indent"), ylab: rows[0].scale, layers, xr: [0.5, n.length + 0.5], ypad: 0.3 };
   },
-  korrosion: (r) => {
+  korrosion: (r, i, v) => {
+    const refName = { she: "SHE", sce: "SCE", agcl_sat: "Ag|AgCl", agcl_3m: "Ag|AgCl (3 M)", agcl_35m: L("Ag|AgCl (3,5 M)", "Ag|AgCl (3.5 M)"), hgo_1m: "Hg|HgO", mse_sat: "MSE", cse: "CSE" }[r.ref] || "";
+    const elab = (u) => refName ? `E vs. ${refName} [${u}]` : `E [${u}]`;
+    if (v === "ocp") {
+      if (!r.ocp) return null;
+      const o = r.ocp, t = o.curve.t, E = o.curve.E.map(x => x * 1000), t0 = o.t0 != null ? o.t0 : t[t.length - 1] - o.window_s, t1 = t[t.length - 1];
+      const layers = [{ t: "band", x: [t0, t1], lo: [Math.min(...E), Math.min(...E)], hi: [Math.max(...E), Math.max(...E)], c: css("--accent2"), op: 0.1, name: L(`Fenster ${fmt(o.window_s, 0)} s`, `window ${fmt(o.window_s, 0)} s`), nofit: true },
+        { t: "line", x: t, y: E, c: PAL[0], name: L("Ruhepotential", "Open-circuit potential") },
+        { t: "line", x: [t0, t1], y: [o.fit.a * 1000, (o.fit.a + o.fit.b * (t1 - t0)) * 1000], c: css("--accent2"), dash: "6 4", keys: [[fmt(o.drift, 2), "korrosion-ocpDrift"]], name: L(`Drift ${fmt(o.drift, 2)} mV/min`, `drift ${fmt(o.drift, 2)} mV/min`), nofit: true },
+        { t: "hline", v: o.E_end * 1000, c: css("--ink"), dash: "2 3", keys: [[fmt(o.E_end * 1000, 1), "korrosion-ocpE"]], label: `E_OCP = ${fmt(o.E_end * 1000, 1)} mV` }];
+      if (o.E_device != null) layers.push({ t: "hline", v: o.E_device * 1000, c: PAL[2], dash: "1 3", keys: [[fmt(o.E_device * 1000, 1), "korrosion-ocpDevice"]], name: L(`laut Gerät ${fmt(o.E_device * 1000, 1)} mV`, `per instrument ${fmt(o.E_device * 1000, 1)} mV`) });
+      if (o.Ecorr_pdp != null) layers.push({ t: "hline", v: o.Ecorr_pdp * 1000, c: PAL[4], dash: "8 3 1 3", keys: [[fmt(o.Ecorr_pdp * 1000, 1), "korrosion-Ecorr"]], name: L(`E_corr der Polarisation ${fmt(o.Ecorr_pdp * 1000, 1)} mV`, `E_corr of the scan ${fmt(o.Ecorr_pdp * 1000, 1)} mV`) });
+      return { key: "ocp", xlab: "t [s]", ylab: elab("mV"), layers, legendLeft: true };
+    }
+    if (v === "signatur") {
+      const ide = r.ident;
+      if (!ide || !ide.candidates || !ide.candidates.length) return null;
+      const Emode = !!ide.scale_known, cs = ide.candidates, n = cs.length, obs = ide.observed || {};
+      const VC = { ok: PAL[3], weak: PAL[5], no: css("--muted"), na: css("--grid") };
+      const [k1, k2] = Emode ? ["Ecorr", "Eb"] : ["icorr", "ipass"];
+      const layers = [], yticks = [], xs = [];
+      [["ok", L("im Fenster", "inside the window")], ["weak", L("am Rand", "at the edge")], ["no", L("ausserhalb", "outside")]].forEach(([k, nm]) => layers.push({ t: "seg", x1: 1, x2: 1, y1: 0, y2: 0, c: VC[k], w: 7, name: nm, nofit: true, plain: true }));
+      layers.push({ t: "seg", x1: 1, x2: 1, y1: 0, y2: 0, c: css("--muted"), w: 7, dash: "3 2", name: L(Emode ? "gestrichelt: E_b-Fenster" : "gestrichelt: i_pass-Fenster", Emode ? "dashed: E_b window" : "dashed: i_pass window"), nofit: true, plain: true });
+      cs.forEach((c, k) => {
+        const y = n - 1 - k, w = c.windows || {}, w1 = w[k1], w2 = w[k2];
+        yticks.push([y, `${EN() ? c.short[1] : c.short[0]}  ${fmt(c.score * 100, 0)} %`]);
+        if (Array.isArray(w1)) { layers.push({ t: "seg", x1: w1[0], x2: w1[1], y1: y + 0.18, y2: y + 0.18, c: VC[c.verdicts[k1]], w: 7, nofit: true }); xs.push(...w1); }
+        if (Array.isArray(w2)) { layers.push({ t: "seg", x1: w2[0], x2: w2[1], y1: y - 0.18, y2: y - 0.18, c: VC[c.verdicts[k2]], w: 7, dash: "3 2", nofit: true }); xs.push(...w2); }
+        else if (Emode && w2 === "none") layers.push({ t: "text", x: null, y: y - 0.18, s: "", nofit: true });
+      });
+      const seen = Emode ? [["E_corr", obs.Ecorr_sce, "korrosion-EcorrSCE", 3, "V", ""], ["E_b", obs.Eb_sce, "korrosion-EbSCE", 3, "V", "2 3"]]
+        : [["i_corr", obs.icorr, "korrosion-icorr", null, "µA/cm²", ""], ["i_pass", obs.ipass, "korrosion-ipass", null, "µA/cm²", "2 3"]];
+      for (const [nm, x, key, nd, u, dash] of seen) if (x != null && isFinite(x) && (Emode || x > 0)) {
+        const s = nd == null ? sig(x, 3) : fmt(x, nd);
+        layers.push({ t: "vline", v: x, c: css("--ink"), dash, w: 1.5, keys: [[s, key]], name: `${nm} = ${s} ${u}` }); xs.push(x);
+      }
+      if (Emode) layers.push({ t: "vline", v: 1.0, c: PAL[4], dash: "6 3", w: 0.8, name: L("transpassiv ab +1 V", "transpassive above +1 V"), plain: true });
+      layers.push({ t: "pts", x: xs.filter(x => Emode || x > 0), y: xs.map((_, k) => (k % 2 ? n - 0.4 : -0.6)), c: "none", r: 0, nolegend: true });
+      return { key: "signatur", xlog: !Emode, xlab: Emode ? "E vs. SCE [V]" : "|i| [µA/cm²]", ylab: "", yticks, layers, legendPos: "br" };
+    }
     const c = r.curve, aj = c.j.map(Math.abs);
     const layers = [{ t: "line", x: aj, y: c.E, c: PAL[0], name: L("Messung |i|", "Measured |i|") }];
+    const xmax = Math.max(...aj, ...((r.flags && r.flags.lost) ? r.flags.lost.j.map(Math.abs) : [0]), ...((r.flags && r.flags.over) ? r.flags.over.j.map(Math.abs) : [0]));
     const lim = (f, sgn) => { const js = [r.icorr / 3, Math.max(...aj) * 2]; return { t: "line", x: js, y: js.map(j => f.a + f.b * Math.log10(j)), c: css("--accent2"), dash: "6 4", nofit: true, nolegend: sgn < 0 }; };
     layers.push({ ...lim(r.fit_a, 1), name: L("Tafel-Geraden", "Tafel lines") }, lim(r.fit_c, -1));
+    if (r.bv && !r.bv.error && r.bv.Ecorr != null) {                       // Butler-Volmer-Kurve um E_corr (±1,5 Anpassbereiche)
+      const b = r.bv, w = (r.eta_fit || 0.02) * 1.5, Eb = [], jb = [];
+      for (let k = 0; k <= 120; k++) { const E = b.Ecorr - w + 2 * w * k / 120; const j = Math.abs(b.icorr * (10 ** ((E - b.Ecorr) / (b.ba / 1000)) - 10 ** (-(E - b.Ecorr) / (b.bc / 1000)))); if (j > 0) { Eb.push(E); jb.push(j); } }
+      layers.push({ t: "line", x: jb, y: Eb, c: PAL[6], w: 1.6, nofit: true, name: "Butler–Volmer", keys: [[sig(b.icorr, 4), "korrosion-bvI"]] });
+    }
+    if (r.passive) layers.push({ t: "band", x: [Math.min(...aj.filter(x => x > 0)) / 2, xmax * 3], lo: [r.passive.E0, r.passive.E0], hi: [r.passive.E1, r.passive.E1], c: PAL[3], op: 0.12, nofit: true, name: L(`passiv, i_pass ${sig(r.passive.j_pass, 3)} µA/cm²`, `passive, i_pass ${sig(r.passive.j_pass, 3)} µA/cm²`), keys: [[sig(r.passive.j_pass, 3), "korrosion-ipass"]] });
+    if (r.breakdown) layers.push({ t: "hline", v: r.breakdown.E_b, c: PAL[4], dash: "2 3", keys: [[fmt(r.breakdown.E_b, 3), "korrosion-Eb"]], label: `E_b = ${fmt(r.breakdown.E_b, 3)} V` });
+    if (r.j_b) layers.push({ t: "vline", v: r.j_b, c: PAL[4], dash: "8 3 1 3", w: 0.8, keys: [[fmt(r.j_b, 0), "korrosion-jb"]], label: `|i| = ${fmt(r.j_b, 0)} µA/cm²` });
+    if (r.transient_pts) layers.push({ t: "pts", x: r.transient_pts.j.map(Math.abs), y: r.transient_pts.E, c: PAL[5], r: 4.5, shape: "tri", hollow: true, name: L(`Stromtransienten (${r.transients})`, `current transients (${r.transients})`), keys: [[String(r.transients), "korrosion-nTrans"]], tips: r.transient_pts.E.map(() => L("Spitze vor einem Stromabfall um mehr als das Doppelte", "peak before a current drop by more than a factor of two")) });
+    if (r.ocp) layers.push({ t: "hline", v: r.ocp.E_end, c: css("--muted"), dash: "1 3", keys: [[fmt(r.ocp.E_end * 1000, 1), "korrosion-ocpE"]], name: L(`E_OCP = ${fmt(r.ocp.E_end * 1000, 1)} mV`, `E_OCP = ${fmt(r.ocp.E_end * 1000, 1)} mV`) });
+    if (r.flags && r.flags.n_over) layers.push({ t: "pts", x: r.flags.over.j.map(Math.abs), y: r.flags.over.E, c: css("--ink"), r: 4, shape: "dia", hollow: true, name: L("Überlast (Gerät)", "overload (instrument)"), tips: r.flags.over.E.map(() => L("Überlastmeldung des Geräts", "overload flagged by the instrument")) });
+    if (r.flags && r.flags.n_lost) layers.push({ t: "pts", x: r.flags.lost.j.map(Math.abs), y: r.flags.lost.E, c: css("--muted"), r: 3.5, shape: "sq", hollow: true, name: L("Potential nicht gehalten", "potential not held"), tips: r.flags.lost.E.map(() => L("|E_appl − E_WE| > 50 mV", "|E_appl − E_WE| > 50 mV")) });
     layers.push({ t: "pts", x: [r.icorr], y: [r.Ecorr], c: css("--accent2"), r: 5, nolegend: true, tips: [`E_corr = ${fmt(r.Ecorr * 1000, 1)} mV\ni_corr = ${sig(r.icorr, 4)} µA/cm²`] });
-    return { key: "tafel", xlog: true, xlab: "|i| [µA/cm²]", ylab: "E [V]", layers, legendLeft: true };
+    return { key: "tafel", xlog: true, xlab: "|i| [µA/cm²]", ylab: elab("V"), layers, legendLeft: true };
   },
   kriechen: (r, i, v) => {
     if (v === "norton") {
@@ -2536,7 +2637,7 @@ function renderPane() {
 }
 const LOCAL_KEYS = new Set(["struktur.etch", "auswahl.groups"]);
 // Felder, deren Änderung den Eingabebereich neu aufbaut (andere Felder erscheinen)
-const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
+const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "ref", "electrolyte", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
 function wirePane(pane) {
   const i = I(), t = S.tool;
   $$("[data-k]", pane).forEach(e => {
@@ -2552,6 +2653,7 @@ function wirePane(pane) {
       if (t === "karten" && k === "q") return kSearch();
       if (t === "auswahl" && (k === "x" || k === "y" || k === "index" || k === "custom")) i.anchor = null;
       if (t === "korrosion" && k === "item") { i.data = null; loadKcols(); }
+      if (t === "korrosion" && k === "ocp_item") { i.ocp_colT = ""; i.ocp_colE = ""; loadKcols(); }
       if (t === "haerte" && k === "table") { i.from = ""; i.to = ""; }
       if (t === "phasen" && k === "system") { i.x = ""; i.T = ""; }
       if (t === "struktur" && k === "material") { i.steps = []; i.preset = ""; i.kind = ""; i.frame = 0; i.mode = "T"; strPlay(false); }
@@ -2689,23 +2791,42 @@ async function loadFile(f, kind = "") {
   return j;
 }
 async function openFiles(files, kind = "") {
-  let last = null;
-  for (const f of files) { const d = await loadFile(f, kind); if (d) last = d; }
+  let last = null; const tables = [];
+  for (const f of files) { const d = await loadFile(f, kind); if (d) { last = d; if (d.kind === "table") tables.push(d); } }
   if (!last) return;
   if (last.kind === "xrd") { S.inp.xrd.item = last.id; switchTool("xrd"); runSoon(0); }
   else if (last.kind === "cif") { toast(L(`CIF „${last.phase}“ geladen: unter Kristall und XRD wählbar.`, `CIF “${last.phase}” loaded: available under Crystal and XRD.`)); if (S.tool === "kristall") { S.inp.kristall.phase = last.phase_id; S.inp.kristall.cust.on = false; } renderPane(); runSoon(0); }
   else if (last.kind === "hardtable") { S.inp.haerte.table = last.id; switchTool("haerte"); renderPane(); runSoon(0); }
   else if (last.kind === "table") {
     if (["ermuedung", "weibull", "haerte", "kriechen"].includes(S.tool)) gridFromTable(S.tool === "weibull" ? "values" : "rows", last.id);
-    else { S.inp.korrosion.item = last.id; S.inp.korrosion.data = null; switchTool("korrosion"); await loadKcols(); }
+    else {
+      // an OCP record (NOVA: time and potential, no current; or "OCP" in the name) goes beside the polarisation file
+      for (const d of tables) {
+        const tb = await api("api/tool/table", { item: d.id });
+        const ocp = !tb.error && ((tb.roles && tb.roles.kind === "nova_ocp") || (/\bocp\b/i.test(d.name) && !(tb.roles && tb.roles.kind === "nova_pdp")));
+        if (ocp) { S.inp.korrosion.ocp_item = d.id; S.inp.korrosion.ocp_colT = ""; S.inp.korrosion.ocp_colE = ""; }
+        else { S.inp.korrosion.item = d.id; S.inp.korrosion.data = null; }
+      }
+      switchTool("korrosion"); await loadKcols();
+    }
   }
 }
 async function loadKcols() {
   const i = S.inp.korrosion;
-  if (!i.item) { S.kcols = []; return; }
-  const tb = await api("api/tool/table", { item: i.item });
-  S.kcols = tb.error ? [] : tb.columns.map(c => ({ name: c.name, unit: c.unit }));
-  if (S.kcols.length >= 2 && (i.colE >= S.kcols.length || i.colI >= S.kcols.length)) { i.colE = 0; i.colI = 1; }
+  if (!i.item) { S.kcols = []; S.kroles = null; }
+  else {
+    const tb = await api("api/tool/table", { item: i.item });
+    S.kcols = tb.error ? [] : tb.columns.map(c => ({ name: c.name, unit: c.unit }));
+    S.kroles = tb.error ? null : tb.roles;
+    if (S.kroles && S.kroles.kind === "nova_pdp") {                      // columns by name, units as NOVA writes them
+      if (i.colE !== S.kroles.E || i.colI !== S.kroles.I) { i.colE = S.kroles.E; i.colI = S.kroles.I; i.Eunit = "V"; i.iunit = "A"; }
+    } else if (S.kcols.length >= 2 && (i.colE >= S.kcols.length || i.colI >= S.kcols.length)) { i.colE = 0; i.colI = 1; }
+  }
+  if (!i.ocp_item || !S.items.some(x => x.id === i.ocp_item)) { S.ocols = []; i.ocp_item = ""; }
+  else {
+    const tb = await api("api/tool/table", { item: i.ocp_item });
+    S.ocols = tb.error ? [] : tb.columns.map(c => ({ name: c.name, unit: c.unit }));
+  }
   if (S.tool === "korrosion") renderPane();
   runSoon(0);
 }
@@ -2722,7 +2843,7 @@ function act(a) {
 async function removeItem(id) {
   await api("api/remove", { id });
   S.items = S.items.filter(x => x.id !== id);
-  for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
+  for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["korrosion", "ocp_item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
   await loadPhases();
   renderChips(); renderPane(); showTool(); saveSoon();
 }
@@ -2807,7 +2928,7 @@ const REPORT_FIG = {
   weibull: () => "diagramm",
   bruch: (r) => (r.crack ? "risslaenge" : ""),
   haerte: (r, i, v) => (v === "hp" && r.hp ? "hallpetch" : ""),
-  korrosion: () => "tafel",
+  korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
   kriechen: (r, i, v) => (v === "norton" ? (r.norton ? "norton" : "") : (r.lmp ? "lmp" : "")),
 };
 function reportFigure() {
@@ -2861,6 +2982,9 @@ function indexEntries() {
   if (R.bruch && R.bruch.kq) e.push({ key: R.bruch.kq.valid_KIc ? "K_Ic" : "K_Q", label: L("Bruchzähigkeit", "Fracture toughness"), type: "measured", quantity: { value: +R.bruch.kq.K.toFixed(2), unit: "MPa·m^0.5", ...uq(R.bruch, "kq") }, provenance: prov("bruch") });
   if (R.korrosion) e.push({ key: "i_corr (Tafel)", label: L("Korrosionsstromdichte", "Corrosion current density"), type: "measured", quantity: { value: +R.korrosion.icorr.toPrecision(4), unit: "µA/cm²" }, provenance: prov("korrosion") });
   if (R.korrosion && R.korrosion.rate) e.push({ key: L("Korrosionsrate", "Corrosion rate"), label: "ASTM G102", type: "calculated", quantity: { value: +R.korrosion.rate.mm_a.toPrecision(4), unit: "mm/a" }, provenance: prov("korrosion") });
+  if (R.korrosion && R.korrosion.ocp) e.push({ key: "E_OCP", label: L("Ruhepotential", "Open-circuit potential"), type: "measured", quantity: { value: +(R.korrosion.ocp.E_end * 1000).toFixed(1), unit: "mV" }, provenance: prov("korrosion") });
+  if (R.korrosion && R.korrosion.breakdown) e.push({ key: "E_b", label: L("Durchbruchpotential", "Breakdown potential"), type: "measured", quantity: { value: +R.korrosion.breakdown.E_b.toFixed(3), unit: "V" }, provenance: prov("korrosion") });
+  if (R.korrosion && R.korrosion.passive) e.push({ key: "i_pass", label: L("Passivstromdichte", "Passive current density"), type: "measured", quantity: { value: +R.korrosion.passive.j_pass.toPrecision(3), unit: "µA/cm²" }, provenance: prov("korrosion") });
   if (R.ermuedung && R.ermuedung.fit) { const b = R.ermuedung.fit.mle || R.ermuedung.fit.lsq; e.push({ key: "Basquin: σ′f", label: L("Schwingfestigkeitskoeffizient", "Fatigue strength coefficient"), type: "measured", quantity: { value: +b.sigma_f.toFixed(1), unit: "MPa" }, provenance: prov("ermuedung") }, { key: "Basquin: b", label: L("Basquin-Exponent", "Basquin exponent"), type: "measured", quantity: { value: +b.b.toFixed(4), unit: "" }, provenance: prov("ermuedung") }); }
   if (R.stahl) e.push({ key: "CE (IIW)", label: L("Kohlenstoffäquivalent", "Carbon equivalent"), type: "calculated", quantity: { value: +R.stahl.CE.toFixed(3), unit: "", ...uq(R.stahl, "CE") }, provenance: prov("stahl") });
   if (R.laminat) e.push({ key: `${L("Laminat", "Laminate")} ${S.inp.laminat.layup}: E_x`, label: "E_x", type: "calculated", quantity: { value: +R.laminat.eng.Ex.toFixed(2), unit: "GPa" }, provenance: prov("laminat") });

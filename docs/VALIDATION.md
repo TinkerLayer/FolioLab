@@ -56,8 +56,12 @@ node tools/test_lab_bib.js
 node tools/test_lab_core.js
 node tools/test_lab_web.js
 node tools/test_lab_kept.js
+node tools/test_install_data.js
 ```
 
+- `tools/test_install_data.js`: the one-stop command for the optional reference data (`scripts/install-data.js` →
+  `tools/install_data.py`): a dry run lists every keyless part with its terms and downloads nothing, `--list` shows
+  terms and citations, and without a terminal the terms are never accepted silently.
 - `tools/e2e_datasets.py`: an Excel file goes through the data preparation, is shared as a dataset, used by Rechner,
   Elementrechner, TGA and FTIR, and ends in a report bundle. Every step is checked.
 - `tools/test_lab_revisions.js`: report revisions and provenance (`server/lab.js`).
@@ -157,7 +161,7 @@ hub scripts pass.
 
 The counts come from one run of every suite on one machine (Windows 11, Python 3.12, public repository layout); the
 run date and the suite version are stated with them. With the optional data installed
-(`python tools/fetch_optional_data.py all`), all Elementrechner and FTIR tests run.
+(`python tools/install_data.py`), all Elementrechner and FTIR tests run.
 A skipped test always names its reason and, for optional data, the command that adds it.
 
 ### Kinds of test
@@ -340,7 +344,10 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
     of α-Fe), not every tabulated number;
   - the Cromer–Mann form-factor coefficients (`modules/werkstoffe/werk/formfactors.py`, transcribed without the
     original at hand; checked by f(0) = Z and computed line orders) and the phase-diagram key points
-    (`werk/data/diagrams.json`).
+    (`werk/data/diagrams.json`);
+  - the corrosion signature windows (`labcalc/data/corrosion_signatures.json`: E_corr, i_pass and E_b windows of ten
+    alloy classes, reference-electrode potentials), compiled from textbooks and standards named per row; the
+    classification they feed is a consistency statement and says so on the page and in the report.
 
   The data file or code records this. For ionic radii and colligative constants, the result in the Elementrechner also
   shows it. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

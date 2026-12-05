@@ -435,21 +435,123 @@ def hp(data: dict, lang: str, step: str) -> dict:
 
 
 # ----------------------------------------------------------------------------- Korrosion, Kriechen
+def _scale_option(p: _Parts, ref) -> list:
+    """Potentialskala: wie gemessen, vs. SCE, vs. SHE; nur mit bekannter Bezugselektrode."""
+    from labcalc import polarisation as PZ
+    if not ref or ref not in PZ.references():
+        return []
+    short = CH.ref_short(ref, "de" if p.de else "en")
+    return [{"id": "skala", "label": p.t("Potentialskala", "Potential scale"), "default": "mess",
+             "choices": [["mess", p.t(f"wie gemessen (vs. {short})", f"as measured (vs. {short})")], ["sce", "vs. SCE"], ["she", "vs. SHE"]]}]
+
+
 def tafel(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)
     bv = res.get("bv") or {}
-    p.add("tafel", "Tafel-Geraden", "Tafel lines", "f")
+    has_bv = bool(bv) and not bv.get("error")
+    p.add("tafel", "Tafel-Geraden", "Tafel lines", "f", caption=p.t("Tafel-Geraden", "Tafel lines"))
+    p.add("fenster", "Tafel-Fenster (η-Bereiche)", "Tafel windows (η ranges)", "f", off=True, parent="tafel",
+          caption=p.t("den Tafel-Fenstern", "the Tafel windows"), hint=p.t("Bänder der Punkte, die in die Geraden eingehen", "Bands of the points that enter the lines"))
+    if has_bv:
+        p.add("bv", "Butler-Volmer-Kurve", "Butler-Volmer curve", "f", off=True, caption=p.t("der Butler-Volmer-Kurve", "the Butler-Volmer curve"),
+              cites=["bard"])
     p.add("ecorr", "Korrosionspunkt", "Corrosion point", "m")
     p.add("ecorr.wert", "Werte am Punkt", "Values at the point", "l", off=True, parent="ecorr")
+    if res.get("Rp"):
+        p.add("rp", "R_p-Fenster (±10 mV)", "R_p window (±10 mV)", "m", off=True, caption=p.t("dem R_p-Fenster", "the R_p window"), cites=["astmg59"])
+    if res.get("passive"):
+        p.add("passiv", "Passivbereich", "Passive range", "m", caption=p.t("dem Passivbereich", "the passive range"), cites=["astmg5"])
+        p.add("passiv.wert", "i_pass am Band", "i_pass at the band", "l", off=True, parent="passiv")
+        p.key("k.passiv", "Grenzen des Passivbereichs", "Limits of the passive range")
+    if res.get("breakdown"):
+        p.add("durchbruch", "Durchbruchpotential", "Breakdown potential", "m", caption=p.t("dem Durchbruchpotential", "the breakdown potential"),
+              cites=["astmg61"])
+        p.add("durchbruch.wert", "Wert an der Linie", "Value at the line", "l", off=True, parent="durchbruch")
+    p.add("jb", "Durchbruchkriterium |i|", "Breakdown criterion |i|", "m", off=True, caption=p.t("dem Durchbruchkriterium", "the breakdown criterion"),
+          hint=p.t("Senkrechte Linie bei der gewählten Stromdichte", "Vertical line at the chosen current density"))
+    if res.get("transient_pts"):
+        p.add("transienten", "Stromtransienten", "Current transients", "m", off=True, caption=p.t("den Stromtransienten", "the current transients"),
+              cites=["szklarska1986"], hint=p.t("Dreiecke an den Spitzen vor dem Abfall", "Triangles at the peaks before the drop"))
+    if res.get("ocp"):
+        p.add("ocp", "Ruhepotential E_OCP", "Open-circuit potential E_OCP", "m", off=True, caption=p.t("dem Ruhepotential", "the open-circuit potential"),
+              cites=["astmg59"])
+    fl = res.get("flags") or {}
+    if fl.get("n_over") or fl.get("n_lost"):
+        p.add("marken", "Ausgeschlossene Punkte", "Excluded points", "m", caption=p.t("den ausgeschlossenen Punkten", "the excluded points"))
     p.key("k.Ecorr", "Korrosionspotential E_corr", "Corrosion potential E_corr")
     p.key("k.icorr", "Korrosionsstromdichte i_corr", "Corrosion current density i_corr")
     p.key("k.r2", "R² der Tafel-Geraden", "R² of the Tafel lines", res.get("r2_a") is not None)
     p.key("k.Rp", "Polarisationswiderstand R_p", "Polarisation resistance R_p", bool(res.get("Rp")))
     p.key("k.rate", "Abtragsrate", "Corrosion rate", bool(res.get("rate")))
-    p.key("k.bv", "Butler-Volmer-Anpassung", "Butler-Volmer fit", bool(bv) and not bv.get("error"))
-    return p.spec(presets=[_preset("werte", p.t("Mit Kennzahlen", "With key figures"),
-                                   p.ids() & {"tafel", "ecorr", "k.Ecorr", "k.icorr", "k.Rp", "k.rate"})],
-                  name=p.t("Polarisationskurve", "Polarisation curve"))
+    p.key("k.bv", "Butler-Volmer-Anpassung", "Butler-Volmer fit", has_bv)
+    p.key("k.Eb", "Durchbruchpotential E_b", "Breakdown potential E_b", bool(res.get("breakdown")) or res.get("E_max") is not None)
+    p.key("k.trans", "Zahl der Stromtransienten", "Number of current transients", bool(res.get("transients")))
+    p.key("k.ocp", "Ruhepotential und Abstand zu E_corr", "Open-circuit potential and distance to E_corr", bool(res.get("ocp")))
+    p.key("k.ident", "Beste Metallklasse", "Best metal class", bool((res.get("ident") or {}).get("candidates")))
+    p.key("k.n", "Punkte im Ausgleich und ausgeschlossene", "Points in the fit and excluded ones")
+    options = [{"id": "achsen", "label": p.t("Achsen", "Axes"), "default": "E-lgi",
+                "choices": [["E-lgi", p.t("E über lg|i|", "E over lg|i|")], ["lgi-E", p.t("lg|i| über E", "lg|i| over E")]]},
+               {"id": "strom", "label": p.t("Stromdichte", "Current density"), "default": "uA",
+                "choices": [["uA", "µA/cm²"], ["mA", "mA/cm²"], ["A", "A/cm²"]]}] + _scale_option(p, res.get("ref"))
+    ids = p.ids()
+    presets = [_preset("kurve", p.t("Nur die Messkurve", "Measured curve only"), []),
+               _preset("werte", p.t("Mit Kennzahlen", "With key figures"),
+                       ids & {"tafel", "ecorr", "passiv", "durchbruch", "marken", "k.Ecorr", "k.icorr", "k.Rp", "k.rate", "k.passiv", "k.Eb"}),
+               _preset("passiv", p.t("Passivbereich und Durchbruch", "Passive range and breakdown"),
+                       ids & {"tafel", "ecorr", "passiv", "passiv.wert", "durchbruch", "durchbruch.wert", "jb", "transienten", "k.passiv", "k.Eb", "k.trans"}),
+               _preset("pruefung", p.t("Prüfung der Messung", "Check of the measurement"),
+                       ids & {"tafel", "fenster", "rp", "ecorr", "marken", "ocp", "transienten", "k.n", "k.ocp", "k.r2"})]
+    return p.spec(options=options, presets=presets, name=p.t("Polarisationskurve", "Polarisation curve"))
+
+
+def ocp(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("fenster", "Mittelungsfenster", "Averaging window", "m", caption=p.t("dem Mittelungsfenster", "the averaging window"))
+    p.add("endwert", "Endwert", "Final value", "m", caption=p.t("dem Endwert", "the final value"))
+    p.add("endwert.wert", "Wert an der Linie", "Value at the line", "l", off=True, parent="endwert")
+    p.add("gerade", "Driftgerade", "Drift line", "f", off=True, caption=p.t("der Driftgeraden", "the drift line"))
+    p.add("grenze", "Driftgrenze als Keil", "Drift limit as a wedge", "m", off=True, caption=p.t("der Driftgrenze", "the drift limit"),
+          hint=p.t("Band der Steigungen ±Grenze durch den Endwert", "Band of slopes ±limit through the final value"))
+    if res.get("E_device") is not None:
+        p.add("geraet", "Endwert laut Gerät", "Final value per instrument", "m", off=True, caption=p.t("dem Gerätewert", "the instrument's value"))
+    if res.get("Ecorr_pdp") is not None:
+        p.add("ecorr", "E_corr der Polarisation", "E_corr of the scan", "m", off=True, caption=p.t("dem E_corr der Polarisation", "the E_corr of the scan"))
+    p.add("extrem", "Extremwert", "Extreme value", "m", off=True, caption=p.t("dem Extremwert", "the extreme value"),
+          hint=p.t("Maximum oder Minimum, je nachdem, was weiter vom Endwert liegt", "Maximum or minimum, whichever lies further from the final value"))
+    p.key("k.drift", "Drift", "Drift")
+    p.key("k.n", "Punkte im Fenster", "Points in the window")
+    p.key("k.stabil", "Stabilität gegen die Grenze", "Stability against the limit")
+    p.key("k.form", "Form des Verlaufs", "Shape of the record")
+    p.key("k.dE", "Abstand E_corr − E_OCP", "Distance E_corr − E_OCP", res.get("dE_corr") is not None)
+    p.key("k.dauer", "Dauer der Aufzeichnung", "Length of the record", res.get("t_total") is not None)
+    p.key("k.spanne", "Spanne E_min … E_max", "Span E_min … E_max", res.get("E_min") is not None)
+    options = [{"id": "zeit", "label": p.t("Zeitachse", "Time axis"), "default": "s",
+                "choices": [["s", "s"], ["min", "min"]]}] + _scale_option(p, res.get("ref"))
+    ids = p.ids()
+    presets = [_preset("kurve", p.t("Nur die Messkurve", "Measured curve only"), []),
+               _preset("werte", p.t("Mit Drift", "With drift"), ids & {"fenster", "endwert", "gerade", "k.drift", "k.n", "k.stabil"}),
+               _preset("pruefung", p.t("Prüfung vor der Polarisation", "Check before the scan"),
+                       ids & {"fenster", "endwert", "gerade", "grenze", "geraet", "ecorr", "extrem", "k.drift", "k.stabil", "k.form", "k.dE"})]
+    return p.spec(options=options, presets=presets, name=p.t("Ruhepotential", "Open-circuit potential"))
+
+
+def signatures(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    ide = res.get("ident") or {}
+    p.add("fenster", "Fenster der Klassen", "Windows of the classes", "d", cites=sorted({k for c in (ide.get("candidates") or [])[:3] for k in c.get("src", [])}))
+    p.add("beobachtet", "Gemessene Werte", "Measured values", "m", caption=p.t("den gemessenen Werten", "the measured values"))
+    p.add("wert", "Wert je Klasse", "Score per class", "l", off=True, hint=p.t("In der Achsenbeschriftung", "In the axis label"),
+          caption=p.t("dem Wert je Klasse", "the score per class"))
+    if ide.get("scale_known"):
+        p.add("transpassiv", "Transpassive Grenze (+1 V vs. SCE)", "Transpassive limit (+1 V vs SCE)", "m", off=True,
+              caption=p.t("der transpassiven Grenze", "the transpassive limit"))
+    p.key("k.top", "Beste Klasse", "Best class")
+    p.key("k.n", "Zahl der Klassen", "Number of classes")
+    words = {"E": p.t("E_corr und E_b", "E_corr and E_b"), "i": p.t("i_corr und i_pass", "i_corr and i_pass")}
+    options = [{"id": "merkmal", "label": p.t("Merkmal", "Feature"), "default": "E", "words": words,
+                "choices": [["E", words["E"] + " (vs. SCE)"], ["i", words["i"]]]}] if ide.get("scale_known") else []
+    return p.spec(options=options, presets=[_preset("werte", p.t("Mit Werten", "With scores"), p.ids())],
+                  name=p.t("Einordnung des Metalls", "Classification of the metal"))
 
 
 def lmp(data: dict, predict: dict | None, lang: str, step: str) -> dict:

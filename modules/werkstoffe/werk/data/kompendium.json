@@ -19,7 +19,7 @@
   "ermuedung": ["Ermüdung", "Fatigue", "Wöhlerlinie, Mittelspannung, Rainflow, Miner", "S–N curve, mean stress, rainflow, Miner"],
   "weibull": ["Weibull", "Weibull", "Festigkeitsstreuung, Vertrauensbereich, Grösseneffekt", "Strength scatter, confidence, size effect"],
   "bruch": ["Bruch", "Fracture", "K_Q nach ASTM E399, kritische Risslänge", "K_Q per ASTM E399, critical crack length"],
-  "korrosion": ["Korrosion", "Corrosion", "Tafel-Auswertung, Korrosionsrate", "Tafel analysis, corrosion rate"],
+  "korrosion": ["Korrosion", "Corrosion", "Ruhepotential, Tafel, Passivbereich, Durchbruch, Einordnung des Metalls", "Open-circuit potential, Tafel, passive range, breakdown, metal classification"],
   "kriechen": ["Kriechen", "Creep", "Larson–Miller, Norton", "Larson–Miller, Norton"]
  },
  "terms": {
@@ -36,7 +36,7 @@
   "ermuedung": "Basquin Wöhler S-N Goodman Gerber Soderberg Morrow SWT Smith-Watson-Topper Marin Haigh Rainflow Miner Dauerfestigkeit endurance limit fatigue strength Mittelspannung mean stress Schädigung damage Durchläufer runout",
   "weibull": "Weibull-Modul Weibull modulus Benard Rangregression rank regression Maximum-Likelihood MLE Vertrauensbereich confidence Grösseneffekt size effect Ausfallwahrscheinlichkeit failure probability Festigkeit strength",
   "bruch": "K_Ic K_Q E399 Bruchzähigkeit fracture toughness Risslänge crack length kritische Risslänge critical crack SENB CT Kompaktprobe compact tension",
-  "korrosion": "Tafel Stern-Geary Polarisationswiderstand polarization resistance Korrosionsstrom i_corr E_corr Korrosionsrate corrosion rate Polarisationskurve",
+  "korrosion": "Tafel Stern-Geary Polarisationswiderstand polarization resistance Korrosionsstrom i_corr E_corr Korrosionsrate corrosion rate Polarisationskurve Ruhepotential OCP open circuit potential PDP potentiodynamic Passivbereich passive range Passivstromdichte i_pass Durchbruchpotential breakdown pitting potential Lochfrass Transienten NOVA Autolab Bezugselektrode reference electrode SCE Ag/AgCl Titan Edelstahl stainless steel Einordnung identification",
   "kriechen": "Larson-Miller LMP Norton Arrhenius Zeitstand creep rupture Kriechrate creep rate Aktivierungsenergie activation energy Spannungsexponent stress exponent"
  },
  "view_terms": {
@@ -44,6 +44,7 @@
   "ermuedung": {"sn": "Basquin Wöhlerlinie S-N curve ASTM E739 Durchläufer runout", "haigh": "Goodman Gerber Soderberg Morrow SWT Dauerfestigkeit Mittelspannung mean stress", "rf": "Rainflow Miner Schädigungssumme damage sum ASTM E1049"},
   "haerte": {"ind": "Vickers Brinell Knoop Eindruck indent", "hp": "Hall-Petch Streckgrenze yield strength Korngrösse grain size"},
   "kriechen": {"lmp": "Larson-Miller Zeitstand creep rupture", "norton": "Norton Arrhenius Kriechrate creep rate Aktivierungsenergie"},
+  "korrosion": {"tafel": "Tafel Passivbereich passive range Durchbruch breakdown pitting Transienten", "ocp": "Ruhepotential open circuit potential OCP Drift", "signatur": "Einordnung identification Signatur signature Metallklasse Fenster window Verträglichkeit consistency"},
   "phasen": {"diagram": "Zustandsdiagramm Hebelgesetz lever rule Liquidus Solidus", "cooling": "Abkühlkurve cooling curve"},
   "laminat": {"s1": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "s2": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "t12": "Tsai-Hill Tsai-Wu Hashin Erstversagen"}
  },
@@ -56,6 +57,7 @@
   "ermuedung": {"sn": ["Wöhlerlinie", "S–N curve"], "haigh": ["Haigh-Diagramm", "Haigh diagram"], "rf": ["Rainflow und Miner", "Rainflow and Miner"]},
   "haerte": {"ind": ["Eindrücke", "Indents"], "hp": ["Hall–Petch", "Hall–Petch"]},
   "kriechen": {"lmp": ["Larson–Miller", "Larson–Miller"], "norton": ["Norton", "Norton"]},
+  "korrosion": {"tafel": ["Polarisationskurve", "Polarisation curve"], "ocp": ["Ruhepotential", "Open-circuit potential"], "signatur": ["Einordnung des Metalls", "Classification of the metal"]},
   "struktur": {"gefuege": ["Gefüge (Skizze)", "Microstructure (sketch)"], "gitter": ["Gitter des Hauptbestandteils", "Lattice of the main constituent"],
                "zelle": ["Kristallzelle", "Crystal cell"], "polymer": ["Kette, Knäuel, Morphologie", "Chain, coil, morphology"],
                "zustand": ["Zustand der Wärmebehandlung", "Heat-treatment state"], "weg": ["Weg T(t)", "Path T(t)"],

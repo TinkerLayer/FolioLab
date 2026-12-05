@@ -128,10 +128,14 @@ def parse_table_text(text: str) -> dict:
 
 
 def table(req: dict, ctx: Ctx) -> dict:
+    from labcalc import polarisation as PZ
     if req.get("item"):
         it = ctx.get(req["item"], "table")
-        return {**parse_table_text(it["obj"]), "name": it["name"]}
-    return parse_table_text(req.get("text") or "")
+        out = {**parse_table_text(it["obj"]), "name": it["name"]}
+    else:
+        out = parse_table_text(req.get("text") or "")
+    out["roles"] = PZ.nova_roles([c["name"] for c in out["columns"]])      # Autolab-NOVA-Export: Spaltenrollen am Namen
+    return out
 
 
 # ----------------------------------------------------------------------------- Auswahl und Karten
@@ -849,23 +853,126 @@ def haerte(req: dict, ctx: Ctx) -> dict:
 
 
 # ----------------------------------------------------------------------------- Korrosion, Kriechen
+def _col(tb: dict, k) -> np.ndarray:
+    return np.array([float(v) if v is not None else np.nan for v in tb["columns"][int(k)]["values"]])
+
+
+def _ocp(req: dict, ctx: Ctx) -> dict | None:
+    """Ruhepotential aus einer zweiten Tabelle (Zeit, Potential); NOVA-Spalten am Namen, sonst die gewählten Spalten."""
+    from labcalc import polarisation as PZ
+    if not req.get("ocp_item"):
+        return None
+    tb = table({"item": req["ocp_item"]}, ctx)
+    roles = tb["roles"]
+    ct = req.get("ocp_colT") if req.get("ocp_colT") not in (None, "") else roles.get("t", 0)
+    ce = req.get("ocp_colE") if req.get("ocp_colE") not in (None, "") else roles.get("E", 1)
+    if int(ct) >= len(tb["columns"]) or int(ce) >= len(tb["columns"]):
+        raise ToolError("OCP: Spalte fehlt")
+    t, E = _col(tb, ct), _col(tb, ce)
+    escale = {"V": 1, "mV": 1e-3}.get(req.get("ocp_Eunit") or req.get("Eunit") or "V", 1)
+    E = E * escale
+    try:
+        o = PZ.ocp_summary(t, E, _f(req.get("ocp_window"), "OCP-Fenster", 1, 36000, 60), _f(req.get("drift_limit"), "Driftgrenze", 0, 1000, 1.0))
+    except PZ.PolarisationError as e:
+        raise ToolError(str(e)) from None
+    o["name"] = tb.get("name")
+    o["n_all"] = int(np.isfinite(t).sum())
+    if roles.get("ocp") is not None:                               # Wert, den das Gerät selbst ausgibt
+        dev = _col(tb, roles["ocp"])
+        dev = dev[np.isfinite(dev)]
+        if len(dev):
+            o["E_device"] = float(dev[0])
+    x, y = thin(t, E, n=2000)
+    o["curve"] = {"t": x, "E": y}
+    return o
+
+
 def korrosion(req: dict, ctx: Ctx) -> dict:
+    from labcalc import polarisation as PZ
     E = req.get("E") or []
     i = req.get("i") or []
+    Eappl = over = None
+    roles = {}
     if req.get("item"):
         tb = table({"item": req["item"]}, ctx)
-        ce, ci = int(req.get("colE") or 0), int(req.get("colI") or 1)
-        E = tb["columns"][ce]["values"]
-        i = tb["columns"][ci]["values"]
+        roles = tb["roles"]
+        ce = req.get("colE") if req.get("colE") not in (None, "") else roles.get("E", 0)
+        ci = req.get("colI") if req.get("colI") not in (None, "") else roles.get("I", 1)
+        if int(ce) >= len(tb["columns"]) or int(ci) >= len(tb["columns"]):
+            raise ToolError("Spalte fehlt")
+        E = tb["columns"][int(ce)]["values"]
+        i = tb["columns"][int(ci)]["values"]
+        if roles.get("Eappl") is not None and int(ce) == roles.get("E"):
+            Eappl = _col(tb, roles["Eappl"])
+        if roles.get("over") is not None:
+            over = np.array([bool(str(s or "").strip()) for s in tb["columns"][roles["over"]]["text"]])
     E = np.array([float(v) if v is not None else np.nan for v in E])
     i = np.array([float(v) if v is not None else np.nan for v in i])
     escale = {"V": 1, "mV": 1e-3}.get(req.get("Eunit") or "V", 1)
-    out = CC.tafel(E * escale, i, req.get("iunit") or "A", _f(req.get("area"), "Fläche", 0, None, 1),
+    E = E * escale
+    area = _f(req.get("area"), "Fläche", 0, None, 1)
+    iunit = req.get("iunit") or "A"
+    # Punkte, die in keinen Ausgleich gehören: Gerätemeldung "Overload" und nicht gehaltenes Potential
+    lost = PZ.control_check(Eappl * escale, E) if Eappl is not None else np.zeros(len(E), bool)
+    if over is None or len(over) != len(E):
+        over = np.zeros(len(E), bool)
+    bad = lost | over
+    out = CC.tafel(E[~bad], i[~bad], iunit, area,
                    _f(req.get("eta_min"), "η min", 0, 1, 0.05), _f(req.get("eta_max"), "η max", 0, 2, 0.15),
                    float(req["Ecorr"]) if req.get("Ecorr") not in (None, "") else None, bool(req.get("bv")),
                    _f(req.get("eta_fit"), "η Butler–Volmer", 0.002, 0.5, 0.02))
-    x, y = thin(out.pop("E"), out.pop("j"))
+    Ef, jf = np.asarray(out.pop("E")), np.asarray(out.pop("j"))          # µA/cm², sortiert, ohne die Ausreisser
+    x, y = thin(Ef, jf)
     out["curve"] = {"E": x, "j": y}
+    jall = CC._units_i(i, iunit, area)
+    okp = np.isfinite(E) & np.isfinite(jall)
+    if bad.any():
+        out["flags"] = {"n_lost": int((lost & okp).sum()), "n_over": int((over & okp).sum()),
+                        "lost": {"E": E[lost & okp].tolist(), "j": jall[lost & okp].tolist()},
+                        "over": {"E": E[over & okp].tolist(), "j": jall[over & okp].tolist()}}
+    out["E_max"] = float(np.nanmax(E)) if okp.any() else None
+    out["n_points"] = int(okp.sum())
+    # Passivbereich, Durchbruch, Transienten (labcalc.polarisation)
+    Ec = out["Ecorr"]
+    pas = PZ.passive_region(Ef, jf, Ec, j_max=_f(req.get("j_pass_max"), "i_pass max", 0, None, 1000.0))
+    jb = _f(req.get("j_b"), "Durchbruchkriterium", 0, None, 100.0)
+    br = PZ.breakdown(Ef, jf, Ec, jb, E_from=pas["E0"] if pas else None)
+    if pas:
+        out["passive"] = pas
+    if br:
+        out["breakdown"] = br
+    hi = min(br["E_b"] + 0.5, float(Ef.max())) if br else float(Ef.max())
+    tp = PZ.transient_points(Ef, jf, Ec + 0.03, hi)
+    out["transients"] = int(tp.sum())
+    if tp.any():
+        out["transient_pts"] = {"E": Ef[tp].tolist(), "j": jf[tp].tolist()}
+    out["j_b"] = jb
+    out["eta"] = [_f(req.get("eta_min"), "η min", 0, 1, 0.05), _f(req.get("eta_max"), "η max", 0, 2, 0.15)]   # Tafel-Fenster
+    out["eta_fit"] = _f(req.get("eta_fit"), "η Butler–Volmer", 0.002, 0.5, 0.02)
+    # Bezugselektrode, Elektrolyt, Einordnung
+    ref = req.get("ref") or None
+    if ref and ref not in PZ.references():
+        raise ToolError(f"Bezugselektrode {ref} unbekannt")
+    out["ref"] = ref
+    # Ruhepotential
+    o = _ocp(req, ctx)
+    if o:
+        o["dE_corr"] = Ec - o["E_end"]
+        o["Ecorr_pdp"] = Ec
+        o["ref"] = ref
+        out["ocp"] = o
+    out["electrolyte"] = req.get("electrolyte") or "other"
+    if req.get("ident", True):
+        obs = {"Ecorr": Ec, "passive": bool(pas), "ipass": pas["j_pass"] if pas else None,
+               "Eb": br["E_b"] if br else None, "transients": out["transients"], "icorr": out["icorr"]}
+        ide = PZ.identify(obs, out["electrolyte"], ref, out["E_max"])
+        lang = req.get("lang", "de")
+        for c in ide["candidates"][:5]:                           # Abtragsrate, falls es dieses Metall wäre
+            if c.get("metal") in CC.VALENCE:
+                m = CC.equivalent_weight(c["metal"])
+                if m.get("rho"):
+                    c["rate"] = CC.corrosion_rate(out["icorr"], m["EW"], m["rho"])
+        out["ident"] = ide
     EW, rho = req.get("EW"), req.get("rho")
     if req.get("metal"):
         m = CC.equivalent_weight(req["metal"])
@@ -875,7 +982,18 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
         out["rate"] = CC.corrosion_rate(out["icorr"], float(EW), float(rho))
         out["EW"], out["rho"] = float(EW), float(rho)
     keys = set(CC.REFS["tafel"] + (CC.REFS["rp"] if out.get("Rp") else []) + (CC.REFS["rate"] if out.get("rate") else []))
-    out["refs"] = RF.listing(sorted(keys), req.get("lang", "de"))
+    if out.get("ocp"):
+        keys.update(CC.REFS["ocp"])
+    if out.get("passive") or out.get("breakdown"):
+        keys.update(CC.REFS["pdp"])
+    if out.get("ident"):
+        keys.update(CC.REFS["ident"])
+        for c in out["ident"]["candidates"][:3]:
+            keys.update(c.get("src") or [])
+        r = PZ.references().get(ref or "")
+        if r:
+            keys.update(r.get("src") or [])
+    out["refs"] = RF.listing(sorted(k for k in keys if RF.known(k)), req.get("lang", "de"))
     return out
 
 

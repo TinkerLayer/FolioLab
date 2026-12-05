@@ -21,7 +21,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.8.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion, creep | 332 |
+| Werkstoffe (materials) | 0.10.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, metal classification, NOVA files), creep | 333 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -45,6 +45,10 @@ sizes are kept in proportion to the window.
 - **built** Local only: the app and all modules accept connections from this computer (`127.0.0.1`) only.
 - **built** One start file (`Start Folio Lab.bat`); first start installs portable Node.js and MiKTeX and the Python
   packages. Own port (4330), so it runs next to a plain Folio.
+- **built** One command for the optional reference data on Windows, macOS and Linux: `python tools/install_data.py`
+  (also `npm run data`, `Install Reference Data.bat`) checks Python and packages, shows the terms, asks once and
+  installs every data set that may not be redistributed; `--dry-run`, `--yes`, `--refresh`; Materials Project with
+  `MP_API_KEY` (0.9.0).
 - **built** **Projects** above modules: a project selector and "New project …" next to "Analyses"; one default
   project; each older report is listed as a project of its own. Modules follow a project switch.
 - **built** Each module card shows the environment it opens in for the active project ("+n" more, summary title).
@@ -728,6 +732,13 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   indents, conversion only with the user's own table file (otherwise only the labelled rule Rm ≈ 3,3·HV), E112 grain
   size, Hall–Petch; Tafel and Butler–Volmer fit, Stern–Geary, G102 corrosion rate; Larson–Miller and
   Norton–Arrhenius.
+- **Electrochemistry (0.10.0):** Autolab NOVA exports read by column name, overload and potential-not-held points
+  excluded and marked; open-circuit potential from an OCP record (end value, drift against a limit, shape, difference
+  to E_corr); passive range with i_pass, breakdown potential (transpassive above +1 V vs SCE), current transients;
+  ranked consistency list against signature windows of ten alloy classes with a verdict per feature, potential windows
+  scored only with a named reference electrode (SHE, SCE, Ag/AgCl, Hg/HgO, MSE, CSE). Windows are compiled from the
+  cited sources and not yet checked against the originals. Ticket list and the planned work (cyclic polarisation,
+  galvanic series and couples, mass loss, Pourbaix, batteries, analytical methods) in `docs/ELECTROCHEMISTRY.md`.
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
   temperature (± on every element and on thickness, hydrogen and heat input); a result that depends on no uncertain
@@ -748,6 +759,10 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - Cubic indexing only; Cu–Ni from the ideal model deviates from the assessed diagram by up to about 25 K; the ideal
   critical diameter (Grossmann) is not built; Weibull MLE without the small-sample unbiasing factor.
 - No ICDD data and no hardness conversion tables are included.
+- Corrosion: the classification is a consistency statement over ten alloy classes, not an identification; alloys
+  outside the list (brass, bronze, tool steels, …) match the nearest class or none. Only chloride and "other" as
+  electrolyte classes; no cyclic polarisation (repassivation potential) yet; passive range and breakdown follow fixed
+  slope and current thresholds that the user can change but that are not from a standard.
 - Lattice model: defect and precipitate geometry is schematic; no short-range order or segregation; a constant α away
   from tabulated points.
 - Structure tool: phases follow simple rules per alloy family, not a thermodynamic calculation; heat-treatment frames

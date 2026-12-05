@@ -196,6 +196,17 @@ def reload_env() -> list[dict]:
     return out
 
 
+def _refel() -> list:
+    """Bezugselektroden für die Auswahl der Seite: [id, de, en, E vs SHE]."""
+    from labcalc import polarisation as PZ
+    return [[k, v["de"], v["en"], v["E_vs_SHE"]] for k, v in PZ.references().items()]
+
+
+def _electrolytes() -> list:
+    from labcalc import polarisation as PZ
+    return [[k, v["de"], v["en"]] for k, v in PZ.electrolytes().items()]
+
+
 def meta_payload(lang: str = "de") -> dict:
     from . import select as SL
     from . import phasediag as PD
@@ -219,6 +230,8 @@ def meta_payload(lang: str = "de") -> dict:
     return {
         "plies": plies,
         "metals": sorted(CC.VALENCE),
+        "refel": _refel(),
+        "electrolytes": _electrolytes(),
         "version": __version__,
         "infoboard": True,
         "out_root": str(STATE.out_root),

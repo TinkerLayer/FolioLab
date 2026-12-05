@@ -8,6 +8,44 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.0] – 2026-12-05
+
+- **Werkstoffe, Korrosion: open-circuit potential and potentiodynamic polarisation** (tickets EC-1 and EC-2 in
+  `docs/ELECTROCHEMISTRY.md`). Metrohm Autolab NOVA exports (semicolon, decimal comma, columns `WE(1).Potential`,
+  `WE(1).Current`, `Potential applied`, `Current range`, `Overload`) are recognised by column name; points the
+  instrument flagged as overload, and points where the applied potential was not held (|E_appl − E_WE| > 50 mV),
+  are excluded from every fit and drawn as hollow markers. An OCP record beside the polarisation file gives the
+  open-circuit potential (mean of the last 60 s), its drift in mV/min against a limit (default 1 mV/min), the shape of
+  the record (rising, falling, maximum, flat) and the difference to E_corr. The polarisation curve is searched for a
+  passive range (|lg j| slope below 0,5 decade/V over at least 0,2 V, i_pass as the median), the breakdown potential
+  (|i| above a threshold, default 100 µA/cm², interpolated in lg j; above +1 V vs SCE counted as transpassive, not as
+  pitting) and current transients between E_corr and E_b. New view "Ruhepotential"; the Tafel view shows the passive
+  band, E_b and the excluded points.
+- **Metal classification:** the observed features (E_corr, passivity, i_pass, E_b, transients, i_corr) are compared
+  with signature windows of ten alloy classes (carbon steel, 304, 316, duplex, titanium, nickel, aluminium, copper,
+  zinc, magnesium) in chloride and in other electrolytes; the page and the report show a ranked consistency list with
+  a verdict per feature. Potential windows are scored only when the reference electrode is named (SHE, SCE, Ag/AgCl
+  in three fillings, Hg/HgO, MSE, CSE; converted to SCE). A tie is reported as ambiguous. The windows
+  (`sdk/python/labcalc/data/corrosion_signatures.json`) are compiled from the sources named per row and are **not yet
+  checked against the originals**; the report says so. The corrosion rate is given for every candidate whose valence
+  is known.
+- **One command for the optional reference data:** `python tools/install_data.py` (also `npm run data`, and
+  `Install Reference Data.bat` on Windows) installs every data set that may not be redistributed (IUPAC pKa, NIST
+  SRD 46 and ASD, Burcat, restricted Open Specy spectra) on Windows, macOS and Linux: it checks Python and the
+  module packages, prints the terms, asks once (`--yes` for scripts, `--dry-run` to look first), downloads from the
+  original publishers, builds the files and ends with a table of what is installed and what each part enables. The
+  Materials Project part is added when `MP_API_KEY` is set. Hub script `tools/test_install_data.js`.
+- SDK: `labcalc.polarisation` (`ocp_summary`, `control_check`, `passive_region`, `breakdown`, `transients`,
+  `identify`, `nova_roles`, reference-electrode table) with 13 tests on synthetic curves; the Werkstoffe module adds a
+  synthetic NOVA pair to its tests. Ticket list for the further electrochemistry work (cyclic polarisation, galvanic
+  series, mass loss, Pourbaix, batteries, analytical methods) in `docs/ELECTROCHEMISTRY.md`, planned for 0.9.1.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.10.0 |
+
+All other modules are unchanged from 0.8.5.
+
 ## [0.8.5] – 2026-12-03
 
 - **Elementrechner, pKa (and pKb) from a measured titration curve** (task "Known substance: determine the

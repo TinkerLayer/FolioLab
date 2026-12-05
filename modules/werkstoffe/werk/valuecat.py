@@ -83,6 +83,9 @@ GROUPS = {
     "rp": ("Polarisationswiderstand", "Polarisation resistance"),
     "bv": ("Butler-Volmer", "Butler-Volmer"),
     "rate": ("Abtragsrate", "Corrosion rate"),
+    "ocp": ("Ruhepotential", "Open-circuit potential"),
+    "passiv": ("Passivbereich und Durchbruch", "Passive range and breakdown"),
+    "ident": ("Einordnung des Metalls", "Classification of the metal"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
     "norton": ("Norton", "Norton"),
@@ -1611,6 +1614,81 @@ def _korrosion(c: Cat, res: dict, req: dict) -> None:
               eqn=c.f("EW = #/# = #", (met.get("M"), 3), (met.get("n"), 0), (res["EW"], 3)) if same else "", kind="" if same else "input")
         c.add("rho", c.t("Dichte", "Density"), res.get("rho"), 3, "g/cm³", sym=r"\rho", kind="literature" if met.get("rho") is not None and abs(float(met["rho"]) - float(res["rho"])) < 1e-12 else "input")
         c.add("K1", c.t("Konstante K1", "Constant K1"), K1, 5, "mm·g/(µA·cm·a)", sym="K_1", kind="literature")
+    _polarisation(c, res, req)
+
+
+def _polarisation(c: Cat, res: dict, req: dict) -> None:
+    """Ruhepotential, Passivbereich, Durchbruch, Transienten und Einordnung (labcalc.polarisation)."""
+    o = res.get("ocp")
+    if o:
+        c.use("ocp")
+        mean = r"E_{OCP} = \frac{1}{n}\sum_{i} E_i"
+        c.say("ocpE", "E_{OCP}", mean, c.f(r"n = #,\quad E_{OCP} = \frac{1}{n}\sum_i E_i = #", (o["n"], 0), (o["E_end"] * 1e3, 1)), num=o["E_end"] * 1e3, unit="mV")
+        c.say("ocpDrift", r"\dot E", r"E = a + b\,(t - t_0),\quad \dot E = 6\cdot 10^4\,b",
+              c.f(r"E = # + #\,(t - t_0),\quad n = #,\quad \dot E = 6\cdot 10^4 \cdot # = #", _v(o["fit"]["a"]), _v(o["fit"]["b"]), (o["n"], 0), _v(o["fit"]["b"]), (o["drift"], 2)),
+              num=o["drift"], unit="mV/min")
+        c.add("ocpN", c.t("Punkte im Mittelungsfenster", "Points in the averaging window"), o["n"], 0, sym="n", kind="count")
+        c.add("ocpWindow", c.t("Mittelungsfenster", "Averaging window"), o["window_s"], 0, "s", sym="t_w", kind="input")
+        c.add("ocpT", c.t("Dauer der Aufzeichnung", "Length of the record"), o["t_total"], 0, "s", sym="t", kind="measured")
+        c.add("ocpStart", c.t("Ruhepotential zu Beginn", "Open-circuit potential at the start"), o["E_start"] * 1e3, 1, "mV", sym="E_1", kind="measured")
+        c.add("ocpLimit", c.t("Driftgrenze", "Drift limit"), o["drift_limit"], 1, "mV/min", sym=r"\dot E_{max}", kind="input")
+        if o.get("E_device") is not None:
+            c.add("ocpDevice", c.t("Ruhepotential laut Gerät", "Open-circuit potential as given by the instrument"), o["E_device"] * 1e3, 1, "mV", sym="E_{OCP,dev}", kind="measured")
+        if o.get("dE_corr") is not None:
+            c.add("ocpDE", c.t("Abstand E_corr zum Ruhepotential", "Distance of E_corr from the open-circuit potential"), o["dE_corr"] * 1e3, 1, "mV",
+                  sym=r"\Delta E", eq=r"\Delta E = E_{corr} - E_{OCP}", eqn=c.f(r"\Delta E = # - # = #", (res["Ecorr"] * 1e3, 1), (o["E_end"] * 1e3, 1), (o["dE_corr"] * 1e3, 1)))
+    pas, br = res.get("passive"), res.get("breakdown")
+    if pas or br or res.get("flags") or res.get("ident"):
+        c.use("passiv")
+    if pas:
+        crit = r"\left|\frac{\mathrm{d}\lg j}{\mathrm{d}E}\right| < 0.5\,\mathrm{dec/V},\ E > E_{corr} + 0.1\,\mathrm{V},\ j < 10^3\,\mu\mathrm{A/cm^2}"
+        c.say("passE0", "E_{p,1}", r"E_{p,1} = \min\{E : " + crit + r"\}",
+              c.f(r"n = #,\quad E_{p,1} = #", (pas["n"], 0), (pas["E0"], 3)), num=pas["E0"], unit="V")
+        c.say("passE1", "E_{p,2}", r"E_{p,2} = \max\{E : " + crit + r"\}",
+              c.f(r"n = #,\quad E_{p,2} = #", (pas["n"], 0), (pas["E1"], 3)), num=pas["E1"], unit="V")
+        c.say("ipass", "i_{pass}", r"i_{pass} = \operatorname{median}\,j(E),\quad E_{p,1} \le E \le E_{p,2}",
+              c.f(r"n = #,\quad j_{min} = #,\quad j_{max} = #,\quad i_{pass} = #", (pas["n"], 0), _v(pas["j_min"]), _v(pas["j_max"]), _v(pas["j_pass"])),
+              num=pas["j_pass"], unit="µA/cm²")
+        c.add("passWidth", c.t("Breite des Passivbereichs", "Width of the passive range"), pas["width"], 3, "V", sym=r"\Delta E_p",
+              eq=r"\Delta E_p = E_{p,2} - E_{p,1}", eqn=c.f(r"\Delta E_p = # - # = #", (pas["E1"], 3), (pas["E0"], 3), (pas["width"], 3)))
+        c.add("passN", c.t("Punkte im Passivbereich", "Points in the passive range"), pas["n"], 0, sym="n_p", kind="count")
+    if br:
+        c.say("Eb", "E_b", r"E_b = E_i + (E_{i+1} - E_i)\,\frac{\lg j_b - \lg j_i}{\lg j_{i+1} - \lg j_i},\quad j_i < j_b \le j_{i+1}",
+              c.f(r"E_b = # + (# - #)\,\frac{\lg # - \lg #}{\lg # - \lg #} = #", (br["E_before"], 3), (br["E_after"], 3), (br["E_before"], 3),
+                  _v(br["level"]), _v(br["j_before"]), _v(br["j_after"]), _v(br["j_before"]), (br["E_b"], 3)), num=br["E_b"], unit="V")
+    c.add("jb", c.t("Durchbruchkriterium", "Breakdown criterion"), res.get("j_b"), 0, "µA/cm²", sym="j_b", kind="input")
+    c.say("nTrans", "n_t", r"n_t = \#\{i:\ j_{i-1} > 2\,j_i,\ E_i > E_{i-1}\}", c.f(r"n_t = #", (res.get("transients"), 0)), num=res.get("transients"))
+    fl = res.get("flags") or {}
+    if fl:
+        c.add("nOver", c.t("Punkte mit Überlastmeldung", "Points flagged overload"), fl.get("n_over"), 0, sym="n_{ov}", kind="count")
+        c.add("nLost", c.t("Punkte mit nicht gehaltenem Potential", "Points with the potential not held"), fl.get("n_lost"), 0, sym="n_{iR}",
+              eq=r"n_{iR} = \#\{i:\ |E_{appl,i} - E_{WE,i}| > 0.05\,\mathrm{V}\}", eqn=c.f(r"n_{iR} = #", (fl.get("n_lost"), 0)))
+    c.add("Emax", c.t("Endpotential des Durchlaufs", "Final potential of the scan"), res.get("E_max"), 3, "V", sym="E_{max}", kind="measured")
+    ide = res.get("ident")
+    if ide and ide.get("candidates"):
+        c.use("ident")
+        sc = r"S = \frac{n_{+} + 0{,}5\,n_{(+)}}{n}" if c.de else r"S = \frac{n_{+} + 0.5\,n_{(+)}}{n}"
+        top = ide["candidates"][0]
+        c.say("identScore", "S", sc, c.f(r"S = \frac{# + 0{,}5\cdot #}{#} = #\,\%" if c.de else r"S = \frac{# + 0.5\cdot #}{#} = #\,\%",
+                                         (top["n_ok"], 0), (top["n_weak"], 0), (top["n"], 0), (top["score"] * 100, 0)),
+              num=top["score"] * 100, unit="%")
+        for k, cnd in enumerate(ide["candidates"][:6]):
+            c.add(f"ident-{cnd['id']}", c.t(f"Übereinstimmung: {cnd['de']}", f"Consistency: {cnd['en']}"), cnd["score"] * 100, 0, "%", sym=f"S_{{{k + 1}}}", eq=sc,
+                  eqn=c.f(r"S = \frac{# + 0{,}5\cdot #}{#} = #\,\%" if c.de else r"S = \frac{# + 0.5\cdot #}{#} = #\,\%",
+                          (cnd["n_ok"], 0), (cnd["n_weak"], 0), (cnd["n"], 0), (cnd["score"] * 100, 0)))
+            if cnd.get("rate"):
+                from .corrcreep import K1
+                c.add(f"ident-{cnd['id']}-CR", c.t(f"Abtragsrate, falls {cnd['de']}", f"Corrosion rate if {cnd['en']}"), cnd["rate"]["mm_a"], 4, "mm/a", sym="CR",
+                      eq=r"CR = K_1\,\frac{i_{corr}\,EW}{\rho}", eqn=c.f(r"CR = # \cdot \frac{# \cdot EW}{\rho} = #", (K1, 5), (res["icorr"], 3), (cnd["rate"]["mm_a"], 4)))
+        ob = ide.get("observed") or {}
+        if ob.get("Ecorr_sce") is not None:
+            from labcalc import polarisation as PZ
+            r = PZ.references().get(ide.get("ref") or "") or {}
+            c.add("EcorrSCE", c.t("E_corr auf der SCE-Skala", "E_corr on the SCE scale"), ob["Ecorr_sce"], 3, "V", sym="E_{corr,SCE}",
+                  eq=r"E_{SCE} = E + (E_{ref} - 0.2412\,\mathrm{V})", eqn=c.f(r"E_{corr,SCE} = # + (# - 0.2412) = #", (res["Ecorr"], 3), (r.get("E_vs_SHE"), 4), (ob["Ecorr_sce"], 3)))
+            if ob.get("Eb_sce") is not None:
+                c.add("EbSCE", c.t("E_b auf der SCE-Skala", "E_b on the SCE scale"), ob["Eb_sce"], 3, "V", sym="E_{b,SCE}",
+                      eq=r"E_{SCE} = E + (E_{ref} - 0.2412\,\mathrm{V})", eqn=c.f(r"E_{b,SCE} = # + (# - 0.2412) = #", ((res.get("breakdown") or {}).get("E_b"), 3), (r.get("E_vs_SHE"), 4), (ob["Eb_sce"], 3)))
 
 
 def _kriechen(c: Cat, res: dict, req: dict) -> None:

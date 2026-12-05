@@ -80,7 +80,7 @@ The page starts in German; **DE | EN** in the header switches the language.
 |  | Ermüdung | S–N fit with run-outs and band, Haigh diagram, Marin factors, rainflow and Miner |
 |  | Weibull | LSQ and MLE, bootstrap intervals, quantiles, size effect |
 |  | Bruch | K_Q for SE(B) and C(T) with the E399 checks; critical crack size |
-|  | Korrosion | Tafel lines and Butler–Volmer fit of a polarisation curve, Stern–Geary, corrosion rate (G102) |
+|  | Korrosion | Tafel lines and Butler–Volmer fit of a polarisation curve, Stern–Geary, corrosion rate (G102); Autolab NOVA exports with overload and control flags; open-circuit potential and drift from an OCP record; passive range, breakdown potential, transients; ranked classification of the metal against signature windows |
 |  | Kriechen | Larson–Miller and Norton–Arrhenius |
 
 Synthetic example data, labelled as such, are loaded from the tool's compendium entry.

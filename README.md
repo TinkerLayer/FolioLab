@@ -69,18 +69,23 @@ not in this repository:
 - the Burcat thermochemical database;
 - the Open Specy FTIR spectra whose source licence is non-commercial or unstated.
 
-Folio Lab works without them, with less coverage. To add them, the script below downloads them from the original
-publishers onto your computer and builds the files Folio Lab reads. You accept the publishers' terms when you run it.
+Folio Lab works without them, with less coverage. One command adds all of them on Windows, macOS and Linux: it
+checks Python and the module packages, shows the terms of each source, asks once, downloads the originals from the
+publishers onto your computer and builds the files Folio Lab reads. Nothing is uploaded.
 
 ```bash
-python tools/fetch_optional_data.py --list
-python tools/fetch_optional_data.py all
+python tools/install_data.py
 ```
 
-The built files are git-ignored, and each records the URL, date and SHA-256 of its originals. If you already have the
-original files, `--from <folder>` uses them instead of downloading; `--remove all` deletes the built files again.
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every bundled and optional data source with its licence and
-what each module can do without it.
+The same command is `npm run data` (after `npm install`), and on Windows a double-click on
+**`Install Reference Data.bat`**. `--dry-run` shows what would be done, `--yes` accepts the terms without the
+question (for scripts), `--refresh` downloads again. The Materials Project data (open licence, but the API needs
+your own free key) are added when `MP_API_KEY` is set.
+
+The built files are git-ignored, and each records the URL, date and SHA-256 of its originals. Single parts, originals
+you downloaded yourself (`--from <folder>`) and removal (`--remove all`) go through `python tools/fetch_optional_data.py`
+(`--list` shows the parts). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every bundled and optional data
+source with its licence and what each module can do without it.
 
 ## From measurement to report
 

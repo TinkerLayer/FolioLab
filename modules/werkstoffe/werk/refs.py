@@ -226,6 +226,44 @@ REFS: dict[str, dict] = {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G59-97 (2020) Standard Test Method for Conducting Potentiodynamic Polarization Resistance "
                  "Measurements", "container": "ASTM International", "year": "2020", "note": NG},
+    "astmg5": {
+        "type": "standard", "authors": "ASTM International",
+        "title": "ASTM G5-14 (2021) Standard Reference Test Method for Making Potentiodynamic Anodic Polarization "
+                 "Measurements", "container": "ASTM International", "year": "2021", "note": NG},
+    "astmg61": {
+        "type": "standard", "authors": "ASTM International",
+        "title": "ASTM G61-86 (2018) Standard Test Method for Conducting Cyclic Potentiodynamic Polarization Measurements "
+                 "for Localized Corrosion Susceptibility of Iron-, Nickel-, or Cobalt-Based Alloys",
+        "container": "ASTM International", "year": "2018", "note": NG},
+    "astmg82": {
+        "type": "standard", "authors": "ASTM International",
+        "title": "ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series for Predicting Galvanic "
+                 "Corrosion Performance", "container": "ASTM International", "year": "2014", "note": NG},
+    "iso17475": {
+        "type": "standard", "authors": "ISO", "container": "International Organization for Standardization", "year": "2005",
+        "title": "ISO 17475:2005 Corrosion of metals and alloys – Electrochemical test methods – Guidelines for conducting "
+                 "potentiostatic and potentiodynamic polarization measurements", "note": NG},
+    "revie2008": {
+        "type": "book", "authors": "Revie, R. W.; Uhlig, H. H.", "title": "Corrosion and Corrosion Control: An Introduction "
+        "to Corrosion Science and Engineering", "container": "Wiley, Hoboken, 4th ed.", "year": "2008",
+        "doi": "10.1002/9780470277270", "note": NG},
+    "sedriks1996": {
+        "type": "book", "authors": "Sedriks, A. J.", "title": "Corrosion of Stainless Steels", "container": "Wiley, New York, 2nd ed.",
+        "year": "1996", "note": NG},
+    "szklarska1986": {
+        "type": "book", "authors": "Szklarska-Smialowska, Z.", "title": "Pitting Corrosion of Metals",
+        "container": "NACE, Houston", "year": "1986", "note": NG},
+    "schutz2005": {
+        "type": "incollection", "authors": "Schutz, R. W.", "title": "Corrosion of titanium and titanium alloys",
+        "container": "ASM Handbook Vol. 13B: Corrosion: Materials, ASM International, Materials Park", "year": "2005",
+        "pages": "252-299", "note": NG},
+    "song1999": {
+        "type": "article", "authors": "Song, G. L.; Atrens, A.", "title": "Corrosion mechanisms of magnesium alloys",
+        "container": "Advanced Engineering Materials", "year": "1999", "volume": "1", "pages": "11-33",
+        "doi": "10.1002/(SICI)1527-2648(199909)1:1<11::AID-ADEM11>3.0.CO;2-N", "note": NG},
+    "sawyer1995": {
+        "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L.", "title": "Electrochemistry for Chemists",
+        "container": "Wiley, New York, 2nd ed.", "year": "1995", "note": NG},
     "norton1929": {
         "type": "book", "authors": "Norton, F. H.", "title": "The Creep of Steel at High Temperatures",
         "container": "McGraw-Hill, New York", "year": "1929"},

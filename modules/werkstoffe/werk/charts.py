@@ -92,6 +92,22 @@ def _rows(ax, show, rows) -> int:
     return n
 
 
+def _legend(ax, fontsize: float = 7, below=None, most: int = 7, **kw):
+    """Legende, die keine Daten verdeckt: innen, solange sie wenige Einträge hat; mit mehr Einträgen (gewählte Teile
+    und Kennzahlzeilen) unter der x-Achse, wo labstyle.legends_below sie in Spalten setzt und das Bild wachsen lässt."""
+    hands = kw.get("handles")
+    n = len(hands) if hands is not None else len(ax.get_legend_handles_labels()[0])
+    if below is None:
+        below = n > most
+    if not below:
+        return ax.legend(fontsize=fontsize, frameon=False, **kw)
+    lg = ax.legend(fontsize=fontsize, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), borderaxespad=0,
+                   **{k: v for k, v in kw.items() if k != "ncol"})
+    lg._lab_below = 0                                          # so viele Spalten, wie unter die Achse passen
+    lg.set_in_layout(False)                                    # tight_layout lässt die Achse ganz; das Bild wächst nach unten
+    return lg
+
+
 def _g(v, lang: str, nd: int = 3) -> str:
     """Zahl mit nd gültigen Stellen für Legenden: Dezimalzeichen der Sprache, echtes Minus, a·10ⁿ."""
     if v is None or not math.isfinite(float(v)):
@@ -1081,33 +1097,295 @@ def fig_hp(hp: dict, lang: str = "de", show=None, options=None):
 
 
 # ----------------------------------------------------------------------------- Korrosion, Kriechen
-def fig_tafel(res: dict, lang: str = "de", show=None, options=None):
-    de = _de(lang)
-    fig, ax = plt.subplots(figsize=(5.4, 3.8))
-    E, j = np.asarray(res["curve"]["E"], float), np.asarray(res["curve"]["j"], float)
-    ok = np.abs(j) > 0
-    ax.plot(np.abs(j[ok]), E[ok], color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
-    lg = np.linspace(math.log10(res["icorr"]) - 0.3, math.log10(np.abs(j[ok]).max()), 20)
-    _put(ax.plot(10 ** lg, res["fit_a"]["a"] + res["fit_a"]["b"] * lg, ls="--", color=COLORS[1], lw=0.9,
-                 label=f"β_a = {_fmt(res['ba'], lang, 0)} mV/dec"), "tafel", show)
-    _put(ax.plot(10 ** lg, res["fit_c"]["a"] + res["fit_c"]["b"] * lg, ls="--", color=COLORS[2], lw=0.9,
-                 label=f"β_c = {_fmt(res['bc'], lang, 0)} mV/dec"), "tafel", show)
-    _put(ax.plot([res["icorr"]], [res["Ecorr"]], "o", color=INK, ms=4), "ecorr", show)
-    ax.set_xscale("log")
-    _ax(ax, "|i| [µA/cm²]", "E [V]")
-    if _extra(show, "ecorr.wert"):
-        labstyle.layer(ax.annotate(f"E_corr = {_fmt(res['Ecorr'], lang, 3)} V\ni_corr = {_g(res['icorr'], lang)} µA/cm²",
-                                   (res["icorr"], res["Ecorr"]), xytext=(7, 5), textcoords="offset points", fontsize=6.5,
-                                   color=INK), "ecorr.wert")
+_REF_SHORT = {"she": "SHE", "sce": "SCE", "agcl_sat": "Ag|AgCl", "agcl_3m": "Ag|AgCl (3 M)", "agcl_35m": "Ag|AgCl (3,5 M)",
+              "hgo_1m": "Hg|HgO", "mse_sat": "MSE", "cse": "CSE"}
+J_UNITS = {"uA": (1.0, "µA/cm²"), "mA": (1e-3, "mA/cm²"), "A": (1e-6, "A/cm²")}
+
+
+def ref_short(ref: str | None, lang: str = "de") -> str:
+    s = _REF_SHORT.get(ref or "", "")
+    return s if _de(lang) else s.replace("3,5", "3.5")
+
+
+def _pot_scale(ref, options, lang: str):
+    """Verschiebung der Potentiale und Achsenname nach der Option ``skala`` (mess | sce | she); ``{u}`` steht für die Einheit."""
+    from labcalc import polarisation as PZ
+    sk = (options or {}).get("skala") or "mess"
+    r = PZ.references().get(ref or "")
+    if sk == "mess" or r is None:
+        name = ref_short(ref, lang)
+        return 0.0, (f"E vs. {name} [{{u}}]" if name else "E [{u}]")
+    shift = float(r["E_vs_SHE"]) - (PZ.SCE_VS_SHE if sk == "sce" else 0.0)
+    return shift, ("E vs. SCE [{u}]" if sk == "sce" else "E vs. SHE [{u}]")
+
+
+def bv_curve(res: dict):
+    """Butler-Volmer-Kurve aus der Anpassung um E_corr (±1,5 Anpassbereiche): (E [V], j [µA/cm²]) oder None."""
     bv = res.get("bv") or {}
-    rows = [("k.Ecorr", f"E_corr = {_fmt(res['Ecorr'], lang, 3)} V"), ("k.icorr", f"i_corr = {_g(res['icorr'], lang)} µA/cm²"),
+    if not bv or bv.get("error") or bv.get("Ecorr") is None:
+        return None
+    w = float(res.get("eta_fit") or 0.02) * 1.5
+    E = np.linspace(bv["Ecorr"] - w, bv["Ecorr"] + w, 121)
+    j = bv["icorr"] * (10 ** ((E - bv["Ecorr"]) / (bv["ba"] / 1e3)) - 10 ** (-(E - bv["Ecorr"]) / (bv["bc"] / 1e3)))
+    return E, j
+
+
+def fig_tafel(res: dict, lang: str = "de", show=None, options=None):
+    """Polarisationskurve E über lg|i| (oder gedreht) mit Tafel-Geraden, Korrosionspunkt und, je nach Wahl, Passivbereich,
+    Durchbruch, Fenstern, ausgeschlossenen Punkten, Transienten, Butler-Volmer-Kurve und Ruhepotential."""
+    de = _de(lang)
+    opt = options or {}
+    flip = opt.get("achsen") == "lgi-E"
+    jf, jlab = J_UNITS.get(opt.get("strom") or "uA", J_UNITS["uA"])
+    dE, elab = _pot_scale(res.get("ref"), opt, lang)
+    fig, ax = plt.subplots(figsize=(5.6, 3.9))
+
+    def XY(x, y):
+        return (y, x) if flip else (x, y)
+
+    def P(x, y, *a, **k):
+        return ax.plot(*XY(x, y), *a, **k)
+
+    def hspan(lo, hi, **k):                                   # Potentialband
+        return ax.axvspan(lo, hi, **k) if flip else ax.axhspan(lo, hi, **k)
+
+    def hline(v, **k):                                        # Potentiallinie
+        return ax.axvline(v, **k) if flip else ax.axhline(v, **k)
+
+    def vline(v, **k):                                        # Stromdichtelinie
+        return ax.axhline(v, **k) if flip else ax.axvline(v, **k)
+
+    def ptext(Ev, text, pid, x=0.02, ha="left", dy=3):       # Beschriftung an einem Potential, am Rand der Achsen
+        tr = ax.get_xaxis_transform() if flip else ax.get_yaxis_transform()
+        kw = {"x": Ev, "y": x, "rotation": 90, "va": "bottom" if ha == "left" else "top", "ha": "left"} if flip \
+            else {"x": x, "y": Ev, "va": "bottom", "ha": ha}
+        labstyle.layer(ax.text(**kw, s=text, transform=tr, fontsize=6.5, color=INK), pid)
+
+    E = np.asarray(res["curve"]["E"], float) + dE
+    j = np.asarray(res["curve"]["j"], float)
+    ok = np.abs(j) > 0
+    aj = np.abs(j[ok]) * jf
+    P(aj, E[ok], color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
+    lg = np.linspace(math.log10(res["icorr"]) - 0.3, math.log10(np.abs(j[ok]).max()), 20)
+    _put(P(10 ** lg * jf, res["fit_a"]["a"] + res["fit_a"]["b"] * lg + dE, ls="--", color=COLORS[1], lw=0.9,
+           label=f"β_a = {_fmt(res['ba'], lang, 0)} mV/dec"), "tafel", show)
+    _put(P(10 ** lg * jf, res["fit_c"]["a"] + res["fit_c"]["b"] * lg + dE, ls="--", color=COLORS[2], lw=0.9,
+           label=f"β_c = {_fmt(res['bc'], lang, 0)} mV/dec"), "tafel", show)
+    Ec, ic = res["Ecorr"] + dE, res["icorr"] * jf
+    pas, br, fl = res.get("passive"), res.get("breakdown"), res.get("flags") or {}
+    eta = res.get("eta") or [0.05, 0.15]
+    E0 = float(res.get("E_corr_input", res["Ecorr"])) + dE
+    if _extra(show, "fenster"):
+        labstyle.layer([hspan(E0 + eta[0], E0 + eta[1], color=COLORS[1], alpha=0.10, lw=0,
+                              label=(f"Tafel-Fenster η = {_g(eta[0] * 1e3, lang)} … {_g(eta[1] * 1e3, lang)} mV" if de
+                                     else f"Tafel windows η = {_g(eta[0] * 1e3, lang)} … {_g(eta[1] * 1e3, lang)} mV")),
+                        hspan(E0 - eta[1], E0 - eta[0], color=COLORS[2], alpha=0.10, lw=0)], "fenster")
+    if _extra(show, "rp") and res.get("Rp"):
+        labstyle.layer(hspan(E0 - 0.01, E0 + 0.01, color=COLORS[6], alpha=0.15, lw=0,
+                             label=(f"R_p-Fenster ±10 mV: R_p = {_g(res['Rp'], lang)} Ω·cm²" if de
+                                    else f"R_p window ±10 mV: R_p = {_g(res['Rp'], lang)} Ω·cm²")), "rp")
+    if pas and _on(show, "passiv"):
+        _put(hspan(pas["E0"] + dE, pas["E1"] + dE, color=COLORS[3], alpha=0.12, lw=0,
+                   label=("passiv" if de else "passive") + f": i_pass = {_g(pas['j_pass'], lang)} µA/cm²"), "passiv", show)
+        if _extra(show, "passiv.wert"):
+            ptext((pas["E0"] + pas["E1"]) / 2 + dE, f"i_pass = {_g(pas['j_pass'], lang)} µA/cm²", "passiv.wert")
+    if br and _on(show, "durchbruch"):
+        _put(hline(br["E_b"] + dE, color=COLORS[4], lw=1.0, ls=":",
+                   label=f"E_b({_g(br['level'], lang)} µA/cm²) = {_fmt(br['E_b'] + dE, lang, 3)} V"), "durchbruch", show)
+        if _extra(show, "durchbruch.wert"):
+            ptext(br["E_b"] + dE, f"E_b = {_fmt(br['E_b'] + dE, lang, 3)} V", "durchbruch.wert", x=0.98, ha="right")
+    if _extra(show, "jb"):
+        labstyle.layer(vline(res.get("j_b", 100.0) * jf, color=COLORS[4], lw=0.8, ls="-.",
+                             label=(f"Kriterium |i| = {_g(res.get('j_b', 100.0), lang)} µA/cm²" if de
+                                    else f"criterion |i| = {_g(res.get('j_b', 100.0), lang)} µA/cm²")), "jb")
+    curve = bv_curve(res)
+    if curve is not None and _extra(show, "bv"):
+        Eb_, jb_ = curve
+        good = np.abs(jb_) > 0
+        labstyle.layer(P(np.abs(jb_[good]) * jf, Eb_[good] + dE, color=COLORS[6], lw=1.2, label="Butler-Volmer"), "bv")
+    tp = res.get("transient_pts")
+    if tp and _extra(show, "transienten"):
+        labstyle.layer(P(np.abs(tp["j"]) * jf, np.asarray(tp["E"]) + dE, "^", mfc="none", mec=COLORS[5], ms=5, lw=0,
+                         label=(f"Stromtransienten ({len(tp['E'])})" if de else f"current transients ({len(tp['E'])})")), "transienten")
+    ocp = res.get("ocp")
+    if ocp and _extra(show, "ocp"):
+        labstyle.layer(hline(ocp["E_end"] + dE, color=MUTED, lw=0.9, ls=(0, (1, 2)),
+                             label=f"E_OCP = {_fmt((ocp['E_end'] + dE) * 1e3, lang, 1)} mV"), "ocp")
+    if fl.get("n_over") and _on(show, "marken"):
+        _put(P(np.abs(fl["over"]["j"]) * jf, np.asarray(fl["over"]["E"]) + dE, "x", color=INK, ms=5, mew=1.0, lw=0,
+               label=("Überlast (Gerät)" if de else "overload (instrument)")), "marken", show)
+    if fl.get("n_lost") and _on(show, "marken"):
+        _put(P(np.abs(fl["lost"]["j"]) * jf, np.asarray(fl["lost"]["E"]) + dE, "s", mfc="none", mec=MUTED, ms=4, lw=0,
+               label=("Potential nicht gehalten" if de else "potential not held")), "marken", show)
+    _put(P([ic], [Ec], "o", color=INK, ms=4), "ecorr", show)
+    if flip:
+        ax.set_yscale("log")
+        _ax(ax, elab.format(u="V"), f"|i| [{jlab}]")
+    else:
+        ax.set_xscale("log")
+        _ax(ax, f"|i| [{jlab}]", elab.format(u="V"))
+    ax.grid(True, which="minor", color=GRIDC, lw=0.3)
+    if _extra(show, "ecorr.wert"):
+        labstyle.layer(ax.annotate(f"E_corr = {_fmt(Ec, lang, 3)} V\ni_corr = {_g(res['icorr'], lang)} µA/cm²",
+                                   XY(ic, Ec), xytext=(7, 5), textcoords="offset points", fontsize=6.5, color=INK), "ecorr.wert")
+    bv = res.get("bv") or {}
+    ide = res.get("ident") or {}
+    top = (ide.get("candidates") or [None])[0]
+    n_ex = int(fl.get("n_over", 0) + fl.get("n_lost", 0))
+    rows = [("k.Ecorr", f"E_corr = {_fmt(Ec, lang, 3)} V"), ("k.icorr", f"i_corr = {_g(res['icorr'], lang)} µA/cm²"),
             ("k.r2", f"R² = {_fmt(res['r2_a'], lang, 3)} (a), {_fmt(res['r2_c'], lang, 3)} (c)" if res.get("r2_a") is not None else ""),
             ("k.Rp", f"R_p = {_g(res['Rp'], lang)} Ω·cm²" if res.get("Rp") else ""),
             ("k.rate", (("Abtragsrate" if de else "Corrosion rate") + f" = {_g(res['rate']['mm_a'], lang)} mm/a") if res.get("rate") else ""),
             ("k.bv", (f"Butler-Volmer: i_corr = {_g(bv['icorr'], lang)} µA/cm², β_a = {_fmt(bv['ba'], lang, 0)}, "
-                      f"β_c = {_fmt(bv['bc'], lang, 0)} mV/dec") if bv and not bv.get("error") else "")]
+                      f"β_c = {_fmt(bv['bc'], lang, 0)} mV/dec") if bv and not bv.get("error") else ""),
+            ("k.passiv", (("Passivbereich" if de else "Passive range") + f" {_fmt(pas['E0'] + dE, lang, 2)} … {_fmt(pas['E1'] + dE, lang, 2)} V") if pas else ""),
+            ("k.Eb", f"E_b = {_fmt(br['E_b'] + dE, lang, 3)} V" if br else
+             ((f"kein Durchbruch bis {_fmt(res['E_max'] + dE, lang, 2)} V" if de else f"no breakdown up to {_fmt(res['E_max'] + dE, lang, 2)} V")
+              if res.get("E_max") is not None else "")),
+            ("k.trans", ((f"{res['transients']} Stromtransienten" if de else f"{res['transients']} current transients")
+                         if res.get("transients") else "")),
+            ("k.ocp", (f"E_OCP = {_fmt((ocp['E_end'] + dE) * 1e3, lang, 1)} mV, E_corr − E_OCP = {_fmt(ocp['dE_corr'] * 1e3, lang, 1)} mV")
+             if ocp and ocp.get("dE_corr") is not None else ""),
+            ("k.ident", ((("Einordnung: " if de else "Classification: ") + (top["de"] if de else top["en"]) + f" ({_g(top['score'] * 100, lang, 2)} %)")
+                         if top else "")),
+            ("k.n", (f"Tafel: {res.get('n_a', 0)} + {res.get('n_c', 0)} Punkte, {n_ex} ausgeschlossen" if de
+                     else f"Tafel: {res.get('n_a', 0)} + {res.get('n_c', 0)} points, {n_ex} excluded"))]
     _rows(ax, show, rows)
-    ax.legend(fontsize=7, frameon=False)
+    _legend(ax)
+    fig.tight_layout()
+    return fig
+
+
+_SHAPE = {"ennobling": ("steigt (Deckschichtbildung)", "rises (film growth)"), "activating": ("fällt (Aktivierung)", "falls (activation)"),
+          "peak": ("durchläuft ein Maximum", "passes a maximum"), "flat": ("bleibt flach", "stays flat")}
+
+
+def fig_ocp(ocp: dict, lang: str = "de", show=None, options=None):
+    """Ruhepotential über der Zeit mit dem Mittelungsfenster und dem Endwert; nach Wahl Driftgerade, Driftgrenze,
+    Gerätewert, Extremwert und das E_corr der Polarisation."""
+    de = _de(lang)
+    opt = options or {}
+    tmin = opt.get("zeit") == "min"
+    tf = 1 / 60 if tmin else 1.0
+    dE, elab = _pot_scale(ocp.get("ref"), opt, lang)
+    fig, ax = plt.subplots(figsize=(5.4, 3.4))
+    t = np.asarray(ocp["curve"]["t"], float) * tf
+    E = (np.asarray(ocp["curve"]["E"], float) + dE) * 1e3
+    ax.plot(t, E, color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
+    t0 = float(ocp.get("t0", t[-1] / tf - ocp["window_s"])) * tf
+    t1 = float(t[-1])
+    Eend = (ocp["E_end"] + dE) * 1e3
+    if _on(show, "fenster"):
+        _put(ax.axvspan(t0, t1, color=COLORS[3], alpha=0.12, lw=0,
+                        label=(f"Fenster {_g(ocp['window_s'], lang)} s" if de else f"window {_g(ocp['window_s'], lang)} s")), "fenster", show)
+    if _on(show, "endwert"):
+        _put(ax.axhline(Eend, color=INK, lw=0.9, ls="--", label=f"E_OCP = {_fmt(Eend, lang, 1)} mV"), "endwert", show)
+        if _extra(show, "endwert.wert"):
+            labstyle.layer(ax.text(0.02, Eend, f"E_OCP = {_fmt(Eend, lang, 1)} mV", transform=ax.get_yaxis_transform(),
+                                   fontsize=6.5, va="bottom", ha="left", color=INK), "endwert.wert")
+    tt = np.array([t0, t1])
+    if _extra(show, "gerade"):
+        labstyle.layer(ax.plot(tt, (ocp["fit"]["a"] + dE + ocp["fit"]["b"] * (tt - t0) / tf) * 1e3, color=COLORS[1], lw=1.0,
+                               label=(f"Drift {_fmt(ocp['drift'], lang, 2)} mV/min" if de else f"drift {_fmt(ocp['drift'], lang, 2)} mV/min")), "gerade")
+    lim = float(ocp.get("drift_limit") or 1.0)
+    if _extra(show, "grenze"):
+        slope = lim / 60.0 / tf                                   # mV je Zeiteinheit der Achse
+        labstyle.layer(ax.fill_between(tt, Eend - slope * (tt - t1), Eend + slope * (tt - t1), color=COLORS[5], alpha=0.15, lw=0,
+                                       label=(f"Driftgrenze ±{_g(lim, lang)} mV/min" if de else f"drift limit ±{_g(lim, lang)} mV/min")), "grenze")
+    if ocp.get("E_device") is not None and _extra(show, "geraet"):
+        labstyle.layer(ax.axhline((ocp["E_device"] + dE) * 1e3, color=COLORS[2], lw=0.9, ls=":",
+                                  label=(f"laut Gerät {_fmt((ocp['E_device'] + dE) * 1e3, lang, 1)} mV" if de
+                                         else f"per instrument {_fmt((ocp['E_device'] + dE) * 1e3, lang, 1)} mV")), "geraet")
+    if ocp.get("Ecorr_pdp") is not None and _extra(show, "ecorr"):
+        labstyle.layer(ax.axhline((ocp["Ecorr_pdp"] + dE) * 1e3, color=COLORS[4], lw=0.9, ls="-.",
+                                  label=(f"E_corr der Polarisation {_fmt((ocp['Ecorr_pdp'] + dE) * 1e3, lang, 1)} mV" if de
+                                         else f"E_corr of the scan {_fmt((ocp['Ecorr_pdp'] + dE) * 1e3, lang, 1)} mV")), "ecorr")
+    if _extra(show, "extrem") and len(E):
+        k = int(np.argmax(E)) if (E.max() - Eend) >= (Eend - E.min()) else int(np.argmin(E))
+        word = ("Maximum" if k == int(np.argmax(E)) else "Minimum")
+        tu = "min" if tmin else "s"
+        labstyle.layer(ax.plot([t[k]], [E[k]], "D", color=COLORS[4], ms=5, zorder=5,
+                               label=f"{word} {_fmt(E[k], lang, 1)} mV " + ("bei" if de else "at") + f" t = {_g(t[k], lang)} {tu}"), "extrem")
+    _ax(ax, "t [min]" if tmin else "t [s]", elab.format(u="mV"))
+    shape = _SHAPE.get(ocp.get("shape") or "flat", _SHAPE["flat"])
+    rows = [("k.drift", (f"Drift = {_fmt(ocp['drift'], lang, 2)} mV/min" if de else f"drift = {_fmt(ocp['drift'], lang, 2)} mV/min")),
+            ("k.n", f"n = {ocp['n']}"),
+            ("k.stabil", ((f"stabil (|Drift| ≤ {_g(lim, lang)} mV/min)" if de else f"stable (|drift| ≤ {_g(lim, lang)} mV/min)") if ocp.get("stable")
+                          else (f"nicht stabil (Grenze {_g(lim, lang)} mV/min)" if de else f"not stable (limit {_g(lim, lang)} mV/min)"))),
+            ("k.form", ("Verlauf " if de else "record ") + (shape[0] if de else shape[1])),
+            ("k.dE", f"E_corr − E_OCP = {_fmt(ocp['dE_corr'] * 1e3, lang, 1)} mV" if ocp.get("dE_corr") is not None else ""),
+            ("k.dauer", (f"Dauer {_g(ocp['t_total'], lang)} s" if de else f"length {_g(ocp['t_total'], lang)} s") if ocp.get("t_total") is not None else ""),
+            ("k.spanne", (f"E = {_fmt((ocp['E_min'] + dE) * 1e3, lang, 1)} … {_fmt((ocp['E_max'] + dE) * 1e3, lang, 1)} mV")
+             if ocp.get("E_min") is not None else "")]
+    _rows(ax, show, rows)
+    _legend(ax)
+    fig.tight_layout()
+    return fig
+
+
+def fig_signatures(res: dict, lang: str = "de", show=None, options=None):
+    """Einordnung des Metalls: je Klasse die Fenster der Signaturtabelle als Balken (oben E_corr bzw. i_corr, unten
+    schraffiert E_b bzw. i_pass), eingefärbt nach dem Urteil, und die gemessenen Werte als senkrechte Linien."""
+    from matplotlib.patches import Patch
+    de = _de(lang)
+    opt = options or {}
+    ide = res["ident"]
+    cands = ide.get("candidates") or []
+    obs = ide.get("observed") or {}
+    mode = opt.get("merkmal") or ("E" if ide.get("scale_known") else "i")
+    if mode == "E" and not ide.get("scale_known"):
+        mode = "i"
+    n = len(cands)
+    fig, ax = plt.subplots(figsize=(5.6, 0.36 * n + 1.9))
+    VC = {"ok": COLORS[3], "weak": COLORS[5], "no": MUTED, "na": GRIDC}
+    k1, k2 = ("Ecorr", "Eb") if mode == "E" else ("icorr", "ipass")
+    ys, labels = [], []
+    for k, c in enumerate(cands):
+        y = n - 1 - k
+        ys.append(y)
+        short = (c.get("short") or [c["de"], c["en"]])[0 if de else 1]
+        labels.append(f"{short}  {_g(c['score'] * 100, lang, 2)} %" if _extra(show, "wert") else short)
+        w, v = c.get("windows") or {}, c["verdicts"]
+        w1, w2 = w.get(k1), w.get(k2)
+        if isinstance(w1, list):
+            _put(list(ax.barh(y + 0.19, w1[1] - w1[0], left=w1[0], height=0.34, color=VC[v[k1]], alpha=0.85, lw=0)), "fenster", show)
+        if isinstance(w2, list):
+            _put(list(ax.barh(y - 0.19, w2[1] - w2[0], left=w2[0], height=0.34, color=VC[v[k2]], alpha=0.85, lw=0,
+                              hatch="////", edgecolor="white")), "fenster", show)
+        elif mode == "E" and w2 == "none":
+            _put(ax.text(0.99, y - 0.19, "kein Durchbruch" if de else "no breakdown", transform=ax.get_yaxis_transform(),
+                         fontsize=6, color=MUTED, ha="right", va="center"), "fenster", show)
+    if mode == "E":
+        vals = [("E_corr", obs.get("Ecorr_sce"), "-", 3, "V"), ("E_b", obs.get("Eb_sce"), ":", 3, "V")]
+    else:
+        vals = [("i_corr", obs.get("icorr"), "-", None, "µA/cm²"), ("i_pass", obs.get("ipass"), ":", None, "µA/cm²")]
+    for name, x, ls, nd, u in vals:
+        if x is not None and math.isfinite(float(x)) and (mode == "E" or x > 0):
+            _put(ax.axvline(x, color=INK, lw=1.1, ls=ls, label=f"{name} = {_fmt(x, lang, nd) if nd is not None else _g(x, lang)} {u}"),
+                 "beobachtet", show)
+    if mode == "E" and _extra(show, "transpassiv"):
+        labstyle.layer(ax.axvline(1.0, color=COLORS[4], lw=0.8, ls="-.",
+                                  label=("transpassiv oberhalb +1 V" if de else "transpassive above +1 V")), "transpassiv")
+    ax.set_yticks(ys)
+    ax.set_yticklabels(labels, fontsize=7)
+    ax.set_ylim(-0.7, n - 0.3)
+    if mode == "i":
+        ax.set_xscale("log")
+    _ax(ax, "E vs. SCE [V]" if mode == "E" else "|i| [µA/cm²]", None)
+    ax.grid(False, axis="y")
+    hands = [Patch(color=VC["ok"], label=("im Fenster" if de else "inside the window")),
+             Patch(color=VC["weak"], label=("am Rand" if de else "at the edge")),
+             Patch(color=VC["no"], label=("ausserhalb" if de else "outside")),
+             Patch(facecolor="#ffffff", edgecolor=MUTED, hatch="////",
+                   label=(("unterer Balken: E_b" if mode == "E" else "unterer Balken: i_pass") if de
+                          else ("lower bar: E_b" if mode == "E" else "lower bar: i_pass")))]
+    top = cands[0] if cands else None
+    rows = [("k.top", ((("Beste Klasse: " if de else "Best class: ") + (top["de"] if de else top["en"]) + f" ({_g(top['score'] * 100, lang, 2)} %)")
+                       if top else "")),
+            ("k.n", (f"{n} Klassen, {ide.get('electrolyte', '')}" if de else f"{n} classes, {ide.get('electrolyte', '')}"))]
+    _rows(ax, show, rows)
+    h, lab = ax.get_legend_handles_labels()
+    _legend(ax, fontsize=6.5, below=True, handles=hands + h)        # die Balken füllen die Breite: immer unter der Achse
     fig.tight_layout()
     return fig
 

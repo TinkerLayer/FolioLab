@@ -438,6 +438,64 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   recovered exactly by the BV fit and within 0,6 µA/cm² by the Tafel lines; units and area; G102 rate; LMP round
   trip; Norton n = 5 and Q = 280 kJ/mol recovered.
 
+### 11.1 Open-circuit potential and polarisation (`labcalc/polarisation.py`, `tools.py`)
+
+- **NOVA files:** Metrohm Autolab NOVA exports (semicolon, decimal comma, header `Name (unit)`) are parsed by the
+  shared table reader; `nova_roles` assigns the columns by name: `WE(1).Potential` (E), `WE(1).Current` (I),
+  `Potential applied` (E_appl), `Overload` (text), `Time`, `OCP value`, `dWE(1).Potential/dt`. A PDP file is one
+  with E and I, an OCP file one with time and E but no current.
+- **Excluded points:** rows whose `Overload` text is not empty, and rows with |E_appl − E_WE| > 50 mV
+  (`control_check`, the potentiostat did not hold the set potential, typically at the current limit). They are left
+  out of the Tafel fit, R_p, passive range, breakdown and transients, counted on the page and in the report, and
+  drawn as hollow markers.
+- **OCP (`ocp_summary`):** E_OCP = mean of the last window (60 s by default; the last third of a record shorter than
+  1,5 windows); drift = slope of a straight line through the window in mV/min; stable when |drift| ≤ limit (1 mV/min
+  by default, in the spirit of ASTM G59 and ISO 17475). Shape from start, extreme and end value with a 1 mV
+  threshold: rising (film growth), falling (activation), maximum, flat. The instrument's own `OCP value` is shown
+  beside it; the difference E_corr − E_OCP between the polarisation and the OCP record is shown and noted when it
+  exceeds 30 mV.
+- **Passive range (`passive_region`):** from E_corr + 0,1 V upwards, the longest stretch where the local slope of
+  lg|j| against E stays below 0,5 decade/V, at least 0,2 V wide and with |j| below 1000 µA/cm² (so a current-limit
+  plateau is not read as passivity). i_pass is the median current density in that stretch.
+- **Breakdown (`breakdown`):** the first potential above the passive range where |j| exceeds the threshold (100
+  µA/cm² by default) and stays above it for three points; E_b is interpolated in lg j. An E_b above +1,0 V vs SCE
+  is reported as transpassive (oxygen evolution), not as pitting. Without a breakdown the end of the scan is given.
+- **Transients (`transients`):** number of points between E_corr + 30 mV and E_b + 0,5 V (or the end of the scan)
+  whose |j| exceeds twice the running median of their neighbours; metastable pitting shows as many.
+- **Classification (`identify`):** the observed features E_corr, passivity, i_pass, E_b, transients and i_corr are
+  compared with windows per alloy class in `sdk/python/labcalc/data/corrosion_signatures.json` (carbon steel, 304,
+  316, duplex, titanium, nickel, aluminium, copper, zinc, magnesium; chloride and other electrolytes). Each feature
+  gets a verdict: inside (1), at the edge (0,5: within ±0,1 V or a factor of 3), outside (0), not scored. The score
+  is the mean over the scored features; potential windows are scored only when the reference electrode is named
+  (table of SHE, SCE, Ag/AgCl sat./3 M/3,5 M, Hg/HgO 1 M, MSE, CSE vs SHE; converted to SCE). A gap below 0,15 between
+  the first two is reported as ambiguous. The windows are compiled from the sources named per row and are **not yet
+  checked against the originals**; the page, the report and `THIRD_PARTY_NOTICES.md` say so. The result is a
+  consistency statement, not an identification.
+- **Figures (`charts.py`, parts in `figparts.py`):** every piece of information the evaluation produces is a part of
+  the figure that can be switched on or off, with a caption that follows the choice; the default is the bare curve
+  with the fit, the rest unfolds on demand. *Polarisation curve:* measured points, Tafel lines, fit windows, R_p slope,
+  passive band (with the i_pass level and the width written at the band), E_b (with its value), the breakdown
+  threshold j_b, the Butler-Volmer curve, transient markers (triangles at the peaks before the drops), the
+  open-circuit potential, excluded points as hollow markers, the corrosion point with its value, and key figures
+  (E_corr, i_corr, R_p, rate, passive range, E_b, transients, OCP, classification, n). Options: axes E over lg|i|
+  or lg|i| over E, current in µA, mA or A per cm², potential on the measured scale or converted to SCE or SHE (the
+  axis label names the reference electrode). Presets: curve only, key figures, passive range and breakdown,
+  measurement check. *Open-circuit potential:* averaging window, end value (with its number), drift line, drift limit
+  as a wedge around the end value, the instrument's own value, E_corr of the polarisation, the extreme value; time in
+  s or min; same potential scales. *Signature windows (new view "Einordnung"):* one row per alloy class, the window of
+  E_corr (upper bar) and E_b (lower, hatched bar) or of i_corr and i_pass, coloured by the verdict, the measured
+  values as vertical lines, the score in the row label, the transpassive limit; option: potentials or currents. The
+  page draws the same three views live with the same parts, keys on the lines that link into the value catalogue, and
+  the "Anpassen" dialog of each view opens the report figure with its parts and presets.
+- Tests (`sdk/python/tests/test_polarisation.py`, 13): a synthetic record with a known drift and end value, a
+  synthetic polarisation curve with a plateau and a breakdown (plateau found, i_pass within 10 %, E_b within 10 mV,
+  a current-limit plateau not read as passive, control check marks the limited points, transients counted), 304 in
+  the top two with an ambiguous note (nickel shares its windows), titanium and carbon steel at the top for their own
+  curves, Ag/AgCl conversion, unknown reference → potential windows not scored, every source key known.
+  `CorrCreepTest.test_nova_files_ocp_passive_breakdown_flags_and_identification` writes a synthetic NOVA pair (PDP
+  with two overload rows and a current-limit tail, OCP with 3 mV/min drift) and checks roles, flags, OCP, passive
+  range, breakdown, classification, references, both views, the report in both languages and the value catalogue.
+
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 
 The calculation is the suite's ([uncertainty.md](uncertainty.md)); this module supplies the models and inputs. The

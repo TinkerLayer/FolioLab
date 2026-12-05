@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parents[1] / "sdk" / "python"))
 
 from werk import bundle as B  # noqa: E402
+from werk import charts as CH  # noqa: E402
 from werk import corrcreep as CC  # noqa: E402
 from werk import cryst as C  # noqa: E402
 from werk import fatigue as F  # noqa: E402
@@ -597,6 +598,111 @@ class CorrCreepTest(unittest.TestCase):
         b = CC.tafel(E, i * 1e3, "mA", 2.0, bv=True)["bv"]["icorr"]
         self.assertAlmostEqual(b, a / 2, delta=1e-6)
 
+    @staticmethod
+    def nova_texts():
+        """Synthetic NOVA-format exports (semicolon, decimal comma): a stainless-like PDP with a passive plateau, breakdown,
+        two overload rows and a stretch where the potential is not held, plus an OCP record that drifts 3 mV/min."""
+        Ec, ic = -0.16, 1.0e-6
+        E = np.round(np.arange(-0.50, 1.20 + 1e-9, 0.01), 4)
+        eta = E - Ec
+        i = ic * (10 ** (eta / 0.08) - 10 ** (-eta / 0.12))
+        i = np.where((E >= 0.05) & (E < 0.35), 1.5e-6, i)
+        i = np.where(E >= 0.35, 1.5e-6 * 10 ** ((E - 0.35) / 0.05), i)
+        i = np.minimum(i, 0.5)
+        Ewe = E.copy()
+        Ewe[E > 0.9] -= 0.15                                              # compliance: potential not held
+        pdp = ["Potential applied (V);Time (s);WE(1).Current (A);WE(1).Potential (V);Index;Current range;Overload"]
+        for k, (ea, ew, cur) in enumerate(zip(E, Ewe, i)):
+            over = "Current overload" if k in (150, 151) else ""
+            pdp.append(f"{ea:.6f};{k + 1:.3f};{cur:.6e};{ew:.6f};{k + 1};10 mA;{over}".replace(".", ","))
+        t = np.arange(0, 180.0, 0.1)
+        Eo = -0.185 + 5e-5 * t
+        ocp = ["Time (s);WE(1).Potential (V);Corrected time (s);Index;dWE(1).Potential/dt (V/s);OCP value (V)"]
+        for k, (tt, ee) in enumerate(zip(t, Eo)):
+            ocp.append(f"{tt:.3f};{ee:.6f};{tt:.3f};{k + 1};0,00005;{'-0,1760' if k == 0 else ''}".replace(".", ",").replace("0,00005", "0,00005"))
+        return "\n".join(pdp) + "\n", "\n".join(ocp) + "\n"
+
+    def test_nova_files_ocp_passive_breakdown_flags_and_identification(self):
+        pdp, ocp = self.nova_texts()
+        ctx = T.Ctx({"k1": {"kind": "table", "name": "M2 PDP.txt", "obj": pdp}, "k2": {"kind": "table", "name": "M2 OCP.txt", "obj": ocp}})
+        tb = T.run("table", {"item": "k1"}, ctx)
+        self.assertEqual(tb["roles"]["kind"], "nova_pdp")
+        self.assertEqual(T.run("table", {"item": "k2"}, ctx)["roles"]["kind"], "nova_ocp")
+        r = T.run("korrosion", {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride", "metal": "Fe"}, ctx)
+        self.assertAlmostEqual(r["Ecorr"], -0.16, delta=0.01)             # columns found by name, not by position
+        self.assertAlmostEqual(r["icorr"], 1.0, delta=0.3)
+        o = r["ocp"]
+        self.assertAlmostEqual(o["drift"], 3.0, delta=0.05)
+        self.assertFalse(o["stable"])
+        self.assertAlmostEqual(o["E_end"], -0.185 + 5e-5 * 150, delta=1e-3)
+        self.assertAlmostEqual(o["E_device"], -0.176, places=4)
+        self.assertEqual(o["shape"], "ennobling")
+        self.assertEqual(r["flags"]["n_over"], 2)
+        self.assertEqual(r["flags"]["n_lost"], int((np.round(np.arange(-0.50, 1.20 + 1e-9, 0.01), 4) > 0.9).sum()))
+        self.assertAlmostEqual(r["passive"]["j_pass"], 1.5, delta=0.05)
+        self.assertLess(abs(r["passive"]["E0"] - 0.05), 0.03)
+        self.assertLess(abs(r["breakdown"]["E_b"] - (0.35 + 0.05 * np.log10(100 / 1.5))), 0.01)
+        ide = r["ident"]
+        self.assertTrue(ide["scale_known"])
+        self.assertAlmostEqual(ide["observed"]["Ecorr_sce"], r["Ecorr"] + 0.197 - 0.2412, places=6)
+        top = [c["id"] for c in ide["candidates"][:2]]
+        self.assertIn("ss_304", top)
+        self.assertEqual(ide["candidates"][-1]["id"] in ("magnesium", "zinc", "steel_c"), True)
+        self.assertTrue(all(c.get("rate") for c in ide["candidates"][:3]))
+        keys = {q["key"] for q in r["refs"]}
+        self.assertTrue({"astmg5", "astmg61", "iso17475", "astmg82", "sawyer1995"} <= keys, keys)
+        self.assertEqual(set(r["views_info"]), {"tafel", "ocp", "signatur"})
+        self.assertEqual(r["transient_pts"]["E"].__len__(), r["transients"])
+        top3 = ide["candidates"][0]
+        self.assertEqual(len(top3["short"]), 2)
+        self.assertTrue({"Ecorr", "Eb", "ipass", "icorr"} <= set(top3["windows"]), top3["windows"])
+        # without a reference electrode the potential windows are not scored
+        r2 = T.run("korrosion", {"item": "k1", "area": 1, "electrolyte": "chloride"}, ctx)
+        self.assertNotIn("ocp", r2)
+        self.assertFalse(r2["ident"]["scale_known"])
+        self.assertTrue(all(c["verdicts"]["Ecorr"] == "na" for c in r2["ident"]["candidates"]))
+        # report: OCP figure, Tafel figure with the new parts, identification table, values with equations in both languages
+        import labbundle
+        for lang in ("de", "en"):
+            b = B.build({"sections": [{"tool": "korrosion", "req": {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride"}}],
+                         "lang": lang, "describe_figures": True}, ctx, {})
+            ids = {it.get("id") for it in b["items"]}
+            self.assertTrue({"korrosion-ocp", "korrosion-tafel", "korrosion-ident", "korrosion-signatur"} <= ids, ids)
+            vals = [v for it in b["items"] if it.get("kind") == "values" for v in it["values"]]
+            by = {v["key"]: v for v in vals}
+            for k in ("korrosion-ocpE", "korrosion-ocpDrift", "korrosion-passE0", "korrosion-ipass", "korrosion-Eb", "korrosion-nTrans",
+                      "korrosion-identScore", "korrosion-ident-ss-304", "korrosion-EcorrSCE", "korrosion-nLost"):
+                self.assertIn(k, by, k)
+            gaps = labbundle.disclosure_gaps(vals)
+            self.assertEqual(gaps["no_values"], [])
+            self.assertEqual(gaps["no_equation"], [])
+            # every displayable piece of information is a part; axes, current unit and potential scale are options
+            def compose(fid):
+                it = next(it for it in b["items"] if it.get("id") == fid)
+                return it, it["describe"]["compose"]
+            fig, cmp = compose("korrosion-tafel")
+            pids = {p["id"] for p in fig["parts"]}
+            self.assertTrue({"tafel", "fenster", "passiv", "passiv.wert", "durchbruch", "durchbruch.wert", "jb", "transienten", "ocp",
+                             "marken", "ecorr", "ecorr.wert", "k.Ecorr", "k.icorr", "k.passiv", "k.Eb", "k.trans", "k.ocp", "k.ident"} <= pids, pids)
+            self.assertEqual({o["id"] for o in cmp["options"]}, {"achsen", "strom", "skala"})
+            self.assertTrue({"kurve", "werte", "passiv", "pruefung"} <= {p["id"] for p in cmp["presets"]})
+            off = {p["id"] for p in cmp["parts"] if p.get("off")}
+            self.assertTrue({"jb", "transienten", "ocp", "passiv.wert", "ecorr.wert"} <= off, off)   # minimalist by default
+            ocpf, ocmp = compose("korrosion-ocp")
+            self.assertTrue({"fenster", "endwert", "endwert.wert", "gerade", "grenze", "geraet", "ecorr", "extrem", "k.drift", "k.form"}
+                            <= {p["id"] for p in ocpf["parts"]})
+            self.assertEqual({o["id"] for o in ocmp["options"]}, {"zeit", "skala"})
+            sig, scmp = compose("korrosion-signatur")
+            self.assertTrue({"fenster", "beobachtet", "wert", "transpassiv", "k.top", "k.n"} <= {p["id"] for p in sig["parts"]})
+            self.assertEqual([o["id"] for o in scmp["options"]], ["merkmal"])
+            self.assertIn("Signaturfenster" if lang == "de" else "Signature windows", sig["caption"])
+            # axis labels name the reference electrode; the styled variants render
+            for opts in ({"achsen": "lgi-E", "strom": "mA", "skala": "sce"}, {"achsen": "E-lgi", "strom": "A", "skala": "she"}):
+                img = CH.fig_tafel(r, lang, {p["id"] for p in fig["parts"]}, opts)
+                self.assertTrue(img)
+            self.assertTrue(CH.fig_ocp(r["ocp"], lang, {"fenster", "endwert", "gerade", "grenze", "geraet", "ecorr", "extrem"}, {"zeit": "min", "skala": "sce"}))
+            self.assertTrue(CH.fig_signatures(r, lang, {"fenster", "beobachtet", "wert", "transpassiv"}, {"merkmal": "i"}))
+
     def test_corrosion_rate_g102(self):
         """ASTM G102: CR [mm/a] = 3,27·10⁻³ · i_corr [µA/cm²] · EW / ρ."""
         ew = CC.equivalent_weight("Fe")
@@ -804,6 +910,9 @@ def all_cases():
     ctx = T.Ctx({"p1": {"kind": "xrd", "name": "cu.xy", "obj": IO.from_columns(x, y, "cu.xy", {"anode": "Cu"})},
                  "t1": {"kind": "hardtable", "name": "conv.csv", "obj": "# Quelle: eigene Tabelle\nHV;HRC\n200;10\n300;30\n400;41\n"}})
     E, i = CorrCreepTest.bv()
+    pdp, ocp = CorrCreepTest.nova_texts()
+    ctx.items["k1"] = {"kind": "table", "name": "pdp.txt", "obj": pdp}
+    ctx.items["k2"] = {"kind": "table", "name": "ocp.txt", "obj": ocp}
     secs = [
         ("auswahl", {"x": "rho", "y": "E", "index": "beam_E",
                      "own": [{"name": "Mein Al", "x": 2.7, "y": 70, "src": "Datenblatt X, https://example.org/ds.pdf"},
@@ -828,6 +937,7 @@ def all_cases():
                     "convert": {"table": "t1", "to": "HRC"}, "grain": {"L": 500, "N": 100, "M": 100},
                     "hp": [{"d": 10, "s": 300}, {"d": 25, "s": 250}, {"d": 50, "s": 220}]}),
         ("korrosion", {"E": E.tolist(), "i": i.tolist(), "iunit": "A", "area": 1, "metal": "Fe", "bv": True}),
+        ("korrosion", {"item": "k1", "ocp_item": "k2", "area": 1, "ref": "agcl_sat", "electrolyte": "chloride"}),
         ("kriechen", {"rows": [{"s": 200, "T": 550, "t": 1000}, {"s": 150, "T": 600, "t": 800},
                                {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}], "predict": {"s": 130, "T": 600}}),
@@ -1033,7 +1143,7 @@ class BundleTest(unittest.TestCase):
         self.assertTrue(b["title"].startswith("Materials"))
 
     def test_used_items(self):
-        self.assertEqual(sorted(B.used_items(self.req["sections"])), ["p1", "t1"])
+        self.assertEqual(sorted(B.used_items(self.req["sections"])), ["k1", "k2", "p1", "t1"])   # k2: OCP record beside k1
 
 
 # ============================================================================= Server

@@ -26,7 +26,8 @@ V = {
     "weibull": {"_": (["weibull1951", "astmc1239"],)},
     "bruch": {"_": (["astme399", "anderson"],)},
     "haerte": {"ind": (["iso6507", "iso6506"],), "hp": (["hall1951", "petch1953", "astme112"],)},
-    "korrosion": {"_": (["stern1957", "astmg102"],)},
+    "korrosion": {"tafel": (["stern1957", "astmg102", "astmg5", "astmg61"],), "ocp": (["astmg59", "iso17475"],),
+                  "signatur": (["astmg82", "revie2008", "sedriks1996"],)},
     "kriechen": {"lmp": (["larsonmiller1952"],), "norton": (["norton1929", "dowling"],)},
 }
 

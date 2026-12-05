@@ -134,10 +134,26 @@
    ]
   },
   "korrosion": {
-   "_": [
+   "tafel": [
     ["tafel", "Die Tafel-Bereiche beider Äste werden angepasst; ihr Schnittpunkt liefert E_corr und i_corr.", "The Tafel regions of both branches are fitted; their intersection gives E_corr and i_corr.", ["stern1957"]],
     ["butler", "Optional wird die ganze Kurve nach Butler–Volmer angepasst.", "Optionally the whole curve is fitted with Butler–Volmer.", ["bard"], "sw"],
-    ["rate", "Die Abtragsrate folgt aus dem Faradayschen Gesetz.", "The penetration rate follows from Faraday's law.", ["astmg102"]]
+    ["rate", "Die Abtragsrate folgt aus dem Faradayschen Gesetz.", "The penetration rate follows from Faraday's law.", ["astmg102"]],
+    ["flags", "Punkte mit Überlastmeldung des Geräts und Punkte, an denen das Arbeitselektrodenpotential mehr als 50 mV vom angelegten abweicht, gehen in keinen Ausgleich ein.", "Points flagged overload by the instrument and points where the working-electrode potential deviates by more than 50 mV from the applied one enter no fit.", [], "sw"],
+    ["passiv", "Der Passivbereich ist der längste Abschnitt oberhalb E_corr + 0,1 V, in dem lg j um weniger als 0,5 Dekaden je Volt ändert, mindestens 0,2 V breit und unter 1 mA/cm²; i_pass ist der Median darin.", "The passive range is the longest stretch above E_corr + 0.1 V where lg j changes by less than 0.5 decades per volt, at least 0.2 V wide and below 1 mA/cm²; i_pass is the median within it.", ["astmg5"], "sw"],
+    ["durchbruch", "Das Durchbruchpotential ist das erste Potential, an dem die Stromdichte das gewählte Kriterium (Vorgabe 100 µA/cm²) überschreitet und darüber bleibt; oberhalb von etwa +1 V vs. SCE ist das in Wasser Sauerstoffentwicklung, kein Lochfrass.", "The breakdown potential is the first potential where the current density exceeds the chosen criterion (default 100 µA/cm²) and stays above it; above about +1 V vs SCE this is oxygen evolution in water, not pitting.", ["astmg61", "iso17475"]],
+    ["transienten", "Stromabfälle um mehr als das Doppelte zwischen zwei Schritten bei steigendem Potential sind die Ausläufer von Stromtransienten metastabiler Lochkeime.", "Current drops by more than a factor of two between two steps while the potential rises are the tails of current transients of metastable pits.", ["szklarska1986"]],
+    ["bezug", "Potentiale werden mit der Tabelle der Bezugselektroden auf die SCE-Skala umgerechnet; ohne Bezugselektrode werden die Potentialfenster nicht gewertet.", "Potentials are converted to the SCE scale with the table of reference electrodes; without a reference electrode the potential windows are not scored.", ["bard", "sawyer1995"]]
+   ],
+   "ocp": [
+    ["mittel", "Das Ruhepotential ist das Mittel über die letzten 60 s der Aufzeichnung (einstellbar), die Drift die Steigung einer Geraden über dasselbe Fenster.", "The open-circuit potential is the mean over the last 60 s of the record (adjustable), the drift the slope of a straight line over the same window.", [], "sw"],
+    ["stabil", "Vor der Polarisation soll das Ruhepotential stabil sein; ASTM G59 und ISO 17475 sehen dafür eine Wartezeit vor, hier gilt eine Driftgrenze in mV/min.", "Before the scan the open-circuit potential is to be stable; ASTM G59 and ISO 17475 provide a waiting time, here a drift limit in mV/min applies.", ["astmg59", "iso17475"]],
+    ["form", "Ein steigendes Ruhepotential zeigt Deckschichtbildung, ein fallendes Aktivierung der Oberfläche an; das Gerät gibt daneben seinen eigenen Endwert aus.", "A rising open-circuit potential indicates film growth, a falling one activation of the surface; the instrument reports its own final value beside it.", ["revie2008"]]
+   ],
+   "signatur": [
+    ["einordnung", "Die Einordnung des Metalls vergleicht E_corr, Passivität, i_pass, E_b, Transienten und i_corr mit den Fenstern einer Signaturtabelle je Metallklasse und Elektrolyt und gibt eine Rangliste der Verträglichkeit, keine Bestimmung.", "The classification of the metal compares E_corr, passivity, i_pass, E_b, transients and i_corr with the windows of a signature table per metal class and electrolyte and gives a ranked consistency list, not an identification.", ["astmg82", "revie2008", "sedriks1996"]],
+    ["fenster", "Die Abbildung legt die gemessenen Werte über die Fenster der Klassen: ein Merkmal im Fenster zählt ganz, am Rand (±0,1 V bzw. Faktor 3) halb, ausserhalb nicht.", "The figure lays the measured values over the windows of the classes: a feature inside its window counts fully, at the edge (±0.1 V or a factor of 3) half, outside not at all.", [], "sw"],
+    ["bezug", "Potentiale werden mit der Tabelle der Bezugselektroden auf die SCE-Skala umgerechnet; ohne Bezugselektrode werden nur die Stromdichtefenster gezeigt und gewertet.", "Potentials are converted to the SCE scale with the table of reference electrodes; without a reference electrode only the current-density windows are shown and scored.", ["bard", "sawyer1995"]],
+    ["grenze", "Die Fenster sind aus Lehrbüchern und Normen zusammengestellt und noch nicht am Original geprüft; Legierungen ausserhalb der zehn Klassen treffen die nächste Klasse oder keine.", "The windows are compiled from textbooks and standards and not yet checked against the originals; alloys outside the ten classes match the nearest class or none.", ["revie2008", "szklarska1986"]]
    ]
   },
   "kriechen": {

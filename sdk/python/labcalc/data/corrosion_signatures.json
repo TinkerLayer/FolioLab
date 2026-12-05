@@ -1,0 +1,51 @@
+{
+  "about": "Signatures of metal classes in polarisation measurements, used by labcalc.polarisation.identify for a ranked consistency list (never a single answer). Potentials in V vs SCE at 20-25 °C; current densities in µA/cm². Windows were compiled from the sources named per row and are marked checked=false until they have been compared with the printed source (docs/SOURCE_CHECKS.md). Reference electrodes: potential vs SHE at 25 °C.",
+  "checked": false,
+  "references": {
+    "she": {"de": "Standard-Wasserstoffelektrode (SHE)", "en": "Standard hydrogen electrode (SHE)", "E_vs_SHE": 0.0, "src": ["bard"]},
+    "sce": {"de": "Kalomelelektrode, gesättigte KCl (SCE)", "en": "Saturated calomel electrode (SCE)", "E_vs_SHE": 0.2412, "src": ["bard", "sawyer1995"]},
+    "agcl_sat": {"de": "Ag|AgCl, gesättigte KCl", "en": "Ag|AgCl, saturated KCl", "E_vs_SHE": 0.197, "src": ["bard", "sawyer1995"]},
+    "agcl_3m": {"de": "Ag|AgCl, 3 M KCl", "en": "Ag|AgCl, 3 M KCl", "E_vs_SHE": 0.210, "src": ["sawyer1995"]},
+    "agcl_35m": {"de": "Ag|AgCl, 3,5 M KCl", "en": "Ag|AgCl, 3.5 M KCl", "E_vs_SHE": 0.205, "src": ["sawyer1995"]},
+    "hgo_1m": {"de": "Hg|HgO, 1 M NaOH", "en": "Hg|HgO, 1 M NaOH", "E_vs_SHE": 0.140, "src": ["bard", "sawyer1995"]},
+    "mse_sat": {"de": "Hg|Hg₂SO₄, gesättigte K₂SO₄ (MSE)", "en": "Hg|Hg₂SO₄, saturated K₂SO₄ (MSE)", "E_vs_SHE": 0.640, "src": ["sawyer1995"]},
+    "cse": {"de": "Cu|CuSO₄, gesättigt (CSE)", "en": "Cu|CuSO₄, saturated (CSE)", "E_vs_SHE": 0.316, "src": ["revie2008"]}
+  },
+  "electrolytes": {
+    "chloride": {"de": "Neutrale Chloridlösung (3,5 % NaCl, Meerwasser), belüftet", "en": "Neutral chloride solution (3.5 % NaCl, seawater), aerated"},
+    "other": {"de": "Andere oder unbekannte Lösung (nur Formmerkmale)", "en": "Other or unknown solution (shape features only)"}
+  },
+  "tolerance": {"E_V": 0.10, "j_factor": 3.0, "transpassive_V_SCE": 1.0},
+  "classes": [
+    {"id": "steel_c", "short": ["C-Stahl", "C steel"], "de": "Unlegierter / niedriglegierter Stahl", "en": "Carbon / low-alloy steel", "metal": "Fe",
+     "chloride": {"Ecorr": [-0.75, -0.55], "passive": "no", "ipass": null, "Eb": null, "transients": "no", "icorr": [3, 50]},
+     "src": ["revie2008", "astmg82"]},
+    {"id": "ss_304", "short": ["304", "304"], "de": "Austenitischer nichtrostender Stahl (1.4301 / 304)", "en": "Austenitic stainless steel (1.4301 / 304)", "metal": "Fe",
+     "chloride": {"Ecorr": [-0.35, -0.05], "passive": "yes", "ipass": [0.05, 10], "Eb": [0.0, 0.45], "transients": "typical", "icorr": [0.01, 2]},
+     "src": ["sedriks1996", "szklarska1986"]},
+    {"id": "ss_316", "short": ["316", "316"], "de": "Austenitischer nichtrostender Stahl mit Mo (1.4401 / 316)", "en": "Mo-bearing austenitic stainless steel (1.4401 / 316)", "metal": "Fe",
+     "chloride": {"Ecorr": [-0.35, -0.05], "passive": "yes", "ipass": [0.05, 10], "Eb": [0.25, 0.70], "transients": "typical", "icorr": [0.01, 2]},
+     "src": ["sedriks1996", "szklarska1986"]},
+    {"id": "duplex", "short": ["Duplex", "Duplex"], "de": "Duplex- / superaustenitischer Stahl", "en": "Duplex / super-austenitic stainless steel", "metal": "Fe",
+     "chloride": {"Ecorr": [-0.30, 0.0], "passive": "yes", "ipass": [0.05, 5], "Eb": "none", "transients": "rare", "icorr": [0.01, 1]},
+     "src": ["sedriks1996"]},
+    {"id": "titanium", "short": ["Ti", "Ti"], "de": "Titan (Grade 2, Ti-6Al-4V)", "en": "Titanium (grade 2, Ti-6Al-4V)", "metal": "Ti",
+     "chloride": {"Ecorr": [-0.60, -0.10], "passive": "yes", "ipass": [0.5, 100], "Eb": "none", "transients": "no", "icorr": [0.005, 2]},
+     "src": ["schutz2005", "revie2008"]},
+    {"id": "nickel", "short": ["Ni", "Ni"], "de": "Nickel", "en": "Nickel", "metal": "Ni",
+     "chloride": {"Ecorr": [-0.30, -0.10], "passive": "yes", "ipass": [1, 50], "Eb": [0.10, 0.50], "transients": "typical", "icorr": [0.1, 5]},
+     "src": ["revie2008"]},
+    {"id": "aluminium", "short": ["Al", "Al"], "de": "Aluminium (1xxx, 5xxx, 6xxx)", "en": "Aluminium (1xxx, 5xxx, 6xxx)", "metal": "Al",
+     "chloride": {"Ecorr": [-0.85, -0.65], "passive": "pits", "ipass": null, "Eb": [-0.80, -0.60], "transients": "typical", "icorr": [0.3, 10]},
+     "src": ["revie2008", "szklarska1986"]},
+    {"id": "copper", "short": ["Cu", "Cu"], "de": "Kupfer", "en": "Copper", "metal": "Cu",
+     "chloride": {"Ecorr": [-0.35, -0.15], "passive": "no", "ipass": null, "Eb": null, "transients": "no", "icorr": [1, 20]},
+     "src": ["revie2008", "astmg82"]},
+    {"id": "zinc", "short": ["Zn", "Zn"], "de": "Zink / verzinkter Stahl", "en": "Zinc / galvanised steel", "metal": "Zn",
+     "chloride": {"Ecorr": [-1.15, -0.95], "passive": "no", "ipass": null, "Eb": null, "transients": "no", "icorr": [5, 60]},
+     "src": ["revie2008", "astmg82"]},
+    {"id": "magnesium", "short": ["Mg", "Mg"], "de": "Magnesium(legierung)", "en": "Magnesium (alloy)", "metal": "Mg",
+     "chloride": {"Ecorr": [-1.75, -1.45], "passive": "no", "ipass": null, "Eb": null, "transients": "no", "icorr": [50, 1000]},
+     "src": ["song1999", "revie2008"]}
+  ]
+}
