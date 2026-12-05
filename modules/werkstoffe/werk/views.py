@@ -31,7 +31,11 @@ V = {
                   "kopplung": (["wagner1938"],), "reihe": (["calder1995", "astmg82", "eun2020"],),
                   "pourbaix": (["pourbaix1974", "cox1989", "wagman1982"],)},
     "kriechen": {"lmp": (["larsonmiller1952"],), "norton": (["norton1929", "dowling"],)},
+    "elektrochemie": {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"],),
+                      "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],)},
 }
+# Elektrochemie: Ansichten je Messart (nur diese erscheinen im Ergebnis)
+EC_VIEWS = {"cv": ("cv", "rs"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",)}
 
 # Struktur: Art der Ansicht nach Panel-ID
 S_CAT = {
@@ -110,6 +114,8 @@ def annotate(tool: str, out, req: dict, lang: str = "de"):
         spec = V.get(tool) or {}
         ent = {}
         for vid, sp in spec.items():
+            if tool == "elektrochemie" and vid not in EC_VIEWS.get(out.get("mode"), ()):
+                continue
             ks = list(sp[0])
             if tool == "phasen" and vid == "diagram":
                 ks += [k for k in all_keys if k not in ("porter",)]

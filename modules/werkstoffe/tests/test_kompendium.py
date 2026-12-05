@@ -102,7 +102,7 @@ def _cases():
         ("kriechen", {"rows": [{"s": 200, "T": 550, "t": 1000}, {"s": 150, "T": 600, "t": 800}, {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}, {"s": 60, "T": 600, "rate": 2.1e-6}, {"s": 80, "T": 600, "rate": 9.8e-6}, {"s": 80, "T": 650, "rate": 6.5e-5}],
                       "C": 20, "deg": 2, "predict": {"s": 130, "T": 600}}),
-    ]
+    ] + list(TW.ECHEM_CASES)
 
 
 # Eingaben, deren kleine Änderung fachlich nichts ändert: dafür ein Wert, der wirken muss

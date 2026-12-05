@@ -21,7 +21,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.14.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files), creep | 342 |
+| Werkstoffe (materials) | 0.15.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry) | 348 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -697,7 +697,7 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - **Search:** one field (`Ctrl+K`) over tools, views, materials with aliases and designations, phase diagrams, crystal
   phases and the compendium, now also quantities by name (German and English, opening the selection with that axis),
   methods and equations per tool, and material property statements; tools grouped by task, last used first.
-- **Compendium:** a reference work of 195 entries, 136 of them materials (designation, every property with range, unit,
+- **Compendium:** a reference work of 196 entries, 136 of them materials (designation, every property with range, unit,
   source and check status, linked phases, atlas entries and mechanisms). Every statement has a stable id and its own
   citation or is marked as open; every source shows whether it was checked against the original: † not checked, ◐
   partly, ✓ the statement was found in the original (the tooltip gives the locator), ○ the reference is confirmed but
@@ -766,6 +766,13 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - **Pourbaix diagram (0.13.0):** potential–pH diagram of Fe, Cu, Zn, Ni or Al in water at 25 °C from ΔfG° (CODATA,
   NBS 1982), dissolved species at a chosen activity, water lines; the measured E_corr on the SHE scale at the typed pH
   with the reading immunity, corrosion or passivation possible. No chloride complexes.
+- **Elektrochemie tool (0.15.0):** a measurement file from BioLogic, Gamry, CHI, PalmSens, Arbin, Neware or NOVA
+  (text export) is read with its technique and evaluated by mode: cyclic voltammetry (peaks, ΔE_p, E½, peak ratio,
+  Randles–Ševčík plot of i_p against √v with the diffusion coefficient), impedance (Nyquist and Bode, equivalent
+  circuit fitted with weights, R_ct, CPE capacitance, i_0), cycling (capacity per cycle, coulombic and energy
+  efficiency, fade and end of life at a settable limit, dQ/dV with peaks) and chronoamperometry (Cottrell plot, D from
+  the slope). Each mode with its figures, values with equation, report section and view sources. Interim home in
+  Werkstoffe until the own module (EC-10).
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
   temperature (± on every element and on thickness, hydrogen and heat input); a result that depends on no uncertain

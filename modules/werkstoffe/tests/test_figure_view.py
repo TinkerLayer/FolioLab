@@ -117,7 +117,7 @@ class PageMapping(unittest.TestCase):
             made |= {i["id"] for i in d["items"] if i.get("kind") == "figure"}
         named = page_figures()
         self.assertEqual(set(named), {"auswahl", "kristall", "struktur", "gitter", "xrd", "phasen", "stahl", "ermuedung",
-                                      "weibull", "bruch", "haerte", "korrosion", "kriechen"})
+                                      "weibull", "bruch", "haerte", "korrosion", "kriechen", "elektrochemie"})
         for tool, ids in named.items():
             for fid in ids:
                 self.assertIn(f"{tool}-{fid}", made)

@@ -1081,6 +1081,111 @@ def CH_slice(res, plane):
 
 
 # ============================================================================= alle Werkzeuge, Quellen
+def echem_items() -> dict:
+    """Synthetic files for the Elektrochemie tool (EC-10): CV in EC-Lab layout (two cycles, peaks at 0.20 / 0.14 V),
+    impedance in Gamry layout (R0-p(R1,Q1)), cycler in Arbin layout (three cycles, 1 % fade), chronoamperogram in
+    CHI layout (Cottrell, D = 1e-5 cm²/s)."""
+    from labcalc import eis as EI
+    from labcalc import voltammetry as VO
+    Ef = np.round(np.arange(-0.2, 0.5 + 1e-9, 0.002), 4)
+    E1 = np.concatenate([Ef, Ef[::-1][1:]])
+    up = np.r_[np.ones(len(Ef)), -np.ones(len(Ef) - 1)]
+    g = lambda x, c: np.exp(-((x - c) / 0.03) ** 2)                      # noqa: E731
+    lines = ["EC-Lab ASCII FILE", "Nb header lines : 5", "", "Cyclic Voltammetry", "time/s\tEwe/V\t<I>/mA\tcycle number"]
+    t0 = 0.0
+    for c, s in ((1, 1.0), (2, 0.95)):
+        I1 = 2e-6 * up + 1e-6 * E1 + s * np.where(up > 0, 10e-6 * g(E1, 0.2), -9e-6 * g(E1, 0.14))
+        for k, (e, i) in enumerate(zip(E1, I1)):
+            lines.append(f"{t0 + 0.02 * k:.3f}\t{e:.4f}\t{i * 1e3:.6e}\t{c}")
+        t0 += 0.02 * len(E1)
+    cv = "\n".join(lines) + "\n"
+    f = np.logspace(5, -1, 43)
+    z = EI.impedance("R0-p(R1,Q1)", f, [12.0, 300.0, 3e-5, 0.88])
+    eis = ["EXPLAIN", "TAG\tEISPOT", f"ZCURVE\tTABLE\t{len(f)}", "\tPt\tTime\tFreq\tZreal\tZimag\tZsig\tZmod\tZphz",
+           "\t#\ts\tHz\tohm\tohm\tV\tohm\t°"]
+    eis += [f"\t{k}\t{k}\t{ff:.6e}\t{zz.real:.6e}\t{zz.imag:.6e}\t1\t{abs(zz):.6e}\t0" for k, (ff, zz) in enumerate(zip(f, z))]
+    cyc = ["Data_Point,Test_Time(s),Cycle_Index,Current(A),Voltage(V)"]
+    t, k = 0.0, 0
+    for c in (1, 2, 3):
+        for cur, dur, u0, u1 in ((0.1, 36000, 3.0, 4.1), (0.0, 600, 4.1, 4.1), (-0.1, 36000 * (1 - 0.01 * (c - 1)), 4.0, 3.0), (0.0, 600, 3.0, 3.0)):
+            for s in np.arange(0, dur, 60.0):
+                x = (s / dur)
+                u = u0 + (u1 - u0) * x - (np.sign(u1 - u0) * 0.04 * np.tanh((x - 0.5) / 0.05) if cur else 0)   # plateau → dQ/dV peak
+                k += 1
+                cyc.append(f"{k},{t + s:.1f},{c},{cur:.4f},{u:.5f}")
+            t += dur
+    tt = np.arange(0.01, 10.0, 0.01)
+    ca = ["Nov. 5, 2026", "Chronoamperometry", "", "Time/sec, Current/A", ""] + [f"{a:.3f}, {b:.6e}" for a, b in zip(tt, VO.cottrell(1, 0.0707, 1e-5, 1e-3, tt))]
+    return {"e1": {"kind": "table", "name": "cv.mpt", "obj": cv}, "e2": {"kind": "table", "name": "eis.DTA", "obj": "\n".join(eis) + "\n"},
+            "e3": {"kind": "table", "name": "zyklen.csv", "obj": "\n".join(cyc) + "\n"},
+            "e4": {"kind": "table", "name": "ca.txt", "obj": "\n".join(ca) + "\n"}}
+
+
+ECHEM_CASES = [
+    ("elektrochemie", {"item": "e1", "cycle": 1, "area": 0.0707, "n": 1, "T": 25, "C": 0.001,
+                       "rs_rows": [{"v": 0.025, "ip": 5.0}, {"v": 0.05, "ip": 7.1}, {"v": 0.1, "ip": 10.0}, {"v": 0.2, "ip": 14.1}]}),
+    ("elektrochemie", {"item": "e2", "circuit": "R0-p(R1,Q1)", "area": 0.5, "n": 1, "T": 25}),
+    ("elektrochemie", {"item": "e3", "mass": 6000, "limit": 80, "dq_cycle": 1, "dU": 5, "smooth": 5}),
+    ("elektrochemie", {"item": "e4", "n": 1, "area": 0.0707, "C": 0.001, "t_min": 0.1, "t_max": 8}),
+]
+
+
+class ElektrochemieTest(unittest.TestCase):
+    """Werkzeug Elektrochemie (EC-10) mit den synthetischen Dateien: Technik aus der Datei, Kennwerte, Bericht."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ctx = T.Ctx(echem_items())
+        cls.r = [T.run(t, dict(q), cls.ctx) for t, q in ECHEM_CASES]
+
+    def test_technique_from_the_file(self):
+        self.assertEqual([r["mode"] for r in self.r], ["cv", "eis", "zyklen", "ca"])
+        self.assertEqual([sorted(r["views_info"]) for r in self.r], [["cv", "rs"], ["bode", "nyquist"], ["dqdv", "zyklen"], ["cottrell"]])
+        with self.assertRaises(T.ToolError):                      # eine CV-Datei hat keine Impedanz
+            T.run("elektrochemie", {"item": "e1", "mode": "eis"}, self.ctx)
+
+    def test_cv_peaks_scan_rate_and_diffusion(self):
+        r = self.r[0]
+        self.assertAlmostEqual(r["peaks"]["Epa"], 0.20, places=3)
+        self.assertAlmostEqual(r["peaks"]["Epc"], 0.14, places=3)
+        self.assertAlmostEqual(r["v_file"], 0.1, places=6)          # 2 mV je 0,02 s
+        from labcalc import voltammetry as VO
+        self.assertAlmostEqual(VO.randles_sevcik(1, 0.0707, r["D_peak"]["D"], 0.001, 0.1, r["T"]), r["peaks"]["ipa"], places=12)
+        self.assertGreater(r["rs"]["r2"], 0.999)
+        self.assertEqual(T.run("elektrochemie", {"item": "e1", "cycle": 2}, self.ctx)["cycle"], 2)
+
+    def test_impedance_fit_and_derived_values(self):
+        r = self.r[1]
+        for k, v in {"R0": 12.0, "R1": 300.0, "Q1": 3e-5, "Q1_alpha": 0.88}.items():
+            self.assertAlmostEqual(r["params"][k] / v, 1.0, places=5)
+        d = r["derived"][0]
+        self.assertAlmostEqual(d["C"], 3e-5 ** (1 / 0.88) * 300 ** (0.12 / 0.88), delta=1e-9)
+        self.assertAlmostEqual(d["f_peak"], 1 / (2 * math.pi * d["Rct"] * d["C"]), places=9)
+        self.assertAlmostEqual(d["i0"], 8.314462618 * 298.15 / (96485.33212 * d["Rct"]), places=12)
+
+    def test_cycles_fade_and_dqdv(self):
+        r = self.r[2]
+        self.assertEqual(r["n_cycles"], 3)
+        self.assertEqual([round(c["Q_dis"]) for c in r["cycles"]], [1000, 990, 980])
+        self.assertAlmostEqual(r["cycles"][0]["q_dis"], 1000 / 6.0, places=1)    # mAh je g bei 6000 mg
+        self.assertAlmostEqual(r["fade"]["loss_pct_per_cycle"], 1.0, places=2)
+        self.assertTrue(r["fade"]["extrapolated"])
+        self.assertAlmostEqual(r["dqdv"]["charge"]["peaks"][0]["U"], 3.55, delta=0.01)
+        self.assertAlmostEqual(r["dqdv"]["discharge"]["peaks"][0]["U"], 3.50, delta=0.01)
+
+    def test_cottrell_gives_d(self):
+        self.assertAlmostEqual(self.r[3]["cottrell"]["D"] / 1e-5, 1.0, places=3)
+
+    def test_report_has_figures_values_and_sources(self):
+        b = B.build({"sections": [{"tool": t, "req": q} for t, q in ECHEM_CASES], "lang": "de", "include": {"figures": False}}, self.ctx, {})
+        vals = {v["key"] for it in b["items"] if it.get("kind") == "values" for v in it["values"]}
+        self.assertLessEqual({"elektrochemie-Epa", "elektrochemie-rsD", "elektrochemie2-Rct-R1", "elektrochemie2-p-Q1-alpha",
+                              "elektrochemie3-loss", "elektrochemie3-c1-ce", "elektrochemie4-D"}, vals)
+        text = json.dumps(b)
+        for key in ("bard", "orazem2008", "hsu2001"):
+            self.assertIn(key, text)
+
+
 def all_cases():
     x, y = cu_pattern()
     ctx = T.Ctx({"p1": {"kind": "xrd", "name": "cu.xy", "obj": IO.from_columns(x, y, "cu.xy", {"anode": "Cu"})},
@@ -1096,6 +1201,7 @@ def all_cases():
     Ep = np.round(np.arange(-0.6, 0.4001, 0.005), 4)
     ctx.items["k4"] = {"kind": "table", "name": "partner.csv", "obj": "E (V);I (A)\n" + "\n".join(
         f"{a:.4f};{2e-6 * (10 ** ((a - 0.0) / 0.06) - 10 ** (-(a - 0.0) / 0.12)):.4e}" for a in Ep) + "\n"}
+    ctx.items.update(echem_items())
     secs = [
         ("auswahl", {"x": "rho", "y": "E", "index": "beam_E",
                      "own": [{"name": "Mein Al", "x": 2.7, "y": 70, "src": "Datenblatt X, https://example.org/ds.pdf"},
@@ -1129,6 +1235,7 @@ def all_cases():
         ("kriechen", {"rows": [{"s": 200, "T": 550, "t": 1000}, {"s": 150, "T": 600, "t": 800},
                                {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}], "predict": {"s": 130, "T": 600}}),
+        *ECHEM_CASES,
         ("struktur", {"material": "c45e-qt", "T": 20, "n": 3, "show": "gefuege"}),
         ("struktur", {"material": "en-aw-6061-t6", "show": "gefuege",
                       "temper": {"steps": [{"name": "Lösungsglühen", "T": 540, "t": 1}, {"name": "Abschrecken", "T": 20, "t": 0, "quench": True},
@@ -1331,7 +1438,8 @@ class BundleTest(unittest.TestCase):
         self.assertTrue(b["title"].startswith("Materials"))
 
     def test_used_items(self):
-        self.assertEqual(sorted(B.used_items(self.req["sections"])), ["k1", "k2", "p1", "t1"])   # k2: OCP record beside k1
+        self.assertEqual(sorted(B.used_items(self.req["sections"])),          # k2: OCP record beside k1; e1–e4: Elektrochemie
+                         ["e1", "e2", "e3", "e4", "k1", "k2", "p1", "t1"])
 
 
 # ============================================================================= Server

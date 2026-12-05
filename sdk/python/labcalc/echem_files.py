@@ -168,6 +168,8 @@ def _kind(cols, roles):
         return "cv" if _turns(E) >= 1 else "lsv"
     if has("t", "E"):
         return "ocp"
+    if has("t", "I"):
+        return "ca"
     return ""
 
 

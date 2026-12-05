@@ -184,6 +184,35 @@
     ["exponent", "Der Exponent n weist auf den Mechanismus hin (Diffusions- oder Versetzungskriechen).", "The exponent n indicates the mechanism (diffusion or dislocation creep).", ["dowling"]]
    ]
   },
+  "elektrochemie": {
+   "cv": [
+    ["peaks", "Im Zyklovoltammogramm wird das Potential linear hin und zurück gefahren; ein Redoxpaar gibt einen anodischen und einen kathodischen Peak. E₁/₂ = (E_pa + E_pc)/2 schätzt das Formalpotential.", "In a cyclic voltammogram the potential is swept linearly forth and back; a redox couple gives an anodic and a cathodic peak. E₁/₂ = (E_pa + E_pc)/2 estimates the formal potential.", ["bard"]],
+    ["reversibel", "Für ein reversibles Paar mit n Elektronen ist ΔE_p ≈ 2,218·RT/(nF), bei 25 °C etwa 57 mV/n, und |i_pc/i_pa| ≈ 1; grössere Abstände zeigen langsamen Durchtritt.", "For a reversible couple with n electrons ΔE_p ≈ 2.218·RT/(nF), about 57 mV/n at 25 °C, and |i_pc/i_pa| ≈ 1; larger separations show slow electron transfer.", ["bard"]],
+    ["basis", "Das Programm misst die Peakströme über einer Geraden durch den Fuss jedes Asts (die ersten 15 %); Nicholsons Korrektur des Rückpeaks wird nicht angewandt.", "The program measures the peak currents above a straight line through the foot of each branch (the first 15 %); Nicholson's correction of the reverse peak is not applied.", [], "sw"]
+   ],
+   "rs": [
+    ["gleichung", "Der Peakstrom eines reversiblen Paars wächst mit der Wurzel der Vorschubgeschwindigkeit: i_p = 0,4463·nFAC·√(nFvD/(RT)) (Randles–Ševčík). Aus der Steigung von i_p über √v folgt D.", "The peak current of a reversible couple grows with the square root of the scan rate: i_p = 0.4463·nFAC·√(nFvD/(RT)) (Randles–Ševčík). D follows from the slope of i_p against √v.", ["bard"]]
+   ],
+   "nyquist": [
+    ["kreis", "Im Nyquist-Diagramm (−Z'' über Z') gibt eine Parallelschaltung aus Widerstand und Kapazität einen Halbkreis; der hochfrequente Schnitt ist der Elektrolytwiderstand, der Durchmesser der Durchtrittswiderstand.", "In the Nyquist plot (−Z'' against Z') a resistance in parallel with a capacitance gives a semicircle; the high-frequency intercept is the electrolyte resistance, the diameter the charge-transfer resistance.", ["orazem2008"]],
+    ["cpe", "Ein Konstantphasenelement Z = 1/(Q·(jω)^α) beschreibt einen abgeflachten Halbkreis; parallel zu R entspricht es der Kapazität C = Q^(1/α)·R^((1−α)/α).", "A constant-phase element Z = 1/(Q·(jω)^α) describes a depressed semicircle; in parallel with R it corresponds to the capacitance C = Q^(1/α)·R^((1−α)/α).", ["orazem2008", "hsu2001"]],
+    ["anpassung", "Das Programm passt das Ersatzschaltbild mit Betragsgewichtung an (Residuen relativ zu |Z|), positive Grössen als Logarithmus, α zwischen 0 und 1.", "The program fits the equivalent circuit with modulus weighting (residuals relative to |Z|), positive quantities as logarithms, α between 0 and 1.", ["orazem2008"], "sw"]
+   ],
+   "bode": [
+    ["bode", "Das Bode-Diagramm zeigt Betrag und Phase über der Frequenz; jede Zeitkonstante gibt eine Stufe im Betrag und einen Phasenbogen.", "The Bode plot shows modulus and phase against frequency; each time constant gives a step in the modulus and an arc in the phase.", ["orazem2008"]],
+    ["i0", "Aus dem Durchtrittswiderstand folgt der Austauschstrom i₀ = RT/(nF·R_ct).", "The exchange current follows from the charge-transfer resistance, i₀ = RT/(nF·R_ct).", ["bard"]]
+   ],
+   "zyklen": [
+    ["kapazitaet", "Die Kapazität je Halbzyklus ist das Integral des Stroms über die Zeit; die Coulomb-Effizienz ist Entlade- durch Ladekapazität, die Energieeffizienz das Verhältnis der Energien.", "The capacity of each half-cycle is the integral of the current over time; the coulombic efficiency is discharge over charge capacity, the energy efficiency the ratio of the energies.", [], "sw"],
+    ["fade", "Der Kapazitätsverlust wird als Gerade über der Zyklenzahl angegeben; der Zyklus, bei dem 80 % der ersten Entladekapazität unterschritten werden, gilt üblich als Lebensende.", "The capacity loss is given as a straight line over the cycle number; the cycle at which 80 % of the first discharge capacity is undercut is the usual end of life.", [], "open"]
+   ],
+   "dqdv": [
+    ["dqdv", "dQ/dV über U macht Spannungsplateaus zu Peaks: jede Phasenumwandlung der Elektroden zeigt sich als Peak, dessen Verschiebung und Abnahme Alterung anzeigen.", "dQ/dV against U turns voltage plateaus into peaks: each phase transition of the electrodes shows as a peak whose shift and decrease indicate ageing.", [], "open"]
+   ],
+   "cottrell": [
+    ["cottrell", "Nach einem Potentialsprung auf das Diffusionsplateau fällt der Strom wie i = nFAC·√(D/(πt)) (Cottrell); aus der Steigung von i über t^(−1/2) folgt D.", "After a potential step to the diffusion plateau the current falls as i = nFAC·√(D/(πt)) (Cottrell); D follows from the slope of i against t^(−1/2).", ["bard"]]
+   ]
+  },
   "struktur": {
    "gefuege": [
     ["state", "Die Skizze folgt dem Zustand des Werkstoffs bei der eingestellten Temperatur oder dem gewählten Bild der Wärmebehandlung.", "The sketch follows the state of the material at the set temperature or the chosen picture of the heat treatment.", [], "sw"],

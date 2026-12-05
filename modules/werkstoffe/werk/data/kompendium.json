@@ -3,7 +3,7 @@
  "groups": [
   {"id": "auswahl", "de": "Auswahl & Kennwerte", "en": "Selection & properties", "rail": ["Auswahl", "Selection"], "tools": ["auswahl", "karten", "laminat"], "main": ["auswahl", "karten", "laminat"]},
   {"id": "struktur", "de": "Struktur & Gefüge", "en": "Structure & microstructure", "rail": ["Struktur", "Structure"], "tools": ["struktur", "phasen", "gitter", "kristall", "stahl"], "main": ["struktur", "phasen", "gitter", "kristall"]},
-  {"id": "pruefen", "de": "Prüfen & Auswerten", "en": "Testing & evaluation", "rail": ["Prüfen", "Testing"], "tools": ["xrd", "haerte", "ermuedung", "weibull", "bruch", "korrosion", "kriechen"], "main": ["xrd", "haerte", "ermuedung", "weibull"]}
+  {"id": "pruefen", "de": "Prüfen & Auswerten", "en": "Testing & evaluation", "rail": ["Prüfen", "Testing"], "tools": ["xrd", "haerte", "ermuedung", "weibull", "bruch", "korrosion", "kriechen", "elektrochemie"], "main": ["xrd", "haerte", "ermuedung", "weibull"]}
  ],
  "tools": {
   "auswahl": ["Auswahl", "Selection", "Ashby-Diagramm, Kennzahl, Rangliste", "Ashby chart, index, ranking"],
@@ -20,7 +20,8 @@
   "weibull": ["Weibull", "Weibull", "Festigkeitsstreuung, Vertrauensbereich, Grösseneffekt", "Strength scatter, confidence, size effect"],
   "bruch": ["Bruch", "Fracture", "K_Q nach ASTM E399, kritische Risslänge", "K_Q per ASTM E399, critical crack length"],
   "korrosion": ["Korrosion", "Corrosion", "Ruhepotential, Tafel, Passivbereich, Durchbruch, Einordnung des Metalls", "Open-circuit potential, Tafel, passive range, breakdown, metal classification"],
-  "kriechen": ["Kriechen", "Creep", "Larson–Miller, Norton", "Larson–Miller, Norton"]
+  "kriechen": ["Kriechen", "Creep", "Larson–Miller, Norton", "Larson–Miller, Norton"],
+  "elektrochemie": ["Elektrochemie", "Electrochemistry", "Zyklovoltammetrie, Impedanz, Zyklen, Chronoamperometrie", "Cyclic voltammetry, impedance, cycling, chronoamperometry"]
  },
  "terms": {
   "auswahl": "Ashby Kennzahl performance index Materialindex Rangliste ranking Leichtbau lightweight",
@@ -37,7 +38,8 @@
   "weibull": "Weibull-Modul Weibull modulus Benard Rangregression rank regression Maximum-Likelihood MLE Vertrauensbereich confidence Grösseneffekt size effect Ausfallwahrscheinlichkeit failure probability Festigkeit strength",
   "bruch": "K_Ic K_Q E399 Bruchzähigkeit fracture toughness Risslänge crack length kritische Risslänge critical crack SENB CT Kompaktprobe compact tension",
   "korrosion": "Tafel Stern-Geary Polarisationswiderstand polarization resistance Korrosionsstrom i_corr E_corr Korrosionsrate corrosion rate Polarisationskurve Ruhepotential OCP open circuit potential PDP potentiodynamic Passivbereich passive range Passivstromdichte i_pass Durchbruchpotential breakdown pitting potential Lochfrass Transienten NOVA Autolab Bezugselektrode reference electrode SCE Ag/AgCl Titan Edelstahl stainless steel Einordnung identification",
-  "kriechen": "Larson-Miller LMP Norton Arrhenius Zeitstand creep rupture Kriechrate creep rate Aktivierungsenergie activation energy Spannungsexponent stress exponent"
+  "kriechen": "Larson-Miller LMP Norton Arrhenius Zeitstand creep rupture Kriechrate creep rate Aktivierungsenergie activation energy Spannungsexponent stress exponent",
+  "elektrochemie": "Zyklovoltammetrie cyclic voltammetry CV Randles-Sevcik Randles–Ševčík Diffusionskoeffizient diffusion coefficient Peakstrom peak current Impedanz impedance EIS Nyquist Bode Ersatzschaltbild equivalent circuit CPE Warburg Durchtrittswiderstand charge transfer resistance Austauschstrom exchange current Zyklen cycling Batterie battery Kapazität capacity Coulomb-Effizienz coulombic efficiency dQ/dV Chronoamperometrie chronoamperometry Cottrell BioLogic EC-Lab mpt Gamry DTA CHI PalmSens Arbin Neware"
  },
  "view_terms": {
   "xrd": {"pattern": "Pseudo-Voigt Scherrer Reflexe peaks Untergrund SNIP", "wh": "Williamson-Hall Scherrer Kristallitgrösse crystallite size Mikrodehnung microstrain", "nr": "Nelson-Riley Gitterkonstante lattice parameter"},
@@ -46,7 +48,8 @@
   "kriechen": {"lmp": "Larson-Miller Zeitstand creep rupture", "norton": "Norton Arrhenius Kriechrate creep rate Aktivierungsenergie"},
   "korrosion": {"tafel": "Tafel Passivbereich passive range Durchbruch breakdown pitting Transienten zyklisch cyclic Rücklauf reverse Schutzpotential protection potential Hysterese hysteresis PREN", "ocp": "Ruhepotential open circuit potential OCP Drift", "cpt": "CPT kritische Lochfrasstemperatur critical pitting temperature Temperaturrampe ramp G150", "kopplung": "galvanische Kopplung galvanic couple Mischpotential mixed potential Evans Flächenverhältnis area ratio", "reihe": "galvanische Reihe galvanic series Meerwasser seawater Anode Kathode anode cathode Kontaktkorrosion", "pourbaix": "Pourbaix Potential-pH-Diagramm potential pH diagram Immunität immunity Passivierung passivation Wasserlinien water lines", "signatur": "Einordnung identification Signatur signature Metallklasse Fenster window Verträglichkeit consistency"},
   "phasen": {"diagram": "Zustandsdiagramm Hebelgesetz lever rule Liquidus Solidus", "cooling": "Abkühlkurve cooling curve"},
-  "laminat": {"s1": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "s2": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "t12": "Tsai-Hill Tsai-Wu Hashin Erstversagen"}
+  "laminat": {"s1": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "s2": "Tsai-Hill Tsai-Wu Hashin Erstversagen", "t12": "Tsai-Hill Tsai-Wu Hashin Erstversagen"},
+  "elektrochemie": {"cv": "Zyklovoltammogramm cyclic voltammogram Peak E1/2 Halbstufenpotential", "rs": "Randles-Sevcik Vorschubgeschwindigkeit scan rate Diffusion", "nyquist": "Nyquist Ersatzschaltbild equivalent circuit CPE", "bode": "Bode Phase Betrag modulus", "zyklen": "Kapazität capacity Coulomb-Effizienz coulombic efficiency fade Kapazitätsverlust", "dqdv": "dQ/dV inkrementelle Kapazität incremental capacity", "cottrell": "Cottrell Chronoamperometrie chronoamperometry"}
  },
  "views": {
   "kristall": {"lines": ["Linien", "Lines"], "cell": ["Zelle", "Cell"]},
@@ -61,7 +64,8 @@
   "struktur": {"gefuege": ["Gefüge (Skizze)", "Microstructure (sketch)"], "gitter": ["Gitter des Hauptbestandteils", "Lattice of the main constituent"],
                "zelle": ["Kristallzelle", "Crystal cell"], "polymer": ["Kette, Knäuel, Morphologie", "Chain, coil, morphology"],
                "zustand": ["Zustand der Wärmebehandlung", "Heat-treatment state"], "weg": ["Weg T(t)", "Path T(t)"],
-               "mech": ["Mechanismen (Bildfolgen)", "Mechanisms (sequences)"], "atlas": ["Gefügeatlas", "Microstructure atlas"]}
+               "mech": ["Mechanismen (Bildfolgen)", "Mechanisms (sequences)"], "atlas": ["Gefügeatlas", "Microstructure atlas"]},
+  "elektrochemie": {"cv": ["Zyklovoltammogramm", "Cyclic voltammogram"], "rs": ["Randles–Ševčík", "Randles–Ševčík"], "nyquist": ["Nyquist", "Nyquist"], "bode": ["Bode", "Bode"], "zyklen": ["Kapazität je Zyklus", "Capacity per cycle"], "dqdv": ["dQ/dV", "dQ/dV"], "cottrell": ["Cottrell", "Cottrell"]}
  },
  "examples": {
   "ermuedung": [{"id": "ermuedung", "de": "Beispiel laden: Wöhlerversuch (synthetisch, keine Messung)", "en": "Load example: S–N test (synthetic, not a measurement)"}],

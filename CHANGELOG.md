@@ -8,6 +8,32 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.8] – 2026-12-05
+
+- **Werkstoffe: Elektrochemie tool** (ticket EC-10, third part). A new tool under "Prüfen & Auswerten" opens an
+  instrument file (EC-Lab `.mpt`, Gamry `.DTA`, CHI, PalmSens, Arbin, Neware, NOVA or a table), recognises the
+  technique and evaluates it with the SDK engines of 0.9.6: **cyclic voltammetry** (peaks of the chosen cycle, ΔE_p,
+  E_1/2, peak ratio, reversibility check, scan rate from the file, D from the anodic peak current, and D from peak
+  currents at several scan rates after Randles–Ševčík), **impedance** (equivalent circuit as text, fit with standard
+  errors, χ², R_ct, CPE capacitance after Hsu & Mansfeld, apex frequency, i_0 and j_0), **cycling** (capacities,
+  coulombic and energy efficiency per cycle, specific capacity from the active mass, fade with the end-of-life cycle,
+  dQ/dV of one cycle with peaks) and **chronoamperometry** (Cottrell line and D in a time window). Views CV,
+  Randles–Ševčík, Nyquist, Bode, capacity per cycle, dQ/dV and Cottrell, each with its compendium section and
+  sources; report figures with the key values at their points and legends below the plot, method text, tables and
+  values with equations. `.mpt` and `.DTA` files, and any file opened while the tool is shown, go to this tool.
+  The tool lives in Werkstoffe until the separate `elektrochemie` module exists. Tested with synthetic files only.
+- **SDK `cycler.dqdv`:** the moving average pads the edges instead of pulling them towards zero, and a peak must fall
+  by at least 5 % of the largest value on both sides within ±50 mV, so a step or a flat stretch is no longer listed
+  as a peak.
+- **SDK `echem_files`:** a file with only time and current (no potential column) is recognised as
+  chronoamperometry.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.15.0 |
+
+All other modules are unchanged from 0.9.7. Tests: Werkstoffe 348 (+6), SDK 1358.
+
 ## [0.9.7] – 2026-12-05
 
 - **Electrochemistry instrument files** (ticket EC-10, second part). `labcalc.echem_files.read` recognises the text

@@ -29,7 +29,7 @@ NAMES = {
     "phasen": ("Zustandsdiagramm", "Phase diagram"), "stahl": ("Stahl", "Steel"), "laminat": ("Laminat", "Laminate"),
     "ermuedung": ("Ermüdung", "Fatigue"), "weibull": ("Weibull-Statistik", "Weibull statistics"),
     "bruch": ("Bruchmechanik", "Fracture mechanics"), "haerte": ("Härte und Gefüge", "Hardness and microstructure"),
-    "korrosion": ("Korrosion", "Corrosion"), "kriechen": ("Kriechen", "Creep"),
+    "korrosion": ("Korrosion", "Corrosion"), "kriechen": ("Kriechen", "Creep"), "elektrochemie": ("Elektrochemie", "Electrochemistry"),
 }
 
 
@@ -1824,9 +1824,200 @@ def w_kriechen(s: Sec, res: dict, req: dict):
         s.r.append(s.L(f"Norton: n = {vn}" + (f", Q = {vq}." if vq else "."), f"Norton: n = {vn}" + (f", Q = {vq}." if vq else ".")))
 
 
+def _amp(v: float, lang: str) -> tuple[str, float]:
+    """Strom in der Einheit, in der er zwischen 1 und 1000 liegt: (Einheit, Faktor)."""
+    f, u = CH._iscale([v])
+    return u, f
+
+
+def w_elektrochemie(s: Sec, res: dict, req: dict):
+    """Elektrochemie (EC-10): je Messart Abbildungen, Methodentext und Werte."""
+    fc = _file_cite(s, s.ctx.get(req["item"])) if req.get("item") else ""
+    fl = res["file"]
+    what = {"cv": ("Zyklovoltammetrie", "Cyclic voltammetry"), "eis": ("Impedanzspektrum", "Impedance spectrum"),
+            "zyklen": ("Zyklierdaten", "Cycling data"), "ca": ("Chronoamperometrie", "Chronoamperometry")}[res["mode"]]
+    s.m.append(s.L(f"Messdatei {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} Zeilen), ausgewertet als {what[0]}.",
+                   f"Data file {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} rows), evaluated as {what[1].lower()}."))
+    {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca}[res["mode"]](s, res, req)
+
+
+def _ec_cv(s: Sec, res: dict, req: dict):
+    pk = res["peaks"]
+    cyc = f", {s.L('Zyklus', 'cycle')} {res['cycle']}" if res.get("cycle") else ""
+    s.fig(_draw(CH.fig_cv, res, s.lang), "cv", tx(s.L("Zyklovoltammogramm", "Cyclic voltammogram")) + cyc + "{parts}.",
+          cites=["bard"], width="0.65", **FP.cv(res, s.lang, s.pid))
+    s.m.append(s.L(f"Peakströme über einer Geraden durch den Fuss jedes Asts (erste {num(100 * float(req.get('foot') or 0.15), 0, s.lang)}\\,\\%); "
+                   f"reversibel heisst $\\Delta E_p \\le 1{{,}}25 \\cdot 2{{,}}218\\,RT/(nF)$ und $0{{,}}8 \\le |i_{{pc}}/i_{{pa}}| \\le 1{{,}}25${s.c('bard')}.",
+                   f"Peak currents above a straight line through the foot of each branch (first {num(100 * float(req.get('foot') or 0.15), 0, s.lang)}\\,\\%); "
+                   f"reversible means $\\Delta E_p \\le 1.25 \\cdot 2.218\\,RT/(nF)$ and $0.8 \\le |i_{{pc}}/i_{{pa}}| \\le 1.25${s.c('bard')}."))
+    parts = []
+    for side, key, sym in (("anodic", "Epa", "E_{pa}"), ("cathodic", "Epc", "E_{pc}")):
+        p = pk.get(side)
+        if p:
+            u, f = _amp(p["ip"], s.lang)
+            ve = s.val(key, sym.replace("{", "").replace("}", ""), p["E"], 3, "V")
+            vi = s.val("ip" + key[-1], "i_p" + key[-1], p["ip"] * f, 2, u)
+            parts.append(f"${sym}$ = {ve}, $i_{{p{key[-1]}}}$ = {vi}")
+    if not parts:
+        s.r.append(s.L("Im gewählten Zyklus wurde kein Peak gefunden.", "No peak was found in the chosen cycle."))
+        return
+    s.r.append("; ".join(parts) + ".")
+    if pk.get("dEp") is not None:
+        vd = s.val("dEp", "ΔE_p", pk["dEp"] * 1000, 0, "mV")
+        vh = s.val("Ehalf", "E_1/2", pk["E_half"], 3, "V")
+        rev = s.L("reversibel", "reversible") if pk.get("reversible") else s.L("nicht reversibel", "not reversible")
+        s.r.append(s.L(f"$\\Delta E_p$ = {vd} (reversibel erwartet {num(pk['dEp_rev'] * 1000, 0, s.lang)}\\,mV), $E_{{1/2}}$ = {vh}, "
+                       f"$|i_{{pc}}/i_{{pa}}|$ = {num(pk['ratio'], 2, s.lang)}: {rev}.",
+                       f"$\\Delta E_p$ = {vd} (reversible expected {num(pk['dEp_rev'] * 1000, 0, s.lang)}\\,mV), $E_{{1/2}}$ = {vh}, "
+                       f"$|i_{{pc}}/i_{{pa}}|$ = {num(pk['ratio'], 2, s.lang)}: {rev}."))
+    if res.get("v"):
+        src = s.L("aus der Datei", "from the file") if res.get("v_file") and req.get("v") in (None, "") else s.L("Eingabe", "input")
+        s.r.append(s.L(f"Vorschubgeschwindigkeit {num(res['v'] * 1000, 1, s.lang)}\\,mV/s ({src}).",
+                       f"Scan rate {num(res['v'] * 1000, 1, s.lang)}\\,mV/s ({src})."))
+    if res.get("D_peak"):
+        d = res["D_peak"]
+        s.m.append(s.L(f"Diffusionskoeffizient aus dem anodischen Peakstrom nach Randles–Ševčík{s.c('bard')}: "
+                       "$D = \\left(\\frac{i_{pa}}{0{,}4463\\,nFAc}\\right)^2 \\frac{RT}{nFv}$.",
+                       f"Diffusion coefficient from the anodic peak current after Randles–Ševčík{s.c('bard')}: "
+                       "$D = \\left(\\frac{i_{pa}}{0.4463\\,nFAc}\\right)^2 \\frac{RT}{nFv}$."))
+        s.r.append(s.L(f"Mit c = {num(d['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
+                       f"$D$ = {_sci(d['D'], s.lang)}\\,cm$^2$/s.",
+                       f"With c = {num(d['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
+                       f"$D$ = {_sci(d['D'], s.lang)}\\,cm$^2$/s."))
+    rs = res.get("rs")
+    if rs:
+        s.fig(_draw(CH.fig_rs, res, s.lang), "rs", tx(s.L("Peakströme über der Wurzel der Vorschubgeschwindigkeit (Randles–Ševčík)",
+                                                          "Peak currents against the square root of the scan rate (Randles–Ševčík)")) + "{parts}.",
+              cites=["bard"], width="0.6", **FP.rs(res, s.lang, s.pid))
+        s.m.append(s.L(f"Aus {rs['n']} Peakströmen bei verschiedenen Vorschubgeschwindigkeiten: Gerade $i_p$ über $\\sqrt v$"
+                       + (" durch den Ursprung" if not req.get("rs_intercept") else "") + f", $D = (s/(0{{,}}4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}.",
+                       f"From {rs['n']} peak currents at different scan rates: line $i_p$ against $\\sqrt v$"
+                       + (" through the origin" if not req.get("rs_intercept") else "") + f", $D = (s/(0.4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}."))
+        s.r.append(s.L(f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(rs['r2'], 4, s.lang)}.",
+                       f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(rs['r2'], 4, s.lang)}."))
+
+
+def _ec_eis(s: Sec, res: dict, req: dict):
+    cites = ["orazem2008"] + (["hsu2001"] if any(d["kind"] == "Q" for d in res["derived"]) else [])
+    circ = tex_escape(res["circuit"])
+    s.fig(_draw(CH.fig_nyquist, res, s.lang), "nyquist", tx(s.L("Nyquist-Diagramm mit dem angepassten Ersatzschaltbild ",
+                                                                "Nyquist plot with the fitted equivalent circuit ")) + circ + "{parts}.",
+          cites=cites, width="0.6", **FP.eis(res, s.lang, s.pid))
+    s.fig(_draw(CH.fig_bode, res, s.lang), "bode", tx(s.L("Bode-Diagramm (Betrag und Phase)", "Bode plot (modulus and phase)")) + "{parts}.",
+          cites=["orazem2008"], width="0.6", **FP.eis(res, s.lang, s.pid, bode=True))
+    s.m.append(s.L(f"Ersatzschaltbild {circ} nach Levenberg–Marquardt angepasst an {res['n_points']} Frequenzen, Residuen relativ zu $|Z|${s.c('orazem2008')}; "
+                   "Widerstände und Kapazitäten als Logarithmus, CPE-Exponent $\\alpha$ zwischen 0 und 1.",
+                   f"Equivalent circuit {circ} fitted by Levenberg–Marquardt to {res['n_points']} frequencies, residuals relative to $|Z|${s.c('orazem2008')}; "
+                   "resistances and capacitances as logarithms, CPE exponent $\\alpha$ between 0 and 1."))
+    unit = {"R": "Ω", "C": "F", "Q": "F·s^(α−1)", "W": "Ω·s^(−1/2)", "L": "H"}
+    rows = []
+    for n in res["names"]:
+        kind = "alpha" if n.endswith("_alpha") else n[0]
+        se = (res.get("stderr") or {}).get(n)
+        rows.append([tx(n), _sci(res["params"][n], s.lang, 3), _sci(se, s.lang, 2) if se is not None else "--",
+                     tx("" if kind == "alpha" else unit.get(kind, ""))])
+    s.table("param", [s.L("Parameter", "Parameter"), s.L("Wert", "Value"), s.L("Standardfehler", "Standard error"), s.L("Einheit", "Unit")],
+            rows, "lrrl", tx(s.L("Angepasste Parameter des Ersatzschaltbilds ", "Fitted parameters of the equivalent circuit ")) + circ + ".",
+            cites=["orazem2008"])
+    s.r.append(s.L(f"Anpassung: $\\chi^2$ je Freiheitsgrad = {_sci(res['chi2_red'], s.lang)}, grösste relative Abweichung "
+                   f"{num(100 * res['rel_res_max'], 1, s.lang)}\\,\\%" + ("" if res["converged"] else ", nicht konvergiert") + ".",
+                   f"Fit: $\\chi^2$ per degree of freedom = {_sci(res['chi2_red'], s.lang)}, largest relative deviation "
+                   f"{num(100 * res['rel_res_max'], 1, s.lang)}\\,\\%" + ("" if res["converged"] else ", not converged") + "."))
+    for d in res["derived"]:
+        rn = tex_escape(d["R"])
+        if d["kind"] == "Q":
+            s.m.append(s.L(f"Kapazität des CPE {tex_escape(d['el'])} parallel zu {rn} nach Hsu und Mansfeld{s.c('hsu2001')}: "
+                           "$C = Q^{1/\\alpha} R^{(1-\\alpha)/\\alpha}$.",
+                           f"Capacitance of the CPE {tex_escape(d['el'])} in parallel with {rn} after Hsu and Mansfeld{s.c('hsu2001')}: "
+                           "$C = Q^{1/\\alpha} R^{(1-\\alpha)/\\alpha}$."))
+        s.m.append(s.L(f"Austauschstrom aus {rn} als Durchtrittswiderstand{s.c('bard')}: $i_0 = RT/(nF R_{{ct}})$.",
+                       f"Exchange current from {rn} as charge-transfer resistance{s.c('bard')}: $i_0 = RT/(nF R_{{ct}})$."))
+        vr = s.val(f"Rct-{d['R']}", f"R_ct ({d['R']})", d["Rct"], 2, "Ω")
+        s.r.append(s.L(f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,µF/cm$^2$), "
+                       f"Scheitelfrequenz {_sci(d['f_peak'], s.lang)}\\,Hz, $i_0$ = {_sci(d['i0'], s.lang)}\\,A, "
+                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2$.",
+                       f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,µF/cm$^2$), "
+                       f"apex frequency {_sci(d['f_peak'], s.lang)}\\,Hz, $i_0$ = {_sci(d['i0'], s.lang)}\\,A, "
+                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2$."))
+
+
+def _ec_zyklen(s: Sec, res: dict, req: dict):
+    rows = res["cycles"]
+    spec = bool(res.get("mass"))
+    key, unit = ("q", "mAh/g") if spec else ("Q", "mAh")
+    s.fig(_draw(CH.fig_zyklen, res, s.lang), "zyklen", tx(s.L("Kapazität und Effizienz je Zyklus", "Capacity and efficiency per cycle")) + "{parts}.",
+          width="0.65", **FP.zyklen(res, s.lang, s.pid))
+    s.m.append(s.L("Kapazität je Halbzyklus als Integral $Q = \\int |I|\\,dt$ (Trapez), Energie $\\int |UI|\\,dt$; Laden und Entladen nach dem Vorzeichen "
+                   "des Stroms" + (", Zyklen nach der Zyklusspalte der Datei" if not req.get("own_cycles") else ", ein neuer Zyklus mit jedem Laden nach einem Entladen")
+                   + ". Coulomb-Effizienz $CE = Q_{dis}/Q_{ch}$, Energieeffizienz $EE = E_{dis}/E_{ch}$"
+                   + (f"; spezifisch auf {num(res['mass'], 2, s.lang)}\\,mg Aktivmasse" if spec else "") + ".",
+                   "Capacity of each half-cycle as the integral $Q = \\int |I|\\,dt$ (trapezoid), energy $\\int |UI|\\,dt$; charge and discharge by the sign "
+                   "of the current" + (", cycles from the cycle column of the file" if not req.get("own_cycles") else ", a new cycle with every charge after a discharge")
+                   + ". Coulombic efficiency $CE = Q_{dis}/Q_{ch}$, energy efficiency $EE = E_{dis}/E_{ch}$"
+                   + (f"; specific to {num(res['mass'], 2, s.lang)}\\,mg of active mass" if spec else "") + "."))
+    trows = []
+    for r in rows[:30]:
+        trows.append([str(r["cycle"]), num(r[key + "_ch"], 2, s.lang), num(r[key + "_dis"], 2, s.lang),
+                      num(100 * r["CE"], 2, s.lang) if r.get("CE") is not None else "--",
+                      num(100 * r["EE"], 2, s.lang) if r.get("EE") is not None else "--"])
+    s.table("zyklen", [s.L("Zyklus", "Cycle"), f"{key}_ch [{unit}]", f"{key}_dis [{unit}]", "CE [%]", "EE [%]"], trows, "rrrrr",
+            tx(s.L("Kapazität und Effizienz je Zyklus", "Capacity and efficiency per cycle")) + (s.L(" (erste 30)", " (first 30)") if len(rows) > 30 else "") + ".")
+    v1 = s.val("Qdis1", s.L("Entladekapazität im ersten Zyklus", "Discharge capacity in the first cycle"), rows[0][key + "_dis"], 2, unit)
+    s.r.append(s.L(f"{res['n_cycles']} Zyklen; Entladekapazität im ersten Zyklus {v1}.", f"{res['n_cycles']} cycles; discharge capacity in the first cycle {v1}."))
+    fd = res.get("fade")
+    if fd:
+        vl = s.val("loss", s.L("Kapazitätsverlust je Zyklus", "Capacity loss per cycle"), fd["loss_pct_per_cycle"], 3, "%")
+        vr = s.val("ret", s.L("Kapazitätserhalt im letzten Zyklus", "Capacity retention in the last cycle"), 100 * fd["retention_last"], 1, "%")
+        s.m.append(s.L(f"Kapazitätsverlust als Gerade durch die Entladekapazitäten; Lebensende bei {num(100 * fd['limit'], 0, s.lang)}\\,\\% "
+                       "der ersten Entladekapazität, gemessen oder entlang der Geraden extrapoliert.",
+                       f"Capacity loss as a line through the discharge capacities; end of life at {num(100 * fd['limit'], 0, s.lang)}\\,\\% "
+                       "of the first discharge capacity, measured or extrapolated along the line."))
+        eol = ""
+        if fd.get("cycle_at_limit") is not None:
+            eol = s.L(f"; {num(100 * fd['limit'], 0, s.lang)}\\,\\% bei Zyklus {num(fd['cycle_at_limit'], 0, s.lang)}"
+                      + (" (extrapoliert)" if fd.get("extrapolated") else ""),
+                      f"; {num(100 * fd['limit'], 0, s.lang)}\\,\\% at cycle {num(fd['cycle_at_limit'], 0, s.lang)}"
+                      + (" (extrapolated)" if fd.get("extrapolated") else ""))
+        s.r.append(s.L(f"Verlust {vl} je Zyklus, Erhalt im letzten Zyklus {vr}{eol}.", f"Loss {vl} per cycle, retention in the last cycle {vr}{eol}."))
+    dq = res.get("dqdv") or {}
+    if dq:
+        s.fig(_draw(CH.fig_dqdv, res, s.lang), "dqdv", tx(s.L(f"Inkrementelle Kapazität dQ/dU im Zyklus {res['dq_cycle']}",
+                                                              f"Incremental capacity dQ/dU in cycle {res['dq_cycle']}")) + "{parts}.",
+              width="0.6", **FP.dqdv(res, s.lang, s.pid))
+        s.m.append(s.L(f"dQ/dU: Ladung auf ein Spannungsraster von {num(res['dU'] * 1000, 1, s.lang)}\\,mV interpoliert, zentrale Differenzen, "
+                       f"gleitendes Mittel über {res['smooth']} Punkte; Peaks über 10\\,\\% des Höchstwerts, die innerhalb ±50\\,mV um 5\\,\\% abfallen.",
+                       f"dQ/dU: charge interpolated onto a voltage grid of {num(res['dU'] * 1000, 1, s.lang)}\\,mV, central differences, "
+                       f"moving average over {res['smooth']} points; peaks above 10\\,\\% of the maximum that fall by 5\\,\\% within ±50\\,mV.").replace("±", "$\\pm$"))
+        for kind, de, en in (("charge", "Laden", "charge"), ("discharge", "Entladen", "discharge")):
+            pk = (dq.get(kind) or {}).get("peaks") or []
+            if pk:
+                us = ", ".join(num(p["U"], 3, s.lang) for p in pk[:6])
+                s.r.append(s.L(f"dQ/dU-Peaks beim {de}: {us}\\,V.", f"dQ/dU peaks on {en}: {us}\\,V."))
+
+
+def _ec_ca(s: Sec, res: dict, req: dict):
+    s.fig(_draw(CH.fig_cottrell, res, s.lang), "cottrell", tx(s.L("Strom über ", "Current against ")) + "$t^{-1/2}$ (Cottrell){parts}.",
+          cites=["bard"], width="0.6", **FP.cottrell(res, s.lang, s.pid))
+    w0, w1 = res["window"]
+    s.m.append(s.L(f"Zeitfenster {num(w0, 3, s.lang)} bis {num(w1, 2, s.lang)}\\,s ({res['n_fit']} Punkte), Zeit ab Beginn der Technik in der Datei.",
+                   f"Time window {num(w0, 3, s.lang)} to {num(w1, 2, s.lang)}\\,s ({res['n_fit']} points), time from the start of the technique in the file."))
+    ct = res.get("cottrell")
+    if ct:
+        s.m.append(s.L(f"Cottrell{s.c('bard')}: Gerade $|I|$ über $t^{{-1/2}}$" + (" durch den Ursprung" if not req.get("intercept") else "")
+                       + ", $D = \\pi\\,(s/(nFAc))^2$.",
+                       f"Cottrell{s.c('bard')}: line $|I|$ against $t^{{-1/2}}$" + (" through the origin" if not req.get("intercept") else "")
+                       + ", $D = \\pi\\,(s/(nFAc))^2$."))
+        s.r.append(s.L(f"Mit c = {num(ct['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
+                       f"$D$ = {_sci(ct['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(ct['r2'], 4, s.lang)}.",
+                       f"With c = {num(ct['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
+                       f"$D$ = {_sci(ct['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(ct['r2'], 4, s.lang)}."))
+    else:
+        s.r.append(s.L("Ohne Konzentration kein Diffusionskoeffizient.", "No diffusion coefficient without a concentration."))
+
+
 WRITERS = {"auswahl": w_auswahl, "karten": w_karten, "kristall": w_kristall, "struktur": w_struktur, "gitter": w_gitter, "xrd": w_xrd, "phasen": w_phasen,
            "stahl": w_stahl, "laminat": w_laminat, "ermuedung": w_ermuedung, "weibull": w_weibull, "bruch": w_bruch,
-           "haerte": w_haerte, "korrosion": w_korrosion, "kriechen": w_kriechen}
+           "haerte": w_haerte, "korrosion": w_korrosion, "kriechen": w_kriechen, "elektrochemie": w_elektrochemie}
 
 
 def build(request: dict, ctx: T.Ctx, files: dict[str, bytes]) -> dict:

@@ -1392,6 +1392,9 @@ const DEF = {
                pren_Cr: "", pren_Mo: "", pren_N: "", pren_W: "", pren_form: "N16", cpt_item: "", cpt_colt: "", cpt_colT: "", cpt_colI: "", cpt_level: 100, cpt_hold: 60,
                galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "", uc_text: "", refcurve_item: "", refcurve_area: "" },
   kriechen: { rows: [], C: 20, fitC: false, deg: 2, ps: "", pT: "" },
+  elektrochemie: { item: "", mode: "auto", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
+                   circuit: "R0-p(R1,Q1)", fmin: "", fmax: "", mass: "", limit: 80, dq_cycle: "", dU: 5, smooth: 5, own_cycles: false,
+                   charge_positive: true, t_min: 0.1, t_max: "", intercept: false },
 };
 const VIEWS = {
   kristall: [["lines", "Linien", "Lines"], ["cell", "Zelle", "Cell"]],
@@ -1409,6 +1412,10 @@ const VIEWS = {
     .concat(r && r.pourbaix ? [["pourbaix", "Pourbaix", "Pourbaix"]] : [])
     .concat(r && r.ident && r.ident.candidates && r.ident.candidates.length ? [["signatur", "Einordnung", "Classification"]] : []),
   kriechen: [["lmp", "Larson–Miller", "Larson–Miller"], ["norton", "Norton", "Norton"]],
+  elektrochemie: (r) => !r ? [] : r.mode === "eis" ? [["nyquist", "Nyquist", "Nyquist"], ["bode", "Bode", "Bode"]]
+    : r.mode === "zyklen" ? [["zyklen", "Kapazität je Zyklus", "Capacity per cycle"]].concat(r.dqdv && Object.keys(r.dqdv).length ? [["dqdv", "dQ/dV", "dQ/dV"]] : [])
+    : r.mode === "ca" ? [["cottrell", "Cottrell", "Cottrell"]]
+    : [["cv", "Zyklovoltammogramm", "Cyclic voltammogram"]].concat(r.rs ? [["rs", "Randles–Ševčík", "Randles–Ševčík"]] : []),
 };
 const viewsOf = (t) => typeof VIEWS[t] === "function" ? VIEWS[t](S.res[t], S.inp[t]) : (VIEWS[t] || []);
 const view = () => {
@@ -1515,6 +1522,10 @@ const REQ = {
     return r;
   },
   kriechen: (i) => ({ rows: i.rows, C: i.C, fitC: !!i.fitC, deg: i.deg, predict: { s: i.ps, T: i.pT } }),
+  elektrochemie: (i) => ({ item: i.item, mode: i.mode || "auto", area: i.area, n: i.n, T: i.T, C: nz(i.C), v: nz(i.v), cycle: nz(i.cycle), foot: i.foot,
+    rs_rows: (i.rs_rows || []).filter(x => nz(x.v) !== null && nz(x.ip) !== null).map(x => ({ v: x.v, ip: x.ip })), rs_intercept: !!i.rs_intercept,
+    circuit: i.circuit || null, fmin: nz(i.fmin), fmax: nz(i.fmax), mass: nz(i.mass), limit: i.limit, dq_cycle: nz(i.dq_cycle), dU: i.dU, smooth: i.smooth,
+    own_cycles: !!i.own_cycles, charge_positive: i.charge_positive !== false, t_min: i.t_min, t_max: nz(i.t_max), intercept: !!i.intercept }),
 };
 const READY = {
   xrd: (i) => !!i.item && S.items.some(x => x.id === i.item),
@@ -1525,6 +1536,7 @@ const READY = {
   haerte: (i) => REQ.haerte(i).indents.length > 0 || (i.hp || []).length >= 2 || (i.grain.L && i.grain.N) || i.grain.NA,
   korrosion: (i) => !!(i.data || (i.item && S.items.some(x => x.id === i.item))),
   kriechen: (i) => (i.rows || []).filter(r => r.s !== null && r.s !== "" && r.T !== null && r.T !== "").length >= 2,
+  elektrochemie: (i) => !!i.item && S.items.some(x => x.id === i.item),
 };
 const EMPTY = {
   xrd: () => [L("Diffraktogramm öffnen", "Open a diffractogram"), L("xy/xye, CSV/TXT, PANalytical .xrdml, Bruker .brml und .raw (RAW1.01), Rigaku .ras, .uxd. Ohne Wellenlänge in der Datei wird Cu Kα1/Kα2 angenommen (einstellbar).", "xy/xye, CSV/TXT, PANalytical .xrdml, Bruker .brml and .raw (RAW1.01), Rigaku .ras, .uxd. Without a wavelength in the file, Cu Kα1/Kα2 is assumed (adjustable)."), "file"],
@@ -1535,6 +1547,7 @@ const EMPTY = {
   haerte: () => [L("Härteeindrücke auswerten", "Evaluate hardness indents"), L("Rechts Prüfkraft und Diagonalen (bzw. Durchmesser) eintragen.", "Enter test force and diagonals (or diameters) on the right."), ""],
   korrosion: () => [L("Polarisationskurve auswerten", "Evaluate a polarisation curve"), L("Tabelle mit Potential und Strom öffnen (CSV/TXT, Autolab-NOVA-Export) oder aus einem Datensatz übernehmen; eine OCP-Datei dazu gibt Ruhepotential und Drift.", "Open a table with potential and current (CSV/TXT, Autolab NOVA export) or take it from a dataset; an OCP file beside it gives the open-circuit potential and its drift."), "table"],
   kriechen: () => [L("Zeitstandversuche auswerten", "Evaluate creep-rupture tests"), L("Rechts σ, T und Bruchzeit (für Larson–Miller) oder Kriechrate (für Norton) eintragen.", "Enter σ, T and rupture time (Larson–Miller) or creep rate (Norton) on the right."), ""],
+  elektrochemie: () => [L("Elektrochemische Messung auswerten", "Evaluate an electrochemical measurement"), L("Messdatei öffnen: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin oder Neware (CSV), Autolab NOVA oder eine Tabelle. Die Technik (Zyklovoltammetrie, Impedanz, Zyklen, Chronoamperometrie) wird aus der Datei erkannt.", "Open a data file: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin or Neware (CSV), Autolab NOVA or a table. The technique (cyclic voltammetry, impedance, cycling, chronoamperometry) is recognised from the file."), "echem"],
 };
 
 // ---- Eingabebereiche
@@ -1790,10 +1803,32 @@ const PANE = {
       <h4 class="sub">${esc(L("Vorhersage", "Prediction"))}</h4>
       <div class="row2"><div>${fld("ps", "σ", { u: "MPa" })}</div><div>${fld("pT", "T", { u: "°C" })}</div></div>
       <div id="res"></div>`,
+  elektrochemie: (i) => {
+    const tabs = S.items.filter(x => x.kind === "table").map(x => [x.id, x.name]);
+    const r = S.res.elektrochemie && !S.err.elektrochemie ? S.res.elektrochemie : null;
+    const m = i.mode === "auto" ? (r ? r.mode : "") : i.mode;
+    S.ecMode = m;
+    let h = `${tabs.length ? sel("item", L("Messdatei", "Data file"), tabs) : note(esc(L("Noch keine Messdatei geladen.", "No data file loaded yet.")))}
+      <div class="row"><button type="button" data-act="echem">${esc(L("Messdatei öffnen …", "Open data file …"))}</button></div>
+      ${sel("mode", L("Technik", "Technique"), [["auto", L("aus der Datei", "from the file") + (i.mode === "auto" && r ? ` (${EC_MODE()[r.mode]})` : "")], ...Object.entries(EC_MODE())])}`;
+    if (m === "cv" || m === "eis" || m === "ca") h += `<div class="row3"><div>${fld("area", L("Fläche", "Area"), { u: "cm²" })}</div><div>${fld("n", L("Elektronen n", "Electrons n"))}</div><div>${fld("T", "T", { u: "°C" })}</div></div>`;
+    if (m === "cv") h += `<div class="row3"><div>${fld("cycle", L("Zyklus", "Cycle"), { ph: L("erster", "first") })}</div><div>${fld("v", "v", { u: "V/s", ph: L("aus Datei", "from file") })}</div><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div></div>
+      ${fold("ecrs", L("Randles–Ševčík: Peakströme bei mehreren v", "Randles–Ševčík: peak currents at several v"), grid("rs_rows", [{ k: "v", label: "v", u: "V/s" }, { k: "ip", label: "i_p", u: "µA" }], { h: 160 }) + chk("rs_intercept", L("Achsenabschnitt frei", "Free intercept")), (i.rs_rows || []).length ? "✓" : "")}
+      ${fold("eccv", L("Auswertung", "Evaluation"), fld("foot", L("Fuss der Grundlinie (Anteil des Asts)", "Foot of the baseline (fraction of the branch)")))}`;
+    if (m === "eis") h += `${fld("circuit", L("Ersatzschaltbild", "Equivalent circuit"), { text: true, ph: "R0-p(R1,Q1)" })}
+      <div class="small">${esc(L("Elemente R, C, Q (CPE), W (Warburg), L; in Reihe mit -, parallel mit p(…,…), z. B. R0-p(R1-W1,Q1).", "Elements R, C, Q (CPE), W (Warburg), L; in series with -, in parallel with p(…,…), e.g. R0-p(R1-W1,Q1)."))}</div>
+      <div class="row2"><div>${fld("fmin", "f min", { u: "Hz", ph: L("alle", "all") })}</div><div>${fld("fmax", "f max", { u: "Hz", ph: L("alle", "all") })}</div></div>`;
+    if (m === "zyklen") h += `<div class="row3"><div>${fld("mass", L("Aktivmasse", "Active mass"), { u: "mg", ph: L("optional", "optional") })}</div><div>${fld("limit", L("Lebensende bei", "End of life at"), { u: "%" })}</div><div>${fld("dq_cycle", L("Zyklus für dQ/dV", "Cycle for dQ/dV"), { ph: L("erster", "first") })}</div></div>
+      ${fold("ecdq", L("Auswertung", "Evaluation"), `<div class="row2"><div>${fld("dU", L("Spannungsraster", "Voltage grid"), { u: "mV" })}</div><div>${fld("smooth", L("Glättung", "Smoothing"), { u: L("Punkte", "points") })}</div></div>
+        ${chk("own_cycles", L("Zyklen selbst zählen (nicht aus der Datei)", "Count cycles here (not from the file)"))}${chk("charge_positive", L("Laden mit positivem Strom", "Charge with positive current"))}`)}`;
+    if (m === "ca") h += `<div class="row3"><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div><div>${fld("t_min", "t min", { u: "s" })}</div><div>${fld("t_max", "t max", { u: "s", ph: L("Ende", "end") })}</div></div>${chk("intercept", L("Achsenabschnitt frei", "Free intercept"))}`;
+    return h + `<div id="res"></div>`;
+  },
 };
 
 // ---- Ergebnisse (rechts) und Diagramme (Mitte)
 const dag = (u) => u ? " †" : "";
+const EC_MODE = () => ({ cv: L("Zyklovoltammetrie (CV, LSV)", "Cyclic voltammetry (CV, LSV)"), eis: L("Impedanz (EIS)", "Impedance (EIS)"), zyklen: L("Zyklen (Batterie)", "Cycling (battery)"), ca: L("Chronoamperometrie", "Chronoamperometry") });
 const RES = {
   auswahl: (r, i) => {
     let h = `<div class="small" style="margin-top:8px" data-lab-kind="count">${esc(L(`${r.points.length} Werkstoffe im Diagramm.`, `${r.points.length} materials in the chart.`))}</div>`;
@@ -2105,6 +2140,51 @@ const RES = {
     if (r.predict) h += kv([["P", dKey("kriechen-prP", fmt(r.predict.P, 0))], [L("Bruchzeit", "Rupture time"), `${dKey("kriechen-tr", sig(r.predict.t_h, 3))} h`]]);
     if (r.norton) h += `<h4 class="sub">Norton</h4>` + kv([["n", `${dKey("kriechen-n", fmt(r.norton.n, 2))}${r.norton.s_n != null ? " ± " + dKey("kriechen-sN", fmt(r.norton.s_n, 2)) : ""}`], r.norton.Q_kJ != null && ["Q", `${dKey("kriechen-Q", fmt(r.norton.Q_kJ, 0))}${r.norton.s_Q != null ? " ± " + dKey("kriechen-sQ", fmt(r.norton.s_Q, 0)) : ""} kJ/mol`], ["R²", dKey("kriechen-ntR2", fmt(r.norton.r2, 4))]]);
     if (!r.lmp && !r.norton) h += note(esc(L("Für Larson–Miller mindestens drei Zeilen mit Bruchzeit, für Norton zwei mit Kriechrate.", "Larson–Miller needs at least three rows with rupture time, Norton two with creep rate.")));
+    return h + refsHtml(r.refs);
+  },
+  elektrochemie: (r) => {
+    const K = (k) => "elektrochemie-" + String(k).replace(/[^A-Za-z0-9-]+/g, "-");
+    const f = r.file || {};
+    let h = `<div class="small" style="margin-top:8px">${esc(f.name || "")} · ${esc(f.format || "")} · ${dKey(K("nRows"), f.n)} ${esc(L("Zeilen", "rows"))} · ${esc(EC_MODE()[r.mode] || r.mode)}</div>`;
+    const amp = (x) => { const a = Math.abs(x); return a >= 1 ? [1, "A"] : a >= 1e-3 ? [1e3, "mA"] : a >= 1e-6 ? [1e6, "µA"] : [1e9, "nA"]; };
+    if (r.mode === "cv") {
+      const pk = r.peaks || {}, rows = [];
+      for (const [side, s] of [["anodic", "a"], ["cathodic", "c"]]) {
+        const q = pk[side]; if (!q) continue;
+        const [fa, u] = amp(q.ip);
+        rows.push([`E_p${s}`, `${dKey(K("Ep" + s), fmt(q.E, 3))} V`], [`i_p${s}`, `${dKey(K("ip" + s), fmt(q.ip * fa, 2))} ${u}`]);
+      }
+      if (pk.dEp != null) rows.push(["ΔE_p", `${dKey(K("dEp"), fmt(pk.dEp * 1000, 0))} mV (${L("reversibel", "reversible")} ${dKey(K("dEpRev"), fmt(pk.dEp_rev * 1000, 1))} mV)`],
+        ["E½", `${dKey(K("Ehalf"), fmt(pk.E_half, 3))} V`], ["|i_pc/i_pa|", dKey(K("ratio"), fmt(pk.ratio, 3))]);
+      if (r.v) rows.push(["v", `${dKey(K("v"), fmt(r.v * 1000, 2))} mV/s${r.v_file && S.inp.elektrochemie.v === "" ? " (" + L("aus Datei", "from file") + ")" : ""}`]);
+      h += `<h4 class="sub">${esc(L("Peaks", "Peaks"))}${r.cycle ? ` · ${esc(L("Zyklus", "cycle"))} ${dKind("input", r.cycle)}` : ""}</h4>` + kv(rows);
+      if (pk.dEp != null) h += note(esc(pk.reversible ? L("Reversibel: ΔE_p und Peakverhältnis wie erwartet.", "Reversible: ΔE_p and peak ratio as expected.") : L("Nicht reversibel: ΔE_p oder Peakverhältnis weicht ab.", "Not reversible: ΔE_p or the peak ratio deviates.")));
+      else h += note(esc(L("Nicht beide Peaks gefunden.", "Not both peaks found.")));
+      if (r.D_peak) h += kv([["D (i_pa)", `${dKey(K("Dpeak"), sig(r.D_peak.D, 3))} cm²/s`]]);
+      if (r.rs) h += `<h4 class="sub">Randles–Ševčík</h4>` + kv([["D", `${dKey(K("rsD"), sig(r.rs.D, 3))} cm²/s`], ["R²", dKey(K("rsR2"), fmt(r.rs.r2, 4))], ["N", dKey(K("rsN"), r.rs.n)]]);
+    } else if (r.mode === "eis") {
+      h += `<h4 class="sub">${esc(L("Ersatzschaltbild", "Equivalent circuit"))} ${esc(r.circuit)}</h4>` +
+        tbl([L("Parameter", "Parameter"), L("Wert", "Value"), "±"], r.names.map(n => [esc(n), dKey(K("p-" + n), sig(r.params[n], 4)), r.stderr && r.stderr[n] != null ? dKey(K("se-" + n), sig(r.stderr[n], 2)) : "–"]));
+      h += kv([["χ²_red", dKey(K("chi2"), sig(r.chi2_red, 3))], [L("max. Abweichung", "max. deviation"), `${dKey(K("resMax"), fmt(100 * r.rel_res_max, 2))} %`], ["N", dKey(K("nF"), r.n_points)]]);
+      if (!r.converged) h += note(esc(L("Die Anpassung ist nicht konvergiert.", "The fit did not converge.")), "warn");
+      for (const d of r.derived || []) h += `<h4 class="sub">${esc(d.R)} ∥ ${esc(d.el)}</h4>` + kv([["R_ct", `${dKey(K("Rct-" + d.R), fmt(d.Rct, 2))} Ω`], ["C", `${dKey(K("C-" + d.R), sig(d.C, 3))} F`],
+        ["C/A", `${dKey(K("Ca-" + d.R), sig(d.C_area * 1e6, 3))} µF/cm²`], ["f_max", `${dKey(K("fp-" + d.R), sig(d.f_peak, 3))} Hz`], ["i₀", `${dKey(K("i0-" + d.R), sig(d.i0, 3))} A`], ["j₀", `${dKey(K("j0-" + d.R), sig(d.j0, 3))} A/cm²`]]);
+    } else if (r.mode === "zyklen") {
+      const sp = !!r.mass, key = sp ? "q" : "Q", u = sp ? "mAh/g" : "mAh";
+      h += `<h4 class="sub">${esc(L("Zyklen", "Cycles"))} · ${dKey(K("nCyc"), r.n_cycles)}</h4>` +
+        tbl([L("Zyklus", "Cycle"), `${key}_ch [${u}]`, `${key}_dis [${u}]`, "CE [%]"], r.cycles.slice(0, 60).map(c => [c.cycle, c.cycle <= 30 ? dKey(K(`c${c.cycle}-ch`), fmt(c[key + "_ch"], 2)) : dPlain(fmt(c[key + "_ch"], 2)),
+          c.cycle <= 30 ? dKey(K(`c${c.cycle}-dis`), fmt(c[key + "_dis"], 2)) : dPlain(fmt(c[key + "_dis"], 2)), c.CE == null ? "–" : c.cycle <= 30 ? dKey(K(`c${c.cycle}-ce`), fmt(100 * c.CE, 2)) : dPlain(fmt(100 * c.CE, 2))]), { h: 220 });
+      if (r.fade) h += kv([[L("Verlust je Zyklus", "Loss per cycle"), `${dKey(K("loss"), fmt(r.fade.loss_pct_per_cycle, 3))} %`], [L("Erhalt (letzter)", "Retention (last)"), `${dKey(K("ret"), fmt(100 * r.fade.retention_last, 1))} %`],
+        r.fade.cycle_at_limit != null && [L(`${fmt(100 * r.fade.limit, 0)} % bei Zyklus`, `${fmt(100 * r.fade.limit, 0)} % at cycle`), `${dKey(K("eol"), fmt(r.fade.cycle_at_limit, 0))}${r.fade.extrapolated ? " (" + L("extrapoliert", "extrapolated") + ")" : ""}`]]);
+      for (const [kind, nm] of [["charge", L("Laden", "Charge")], ["discharge", L("Entladen", "Discharge")]]) {
+        const pk = ((r.dqdv || {})[kind] || {}).peaks || [];
+        if (pk.length) h += kv([[`dQ/dU ${nm}`, pk.slice(0, 6).map((q, j) => dKey(K(`${kind.slice(0, 2)}${j + 1}-U`), fmt(q.U, 3))).join(", ") + " V"]]);
+      }
+    } else if (r.mode === "ca") {
+      h += kv([[L("Zeitfenster", "Time window"), `${dKey(K("t0"), fmt(r.window[0], 3))} … ${dKey(K("t1"), fmt(r.window[1], 2))} s`], ["N", dKey(K("nFit"), r.n_fit)]]);
+      if (r.cottrell) h += kv([["D", `${dKey(K("D"), sig(r.cottrell.D, 3))} cm²/s`], ["R²", dKey(K("r2"), fmt(r.cottrell.r2, 4))]]);
+      else h += note(esc(L("Für D die Konzentration c angeben.", "Enter the concentration c for D.")));
+    }
     return h + refsHtml(r.refs);
   },
 };
@@ -2462,6 +2542,70 @@ const PLOT = {
     if (r.predict) layers.push({ t: "pts", x: [r.predict.P], y: [pnum(i.ps)], c: css("--accent2"), r: 5, shape: "sq", name: L("Vorhersage", "Prediction"), tips: [`t_r ≈ ${sig(r.predict.t_h, 3)} h`] });
     return { key: "lmp", ylog: true, xlab: `P = T (C + lg t_r)   [C = ${fmt(m.C, 1)}]`, xkeys: [[fmt(m.C, 1), "kriechen-C"]], ylab: "σ [MPa]", layers };
   },
+  elektrochemie: (r, i, v) => {
+    const K = (k) => "elektrochemie-" + k;
+    const amp = (xs) => { const a = Math.max(0, ...xs.filter(x => isFinite(x)).map(Math.abs)); return a >= 1 ? [1, "A"] : a >= 1e-3 ? [1e3, "mA"] : a >= 1e-6 ? [1e6, "µA"] : [1e9, "nA"]; };
+    if (r.mode === "cv") {
+      if (v === "rs") {
+        if (!r.rs) return null;
+        const x = r.rs.v.map(Math.sqrt), y = r.rs.ip.map(q => q * 1e6), xs = [0, Math.max(...x) * 1.08];
+        return { key: "ecrs", xlab: "√v [(V/s)^½]", ylab: "i_p [µA]", xr: [0, xs[1]], legendLeft: true, layers: [
+          { t: "pts", x, y, c: PAL[0], name: "i_p", tips: x.map((q, k) => `v = ${sig(r.rs.v[k], 3)} V/s\ni_p = ${sig(y[k], 4)} µA`) },
+          { t: "line", x: xs, y: xs.map(q => (r.rs.intercept + r.rs.slope * q) * 1e6), c: css("--accent2"), w: 2, keys: [[sig(r.rs.D, 3), K("rsD")]], name: `D = ${sig(r.rs.D, 3)} cm²/s` }] };
+      }
+      const [fa, u] = amp(r.curve.I), pk = r.peaks || {};
+      const layers = [{ t: "line", x: r.curve.E, y: r.curve.I.map(q => q * fa), c: PAL[0], name: r.cycle ? L(`Zyklus ${r.cycle}`, `Cycle ${r.cycle}`) : L("Messung", "Measurement") }];
+      for (const [side, s, c] of [["anodic", "a", PAL[1]], ["cathodic", "c", PAL[2]]]) {
+        const q = pk[side]; if (!q) continue;
+        layers.push({ t: "pts", x: [q.E], y: [q.i * fa], c, r: 5, shape: "dia", nolegend: true, labels: [`E_p${s} = ${fmt(q.E, 3)} V`], keys: [[fmt(q.E, 3), K("Ep" + s)]],
+                      tips: [`E_p${s} = ${fmt(q.E, 3)} V\ni_p${s} = ${sig(q.ip * fa, 3)} ${u}`] });
+      }
+      if (pk.dEp != null) layers.push({ t: "pts", x: [pk.E_half], y: [0], c: "none", r: 0, name: `ΔE_p = ${fmt(pk.dEp * 1000, 0)} mV, E½ = ${fmt(pk.E_half, 3)} V`, keys: [[fmt(pk.dEp * 1000, 0), K("dEp")], [fmt(pk.E_half, 3), K("Ehalf")]] });
+      return { key: "eccv", xlab: "E [V]", ylab: `I [${u}]`, layers, legendLeft: true, ypad: 0.18 };
+    }
+    if (r.mode === "eis") {
+      const d = r.data, m = r.model;
+      if (v === "bode") {
+        const ph = (re, im) => re.map((x, k) => -Math.atan2(im[k], x) * 180 / Math.PI);
+        const layers = [{ t: "pts", x: d.f, y: ph(d.Zre, d.Zim), c: PAL[0], hollow: true, name: L("Messung", "Measurement") },
+          { t: "line", x: m.f, y: ph(m.Zre, m.Zim), c: css("--accent2"), w: 2, name: L("Modell ", "Model ") + r.circuit }];
+        (r.derived || []).forEach((q, k) => layers.push({ t: "vline", v: q.f_peak, c: PAL[(k + 2) % PAL.length], dash: "4 3", keys: [[sig(q.f_peak, 3), K("fp-" + q.R)]], label: `f_max = ${sig(q.f_peak, 3)} Hz` }));
+        return { key: "ecbode", xlog: true, xlab: "f [Hz]", ylab: "−φ [°]", layers, legendLeft: true, ypad: 0.15 };
+      }
+      const layers = [{ t: "pts", x: d.Zre, y: d.Zim.map(x => -x), c: PAL[0], hollow: true, name: L("Messung", "Measurement"), tips: d.f.map(f => `f = ${sig(f, 3)} Hz`) },
+        { t: "line", x: m.Zre, y: m.Zim.map(x => -x), c: css("--accent2"), w: 2, name: L("Modell ", "Model ") + r.circuit }];
+      (r.derived || []).forEach((q, k) => q.Z_peak && layers.push({ t: "pts", x: [q.Z_peak[0]], y: [-q.Z_peak[1]], c: PAL[(k + 2) % PAL.length], r: 5, shape: "dia", nolegend: true,
+        labels: [`R_ct = ${fmt(q.Rct, 1)} Ω`], keys: [[fmt(q.Rct, 1), K("Rct-" + q.R)]], tips: [`f_max = ${sig(q.f_peak, 3)} Hz`] }));
+      return { key: "ecnyq", xlab: "Z' [Ω]", ylab: "−Z'' [Ω]", layers, legendLeft: true, ypad: 0.15 };
+    }
+    if (r.mode === "zyklen") {
+      if (v === "dqdv") {
+        const dq = r.dqdv || {}, layers = [];
+        for (const [kind, sgn, c, nm] of [["charge", 1, PAL[1], L("Laden", "Charge")], ["discharge", -1, PAL[0], L("Entladen (negativ)", "Discharge (negative)")]]) {
+          const q = dq[kind]; if (!q) continue;
+          layers.push({ t: "line", x: q.U, y: q.dQdV.map(y => sgn * y), c, name: nm });
+          if (q.peaks.length) layers.push({ t: "pts", x: q.peaks.slice(0, 4).map(p => p.U), y: q.peaks.slice(0, 4).map(p => sgn * p.dQdV), c, r: 4.5, shape: "dia", nolegend: true,
+            labels: q.peaks.slice(0, 4).map(p => `${fmt(p.U, 3)} V`), keys: q.peaks.slice(0, 4).map((p, j) => [fmt(p.U, 3), K(`${kind.slice(0, 2)}${j + 1}-U`)]) });
+        }
+        return { key: "ecdq", xlab: "U [V]", ylab: "dQ/dU [mAh/V]", layers, legendLeft: true, ypad: 0.15 };
+      }
+      const sp = !!r.mass, key = sp ? "q" : "Q", cy = r.cycles, k = cy.map(c => c.cycle);
+      const layers = [{ t: "pts", x: k, y: cy.map(c => c[key + "_dis"]), c: PAL[0], name: L("Entladen", "Discharge") },
+        { t: "pts", x: k, y: cy.map(c => c[key + "_ch"]), c: PAL[2], hollow: true, shape: "sq", name: L("Laden", "Charge") }];
+      if (r.fade) {
+        const f = sp ? cy[0][key + "_dis"] / cy[0].Q_dis : 1;
+        layers.push({ t: "line", x: [k[0], k[k.length - 1]], y: [k[0], k[k.length - 1]].map(x => (r.fade.intercept + r.fade.slope * x) * f), c: css("--accent2"), dash: "6 4",
+          keys: [[fmt(r.fade.loss_pct_per_cycle, 3), K("loss")]], name: L(`Verlust ${fmt(r.fade.loss_pct_per_cycle, 3)} %/Zyklus`, `loss ${fmt(r.fade.loss_pct_per_cycle, 3)} %/cycle`) });
+      }
+      return { key: "eczyk", xlab: L("Zyklus", "Cycle"), ylab: `${key} [${sp ? "mAh/g" : "mAh"}]`, layers, legendLeft: true, ypad: 0.15 };
+    }
+    if (r.mode === "ca") {
+      const [fa, u] = amp(r.fitpts.y), x = r.fitpts.x, layers = [{ t: "pts", x, y: r.fitpts.y.map(y => y * fa), c: PAL[0], r: 2.5, hollow: true, name: L("|I| im Zeitfenster", "|I| in the time window") }];
+      if (r.cottrell) { const xs = [0, Math.max(...x) * 1.05]; layers.push({ t: "line", x: xs, y: xs.map(q => (r.cottrell.intercept + r.cottrell.slope * q) * fa), c: css("--accent2"), w: 2, keys: [[sig(r.cottrell.D, 3), K("D")]], name: `D = ${sig(r.cottrell.D, 3)} cm²/s` }); }
+      return { key: "ecca", xlab: "t^(−1/2) [s^(−1/2)]", ylab: `|I| [${u}]`, layers, legendLeft: true, xr: [0, Math.max(...x) * 1.05] };
+    }
+    return null;
+  },
 };
 const SYS_DE = { cubic: "kubisch", tetragonal: "tetragonal", orthorhombic: "orthorhombisch", hexagonal: "hexagonal", trigonal: "trigonal", rhombohedral: "rhomboedrisch", monoclinic: "monoklin", triclinic: "triklin" };
 const sysName = (s) => !s ? "" : EN() ? s : (SYS_DE[String(s).toLowerCase()] || s);
@@ -2482,6 +2626,7 @@ async function runTool(t) {
   else { S.err[t] = null; delete j._status; S.res[t] = j; }
   if (t === "struktur") strAfter(j);
   if (t === S.tool && t === "haerte" && j.table && !$('[data-k="to"]', $("#pane"))) renderPane();     // Skalen der Tabelle erst jetzt bekannt
+  if (t === S.tool && t === "elektrochemie" && ((j && j.mode) || "") !== (S.ecMode || "")) renderPane();     // Felder der erkannten Technik
   if (t === S.tool) showTool();
   saveSoon();
 }
@@ -2581,7 +2726,8 @@ function showTool() {
     const e = EMPTY[t] && EMPTY[t]();
     if (e) {
       const btn = e[2] === "file" ? `<div><button class="primary" data-eact="open">${esc(L("Diffraktogramm öffnen …", "Open diffractogram …"))}</button></div>` :
-        e[2] === "table" ? `<div><button class="primary" data-eact="table">${esc(L("Tabelle öffnen …", "Open table …"))}</button></div>` : "";
+        e[2] === "table" ? `<div><button class="primary" data-eact="table">${esc(L("Tabelle öffnen …", "Open table …"))}</button></div>` :
+        e[2] === "echem" ? `<div><button class="primary" data-eact="echem">${esc(L("Messdatei öffnen …", "Open data file …"))}</button></div>` : "";
       stageMode("empty", `<b>${esc(e[0])}</b>${esc(e[1])}${btn}`);
     } else stageMode("empty", `<b>${esc(tname(t))}</b>${esc(S.err[t] || L("Eingaben rechts ergänzen.", "Complete the inputs on the right."))}`);
     plot(null);
@@ -2798,7 +2944,7 @@ function renderPane() {
 const LOCAL_KEYS = new Set(["struktur.etch", "auswahl.groups"]);
 // Felder, deren Änderung den Eingabebereich neu aufbaut (andere Felder erscheinen)
 const KW_FEATS = ["Ecorr", "passive", "ipass", "Eb", "transients", "icorr", "hysteresis", "pren"];   // Merkmale der Einordnung (labcalc.polarisation)
-const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "pb_metal", "refcurve_item", "ref", "electrolyte", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
+const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "pb_metal", "refcurve_item", "ref", "electrolyte", "mode", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
 function wirePane(pane) {
   const i = I(), t = S.tool;
   $$("[data-k]", pane).forEach(e => {
@@ -2880,6 +3026,7 @@ function gridCols(k) {
   if (t === "haerte" && k === "rows") return S.inp.haerte.method === "HK" ? [{ k: "F" }, { k: "d1" }] : S.inp.haerte.method === "HBW" ? [{ k: "F" }, { k: "d1" }, { k: "d2" }, { k: "D" }] : [{ k: "F" }, { k: "d1" }, { k: "d2" }];
   if (t === "haerte" && k === "hp") return [{ k: "d" }, { k: "s" }];
   if (t === "kriechen") return [{ k: "s" }, { k: "T" }, { k: "t" }, { k: "rate" }];
+  if (t === "elektrochemie") return [{ k: "v" }, { k: "ip" }];
   if (t === "auswahl" && k === "limits") return [{ k: "prop" }, { k: "min" }, { k: "max" }];
   if (t === "auswahl" && k === "expo") return [{ k: "p" }, { k: "e" }];
   if (t === "gitter") return [{ k: "el" }, { k: "c" }, { k: "lim" }, { k: "src" }];
@@ -2953,8 +3100,12 @@ async function loadFile(f, kind = "") {
 }
 async function openFiles(files, kind = "") {
   let last = null; const tables = [];
-  for (const f of files) { const d = await loadFile(f, kind); if (d) { last = d; if (d.kind === "table") tables.push(d); } }
+  // Messdateien der Elektrochemie: eigener Knopf, eigenes Format (.mpt, .DTA) oder das Werkzeug ist offen
+  const ec = kind === "echem" || (S.tool === "elektrochemie" && kind !== "xrd" && kind !== "cif") || [...files].some(f => /\.(mpt|dta)$/i.test(f.name));
+  if (kind === "echem") kind = "table";
+  for (const f of files) { const d = await loadFile(f, ec ? "table" : kind); if (d) { last = d; if (d.kind === "table") tables.push(d); } }
   if (!last) return;
+  if (ec && last.kind === "table") { S.inp.elektrochemie.item = last.id; switchTool("elektrochemie"); renderPane(); runSoon(0); return; }
   if (last.kind === "xrd") { S.inp.xrd.item = last.id; switchTool("xrd"); runSoon(0); }
   else if (last.kind === "cif") { toast(L(`CIF „${last.phase}“ geladen: unter Kristall und XRD wählbar.`, `CIF “${last.phase}” loaded: available under Crystal and XRD.`)); if (S.tool === "kristall") { S.inp.kristall.phase = last.phase_id; S.inp.kristall.cust.on = false; } renderPane(); runSoon(0); }
   else if (last.kind === "hardtable") { S.inp.haerte.table = last.id; switchTool("haerte"); renderPane(); runSoon(0); }
@@ -2997,6 +3148,7 @@ function act(a) {
   if (a === "cif") pickFile(".cif", (fs) => openFiles(fs, "cif"), true);
   if (a === "hardtable") pickFile(".csv,.txt,.tsv", (fs) => openFiles(fs, "hardtable"));
   if (a === "table") pickFile(".csv,.txt,.tsv,.dat", (fs) => openFiles(fs, "table"));
+  if (a === "echem") pickFile(".mpt,.dta,.DTA,.csv,.txt,.tsv,.dat", (fs) => openFiles(fs, "echem"));
   if (a === "kdrop") { S.inp.korrosion.data = null; renderPane(); runSoon(0); }
   if (a === "ucload") pickFile(".json,.txt", async (fs) => { S.inp.korrosion.uc_text = await fs[0].text(); renderPane(); runSoon(0); });
   if (a === "ucsave") {
@@ -3012,7 +3164,7 @@ function act(a) {
 async function removeItem(id) {
   await api("api/remove", { id });
   S.items = S.items.filter(x => x.id !== id);
-  for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["korrosion", "ocp_item"], ["korrosion", "cpt_item"], ["korrosion", "couple_item"], ["korrosion", "refcurve_item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
+  for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["korrosion", "ocp_item"], ["korrosion", "cpt_item"], ["korrosion", "couple_item"], ["korrosion", "refcurve_item"], ["elektrochemie", "item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
   await loadPhases();
   renderChips(); renderPane(); showTool(); saveSoon();
 }
@@ -3099,6 +3251,7 @@ const REPORT_FIG = {
   haerte: (r, i, v) => (v === "hp" && r.hp ? "hallpetch" : ""),
   korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "cpt" ? (r.cpt ? "cpt" : "") : v === "kopplung" ? ((r.galvanic || {}).evans ? "kopplung" : "") : v === "reihe" ? ((r.galvanic || {}).series ? "reihe" : "") : v === "pourbaix" ? (r.pourbaix ? "pourbaix" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
   kriechen: (r, i, v) => (v === "norton" ? (r.norton ? "norton" : "") : (r.lmp ? "lmp" : "")),
+  elektrochemie: (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell"].includes(v) ? v : ""),
 };
 function reportFigure() {
   const t = S.tool, r = S.res[t], f = REPORT_FIG[t];

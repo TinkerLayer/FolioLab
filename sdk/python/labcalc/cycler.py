@@ -10,7 +10,8 @@
   cycle and in % of the first cycle) and the first cycle below a retention limit (default 80 %), measured or, if
   not reached, extrapolated along the line;
 * ``dqdv`` – incremental capacity of one half-cycle: Q interpolated onto an even voltage grid (step ``dU``), central
-  differences, optional moving average over ``smooth`` points; peaks above ``peak_frac`` of the largest value.
+  differences, optional moving average over ``smooth`` points (edges padded); peaks above ``peak_frac`` of the
+  largest value that fall by at least 5 % of it on both sides within ±50 mV.
 
 Units in: t in s, I in A, U in V. Out: mAh, Wh, mAh/V.
 """
@@ -142,10 +143,17 @@ def dqdv(U, Q, dU=0.005, smooth=5, peak_frac=0.1) -> dict:
     Qg = np.interp(g, Uu, Qu)
     d = np.gradient(Qg, g)
     if smooth and smooth > 1:
-        w = int(smooth)
-        d = np.convolve(d, np.ones(w) / w, mode="same")
+        w = int(smooth) | 1                                      # odd window, edges padded with their own value
+        d = np.convolve(np.pad(d, w // 2, mode="edge"), np.ones(w) / w, mode="valid")
     if np.median(d) < 0:
         d = -d                                                   # discharge: Q grows while U falls
     m = float(np.abs(d).max()) if len(d) else 0.0
-    pk = [int(k) for k in range(1, len(d) - 1) if d[k] >= d[k - 1] and d[k] > d[k + 1] and d[k] >= peak_frac * m]
+    w = max(3, int(round(0.05 / dU)))                            # prominence window ±50 mV
+    pk = []
+    for k in range(1, len(d) - 1):
+        if not (d[k] >= d[k - 1] and d[k] > d[k + 1] and d[k] >= peak_frac * m):
+            continue
+        lo = max(d[max(0, k - w):k].min(), d[k + 1:k + 1 + w].min())   # the higher base: it must fall on both sides
+        if d[k] - lo >= 0.05 * m:                                # a peak, not a step or a flat stretch
+            pk.append(k)
     return {"U": g.tolist(), "dQdV": d.tolist(), "peaks": [{"U": float(g[k]), "dQdV": float(d[k])} for k in pk]}

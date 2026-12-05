@@ -150,10 +150,10 @@ Elementrechner and FTIR suites with it.
 | Mikroskopie (microscopy) | 133 | 0 | [mikroskopie](methods/mikroskopie.md) |
 | Rechner (calculator) | 341 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
 | TGA | 168 | 1 or 2: one checks the hint shown when `pyngb` is missing (skipped when it is installed), one reads a table with the real `pyngb` (skipped when it is missing) | [tga](methods/tga.md) |
-| Werkstoffe (materials) | 342 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
+| Werkstoffe (materials) | 348 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
 | Zugversuch (tensile test) | 230 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 3531 | 57 | |
+| **Total** | 3537 | 57 | |
 | Hub scripts (`tools/test_*.js`), 21 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 28.11.2026 (suite version 0.8.0): 3479 Python tests, 57 skipped, no failures; the 24 end-to-end checks and all 21

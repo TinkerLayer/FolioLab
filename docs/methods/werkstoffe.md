@@ -618,6 +618,23 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   comparison); `CorrCreepTest.test_own_classes_and_reference_curve` (JSON through the tool, the reference evaluated
   alike, distances, report values with equations, figure part, refused inputs).
 
+### 11.6 Elektrochemie tool (0.15.0, ticket EC-10, `echem.py`)
+
+An interim tool for files of the planned `elektrochemie` module: CV, impedance, cycling and chronoamperometry files
+read and evaluated with the SDK engines. Methods, inputs and limits in
+[elektrochemie.md](elektrochemie.md#5-werkstoffe-tool-elektrochemie-werkstoffe-0150-suite-098).
+
+- **Views by mode:** CV and Randles–Ševčík (`cv`, `rs`), Nyquist and Bode (`nyquist`, `bode`), cycles and dQ/dV
+  (`zyklen`, `dqdv`), Cottrell (`cottrell`); a view of another mode is not offered. Each view has its compendium
+  entry with sources (Bard & Faulkner; Orazem & Tribollet; Hsu & Mansfeld); the fade and dQ/dV statements are open.
+- **Figures:** key values on the graph (peaks, apex of the semicircle, limit line or end of life), legends below the
+  axes, the Nyquist plot at equal scale.
+- **Report:** section "Elektrochemie" with the file and its instrument, values with equations (groups ec-…), the
+  fitted parameters of the circuit and the cycle table.
+- Tests: `tests/test_werkstoffe.py` `ElektrochemieTest` (technique from the file, CV peaks and D, impedance with the
+  fitted R_ct and the apex, cycles with fade and limit, Cottrell D, report values and sources), all on synthetic
+  files.
+
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 
 The calculation is the suite's ([uncertainty.md](uncertainty.md)); this module supplies the models and inputs. The

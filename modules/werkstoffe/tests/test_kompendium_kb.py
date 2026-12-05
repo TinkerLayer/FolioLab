@@ -163,7 +163,7 @@ class Statements(unittest.TestCase):
 
     def test_balance_adds_up(self):
         b = KP.balance("de")
-        self.assertEqual(b["entries"], 195)
+        self.assertEqual(b["entries"], 196)
         self.assertEqual(b["statements"], b["cited"] + b["open"] + b["software"])
         self.assertEqual(b["sources"], b["sources_checked"] + b["sources_unchecked"] + b["sources_partial"] + b["sources_no_record"])
 
@@ -174,7 +174,7 @@ class MaterialEntries(unittest.TestCase):
         mats = M.materials()
         self.assertEqual(len(mats), 136)
         self.assertLessEqual({"material:" + r["id"] for r in mats}, ids)
-        self.assertEqual(len(ids), 195)
+        self.assertEqual(len(ids), 196)
 
     def test_values_are_those_of_the_database_with_their_status(self):
         for r in M.materials():
@@ -216,7 +216,7 @@ class MaterialEntries(unittest.TestCase):
 
     def test_index_is_navigable(self):
         ix = KP.index("en")
-        self.assertEqual(len(ix), 195)
+        self.assertEqual(len(ix), 196)
         mats = [x for x in ix if x["kind"] == "material"]
         self.assertTrue(all(x["group"] and x["sub"] for x in mats))
         self.assertGreater(len({x["sub"] for x in mats}), 3)

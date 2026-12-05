@@ -98,7 +98,14 @@ def parse_item(data: bytes, name: str, kind: str):
             from .hardness import parse_table
             parse_table(text)                               # prüft das Format
         else:
-            T.parse_table_text(text)
+            try:
+                T.parse_table_text(text)
+            except T.ERRORS:                                     # EC-Lab .mpt, Gamry .DTA: Kopf und mehrere Tabellen
+                from labcalc import echem_files as EF
+                try:
+                    EF.read(text, name)
+                except EF.EchemFileError as e:
+                    raise ValueError(str(e)) from None
         return text
     raise ValueError(f"Dateiart {kind} unbekannt")
 

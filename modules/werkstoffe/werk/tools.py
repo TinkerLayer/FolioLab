@@ -25,7 +25,7 @@ from . import xrdio as IO
 
 MAX_POINTS = 6000
 TOOLS = ("auswahl", "karten", "kristall", "gitter", "struktur", "xrd", "phasen", "stahl", "laminat", "ermuedung", "weibull", "bruch",
-         "haerte", "korrosion", "kriechen")
+         "haerte", "korrosion", "kriechen", "elektrochemie")
 
 
 class ToolError(ValueError):
@@ -1327,7 +1327,13 @@ def finden(req: dict, ctx: Ctx) -> dict:
 DISPATCH = {"auswahl": auswahl, "karten": karten, "werkstoff": werkstoff, "bezeichnung": bezeichnung, "suche": suche, "kristall": kristall, "gitter": gitter, "struktur": struktur, "phasen_liste": phasen_liste,
             "xrd": xrd, "phasen": phasen, "stahl": stahl, "laminat": laminat, "ermuedung": ermuedung,
             "weibull": weibull, "bruch": bruch, "haerte": haerte, "korrosion": korrosion, "kriechen": kriechen,
-            "table": table, "kompendium": kompendium, "finden": finden, "einheit": einheit}
+            "table": table, "kompendium": kompendium, "finden": finden, "einheit": einheit,
+            "elektrochemie": lambda req, ctx: _echem().elektrochemie(req, ctx)}
+
+
+def _echem():
+    from . import echem as EC
+    return EC
 
 
 def _finite(o) -> None:

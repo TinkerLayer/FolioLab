@@ -1,8 +1,9 @@
 # Elektrochemie (electrochemistry measurements): methods
 
 Ticket EC-10 of [ELECTROCHEMISTRY.md](../ELECTROCHEMISTRY.md). The measurement module `elektrochemie` does not exist
-yet. This page describes the SDK engines it will use, which ship first (suite 0.9.6). They can already be called
-from Python. Data sources, units and tests are listed per engine.
+yet. This page describes the SDK engines it will use, which ship first (suite 0.9.6). They can be called from Python
+and, since suite 0.9.8, from the Werkstoffe tool "Elektrochemie" (section 5). Data sources, units and tests are listed
+per engine.
 
 ## 1 Voltammetry and chronoamperometry (`labcalc/voltammetry.py`)
 
@@ -98,6 +99,25 @@ one, and the total time over a step time.
 **Limits.** The parsers follow the published layouts of the exports. They are tested with synthetic files written in
 those layouts. Only NOVA has been checked against real files (the polarisation and OCP files of the corrosion
 course). BioLogic binary `.mpr`, Gamry binary formats and native Arbin `.res` and Neware `.nda` files are not read.
+
+## 5 Werkstoffe tool "Elektrochemie" (Werkstoffe 0.15.0, suite 0.9.8)
+
+An interim surface until the own module exists. A file opened in the tool (or a `.mpt` / `.DTA` file opened anywhere
+in Werkstoffe) is read with section 4. The mode follows the detected technique and can be set by hand:
+
+- **CV:** peaks of the chosen cycle (section 1) with ΔE_p, E½ and |i_pc/i_pa|; the peak baseline is the straight
+  line through the first part of the sweep (fraction settable, default 15 %) and can be drawn. With a table of
+  scan rates and peak currents the Randles–Ševčík plot gives D (area, n, T and C typed).
+- **EIS:** the circuit (default `R0-p(R1,Q1)`) is fitted with modulus weights in a settable frequency window
+  (section 2). Nyquist plot at equal axis scale with the apex marked, Bode plot of |Z| and phase; R_ct, the CPE
+  capacitance (Hsu–Mansfeld) and i_0 from R_ct at the typed T and n.
+- **Cycling:** capacities per cycle (section 3), per gram when the active mass is typed; coulombic and energy
+  efficiency, fade per cycle and the cycle at the limit (default 80 %); dQ/dV of a chosen cycle with smoothing and
+  voltage step, discharge drawn negative.
+- **Chronoamperometry:** i against t^-½ in a settable time window, D from the Cottrell slope.
+
+Each mode adds its values to the value catalogue (with equation), its figures to the report and its view sources to
+the bibliography. The tool does not judge whether a measurement is good; it reports what the file gives.
 
 ## Tests
 

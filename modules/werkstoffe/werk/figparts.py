@@ -632,6 +632,74 @@ def norton(data: dict, lang: str, step: str) -> dict:
     return p.spec(options=options, name=p.t("Norton", "Norton"))
 
 
+# ----------------------------------------------------------------------------- Elektrochemie (EC-10)
+def cv(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    pk = res.get("peaks") or {}
+    p.add("kurve", "Messkurve", "Measured curve", "d", calc=False)
+    if pk.get("anodic") or pk.get("cathodic"):
+        p.add("peaks", "Peaks mit Lage und Höhe", "Peaks with position and height", "m")
+        p.add("basis", "Grundlinien der Peakströme", "Baselines of the peak currents", "m", off=True,
+              caption=p.t(" mit den Grundlinien der Peakströme", " with the baselines of the peak currents"))
+    p.key("k.dEp", "Peakabstand ΔE_p", "Peak separation ΔE_p", pk.get("dEp") is not None)
+    p.key("k.Ehalf", "Halbstufenpotential E½", "Half-wave potential E½", pk.get("E_half") is not None)
+    p.key("k.ratio", "Verhältnis der Peakströme", "Ratio of the peak currents", pk.get("ratio") is not None)
+    p.key("k.v", "Vorschubgeschwindigkeit", "Scan rate", bool(res.get("v")))
+    return p.spec(name=p.t("Zyklovoltammogramm", "Cyclic voltammogram"))
+
+
+def rs(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("punkte", "Peakströme", "Peak currents", "d", calc=False)
+    p.add("gerade", "Ausgleichsgerade mit D", "Fit line with D", "f")
+    p.key("k.r2", "Bestimmtheitsmass R²", "R²", res["rs"].get("r2") is not None)
+    p.key("k.s", "Steigung", "Slope")
+    return p.spec(name="Randles–Ševčík")
+
+
+def eis(res: dict, lang: str, step: str, bode: bool = False) -> dict:
+    p = _Parts(lang, step)
+    p.add("punkte", "Messpunkte", "Measured points", "d", calc=False)
+    p.add("modell", "Angepasstes Ersatzschaltbild", "Fitted equivalent circuit", "f")
+    if res.get("derived"):
+        p.add("scheitel", "Scheitelfrequenz je RC-Glied", "Apex frequency of each RC element", "m")
+    if not bode:
+        for n in res["names"]:
+            p.key(f"k.{n}", f"Parameter {n}", f"Parameter {n}")
+        p.key("k.chi", "χ² je Freiheitsgrad", "χ² per degree of freedom", res.get("chi2_red") is not None)
+    return p.spec(name="Bode" if bode else "Nyquist")
+
+
+def zyklen(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("entladen", "Entladekapazität", "Discharge capacity", "d")
+    p.add("laden", "Ladekapazität", "Charge capacity", "d")
+    if res.get("fade"):
+        p.add("gerade", "Ausgleichsgerade des Kapazitätsverlusts", "Fit line of the capacity loss", "f")
+        p.add("grenze", "Grenze des Lebensendes", "End-of-life limit", "m")
+    p.add("ce", "Coulomb-Effizienz", "Coulombic efficiency", "d")
+    if any(r.get("EE") for r in res["cycles"]):
+        p.add("ee", "Energieeffizienz", "Energy efficiency", "d")
+    return p.spec(name=p.t("Kapazität je Zyklus", "Capacity per cycle"))
+
+
+def dqdv(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("kurven", "dQ/dU beim Laden und Entladen", "dQ/dU on charge and discharge", "d")
+    if any((res["dqdv"].get(k) or {}).get("peaks") for k in ("charge", "discharge")):
+        p.add("peaks", "Peaks mit Spannung", "Peaks with voltage", "m")
+    return p.spec(name="dQ/dV")
+
+
+def cottrell(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("punkte", "Strom im Zeitfenster", "Current in the time window", "d", calc=False)
+    if res.get("cottrell"):
+        p.add("gerade", "Ausgleichsgerade mit D", "Fit line with D", "f")
+        p.key("k.r2", "Bestimmtheitsmass R²", "R²", res["cottrell"].get("r2") is not None)
+    return p.spec(name="Cottrell")
+
+
 # ----------------------------------------------------------------------------- Wärmebehandlung
 def temper(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)
