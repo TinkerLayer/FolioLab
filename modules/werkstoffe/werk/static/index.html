@@ -1780,7 +1780,7 @@ const PANE = {
       ${chk("ident", L("Metall einordnen (Rangliste der Verträglichkeit)", "Classify the metal (ranked consistency list)"))}
       ${i.ident ? fold("kwts", L("Gewichte der Merkmale (Standard 1, 0 = nicht werten)", "Feature weights (default 1, 0 = leave out)"),
         [[["w_Ecorr", "E_corr"], ["w_passive", L("passiv", "passive")], ["w_ipass", "i_pass"]], [["w_Eb", "E_b"], ["w_transients", L("Transienten", "Transients")], ["w_icorr", "i_corr"]],
-         [["w_hysteresis", L("Hysterese", "Hysteresis")], ["w_pren", "PREN"]]].map(row => `<div class="row3">${row.map(([k, l]) => `<div>${fld(k, l, { ph: "1" })}</div>`).join("")}</div>`).join(""),
+         [["w_hysteresis", L("Hysterese", "Hysteresis")], ["w_pren", "PREN"], ["w_tafel", L("Tafel-Steigungen", "Tafel slopes")]], [["w_width", L("Breite E_b − E_corr", "Width E_b − E_corr")]]].map(row => `<div class="row3">${row.map(([k, l]) => `<div>${fld(k, l, { ph: "1" })}</div>`).join("")}</div>`).join(""),
         KW_FEATS.some(f => nz(i["w_" + f]) !== null) ? "✓" : "") : ""}
       <div class="row2"><div>${sel("metal", L("Metall für die Abtragsrate", "Metal for the corrosion rate"), [["", L("aus der Einordnung / eigene Werte", "from the classification / own values")], ...META.metals.map(m => [m, m])])}</div><div>${i.metal ? "" : `<div class="row2"><div>${fld("EW", "EW", { u: "g" })}</div><div>${fld("rho", "ρ", { u: "g/cm³" })}</div></div>`}</div></div>
       ${fold("kopt", L("Auswertung", "Evaluation"), `<div class="row3"><div>${fld("eta_min", "η min", { u: "V" })}</div><div>${fld("eta_max", "η max", { u: "V" })}</div><div>${fld("Ecorr", "E_corr", { u: "V", ph: L("auto", "auto") })}</div></div>
@@ -2181,7 +2181,7 @@ const RES = {
       if (ide.note === "ambiguous") h += caveat(esc(L(`Nicht eindeutig: ${EN() ? ide.candidates[1].en : ide.candidates[1].de} liegt gleichauf.`, `Ambiguous: ${EN() ? ide.candidates[1].en : ide.candidates[1].de} is level with it.`)), "warn");
       if (!ide.scale_known) h += caveat(esc(L("Ohne Bezugselektrode werden die Potentialfenster nicht gewertet (nur Passivität, i_pass, Transienten, i_corr).", "Without a reference electrode the potential windows are not scored (only passivity, i_pass, transients, i_corr).")), "warn");
       const feats = ide.features || KW_FEATS.slice(0, 6);
-      const fHead = { Ecorr: "E_corr", passive: L("passiv", "passive"), ipass: "i_pass", Eb: "E_b", transients: L("Trans.", "trans."), icorr: "i_corr", hysteresis: L("Hyst.", "hyst."), pren: "PREN" };
+      const fHead = { Ecorr: "E_corr", passive: L("passiv", "passive"), ipass: "i_pass", Eb: "E_b", transients: L("Trans.", "trans."), icorr: "i_corr", hysteresis: L("Hyst.", "hyst."), pren: "PREN", tafel: "Tafel", width: L("Breite", "width") };
       const wSet = ide.weights && Object.entries(ide.weights).filter(([, x]) => x !== 1);
       if (wSet && wSet.length) h += note(esc(L("Gewichte: ", "Weights: ") + wSet.map(([f, x]) => `${fHead[f]} ${fmt(x, 2)}`).join(", ")));
       h += tbl([L("Klasse", "Class"), "%"].concat(feats.map(f => fHead[f]), ["CR [mm/a]"]),
@@ -3048,7 +3048,7 @@ function renderPane() {
 }
 const LOCAL_KEYS = new Set(["struktur.etch", "auswahl.groups"]);
 // Felder, deren Änderung den Eingabebereich neu aufbaut (andere Felder erscheinen)
-const KW_FEATS = ["Ecorr", "passive", "ipass", "Eb", "transients", "icorr", "hysteresis", "pren"];   // Merkmale der Einordnung (labcalc.polarisation)
+const KW_FEATS = ["Ecorr", "passive", "ipass", "Eb", "transients", "icorr", "hysteresis", "pren", "tafel", "width"];   // Merkmale der Einordnung (labcalc.polarisation)
 const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "pb_metal", "refcurve_item", "ref", "electrolyte", "mode", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
 function wirePane(pane) {
   const i = I(), t = S.tool;

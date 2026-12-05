@@ -35,7 +35,9 @@ __all__ = ["ocp_summary", "control_check", "passive_region", "breakdown", "trans
            "PREN_FORMS"]
 
 FEATURES = ("Ecorr", "passive", "ipass", "Eb", "transients", "icorr")
-FEATURES_ALL = FEATURES + ("hysteresis", "pren")          # the last two only when a cyclic scan / a composition is given
+FEATURES_ALL = FEATURES + ("hysteresis", "pren", "tafel", "width")   # only with a cyclic scan / a composition /
+# class slopes / an unknown reference electrode
+TAFEL_FACTOR = 1.5           # β outside its window by up to this factor: "weak" (EC-14; slopes depend on the fit window)
 
 
 class PolarisationError(ValueError):
@@ -240,6 +242,28 @@ def _pot_verdict(x, rng, tol):
 _W = {"ok": 1.0, "weak": 0.5, "no": 0.0}
 
 
+def _width_window(s: dict):
+    """E_b − E_corr window [V] that follows from a class's E_corr and E_b windows (EC-14); None without both."""
+    ec, eb = s.get("Ecorr"), s.get("Eb")
+    if not (isinstance(ec, list) and isinstance(eb, list)):
+        return None
+    return [max(0.0, eb[0] - ec[1]), eb[1] - ec[0]]
+
+
+def _tafel_verdict(obs: dict, s: dict, f: float) -> str:
+    """EC-14: measured Tafel slopes (``obs`` ba, bc in mV/dec, magnitudes) against the class windows ``s`` ba, bc.
+    Only the slopes a class has a window for are compared (β_a only for actively corroding classes: on a passive metal
+    the anodic branch is no Tafel line). Both inside → ok; any beyond the factor ``f`` → no; else weak; none → na."""
+    vs = []
+    for k in ("ba", "bc"):
+        x = obs.get(k)
+        if s.get(k) and x is not None and np.isfinite(float(x)) and float(x) > 0:
+            vs.append(_cur_verdict(float(x), s[k], f))
+    if not vs:
+        return "na"
+    return "no" if "no" in vs else ("ok" if all(x == "ok" for x in vs) else "weak")
+
+
 def _expected_hysteresis(s: dict) -> str | None:
     """Loop sign a class should show in a cyclic scan (ASTM G61 reading): a pitting window → positive (pits keep
     growing on the way back), no breakdown → negative or none; active metals have no loop to compare."""
@@ -275,7 +299,8 @@ def validate_class(c: dict) -> dict:
     ``en`` (optional), ``metal`` (optional), ``source`` (free text, required: where the windows come from) and one
     block per electrolyte (``chloride``, ``sulfate``, ``alkaline``, … as in the bundled table) with ``Ecorr`` [V vs
     SCE], ``passive`` (yes / no / pits), ``ipass`` [µA/cm²] or null, ``Eb`` [V vs SCE], ``"none"`` or null,
-    ``transients`` (typical / rare / no), ``icorr`` [µA/cm²]; optional ``pren`` {"N16": [lo, hi]}."""
+    ``transients`` (typical / rare / no), ``icorr`` [µA/cm²], optional ``ba`` / ``bc`` [mV/dec]; optional ``pren``
+    {"N16": [lo, hi]}."""
     if not isinstance(c, dict):
         raise PolarisationError("Klasse: Objekt erwartet")
     cid = re.sub(r"[^a-z0-9_]+", "_", str(c.get("id") or c.get("de") or "").strip().lower()).strip("_")[:40]
@@ -306,6 +331,9 @@ def validate_class(c: dict) -> dict:
                   "ipass": _pair(s.get("ipass"), f"{name} i_pass", pos=True),
                   "Eb": "none" if eb == "none" else _pair(eb, f"{name} E_b"), "transients": tr,
                   "icorr": _pair(s.get("icorr"), f"{name} i_corr", pos=True)}
+        for k in ("ba", "bc"):                                   # optional Tafel-slope windows [mV/dec] (EC-14)
+            if s.get(k) is not None:
+                out[e][k] = _pair(s.get(k), f"{name} β_{k[1]}", pos=True)
         n += 1
     if not n:
         raise PolarisationError(f"Klasse {name}: kein Elektrolyt mit Fenstern ({', '.join(els)})")
@@ -363,8 +391,9 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
     """Ranked consistency list of the signature classes.
 
     ``obs``: Ecorr [V, measured scale], passive (bool), ipass [µA/cm²] or None, Eb [V, measured scale] or None,
-    transients (int), icorr [µA/cm²]; optional ``hysteresis`` ("positive"/"negative" from ``cyclic``) and ``pren``
-    (number, 16 N form, from a typed composition). ``ref``: id of the reference electrode (converts to SCE); None →
+    transients (int), icorr [µA/cm²]; optional ``hysteresis`` ("positive"/"negative" from ``cyclic``), ``pren``
+    (number, 16 N form, from a typed composition) and ``ba``, ``bc`` (Tafel slopes, mV/dec; scored as "tafel" against
+    the classes that have slope windows). ``ref``: id of the reference electrode (converts to SCE); None →
     potential windows are not scored. ``E_max``: last potential of the scan (a breakdown that was never reached counts
     only up to there). ``weights``: {feature: weight ≥ 0}, default 1 each; 0 leaves a feature out.
     ``user_classes``: own classes (``validate_class``) ranked after the same rules; they carry ``user`` and
@@ -400,6 +429,9 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
     icorr = obs.get("icorr")
     hyst = obs.get("hysteresis") if obs.get("hysteresis") in ("positive", "negative") else None
     pren_obs = float(obs["pren"]) if obs.get("pren") is not None and np.isfinite(float(obs["pren"])) else None
+    # passive-range width E_b − E_corr: independent of the reference electrode, so scored only when the scale is unknown
+    # (with a known scale E_corr and E_b are scored themselves and the width would count them twice)
+    width_obs = (float(Eb_raw) - float(obs["Ecorr"])) if Eb_raw is not None and obs.get("Ecorr") is not None else None
     out = []
     own = [validate_class(c) for c in (user_classes or [])]
     for c in list(sig["classes"]) + own:
@@ -438,13 +470,18 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
         v["hysteresis"] = "na" if hyst is None or exp_h is None else ("ok" if hyst == exp_h else "no")
         pw = (c.get("pren") or {}).get("N16")
         v["pren"] = _pot_verdict(pren_obs, pw, tol.get("pren", 3.0)) if pren_obs is not None and pw else "na"
+        v["tafel"] = _tafel_verdict(obs, s, tol.get("tafel_factor", TAFEL_FACTOR))
+        wwin = _width_window(s)
+        v["width"] = _pot_verdict(width_obs, wwin, tol["E_V"]) if wwin and not scale and width_obs is not None else "na"
         used = [k for k, x in v.items() if x != "na" and w[k] > 0]
         wsum = sum(w[k] for k in used)
         score = sum(w[k] * _W[v[k]] for k in used) / wsum if wsum else 0.0
         out.append({"id": c["id"], "de": c["de"], "en": c["en"], "short": list(c.get("short") or [c["de"], c["en"]]),
                     "metal": c.get("metal"), "score": round(score, 3),
                     "n": len(used), "n_ok": sum(1 for k in used if v[k] == "ok"), "n_weak": sum(1 for k in used if v[k] == "weak"),
-                    "verdicts": v, "windows": {**{k: s.get(k) for k in FEATURES}, "hysteresis": exp_h, "pren": pw},
+                    "verdicts": v, "windows": {**{k: s.get(k) for k in FEATURES}, "hysteresis": exp_h, "pren": pw,
+                                               "tafel": {k: s[k] for k in ("ba", "bc") if s.get(k)} or None,
+                                               "width": wwin},
                     "src": list(c.get("src") or []) + [k for k in (c.get("pren") or {}).get("src", []) if v["pren"] != "na"],
                     **({"user": True, "source": c["source"]} if c.get("user") else {})})
     out.sort(key=lambda r: (-r["score"], -r["n_ok"], r["id"]))

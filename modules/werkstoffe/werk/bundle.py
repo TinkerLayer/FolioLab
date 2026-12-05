@@ -1529,9 +1529,11 @@ def _ident_text(s: Sec, res: dict, req: dict):
     extra = [f for f in feats if f not in PZ.FEATURES]
     if extra:
         s.m.append(s.L("Zusätzlich gewertet: " + ", ".join({"hysteresis": "das Vorzeichen der Hysterese im Rücklauf (positiv erwartet bei Klassen mit Lochfrassfenster, negativ bei Klassen ohne Durchbruch; Lesart nach ASTM G61)",
-                                                              "pren": "die PREN aus der eingegebenen Zusammensetzung (16-N-Form) gegen den Bereich, der aus den Analysengrenzen der Sorten nach EN 10088-1 folgt (am Rand ±3)"}[f] for f in extra) + ".",
+                                                              "pren": "die PREN aus der eingegebenen Zusammensetzung (16-N-Form) gegen den Bereich, der aus den Analysengrenzen der Sorten nach EN 10088-1 folgt (am Rand ±3)",
+                                                              "tafel": "die Tafel-Steigungen gegen die Bereiche aus der Literatur, nur bei Klassen mit solchen Bereichen ($\\beta_a$ nur bei aktiv korrodierenden Metallen; am Rand Faktor 1,5, weil die Steigung vom Auswertebereich abhängt)", "width": "die Breite $E_b - E_{corr}$ gegen den Bereich, der aus den Fenstern von $E_{corr}$ und $E_b$ folgt (nur ohne bekannte Bezugselektrode, weil sie dann nicht von der Skala abhängt)"}[f] for f in extra) + ".",
                        "Also scored: " + ", ".join({"hysteresis": "the sign of the hysteresis on the reverse scan (positive expected for classes with a pitting window, negative for classes without breakdown; ASTM G61 reading)",
-                                                    "pren": "the PREN from the typed composition (16 N form) against the range that follows from the composition limits of the grades in EN 10088-1 (edge ±3)"}[f] for f in extra) + "."))
+                                                    "pren": "the PREN from the typed composition (16 N form) against the range that follows from the composition limits of the grades in EN 10088-1 (edge ±3)",
+                                                    "tafel": "the Tafel slopes against the ranges from the literature, only for classes that have such ranges ($\\beta_a$ only for actively corroding metals; edge factor 1.5, because the slope depends on the fit window)", "width": "the width $E_b - E_{corr}$ against the range that follows from the $E_{corr}$ and $E_b$ windows (only without a known reference electrode, since it does not depend on the scale)"}[f] for f in extra) + "."))
     own = [c for c in cands if c.get("user")]
     if own:
         s.m.append(s.L("Eigene Klassen (nicht aus der Literaturtabelle, Fenster und Quelle vom Benutzer): ",
@@ -1543,7 +1545,7 @@ def _ident_text(s: Sec, res: dict, req: dict):
                    + s.L("; der Wert ist der gewichtete Anteil.", "; the score is the weighted fraction."))
     sym = {"ok": "+", "weak": "(+)", "no": "–", "na": "·"}
     lab = {"Ecorr": "E_corr", "passive": s.L("passiv", "passive"), "ipass": "i_pass", "Eb": "E_b", "transients": s.L("Trans.", "trans."),
-           "icorr": "i_corr", "hysteresis": s.L("Hyst.", "hyst."), "pren": "PREN"}
+           "icorr": "i_corr", "hysteresis": s.L("Hyst.", "hyst."), "pren": "PREN", "tafel": "Tafel", "width": s.L("Breite", "width")}
     head = [s.L("Klasse", "Class"), s.L("Wert", "Score")] + [lab[f] for f in feats] + ["CR [mm/a]"]
     rows = []
     for c in cands[:6]:

@@ -556,6 +556,22 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   the EN 10088-1 composition limits of the grades named in each class, edge ±3; pure-metal classes [0, 1]); `verdict`
   clear / unsure (top two within 0.15) / weak (best < 0.6). The page has a "Gewichte der Merkmale" fold; columns for
   hysteresis and PREN appear only when scored.
+- **Width and Tafel slopes (0.18.0, EC-14):** "width" = E_b − E_corr against the window that follows from a class's
+  E_corr and E_b windows, [max(0, E_b,lo − E_corr,hi), E_b,hi − E_corr,lo], edge ±0.1 V; scored **only when the
+  reference electrode is unknown** (the difference does not depend on the scale; with a known scale E_corr and E_b are
+  scored themselves and the width would count them twice). "tafel" = the fitted β_a and β_c (mV/dec) against `ba` /
+  `bc` windows of a class (edge factor 1.5); β_a only where a class has a β_a window (on a passive metal the anodic
+  branch is no Tafel line). The bundled classes have **no slope windows**: a search of accessible papers (aerated
+  3.5 % NaCl, room temperature, December 2026) found the published slopes to scatter more within a class than between
+  classes — carbon steel β_a 22–259, β_c 25–549 mV/dec (Ishtiaq et al. 2022, Abbas et al. 2022, El-Gammal et al.
+  2024); copper β_a 17–197, β_c 15–544 (Chen et al. 2023, Alemnezhad et al. 2026); magnesium alloys β_a 27–223,
+  β_c 46–197 (Wang et al. 2019, Li et al. 2022, Li et al. 2022); AA5083 β_c 2960 (an oxygen-diffusion plateau,
+  Shishesaz et al. 2021); no usable zinc value; fit windows from ±50 mV to the whole scan, mostly not stated. A window
+  wide enough to hold these values separates nothing. Own classes (`validate_class`, the page's class import) may
+  carry `ba`/`bc` windows from the lab's own reference measurements; the feature is then scored for them.
+- **i_pass at a fixed potential (EC-14):** not added. The class windows hold the median plateau current, as the
+  literature reports it; a value at e.g. +0.2 V vs SCE would need its own sourced windows, and the search above
+  suggests their scatter would be of the same order as the existing i_pass windows (factor 3 at the edge).
 - Page: fold "Galvanische Kopplung" (material of the sample and partner from the series, environment, area ratio,
   partner table and area), result blocks, views "Kopplung" (E over |I| of both electrodes, E_c, I_g) and "Galvanische
   Reihe" (all ranges as bars, couple highlighted, measured E_corr on the SCE scale). Report: text, two figures with

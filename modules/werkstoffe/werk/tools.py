@@ -1262,7 +1262,7 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     if req.get("ident", True):
         obs = {"Ecorr": Ec, "passive": bool(pas), "ipass": pas["j_pass"] if pas else None,
                "Eb": br["E_b"] if br else None, "transients": out["transients"], "icorr": out["icorr"],
-               "hysteresis": (out.get("cyclic") or {}).get("hysteresis"),
+               "hysteresis": (out.get("cyclic") or {}).get("hysteresis"), "ba": out.get("ba"), "bc": out.get("bc"),
                "pren": PZ.pren(**out["pren"]["composition"])["PREN"] if out.get("pren") else None}   # windows in the 16 N form
         wts = {k: _f(x, "Gewicht " + k, 0, 100, 1.0) for k, x in (req.get("id_weights") or {}).items() if x not in (None, "")}
         try:

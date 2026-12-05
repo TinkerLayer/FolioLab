@@ -8,6 +8,27 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.13] – 2026-12-05
+
+- **Corrosion classification: passive-range width** (ticket EC-14). Without a reference electrode the potential
+  windows could not be scored at all; now the width E_b − E_corr, which does not depend on the scale, is scored against
+  the window that follows from each class's E_corr and E_b windows. With a known reference it is not scored (E_corr
+  and E_b count themselves). New column "Breite" / "width", weight field, report sentence.
+- **Corrosion classification: Tafel slopes** (EC-14). β_a and β_c of the Tafel fit are scored against `ba`/`bc`
+  windows of a class (edge factor 1.5). The bundled classes carry no such windows: accessible papers (aerated 3.5 %
+  NaCl, room temperature) scatter more within a class than between classes (carbon steel β_a 22–259 mV/dec, copper
+  β_c 15–544 mV/dec, no usable zinc value); the evidence is listed in the Werkstoffe methods page. Own classes may
+  carry slope windows from the lab's own reference curves. i_pass at a fixed potential was not added (same reason).
+- **2507 / high-alloy class:** the transpassive limit stays at 1.0 V vs SCE (decision 2026-12-05), although 2507 can
+  break down transpassively from about +0.90 V.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.18.0 |
+
+All other modules are unchanged from 0.9.12 (SDK `labcalc.polarisation` changed). Tests: Werkstoffe 375 (+1), SDK 1369 (+4; two of them came with
+the EC-11 commit dd5ca18 and had not been counted).
+
 ## [0.9.12] – 2026-12-05
 
 - **Datenaufbereitung: electrochemistry files and columns** (ticket EC-10). BioLogic EC-Lab (`.mpt`) and Gamry

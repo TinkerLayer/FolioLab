@@ -236,6 +236,48 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(by["titanium"]["verdicts"]["pren"], "no")
         self.assertEqual(by["ss_316"]["verdicts"]["Eb"], "no")              # 316 would have pitted below +0.6 V
 
+    def test_tafel_slopes_scored_only_where_a_class_has_windows(self):
+        """EC-14: β_a/β_c against class windows; only the slopes a class has a window for; factor 1.5 at the edge."""
+        own = {"id": "probe", "de": "Probe", "source": "synthetic test",
+               "chloride": {"Ecorr": [-0.8, -0.6], "passive": "no", "icorr": [5, 50], "ba": [50, 100], "bc": [150, 300]}}
+        self.assertEqual(PZ.validate_class(own)["chloride"]["ba"], [50.0, 100.0])
+        obs = {"Ecorr": -0.68, "passive": False, "ipass": None, "Eb": None, "transients": 0, "icorr": 20}
+        v = lambda **k: PZ._tafel_verdict(k, own["chloride"], 1.5)                     # noqa: E731
+        self.assertEqual(v(ba=70, bc=200), "ok")
+        self.assertEqual(v(ba=140, bc=200), "weak")                                    # 1.4 × the upper edge
+        self.assertEqual(v(ba=70, bc=500), "no")                                       # beyond 1.5 × 300
+        self.assertEqual(v(ba=70), "ok")                                               # only what was measured
+        self.assertEqual(v(), "na")
+        self.assertEqual(PZ._tafel_verdict({"ba": 70, "bc": 200}, {"bc": [100, 200]}, 1.5), "ok")   # β_a not compared
+        r = PZ.identify({**obs, "ba": 70, "bc": 200}, "chloride", "sce", user_classes=[own])
+        by = {c["id"]: c for c in r["candidates"]}
+        self.assertEqual(by["user_probe"]["verdicts"]["tafel"], "ok")
+        self.assertEqual(by["user_probe"]["windows"]["tafel"], {"ba": [50.0, 100.0], "bc": [150.0, 300.0]})
+        self.assertIn("tafel", r["features"])
+        r0 = PZ.identify({**obs, "ba": 70, "bc": 200}, "chloride", "sce", user_classes=[own], weights={"tafel": 0})
+        self.assertEqual({c["id"]: c for c in r0["candidates"]}["user_probe"]["n"], by["user_probe"]["n"] - 1)
+        with self.assertRaises(PZ.PolarisationError):
+            PZ.validate_class({**own, "chloride": {**own["chloride"], "ba": [100, 50]}})
+
+    def test_passive_width_only_without_reference(self):
+        """EC-14: E_b − E_corr is scored against the window that follows from the class's E_corr and E_b windows, but
+        only when the reference electrode is unknown (otherwise E_corr and E_b count themselves)."""
+        sig = {c["id"]: c["chloride"] for c in PZ.signatures()["classes"]}
+        s = sig["ss_304"]
+        self.assertEqual(PZ._width_window(s), [max(0.0, s["Eb"][0] - s["Ecorr"][1]), s["Eb"][1] - s["Ecorr"][0]])
+        self.assertIsNone(PZ._width_window(sig["steel_c"]))                # active metal: no E_b
+        mid = (PZ._width_window(s)[0] + PZ._width_window(s)[1]) / 2
+        obs = {"Ecorr": 0.0, "passive": True, "ipass": 1.0, "Eb": mid, "transients": 3, "icorr": 0.5}
+        r = PZ.identify(obs, "chloride", None, E_max=1.2)                   # scale unknown
+        by = {c["id"]: c for c in r["candidates"]}
+        self.assertEqual(by["ss_304"]["verdicts"]["width"], "ok")
+        self.assertEqual(by["ss_304"]["verdicts"]["Ecorr"], "na")
+        self.assertEqual(by["steel_c"]["verdicts"]["width"], "na")
+        self.assertIn("width", r["features"])
+        rk = PZ.identify(obs, "chloride", "sce", E_max=1.2)                 # scale known: not scored
+        self.assertTrue(all(c["verdicts"]["width"] == "na" for c in rk["candidates"]))
+        self.assertNotIn("width", rk["features"])
+
     def test_pren_and_hysteresis_separate_304_from_nickel(self):
         """EC-14: the 304 observation of the first test is level with nickel; a typed composition and a positive loop
         put 304 first, the chromium steel stays close (verdict unsure) until PREN gets more weight."""
@@ -248,7 +290,7 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(r["candidates"][0]["id"], "ss_304")
         self.assertEqual(r["candidates"][1]["id"], "ss_cr")
         self.assertEqual(r["verdict"], "unsure")
-        self.assertEqual(r["features"], list(PZ.FEATURES_ALL))
+        self.assertEqual(r["features"], list(PZ.FEATURES) + ["hysteresis", "pren"])     # no slopes given: no "tafel"
         by = {c["id"]: c for c in r["candidates"]}
         self.assertEqual(by["ss_304"]["verdicts"]["pren"], "ok")
         self.assertEqual(by["ss_cr"]["verdicts"]["pren"], "weak")

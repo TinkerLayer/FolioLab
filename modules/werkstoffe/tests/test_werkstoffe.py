@@ -769,6 +769,30 @@ class CorrCreepTest(unittest.TestCase):
             self.assertTrue(CH.fig_tafel(r, lang, pids, {}))
             self.assertTrue(CH.fig_cpt(r["cpt"], lang, {"kriterium", "cpt", "k.cpt"}))
 
+    def test_width_without_reference_electrode(self):
+        """EC-14: without a reference electrode E_corr and E_b are not scored, the width E_b − E_corr is; the measured
+        Tafel slopes reach identify; the report names the width and has no disclosure gaps."""
+        E = np.round(np.arange(-0.35, 0.9001, 0.002), 4)
+        Ec = -0.20
+        act = 2e-7 * (10 ** ((E - Ec) / 0.06) - 10 ** (-(E - Ec) / 0.12))        # A/cm² near E_corr
+        pas = np.where(E > Ec, 1e-6 * (1 - np.exp(-(E - Ec) / 0.02)), 0.0)      # 1 µA/cm² plateau
+        pit = np.where(E > 0.40, 1e-6 * 10 ** ((E - 0.40) / 0.03), 0.0)         # breakdown about +0.45 V
+        i = np.where(E < Ec + 0.03, act, pas + pit)
+        req = {"E": E.tolist(), "i": i.tolist(), "area": 1, "ref": "", "electrolyte": "chloride"}
+        r = T.run("korrosion", req, T.Ctx({}))
+        ide = r["ident"]
+        self.assertFalse(ide["scale_known"])
+        self.assertIn("width", ide["features"])
+        self.assertTrue(any(c["verdicts"]["width"] != "na" for c in ide["candidates"]))
+        self.assertTrue(all(c["verdicts"]["Ecorr"] == "na" for c in ide["candidates"]))
+        import labbundle
+        for lang in ("de", "en"):
+            b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": lang}, T.Ctx({}), {})
+            self.assertIn({"de": "Zusätzlich gewertet: die Breite", "en": "Also scored: the width"}[lang],
+                          json.dumps(b["items"], ensure_ascii=False))
+            vals = [v for it in b["items"] if it.get("kind") == "values" for v in it["values"]]
+            self.assertEqual(labbundle.disclosure_gaps(vals)["no_equation"], [])
+
     def test_galvanic_couple_and_weights(self):
         """EC-5: series couple and Evans coupling with a second synthetic curve; EC-14: weights reach identify."""
         from labcalc import galvanic as GV
