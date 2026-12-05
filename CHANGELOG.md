@@ -8,6 +8,40 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.14] – 2026-12-05
+
+- **Report framework and electrochemistry in the SDK** (ticket EC-10, first of two steps towards the module
+  Elektrochemie). New `sdk/python/labsection.py`: the section (`Sec`), value catalogue (`Cat`), figure parts (`Parts`),
+  `ToolError`/`field`/`thin` and the text helpers that Werkstoffe had on its own. New package `sdk/python/labechem`:
+  the electrochemistry tool, report section, values, figures, parts and views, moved from Werkstoffe without a change
+  of logic. `labstyle` gains the figure helpers `fixed`, `sig`, `axes`, `part_on`, `part_extra`, `put`, `key_rows`,
+  `legend`. Werkstoffe imports all of it under the old names; its interim tool "Elektrochemie" works as before.
+  Proof: the report bundles of every Werkstoffe test case (German and English, 193 items each) are identical before and
+  after the move (values, LaTeX texts, figure parts, captions).
+- **Corrosion classes for Cu and Ni alloys** (EC-11): not added. Accessible papers (aerated 3.5 % NaCl, room
+  temperature) give E_corr and i_corr from single studies only and no passive current, breakdown potential or
+  transients for brass, Cu-Ni 90/10 and 70/30, nickel-aluminium bronze, C-276, 625 and Monel 400 (decision
+  2026-12-05). Own classes (EC-13) can carry the lab's own reference curves.
+- **Report figures: legends below the axis are no longer cropped** (8876150). The default figure path of `labbundle`
+  calls `labstyle.legends_below` before saving; before, a legend set under the axis was cut out of every report PNG/PDF
+  of every module (test `test_bundle_legend_below`).
+- **Corrosion report fixes from a full export of real NOVA data** (8876150): electrolyte and reference names are
+  escaped (a raw % from "3,5 %" cut the methods text); the overlay table head is plain text (it was double-escaped);
+  the overlay and coupling axes name the reference electrode ("E vs. Ag|AgCl [V]"); shorter class names in
+  `corrosion_signatures.json`.
+- **Werkstoffe Korrosion exports the curve data behind every figure as CSV** (464c8bf): polarisation curve, OCP,
+  reference curve, compared curves, coupled electrodes, CPT ramp; the potential column names the reference electrode.
+- **Export** (8876150): report ids with spaces are exported (before, only one of three reports made it); German
+  plain-text values use the localised LaTeX form; `\cdot`, `\beta`, `\mu` and similar render as symbols in the
+  plain-text view of an equation.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.18.1 |
+
+All other modules are unchanged from 0.9.13. Tests: SDK 1379 (+9: `test_labsection`, `test_labechem`; +1: `test_bundle_legend_below`),
+Werkstoffe 375 (unchanged).
+
 ## [0.9.13] – 2026-12-05
 
 - **Corrosion classification: passive-range width** (ticket EC-14). Without a reference electrode the potential

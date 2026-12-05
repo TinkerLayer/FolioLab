@@ -602,6 +602,87 @@ INK, MUTED, GRID = "#1f1d24", "#625d6b", "#e4e1ea"
 COLORS = ["#007b83", "#c2410c", "#4338ca", "#15803d", "#a21caf", "#b45309", "#0369a1", "#be123c"]
 
 
+# Helpers of the report figures with parts (lifted from Werkstoffe in 0.9.14, shared with Elektrochemie). ``show`` is the
+# set of parts switched on, None = nothing chosen (the base figure). What was always drawn keeps its order and is only
+# marked (``put``); new layers are off until chosen and then go onto the axes with ``layer``.
+def fixed(v, lang, nd=2) -> str:
+    """Number with nd decimals and the decimal mark of the language; None gives a dash."""
+    if v is None:
+        return "–"
+    s = f"{v:.{nd}f}"
+    return s.replace(".", ",") if lang == "de" else s
+
+
+def sig(v, lang: str, nd: int = 3) -> str:
+    """Number with nd significant digits for legends: decimal mark of the language, true minus, a·10ⁿ."""
+    import math
+    if v is None or not math.isfinite(float(v)):
+        return "–"
+    s = f"{float(v):.{nd}g}"
+    if "e" in s:
+        m, e = s.split("e")
+        s = m + "·10" + str(int(e)).translate(str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻"))
+    return s.replace("-", "−").replace(".", "," if lang == "de" else ".")
+
+
+def axes(ax, xl=None, yl=None) -> None:
+    """Axis labels, light grid behind the data, no top and right spine."""
+    if xl:
+        ax.set_xlabel(xl, color=INK)
+    if yl:
+        ax.set_ylabel(yl, color=INK)
+    ax.grid(True, color=GRID, lw=0.6)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.tick_params(colors=INK, labelsize=8)
+
+
+def part_on(show, pid: str) -> bool:
+    """A part that was always drawn: on unless a choice leaves it out."""
+    return show is None or pid in show
+
+
+def part_extra(show, pid: str) -> bool:
+    """A part drawn on demand: only when chosen."""
+    return show is not None and pid in show
+
+
+def put(arts, pid: str, show=None, parent: str = ""):
+    """Mark existing artists as part ``pid``; without their parent part they are invisible."""
+    mark(arts, pid)
+    if parent and show is not None and parent not in show:
+        for a in arts if isinstance(arts, (list, tuple)) else [arts]:
+            a.set_visible(False)
+    return arts
+
+
+def key_rows(ax, show, rows) -> int:
+    """Key figures as legend rows, only while chosen: rows = [(part, text)]."""
+    n = 0
+    for pid, text in rows:
+        if text and part_extra(show, pid):
+            layer(ax.plot([], [], " ", label=text), pid)
+            n += 1
+    return n
+
+
+def legend(ax, fontsize: float = 7, below=None, most: int = 7, **kw):
+    """Legend that covers no data: inside while it has few entries; with more entries (chosen parts and key-figure rows)
+    below the x axis, where legends_below sets it in columns and lets the figure grow."""
+    hands = kw.get("handles")
+    n = len(hands) if hands is not None else len(ax.get_legend_handles_labels()[0])
+    if below is None:
+        below = n > most
+    if not below:
+        return ax.legend(fontsize=fontsize, frameon=False, **kw)
+    lg = ax.legend(fontsize=fontsize, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), borderaxespad=0,
+                   **{k: v for k, v in kw.items() if k != "ncol"})
+    lg._lab_below = 0                                          # as many columns as fit under the axis
+    lg.set_in_layout(False)                                    # tight_layout keeps the axis whole; the figure grows downwards
+    return lg
+
+
 def use_agg() -> None:
     """Select matplotlib's non-interactive Agg backend (modules run headless). Safe to call any number of times, before
     or after pyplot was imported; replaces the `matplotlib.use("Agg")` lines at the top of every chart module."""

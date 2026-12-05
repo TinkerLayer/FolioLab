@@ -10,6 +10,8 @@ Fehlt eine Quelle in ``out["refs"]``, wird sie ergänzt, damit die Seite jede ge
 """
 from __future__ import annotations
 
+from labechem import views as EV
+
 from . import refs as RF
 
 # Quellen je Ansicht (Abbildung im Bericht, Quellenliste des Werkzeugs); der Text steht je Aussage in data/kompendium_text.json.
@@ -31,12 +33,10 @@ V = {
                   "kopplung": (["wagner1938"],), "reihe": (["calder1995", "astmg82", "eun2020"],),
                   "pourbaix": (["pourbaix1974", "cox1989", "wagman1982"],), "vergleich": (["astmg5", "stern1957"],)},
     "kriechen": {"lmp": (["larsonmiller1952"],), "norton": (["norton1929", "dowling"],)},
-    "elektrochemie": {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"],),
-                      "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],),
-                      "polar": (["kim1995", "larminie2003", "cox1989"],), "leistung": (["larminie2003"],)},
+    "elektrochemie": EV.V,
 }
-# Elektrochemie: Ansichten je Messart (nur diese erscheinen im Ergebnis)
-EC_VIEWS = {"cv": ("cv", "rs"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",), "polar": ("polar", "leistung")}
+EC_VIEWS = EV.EC_VIEWS
+
 
 # Struktur: Art der Ansicht nach Panel-ID
 S_CAT = {

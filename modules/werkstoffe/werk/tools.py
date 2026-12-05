@@ -7,6 +7,8 @@ import math
 import numpy as np
 
 import labtable
+from labsection import MAX_POINTS, ToolError, thin  # noqa: F401 - re-exported
+from labsection import field as _f
 
 from . import corrcreep as CC
 from . import cryst as C
@@ -23,13 +25,8 @@ from . import struktur as SK
 from . import xrd as XR
 from . import xrdio as IO
 
-MAX_POINTS = 6000
 TOOLS = ("auswahl", "karten", "kristall", "gitter", "struktur", "xrd", "phasen", "stahl", "laminat", "ermuedung", "weibull", "bruch",
          "haerte", "korrosion", "kriechen", "elektrochemie")
-
-
-class ToolError(ValueError):
-    pass
 
 
 ERRORS = (ToolError, C.CrystError, IO.XrdError, XR.XrdCalcError, PD.DiagramError, ST.SteelError, LM.LamError,
@@ -65,39 +62,6 @@ class Ctx:
 
     def phase(self, pid: str) -> dict:
         return C.phase(pid, self.cif_phases())
-
-
-def _f(v, name: str, lo: float | None = None, hi: float | None = None, default=None) -> float:
-    if v in (None, ""):
-        if default is not None:
-            return float(default)
-        raise ToolError(f"{name} fehlt")
-    try:
-        x = float(v)
-    except (TypeError, ValueError):
-        raise ToolError(f"{name} ist keine Zahl") from None
-    if not math.isfinite(x) or (lo is not None and x < lo) or (hi is not None and x > hi):
-        raise ToolError(f"{name} = {x:g} ausserhalb des zulässigen Bereichs")
-    return x
-
-
-def thin(x, *ys, n: int = MAX_POINTS):
-    """Für die Anzeige: höchstens n Punkte (Min/Max je Abschnitt, damit Spitzen sichtbar bleiben)."""
-    x = np.asarray(x, float)
-    if len(x) <= n:
-        return [x.tolist()] + [np.asarray(y, float).tolist() for y in ys]
-    B = n // 2
-    edges = np.linspace(0, len(x), B + 1).astype(int)
-    idx = []
-    ref = np.asarray(ys[0], float)
-    for a, b in zip(edges[:-1], edges[1:]):
-        if b <= a:
-            continue
-        seg = ref[a:b]
-        i0, i1 = a + int(np.argmin(seg)), a + int(np.argmax(seg))
-        idx += sorted({i0, i1})
-    idx = np.array(sorted(set(idx)))
-    return [x[idx].tolist()] + [np.asarray(y, float)[idx].tolist() for y in ys]
 
 
 # ----------------------------------------------------------------------------- Tabellen
@@ -1478,7 +1442,7 @@ DISPATCH = {"auswahl": auswahl, "karten": karten, "werkstoff": werkstoff, "bezei
 
 
 def _echem():
-    from . import echem as EC
+    from labechem import tool as EC
     return EC
 
 

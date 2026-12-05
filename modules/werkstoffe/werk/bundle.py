@@ -10,7 +10,11 @@ import math
 import re
 
 import labcite
-from labbundle import _UNI, Bundle, booktabs, num, slugify, step_tag, tex_escape
+import labsection as LS
+from labbundle import Bundle, booktabs, num, slugify, step_tag, tex_escape
+from labsection import EXTRA as _EXTRA  # noqa: F401 - re-exported
+from labsection import UNI_ONLY as _UNI_ONLY  # noqa: F401 - re-exported
+from labsection import decimal_ticks, tx, uni  # noqa: F401 - re-exported
 
 from . import charts as CH
 from . import figparts as FP
@@ -18,10 +22,6 @@ from . import laminate as LMN
 from . import refs as RF
 from . import tools as T
 from . import valuecat as VC
-
-_EXTRA = {"ε̇": r"$\dot\varepsilon$", "η": r"$\eta$", "κ": r"$\kappa$", "½": r"$\frac{1}{2}$", "⅓": r"$\frac{1}{3}$",
-          "⅔": r"$\frac{2}{3}$", "ϑ": r"$\vartheta$", "Θ": r"$\Theta$", "′": "'", "″": r"\ensuremath{^{\prime\prime}}", "⁄": "/", "Å": r"\AA{}", "≠": r"$\neq$",
-          "₁₂": r"$_{12}$"}
 
 NAMES = {
     "auswahl": ("Werkstoffauswahl", "Material selection"), "karten": ("Werkstoffvergleich", "Material comparison"),
@@ -31,29 +31,6 @@ NAMES = {
     "bruch": ("Bruchmechanik", "Fracture mechanics"), "haerte": ("Härte und Gefüge", "Hardness and microstructure"),
     "korrosion": ("Korrosion", "Corrosion"), "kriechen": ("Kriechen", "Creep"), "elektrochemie": ("Elektrochemie", "Electrochemistry"),
 }
-
-
-def tx(s) -> str:
-    s = str(s)
-    for k, v in _EXTRA.items():
-        s = s.replace(k, "\x00" + str(list(_EXTRA).index(k)) + "\x01")
-    out = tex_escape(s)
-    return re.sub("\x00(\\d+)\x01", lambda m: _EXTRA[list(_EXTRA)[int(m.group(1))]], out)
-
-
-_UNI_ONLY = {k: v for k, v in {**_UNI, **_EXTRA}.items() if k not in "<>" and not k.isascii()}
-
-
-def uni(s: str) -> str:
-    """Unicode-Zeichen ausserhalb von $…$ in LaTeX umsetzen (LaTeX-Befehle bleiben unberührt)."""
-    parts = re.split(r"(?<!\\)\$", s)
-    for i in range(0, len(parts), 2):
-        p = parts[i]
-        for k in sorted(_UNI_ONLY, key=len, reverse=True):
-            if k in p:
-                p = p.replace(k, _UNI_ONLY[k])
-        parts[i] = p
-    return "$".join(parts).replace("$$", "")
 
 
 def big(v: float, lang: str) -> str:
@@ -114,209 +91,25 @@ def used_items(sections: list[dict]) -> list[str]:
     return out
 
 
-def decimal_ticks(fig, lang: str) -> None:
-    """Tick labels of the linear axes with the decimal mark of the report language (comma in German) and a true minus.
-    Log axes and axes with their own labels (categories, text) keep their formatter."""
-    from matplotlib.ticker import ScalarFormatter
-
-    import labstyle
-    for ax in fig.axes:
-        x = ax.get_xscale() == "linear" and isinstance(ax.xaxis.get_major_formatter(), ScalarFormatter)
-        y = ax.get_yscale() == "linear" and isinstance(ax.yaxis.get_major_formatter(), ScalarFormatter)
-        if x or y:
-            labstyle.comma_ticks(ax, lang, x=x, y=y)
-
-
 def _only(words: str, part: str) -> str:
     """Wörter der Bildunterschrift, die nur stimmen, solange der Teil gezeigt wird. Der Mechanismus kennt keine
     Klammern in den Wörtern: solche Wörter (etwa eine Formel) bleiben stehen."""
     return words if "{" in words or "}" in words else "{?" + part + "|" + words + "}"
 
 
-def _draw(fn, *args, **kw):
-    """Zeichenfunktion mit ``show`` und ``options`` für eine Abbildung mit Teilen (labcompose)."""
-    def make(show=None, options=None):
-        return fn(*args, show=show, options=options, **kw)
-    return make
+_draw, _plain = LS.draw, LS.plain
 
 
-def _plain(fn, *args, **kw):
-    """Zeichenfunktion für eine Abbildung ohne Teile: neu zeichenbar, als zweites Bild bleibt sie Vektorgrafik."""
-    def make(show=None, options=None):
-        return fn(*args, **kw)
-    return make
+class Sec(LS.Sec):
+    """Abschnitt der Werkstoffe: Quellen aus werk/refs.py."""
+
+    refs_cite = staticmethod(RF.cite)
 
 
-class Sec:
-    """Sammelt, was ein Abschnitt schreibt."""
-
-    def __init__(self, b: Bundle, lang: str, inc: dict, pid: str, ctx: T.Ctx):
-        self.b, self.lang, self.inc, self.pid, self.ctx = b, lang, inc, pid, ctx
-        self.m: list[str] = []          # Methodik
-        self.r: list[str] = []          # Ergebnisse
-        self.vals: list[tuple] = []
-        self.own: list[str] = []        # Schlüssel eigener Quellen (Freitext des Nutzers), schon in der Literatur
-
-    @property
-    def de(self):
-        return self.lang == "de"
-
-    def L(self, de, en):
-        return de if self.de else en
-
-    def id(self, s):
-        return f"{self.pid}-{s}" if s else self.pid
-
-    def cite(self, keys) -> list[str]:
-        if not self.inc.get("citations", True):
-            return []
-        keys = [keys] if isinstance(keys, str) else list(keys or [])
-        out = RF.cite(self.b, [k for k in keys if k not in self.own])
-        return out + [k for k in keys if k in self.own and k not in out]
-
-    def own_cite(self, name: str, src: str) -> str:
-        """Eigene Quellenangabe (Freitext) als Literatureintrag; gibt den Schlüssel zurück, leer ohne Angabe."""
-        if not src or not self.inc.get("citations", True):
-            return ""
-        key = "own-" + slugify(src, 30)
-        if key not in self.own:
-            m = re.search(r"https?://\S+", src)
-            url = m.group(0).rstrip(".,;)") if m else ""
-            title = (src.replace(url, "").strip(" ,;:-") if url else src) or url
-            rec = labcite.from_legacy(title, url=url)
-            n0 = len(self.b.bib)
-            labcite.to_bib(self.b, key, rec)
-            _sortkey(self.b, n0, src[:40])
-            self.own.append(key)
-        return key
-
-    def own_cite_rec(self, name: str, rec) -> str:
-        """Structured source record of an own library entry as a literature entry; the key, empty without a usable record."""
-        if not rec or not isinstance(rec, dict) or labcite.errors(rec) or not self.inc.get("citations", True):
-            return ""
-        key = "own-" + slugify(name, 30)
-        if key not in self.own:
-            n0 = len(self.b.bib)
-            labcite.to_bib(self.b, key, rec)
-            _sortkey(self.b, n0, name[:40])
-            self.own.append(key)
-        return key
-
-    def c(self, keys) -> str:
-        k = self.cite(keys)
-        return f"~\\cite{{{','.join(k)}}}" if k else ""
-
-    def _ticked(self, make, has_parts: bool):
-        """Zeichenfunktion für add_figure/add_panel: Dezimalzeichen der Sprache; ohne Teile zählt ``show`` nicht."""
-        lang = self.lang
-
-        def draw(show=None, options=None):
-            f = make(show=show if has_parts else None, options=options)
-            decimal_ticks(f, lang)
-            return f
-        return draw
-
-    def fig(self, f, id, caption, cites=None, width="0.8", parts=None, options=None, presets=None, name=None, lead=None):
-        """``f``: Funktion ``(show=None, options=None)`` (neu zeichenbar, siehe labcompose) oder eine fertige Figur
-        (3D-Ansichten; sie kann nur als Bild neben eine andere). Quellen eines Teils stehen nach denen der Abbildung."""
-        drawn = hasattr(f, "savefig")
-        if not self.inc.get("figures", True):
-            if drawn:
-                CH.close(f)
-            return
-        keys = self.cite(cites or [])
-        cleaned = [{**p, "cites": self.cite(p.get("cites") or [])} for p in parts or []]
-        if drawn:
-            decimal_ticks(f, self.lang)
-        self.b.add_figure(f if drawn else self._ticked(f, bool(cleaned)), self.id(id), caption, width=width, dpi=150, cites=keys,
-                          steps=[self.pid], parts=cleaned or None, options=options, presets=presets, name=name, parts_lead=lead)
-
-    def panel(self, make, id, name, caption, parts=None, options=None):
-        """Eine Zeichnung, die nur als zweites Bild einer Abbildung gewählt werden kann."""
-        if self.inc.get("figures", True):
-            self.b.add_panel(self._ticked(make, bool(parts)), self.id(id), name, caption, parts=parts or None, options=options,
-                             steps=[self.pid])
-
-    def warn(self, msg: str, where: str = ""):
-        """Was im Bericht fehlt oder zweifelhaft ist, steht in ``bundle["warnings"]`` und auf stderr (nie stumm)."""
-        self.b.warn(msg, where=where or self.pid)
-
-    def try_fig(self, draw, id, caption, cites=None, width="0.8", redraw=False) -> bool:
-        """Abbildung, die scheitern darf: ``draw()`` liefert die Figur; ein Fehler wird als Warnung gemeldet.
-        ``redraw``: eine 2D-Zeichnung, die danach neu gezeichnet werden kann (als zweites Bild bleibt sie Vektorgrafik)."""
-        try:
-            f = draw()
-        except Exception as e:  # noqa: BLE001 - jeder Fehler wird gemeldet, nicht verschluckt
-            self.warn(f"Abbildung „{id}“ nicht gezeichnet / figure not drawn: {type(e).__name__}: {e}")
-            return False
-        if redraw:
-            CH.close(f)
-            f = _plain(draw)
-        self.fig(f, id, caption, cites=cites, width=width)
-        return True
-
-    def table(self, id, head, rows, align, caption, cites=None, notes="", small=False):
-        if self.inc.get("tables", True) and rows:
-            self.b.add_table(self.id(id), booktabs([tx(h) for h in head], rows, align, small=small, escape_header=False),
-                             caption, notes=notes, cites=self.cite(cites or []), steps=[self.pid])
-
-    def val(self, key, label, v, nd=2, unit="", text=None):
-        if v is None:
-            return None
-        k = re.sub(r"[^A-Za-z0-9-]+", "-", f"{self.pid}-{key}").strip("-")
-        self.vals.append((k, tx(label), num(v, nd, self.lang, unit), text if text is not None else f"{v:.{nd}f} {unit}".strip()))
-        return f"\\labval{{{self.b.slug}}}{{{k}}}"
-
-    def alias(self, old, key, warning=""):
-        """Ein älterer Wertschlüssel bleibt in vorhandenen Berichten gültig (labbundle add_value_alias)."""
-        full = lambda x: re.sub(r"[^A-Za-z0-9-]+", "-", f"{self.pid}-{x}").strip("-")  # noqa: E731
-        self.b.add_value_alias(full(old), full(key), warning.format(pid=self.pid) if warning else "")
-
-    def unc(self, res: dict):
-        """Messunsicherheit (Runde U): Werte ± U, Budgettabellen und ein Methodensatz mit Quellen."""
-        rs = [dict(v, name=self.id("" if k == self.pid else k.lower())) for k, v in (res.get("unc") or {}).items()
-              if isinstance(v, dict) and not v.get("error") and v.get("value") is not None]
-        if not rs:
-            return
-        from labcalc import uncertainty as UN
-        o = UN.to_report(self.b, rs, self.lang)
-        if o["latex"]:
-            self.m.append(o["latex"])
-
-    def data(self, id, header, rows, desc, labels=None, plot=None):
-        if self.inc.get("data", True) and rows:
-            self.b.add_data_csv(self.id(id), header, rows, desc, labels=labels or {}, plot=plot or {})
-
-    def finish(self):
-        self.m = [uni(x) for x in self.m]
-        self.r = [uni(x) for x in self.r]
-        if self.inc.get("values", True) and self.vals:
-            self.b.add_values(self.vals)
+_sortkey, _file_cite = LS.sortkey, LS.file_cite
 
 
-def _sortkey(b: Bundle, n0: int, text: str):
-    """Sortierschlüssel für einen eben angelegten Eintrag ohne Autor (sonst BibTeX-Warnung). Nicht als Argument
-    key= übergeben: das stösst mit dem Parameter key von add_citation zusammen."""
-    if len(b.bib) > n0:
-        b.bib[-1] = b.bib[-1].replace(",\n", f",\n  key = {{{tex_escape(text)}}},\n", 1)
-
-
-def _file_cite(s: Sec, it: dict) -> str:
-    key = "data-" + slugify(it["name"], 30)
-    if s.inc.get("citations", True):
-        n0 = len(s.b.bib)
-        s.b.add_citation(key, "misc", title=tex_escape(it["name"]),
-                         howpublished=s.L("Messdatei", "Data file"))
-        _sortkey(s.b, n0, it["name"])
-    return f"~\\cite{{{key}}}"
-
-
-def _unchecked(s: Sec, res) -> str:
-    """Hinweis, wenn Quellenangaben nicht am Original geprüft wurden."""
-    if any(r.get("unchecked") for r in res.get("refs") or []):
-        return s.L(" Einzelne Quellenangaben sind als nicht am Original geprüft gekennzeichnet.",
-                   " Some source details are marked as not checked against the original.")
-    return ""
+_unchecked = LS.unchecked
 
 
 # ----------------------------------------------------------------------------- Auswahl
@@ -642,16 +435,7 @@ def w_struktur(s: Sec, res: dict, req: dict):
 
 
 # ----------------------------------------------------------------------------- Gitter
-def _sci(v: float, lang: str, nd: int = 2) -> str:
-    """Zahl für LaTeX-Text, kleine und grosse als a·10^n."""
-    if v is None:
-        return "--"
-    if v == 0:
-        return "0"
-    e = int(f"{v:e}".split("e")[1])
-    if -3 <= e <= 4:
-        return num(v, max(nd, -e + 1), lang)
-    return num(v / 10 ** e, nd, lang) + f"\\,$\\cdot$\\,10$^{{{e}}}$"
+_sci = LS.sci
 
 
 def w_gitter(s: Sec, res: dict, req: dict):
@@ -2008,248 +1792,7 @@ def w_kriechen(s: Sec, res: dict, req: dict):
         s.r.append(s.L(f"Norton: n = {vn}" + (f", Q = {vq}." if vq else "."), f"Norton: n = {vn}" + (f", Q = {vq}." if vq else ".")))
 
 
-def _amp(v: float, lang: str) -> tuple[str, float]:
-    """Strom in der Einheit, in der er zwischen 1 und 1000 liegt: (Einheit, Faktor)."""
-    f, u = CH._iscale([v])
-    return u, f
-
-
-def w_elektrochemie(s: Sec, res: dict, req: dict):
-    """Elektrochemie (EC-10): je Messart Abbildungen, Methodentext und Werte."""
-    fc = _file_cite(s, s.ctx.get(req["item"])) if req.get("item") else ""
-    fl = res["file"]
-    what = {"cv": ("Zyklovoltammetrie", "Cyclic voltammetry"), "eis": ("Impedanzspektrum", "Impedance spectrum"),
-            "zyklen": ("Zyklierdaten", "Cycling data"), "ca": ("Chronoamperometrie", "Chronoamperometry"),
-            "polar": ("Polarisationskurve", "Polarisation curve")}[res["mode"]]
-    s.m.append(s.L(f"Messdatei {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} Zeilen), ausgewertet als {what[0]}.",
-                   f"Data file {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} rows), evaluated as {what[1].lower()}."))
-    {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca, "polar": _ec_polar}[res["mode"]](s, res, req)
-
-
-def _ec_cv(s: Sec, res: dict, req: dict):
-    pk = res["peaks"]
-    cyc = f", {s.L('Zyklus', 'cycle')} {res['cycle']}" if res.get("cycle") else ""
-    s.fig(_draw(CH.fig_cv, res, s.lang), "cv", tx(s.L("Zyklovoltammogramm", "Cyclic voltammogram")) + cyc + "{parts}.",
-          cites=["bard"], width="0.65", **FP.cv(res, s.lang, s.pid))
-    s.m.append(s.L(f"Peakströme über einer Geraden durch den Fuss jedes Asts (erste {num(100 * float(req.get('foot') or 0.15), 0, s.lang)}\\,\\%); "
-                   f"reversibel heisst $\\Delta E_p \\le 1{{,}}25 \\cdot 2{{,}}218\\,RT/(nF)$ und $0{{,}}8 \\le |i_{{pc}}/i_{{pa}}| \\le 1{{,}}25${s.c('bard')}.",
-                   f"Peak currents above a straight line through the foot of each branch (first {num(100 * float(req.get('foot') or 0.15), 0, s.lang)}\\,\\%); "
-                   f"reversible means $\\Delta E_p \\le 1.25 \\cdot 2.218\\,RT/(nF)$ and $0.8 \\le |i_{{pc}}/i_{{pa}}| \\le 1.25${s.c('bard')}."))
-    parts = []
-    for side, key, sym in (("anodic", "Epa", "E_{pa}"), ("cathodic", "Epc", "E_{pc}")):
-        p = pk.get(side)
-        if p:
-            u, f = _amp(p["ip"], s.lang)
-            ve = s.val(key, sym.replace("{", "").replace("}", ""), p["E"], 3, "V")
-            vi = s.val("ip" + key[-1], "i_p" + key[-1], p["ip"] * f, 2, u)
-            parts.append(f"${sym}$ = {ve}, $i_{{p{key[-1]}}}$ = {vi}")
-    if not parts:
-        s.r.append(s.L("Im gewählten Zyklus wurde kein Peak gefunden.", "No peak was found in the chosen cycle."))
-        return
-    s.r.append("; ".join(parts) + ".")
-    if pk.get("dEp") is not None:
-        vd = s.val("dEp", "ΔE_p", pk["dEp"] * 1000, 0, "mV")
-        vh = s.val("Ehalf", "E_1/2", pk["E_half"], 3, "V")
-        rev = s.L("reversibel", "reversible") if pk.get("reversible") else s.L("nicht reversibel", "not reversible")
-        s.r.append(s.L(f"$\\Delta E_p$ = {vd} (reversibel erwartet {num(pk['dEp_rev'] * 1000, 0, s.lang)}\\,mV), $E_{{1/2}}$ = {vh}, "
-                       f"$|i_{{pc}}/i_{{pa}}|$ = {num(pk['ratio'], 2, s.lang)}: {rev}.",
-                       f"$\\Delta E_p$ = {vd} (reversible expected {num(pk['dEp_rev'] * 1000, 0, s.lang)}\\,mV), $E_{{1/2}}$ = {vh}, "
-                       f"$|i_{{pc}}/i_{{pa}}|$ = {num(pk['ratio'], 2, s.lang)}: {rev}."))
-    if res.get("v"):
-        src = s.L("aus der Datei", "from the file") if res.get("v_file") and req.get("v") in (None, "") else s.L("Eingabe", "input")
-        s.r.append(s.L(f"Vorschubgeschwindigkeit {num(res['v'] * 1000, 1, s.lang)}\\,mV/s ({src}).",
-                       f"Scan rate {num(res['v'] * 1000, 1, s.lang)}\\,mV/s ({src})."))
-    if res.get("D_peak"):
-        d = res["D_peak"]
-        s.m.append(s.L(f"Diffusionskoeffizient aus dem anodischen Peakstrom nach Randles–Ševčík{s.c('bard')}: "
-                       "$D = \\left(\\frac{i_{pa}}{0{,}4463\\,nFAc}\\right)^2 \\frac{RT}{nFv}$.",
-                       f"Diffusion coefficient from the anodic peak current after Randles–Ševčík{s.c('bard')}: "
-                       "$D = \\left(\\frac{i_{pa}}{0.4463\\,nFAc}\\right)^2 \\frac{RT}{nFv}$."))
-        s.r.append(s.L(f"Mit c = {num(d['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
-                       f"$D$ = {_sci(d['D'], s.lang)}\\,cm$^2$/s.",
-                       f"With c = {num(d['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
-                       f"$D$ = {_sci(d['D'], s.lang)}\\,cm$^2$/s."))
-    rs = res.get("rs")
-    if rs:
-        s.fig(_draw(CH.fig_rs, res, s.lang), "rs", tx(s.L("Peakströme über der Wurzel der Vorschubgeschwindigkeit (Randles–Ševčík)",
-                                                          "Peak currents against the square root of the scan rate (Randles–Ševčík)")) + "{parts}.",
-              cites=["bard"], width="0.6", **FP.rs(res, s.lang, s.pid))
-        s.m.append(s.L(f"Aus {rs['n']} Peakströmen bei verschiedenen Vorschubgeschwindigkeiten: Gerade $i_p$ über $\\sqrt v$"
-                       + (" durch den Ursprung" if not req.get("rs_intercept") else "") + f", $D = (s/(0{{,}}4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}.",
-                       f"From {rs['n']} peak currents at different scan rates: line $i_p$ against $\\sqrt v$"
-                       + (" through the origin" if not req.get("rs_intercept") else "") + f", $D = (s/(0.4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}."))
-        s.r.append(s.L(f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(rs['r2'], 4, s.lang)}.",
-                       f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(rs['r2'], 4, s.lang)}."))
-
-
-def _ec_eis(s: Sec, res: dict, req: dict):
-    cites = ["orazem2008"] + (["hsu2001"] if any(d["kind"] == "Q" for d in res["derived"]) else [])
-    circ = tex_escape(res["circuit"])
-    s.fig(_draw(CH.fig_nyquist, res, s.lang), "nyquist", tx(s.L("Nyquist-Diagramm mit dem angepassten Ersatzschaltbild ",
-                                                                "Nyquist plot with the fitted equivalent circuit ")) + circ + "{parts}.",
-          cites=cites, width="0.6", **FP.eis(res, s.lang, s.pid))
-    s.fig(_draw(CH.fig_bode, res, s.lang), "bode", tx(s.L("Bode-Diagramm (Betrag und Phase)", "Bode plot (modulus and phase)")) + "{parts}.",
-          cites=["orazem2008"], width="0.6", **FP.eis(res, s.lang, s.pid, bode=True))
-    s.m.append(s.L(f"Ersatzschaltbild {circ} nach Levenberg–Marquardt angepasst an {res['n_points']} Frequenzen, Residuen relativ zu $|Z|${s.c('orazem2008')}; "
-                   "Widerstände und Kapazitäten als Logarithmus, CPE-Exponent $\\alpha$ zwischen 0 und 1.",
-                   f"Equivalent circuit {circ} fitted by Levenberg–Marquardt to {res['n_points']} frequencies, residuals relative to $|Z|${s.c('orazem2008')}; "
-                   "resistances and capacitances as logarithms, CPE exponent $\\alpha$ between 0 and 1."))
-    unit = {"R": "Ω", "C": "F", "Q": "F·s^(α−1)", "W": "Ω·s^(−1/2)", "L": "H"}
-    rows = []
-    for n in res["names"]:
-        kind = "alpha" if n.endswith("_alpha") else n[0]
-        se = (res.get("stderr") or {}).get(n)
-        rows.append([tx(n), _sci(res["params"][n], s.lang, 3), _sci(se, s.lang, 2) if se is not None else "--",
-                     tx("" if kind == "alpha" else unit.get(kind, ""))])
-    s.table("param", [s.L("Parameter", "Parameter"), s.L("Wert", "Value"), s.L("Standardfehler", "Standard error"), s.L("Einheit", "Unit")],
-            rows, "lrrl", tx(s.L("Angepasste Parameter des Ersatzschaltbilds ", "Fitted parameters of the equivalent circuit ")) + circ + ".",
-            cites=["orazem2008"])
-    s.r.append(s.L(f"Anpassung: $\\chi^2$ je Freiheitsgrad = {_sci(res['chi2_red'], s.lang)}, grösste relative Abweichung "
-                   f"{num(100 * res['rel_res_max'], 1, s.lang)}\\,\\%" + ("" if res["converged"] else ", nicht konvergiert") + ".",
-                   f"Fit: $\\chi^2$ per degree of freedom = {_sci(res['chi2_red'], s.lang)}, largest relative deviation "
-                   f"{num(100 * res['rel_res_max'], 1, s.lang)}\\,\\%" + ("" if res["converged"] else ", not converged") + "."))
-    for d in res["derived"]:
-        rn = tex_escape(d["R"])
-        if d["kind"] == "Q":
-            s.m.append(s.L(f"Kapazität des CPE {tex_escape(d['el'])} parallel zu {rn} nach Hsu und Mansfeld{s.c('hsu2001')}: "
-                           "$C = Q^{1/\\alpha} R^{(1-\\alpha)/\\alpha}$.",
-                           f"Capacitance of the CPE {tex_escape(d['el'])} in parallel with {rn} after Hsu and Mansfeld{s.c('hsu2001')}: "
-                           "$C = Q^{1/\\alpha} R^{(1-\\alpha)/\\alpha}$."))
-        s.m.append(s.L(f"Austauschstrom aus {rn} als Durchtrittswiderstand{s.c('bard')}: $i_0 = RT/(nF R_{{ct}})$.",
-                       f"Exchange current from {rn} as charge-transfer resistance{s.c('bard')}: $i_0 = RT/(nF R_{{ct}})$."))
-        vr = s.val(f"Rct-{d['R']}", f"R_ct ({d['R']})", d["Rct"], 2, "Ω")
-        s.r.append(s.L(f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,µF/cm$^2$), "
-                       f"Scheitelfrequenz {_sci(d['f_peak'], s.lang)}\\,Hz, $i_0$ = {_sci(d['i0'], s.lang)}\\,A, "
-                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2$.",
-                       f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,µF/cm$^2$), "
-                       f"apex frequency {_sci(d['f_peak'], s.lang)}\\,Hz, $i_0$ = {_sci(d['i0'], s.lang)}\\,A, "
-                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2$."))
-
-
-def _ec_zyklen(s: Sec, res: dict, req: dict):
-    rows = res["cycles"]
-    spec = bool(res.get("mass"))
-    key, unit = ("q", "mAh/g") if spec else ("Q", "mAh")
-    s.fig(_draw(CH.fig_zyklen, res, s.lang), "zyklen", tx(s.L("Kapazität und Effizienz je Zyklus", "Capacity and efficiency per cycle")) + "{parts}.",
-          width="0.65", **FP.zyklen(res, s.lang, s.pid))
-    s.m.append(s.L("Kapazität je Halbzyklus als Integral $Q = \\int |I|\\,dt$ (Trapez), Energie $\\int |UI|\\,dt$; Laden und Entladen nach dem Vorzeichen "
-                   "des Stroms" + (", Zyklen nach der Zyklusspalte der Datei" if not req.get("own_cycles") else ", ein neuer Zyklus mit jedem Laden nach einem Entladen")
-                   + ". Coulomb-Effizienz $CE = Q_{dis}/Q_{ch}$, Energieeffizienz $EE = E_{dis}/E_{ch}$"
-                   + (f"; spezifisch auf {num(res['mass'], 2, s.lang)}\\,mg Aktivmasse" if spec else "") + ".",
-                   "Capacity of each half-cycle as the integral $Q = \\int |I|\\,dt$ (trapezoid), energy $\\int |UI|\\,dt$; charge and discharge by the sign "
-                   "of the current" + (", cycles from the cycle column of the file" if not req.get("own_cycles") else ", a new cycle with every charge after a discharge")
-                   + ". Coulombic efficiency $CE = Q_{dis}/Q_{ch}$, energy efficiency $EE = E_{dis}/E_{ch}$"
-                   + (f"; specific to {num(res['mass'], 2, s.lang)}\\,mg of active mass" if spec else "") + "."))
-    trows = []
-    for r in rows[:30]:
-        trows.append([str(r["cycle"]), num(r[key + "_ch"], 2, s.lang), num(r[key + "_dis"], 2, s.lang),
-                      num(100 * r["CE"], 2, s.lang) if r.get("CE") is not None else "--",
-                      num(100 * r["EE"], 2, s.lang) if r.get("EE") is not None else "--"])
-    s.table("zyklen", [s.L("Zyklus", "Cycle"), f"{key}_ch [{unit}]", f"{key}_dis [{unit}]", "CE [%]", "EE [%]"], trows, "rrrrr",
-            tx(s.L("Kapazität und Effizienz je Zyklus", "Capacity and efficiency per cycle")) + (s.L(" (erste 30)", " (first 30)") if len(rows) > 30 else "") + ".")
-    v1 = s.val("Qdis1", s.L("Entladekapazität im ersten Zyklus", "Discharge capacity in the first cycle"), rows[0][key + "_dis"], 2, unit)
-    s.r.append(s.L(f"{res['n_cycles']} Zyklen; Entladekapazität im ersten Zyklus {v1}.", f"{res['n_cycles']} cycles; discharge capacity in the first cycle {v1}."))
-    fd = res.get("fade")
-    if fd:
-        vl = s.val("loss", s.L("Kapazitätsverlust je Zyklus", "Capacity loss per cycle"), fd["loss_pct_per_cycle"], 3, "%")
-        vr = s.val("ret", s.L("Kapazitätserhalt im letzten Zyklus", "Capacity retention in the last cycle"), 100 * fd["retention_last"], 1, "%")
-        s.m.append(s.L(f"Kapazitätsverlust als Gerade durch die Entladekapazitäten; Lebensende bei {num(100 * fd['limit'], 0, s.lang)}\\,\\% "
-                       "der ersten Entladekapazität, gemessen oder entlang der Geraden extrapoliert.",
-                       f"Capacity loss as a line through the discharge capacities; end of life at {num(100 * fd['limit'], 0, s.lang)}\\,\\% "
-                       "of the first discharge capacity, measured or extrapolated along the line."))
-        eol = ""
-        if fd.get("cycle_at_limit") is not None:
-            eol = s.L(f"; {num(100 * fd['limit'], 0, s.lang)}\\,\\% bei Zyklus {num(fd['cycle_at_limit'], 0, s.lang)}"
-                      + (" (extrapoliert)" if fd.get("extrapolated") else ""),
-                      f"; {num(100 * fd['limit'], 0, s.lang)}\\,\\% at cycle {num(fd['cycle_at_limit'], 0, s.lang)}"
-                      + (" (extrapolated)" if fd.get("extrapolated") else ""))
-        s.r.append(s.L(f"Verlust {vl} je Zyklus, Erhalt im letzten Zyklus {vr}{eol}.", f"Loss {vl} per cycle, retention in the last cycle {vr}{eol}."))
-    dq = res.get("dqdv") or {}
-    if dq:
-        s.fig(_draw(CH.fig_dqdv, res, s.lang), "dqdv", tx(s.L(f"Inkrementelle Kapazität dQ/dU im Zyklus {res['dq_cycle']}",
-                                                              f"Incremental capacity dQ/dU in cycle {res['dq_cycle']}")) + "{parts}.",
-              width="0.6", **FP.dqdv(res, s.lang, s.pid))
-        s.m.append(s.L(f"dQ/dU: Ladung auf ein Spannungsraster von {num(res['dU'] * 1000, 1, s.lang)}\\,mV interpoliert, zentrale Differenzen, "
-                       f"gleitendes Mittel über {res['smooth']} Punkte; Peaks über 10\\,\\% des Höchstwerts, die innerhalb ±50\\,mV um 5\\,\\% abfallen.",
-                       f"dQ/dU: charge interpolated onto a voltage grid of {num(res['dU'] * 1000, 1, s.lang)}\\,mV, central differences, "
-                       f"moving average over {res['smooth']} points; peaks above 10\\,\\% of the maximum that fall by 5\\,\\% within ±50\\,mV.").replace("±", "$\\pm$"))
-        for kind, de, en in (("charge", "Laden", "charge"), ("discharge", "Entladen", "discharge")):
-            pk = (dq.get(kind) or {}).get("peaks") or []
-            if pk:
-                us = ", ".join(num(p["U"], 3, s.lang) for p in pk[:6])
-                s.r.append(s.L(f"dQ/dU-Peaks beim {de}: {us}\\,V.", f"dQ/dU peaks on {en}: {us}\\,V."))
-
-
-def _ec_ca(s: Sec, res: dict, req: dict):
-    s.fig(_draw(CH.fig_cottrell, res, s.lang), "cottrell", tx(s.L("Strom über ", "Current against ")) + "$t^{-1/2}$ (Cottrell){parts}.",
-          cites=["bard"], width="0.6", **FP.cottrell(res, s.lang, s.pid))
-    w0, w1 = res["window"]
-    s.m.append(s.L(f"Zeitfenster {num(w0, 3, s.lang)} bis {num(w1, 2, s.lang)}\\,s ({res['n_fit']} Punkte), Zeit ab Beginn der Technik in der Datei.",
-                   f"Time window {num(w0, 3, s.lang)} to {num(w1, 2, s.lang)}\\,s ({res['n_fit']} points), time from the start of the technique in the file."))
-    ct = res.get("cottrell")
-    if ct:
-        s.m.append(s.L(f"Cottrell{s.c('bard')}: Gerade $|I|$ über $t^{{-1/2}}$" + (" durch den Ursprung" if not req.get("intercept") else "")
-                       + ", $D = \\pi\\,(s/(nFAc))^2$.",
-                       f"Cottrell{s.c('bard')}: line $|I|$ against $t^{{-1/2}}$" + (" through the origin" if not req.get("intercept") else "")
-                       + ", $D = \\pi\\,(s/(nFAc))^2$."))
-        s.r.append(s.L(f"Mit c = {num(ct['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
-                       f"$D$ = {_sci(ct['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(ct['r2'], 4, s.lang)}.",
-                       f"With c = {num(ct['C'], 4, s.lang)}\\,mol/L, A = {num(res['area'], 4, s.lang)}\\,cm$^2$, n = {num(res['n'], 0, s.lang)}: "
-                       f"$D$ = {_sci(ct['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(ct['r2'], 4, s.lang)}."))
-    else:
-        s.r.append(s.L("Ohne Konzentration kein Diffusionskoeffizient.", "No diffusion coefficient without a concentration."))
-
-
-def _ec_polar(s: Sec, res: dict, req: dict):
-    """Polarisationskurve einer Brennstoffzelle oder eines Elektrolyseurs (EC-10)."""
-    fc = res["device"] == "fuelcell"
-    f, w = res["fit"], res["water"]
-    dev = s.L("Brennstoffzelle", "fuel cell") if fc else s.L("Elektrolyseur", "electrolyser")
-    s.fig(_draw(CH.fig_polar, res, s.lang), "polar", tx(s.L(f"Polarisationskurve ({dev})", f"Polarisation curve ({dev})")) + "{parts}.",
-          cites=["kim1995"] if fc else ["larminie2003"], width="0.65", **FP.polar(res, s.lang, s.pid))
-    tC = num(res["T"] - 273.15, 1, s.lang)
-    s.m.append(s.L(f"Spalte E als Zellspannung, Betrag des Stroms durch die Fläche A = {num(res['area'], 3, s.lang)}\\,cm$^2$ als Stromdichte; "
-                   f"{res['n_fit']} Punkte mit $i > 0$ von {num(res['i_range'][0], 4, s.lang)} bis {num(res['i_range'][1], 3, s.lang)}\\,A/cm$^2$. "
-                   f"Reversible und thermoneutrale Zellspannung von H$_2$ + ½ O$_2$ → H$_2$O(l) bei {tC}\\,\\textdegree C aus den CODATA-Werten{s.c('cox1989')} "
-                   "($E_{rev} = -\\Delta_rG/(2F)$, $E_{tn} = -\\Delta_rH/(2F)$, $\\Delta_rH$ und $\\Delta_rS$ von 25\\,\\textdegree C).",
-                   f"Column E as the cell voltage, the magnitude of the current over the area A = {num(res['area'], 3, s.lang)}\\,cm$^2$ as the current density; "
-                   f"{res['n_fit']} points with $i > 0$ from {num(res['i_range'][0], 4, s.lang)} to {num(res['i_range'][1], 3, s.lang)}\\,A/cm$^2$. "
-                   f"Reversible and thermoneutral cell voltage of H$_2$ + ½ O$_2$ → H$_2$O(l) at {tC}\\,\\textdegree C from the CODATA values{s.c('cox1989')} "
-                   "($E_{rev} = -\\Delta_rG/(2F)$, $E_{tn} = -\\Delta_rH/(2F)$, $\\Delta_rH$ and $\\Delta_rS$ of 25\\,\\textdegree C).").replace("½", "$\\frac{1}{2}$").replace("→", "$\\rightarrow$"))
-    if fc:
-        s.m.append(s.L(f"Angepasst nach Kim et al.{s.c('kim1995')}: $U = E_0 - b\\lg i - R\\,i - m\\,e^{{n i}}$ (kleinste Quadrate, für festes $n$ linear, "
-                       "$n$ durch Suche; Terme, die negativ würden, entfallen). $E_0$ ist eine Anpassungskonstante.",
-                       f"Fitted after Kim et al.{s.c('kim1995')}: $U = E_0 - b\\lg i - R\\,i - m\\,e^{{n i}}$ (least squares, linear for fixed $n$, "
-                       "$n$ by search; terms that would turn negative are dropped). $E_0$ is a fit constant."))
-    else:
-        s.m.append(s.L(f"Angepasst als $U = E_0 + b\\lg i + R\\,i$ (Aktivierung und Widerstand{s.c('larminie2003')}, lineare kleinste Quadrate); "
-                       "ein Stofftransportterm fehlt.",
-                       f"Fitted as $U = E_0 + b\\lg i + R\\,i$ (activation and resistance{s.c('larminie2003')}, linear least squares); "
-                       "there is no mass-transport term."))
-    vb = s.val("polB", s.L("Tafel-Steigung", "Tafel slope"), f["b"] * 1000, 1, "mV/dec")
-    vr = s.val("polR", s.L("Flächenwiderstand", "Area-specific resistance"), f["R"], 4, "Ω·cm²")
-    vu = s.val("polUat", s.L("Spannung bei der Bezugsstromdichte", "Voltage at the reference current density"), res["U_at"], 3, "V")
-    ve = s.val("polEffH", s.L("Spannungswirkungsgrad (Brennwert)", "Voltage efficiency (higher heating value)"), 100 * res["eff"]["hhv"], 1, "%")
-    src = {"pmax": s.L("beim Leistungsmaximum", "at the power maximum"), "one": "", "max": s.L("bei der grössten gemessenen Stromdichte", "at the largest measured current density"),
-           "input": ""}[res["at_src"]]
-    s.r.append(s.L(f"Tafel-Steigung {vb}, Flächenwiderstand {vr}" + (f", Stofftransport $m$ = {_sci(f['m'], s.lang)}\\,V, $n$ = {num(f['n'], 2, s.lang)}\\,cm$^2$/A" if f.get("m") else "")
-                   + f"; RMS-Abweichung {num(f['rmse'] * 1000, 1, s.lang)}\\,mV. Bei $i$ = {num(res['i_at'], 3, s.lang)}\\,A/cm$^2$ {src}: $U$ = {vu}, "
-                   f"Spannungswirkungsgrad gegen den Brennwert {ve}.",
-                   f"Tafel slope {vb}, area-specific resistance {vr}" + (f", mass transport $m$ = {_sci(f['m'], s.lang)}\\,V, $n$ = {num(f['n'], 2, s.lang)}\\,cm$^2$/A" if f.get("m") else "")
-                   + f"; RMS deviation {num(f['rmse'] * 1000, 1, s.lang)}\\,mV. At $i$ = {num(res['i_at'], 3, s.lang)}\\,A/cm$^2$ {src}: $U$ = {vu}, "
-                   f"voltage efficiency against the higher heating value {ve}.").replace("  ", " ").replace(" :", ":"))
-    if res.get("i0"):
-        vi = s.val("polI0", s.L("Scheinbarer Austauschstrom", "Apparent exchange current density"), res["i0"], 3, "A/cm²")
-        s.r.append(s.L(f"Scheinbarer Austauschstrom aus dem Achsenabschnitt {vi}; er gilt nur, wenn der Tafel-Term die Aktivierung allein beschreibt.",
-                       f"Apparent exchange current density from the intercept {vi}; it holds only if the Tafel term alone describes activation."))
-    pw = res.get("power")
-    if pw:
-        s.fig(_draw(CH.fig_power, res, s.lang), "leistung", tx(s.L("Leistungsdichte", "Power density")) + "{parts}.",
-              cites=["larminie2003"], width="0.6", **FP.power(res, s.lang, s.pid))
-        vp = s.val("polPmax", s.L("Grösste Leistungsdichte", "Maximum power density"), pw["P_max"], 3, "W/cm²")
-        tail = s.L(" (am Ende der Messung: das Maximum liegt vielleicht höher)", " (at the end of the measurement: the maximum may lie higher)") if pw["at_end"] else ""
-        s.r.append(s.L(f"Grösste Leistungsdichte {vp} bei {num(pw['i_Pmax'], 3, s.lang)}\\,A/cm$^2$ und {num(pw['U_Pmax'], 3, s.lang)}\\,V{tail}.",
-                       f"Maximum power density {vp} at {num(pw['i_Pmax'], 3, s.lang)}\\,A/cm$^2$ and {num(pw['U_Pmax'], 3, s.lang)}\\,V{tail}."))
+from labechem.report import _amp, _ec_ca, _ec_cv, _ec_eis, _ec_polar, _ec_zyklen, w_elektrochemie  # noqa: E402,F401 - re-exported
 
 
 WRITERS = {"auswahl": w_auswahl, "karten": w_karten, "kristall": w_kristall, "struktur": w_struktur, "gitter": w_gitter, "xrd": w_xrd, "phasen": w_phasen,

@@ -649,9 +649,10 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   comparison); `CorrCreepTest.test_own_classes_and_reference_curve` (JSON through the tool, the reference evaluated
   alike, distances, report values with equations, figure part, refused inputs).
 
-### 11.6 Elektrochemie tool (0.15.0, ticket EC-10, `echem.py`)
+### 11.6 Elektrochemie tool (0.15.0, ticket EC-10, `sdk/python/labechem` since 0.18.1)
 
-An interim tool for files of the planned `elektrochemie` module: CV, impedance, cycling and chronoamperometry files
+The code (computation, report section, values, figures) lives in the SDK package `labechem` since 0.18.1 (suite 0.9.14),
+shared with the coming module `elektrochemie`; the results are unchanged. An interim tool for files of the planned `elektrochemie` module: CV, impedance, cycling and chronoamperometry files
 read and evaluated with the SDK engines. Methods, inputs and limits in
 [elektrochemie.md](elektrochemie.md#5-werkstoffe-tool-elektrochemie-werkstoffe-0150-suite-098).
 
