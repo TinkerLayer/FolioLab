@@ -19,7 +19,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | FTIR | 1.9.0 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 138 |
 | TGA | 0.18.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 157 |
 | Elementrechner (chemistry) | 0.20.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 429 |
-| Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
+| Datenaufbereitung (Data Purification) | 0.9.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; electrochemistry files and columns; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 197 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
 | Werkstoffe (materials) | 0.17.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry, fuel-cell and electrolyser polarisation curves) | 374 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
@@ -636,6 +636,9 @@ Detail: `modules/datenaufbereitung/README.md`; methods: `docs/methods/datenaufbe
 ### Built
 - **Import options:** delimiter, decimal sign and encoding are shown as what was guessed and can be set, with a
   re-read; multi-line quoted cells, identifiers with leading zeros (`007`) and long numbers stay text.
+- **Electrochemistry (EC-10):** EC-Lab `.mpt` and Gamry `.DTA` files open directly; potentiostat columns (E, I, t,
+  f, Z_re, Z_im, Q) get symbol, quantity kind and unit in the first guess, the controlled quantity is x and the
+  cycle number groups the rows.
 - **Input:** xlsx/xlsm/xls/ods/csv/txt/json/parquet and pasted cells, kept as a sheet grid (virtual scrolling);
   **typed measurement tables** with cell editing and a sequential entry that takes many values in one line (space,
   `;`, newline, ", "; decimal comma kept; units attach) with a live preview and unit suggestions.

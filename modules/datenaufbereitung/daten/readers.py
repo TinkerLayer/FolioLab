@@ -30,7 +30,8 @@ MAX_ODS_REPEAT = 100_000           # a filled ODS row repeated more often is rea
 
 TEXT_EXT = {".csv", ".txt", ".tsv", ".dat", ".asc", ".prn"}
 EXCEL_EXT = {".xlsx", ".xlsm"}
-ACCEPT = sorted(TEXT_EXT | EXCEL_EXT | {".xls", ".ods", ".json", ".parquet"})
+ECHEM_EXT = {".mpt", ".dta"}       # EC-10: BioLogic EC-Lab and Gamry exports, read by labcalc.echem_files
+ACCEPT = sorted(TEXT_EXT | EXCEL_EXT | ECHEM_EXT | {".xls", ".ods", ".json", ".parquet"})
 MAX_NOTES = 40
 
 
@@ -80,6 +81,8 @@ def load_bytes(data: bytes, name: str, opts: dict | None = None) -> list[Sheet]:
         if is_manual(name):                     # DP-M1: a manual sheet stored in the environment
             return Manual.from_bytes(data).sheets_view()
         return read_json(data, name)
+    if ext in ECHEM_EXT:
+        return read_echem(data, name)
     if ext in TEXT_EXT or not ext:
         o = opts or {}
         return read_text(decode_text(data, o.get("encoding")), name, sep=o.get("sep"), decimal=o.get("decimal"))
@@ -232,6 +235,42 @@ def read_text(text: str, name: str, sep: str | None = None, decimal: str | None 
 
 def read_paste(text: str, name: str = "Eingefügt") -> list[Sheet]:
     return read_text(text, name)
+
+
+_SI_UNIT = {"t": "s", "E": "V", "I": "A", "f": "Hz", "Zre": "Ω", "Zim": "Ω", "Q": "mAh"}
+
+
+def read_echem(data: bytes, name: str) -> list[Sheet]:
+    """EC-10: an EC-Lab (.mpt) or Gamry (.DTA) export through `labcalc.echem_files`: one sheet with a names line,
+    a units line and the data. Potential, current, time, frequency, impedance and charge are in V, A, s, Hz, Ω and mAh
+    (converted by the reader); other columns keep their unit. A Gamry file with several CURVE tables gets a `cycle`
+    column. `sheet.meta["echem"]` holds format, technique and kind (cv, lsv, ca, ocp, eis, cycler) for the first guess."""
+    from labcalc import echem_files as EF
+    try:
+        res = EF.read(decode_text(data), name)
+    except EF.EchemFileError as e:
+        raise ReadError(f"Elektrochemie-Datei: {e}") from None
+    inv = {k: r for r, k in res["roles"].items()}
+    names, units = [], []
+    for k, c in enumerate(res["columns"]):
+        n, r = str(c["name"]), inv.get(k)
+        if r == "Zim" and c.get("si") and n.startswith("-"):
+            n = n[1:]                                  # the reader turned −Z'' into Z''
+        names.append(n)
+        units.append(_SI_UNIT[r] if r in _SI_UNIT and c.get("si") else str(c.get("unit") or ""))
+    lines = ["\t".join(names), "\t".join(units)]
+    for i in range(res["n"]):
+        row = []
+        for c in res["columns"]:
+            x = c["values"][i] if i < len(c["values"]) else None
+            row.append("" if x is None or (isinstance(x, float) and not np.isfinite(x)) else
+                       format(float(x), ".12g") if isinstance(x, (int, float)) else str(x).replace("\t", " "))
+        lines.append("\t".join(row))
+    sh = read_text("\n".join(lines) + "\n", name, sep="tab", decimal="point")[0]
+    meta = res.get("meta") or {}
+    sh.meta["echem"] = {"format": res["format"], "kind": res["kind"],
+                        "technique": str(meta.get("technique") or meta.get("TAG") or "")[:60]}
+    return [sh]
 
 # ----------------------------------------------------------------------------- xlsx
 _NS_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

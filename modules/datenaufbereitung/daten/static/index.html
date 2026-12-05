@@ -368,6 +368,7 @@ const DP_T = {
     "mk.needrepeat": "Zuerst die Wiederholung festlegen.", "mk.wide2": "Mindestens zwei Spalten im Datenblock wählen.", "mk.widename": "Name der Wertespalte (z. B. c):",
     "mk.widecond": "Name der Bedingung aus den Spaltenköpfen (z. B. T):", "mk.metaname": "Name der Angabe (z. B. T):", "mk.metacond": "Metadatenzelle als Bedingung", "mk.metacol": "Metadatenzelle als konstante Spalte", "mk.widehead": "Breit → lang", "mk.metaunit": "Einheit (leer: aus der Zelle):",
     "mk.noguess": "Kein Zahlenblock gefunden – bitte von Hand markieren.",
+    "mk.echem": "Elektrochemie erkannt ({what}): {n} Spalten mit Symbol, Grössenart und Einheit; x ist die geregelte Grösse.",
     "mk.k_data": "Daten", "mk.k_header": "Kopf", "mk.k_units": "Einheiten", "mk.k_meta": "Metadaten", "mk.k_label": "Blockname", "mk.k_skip": "übersprungen", "mk.k_ignore": "ignoriert",
     "r.x": "x", "r.y": "y", "r.uncertainty": "Unsicherheit", "r.group": "Gruppe", "r.label": "Beschriftung", "r.condition": "Bedingung", "r.ignore": "ignorieren", "r.none": "–",
     // DP-06: Symbol, Grössenart, Datum/Zeit; Markierungen beim Lesen
@@ -496,6 +497,7 @@ const DP_T = {
     "mk.needrepeat": "Set the repetition first.", "mk.wide2": "Select at least two columns in the data block.", "mk.widename": "Name of the value column (e.g. c):",
     "mk.widecond": "Name of the condition from the column headers (e.g. T):", "mk.metaname": "Name of the value (e.g. T):", "mk.metacond": "Metadata cell as condition", "mk.metacol": "Metadata cell as constant column", "mk.widehead": "Wide → long", "mk.metaunit": "Unit (empty: from the cell):",
     "mk.noguess": "No numeric block found – please mark it by hand.",
+    "mk.echem": "Electrochemistry recognised ({what}): {n} columns with symbol, quantity kind and unit; x is the controlled quantity.",
     "mk.k_data": "Data", "mk.k_header": "Header", "mk.k_units": "Units", "mk.k_meta": "Metadata", "mk.k_label": "Block name", "mk.k_skip": "skipped", "mk.k_ignore": "ignored",
     "r.x": "x", "r.y": "y", "r.uncertainty": "Uncertainty", "r.group": "Group", "r.label": "Label", "r.condition": "Condition", "r.ignore": "ignore", "r.none": "–",
     "mk.colprop": "Symbol and quantity …", "cp.h": "Symbol and quantity: {c}", "cp.sym": "Symbol (e.g. σ, T, c)", "cp.kind": "Quantity kind", "cp.kind0": "from the unit",
@@ -1632,6 +1634,7 @@ async function guessRecipe(range) {
   if (!j.steps.length) return toast(tr("mk.noguess"), true);
   f.recipes[k] = j.steps;
   if (j.title) (f.ptitle || (f.ptitle = {}))[k] = j.title;
+  if (j.echem) toast(tr("mk.echem", { what: j.echem.text[ulang() === "en" ? 1 : 0] + (j.echem.technique ? ", " + j.echem.technique : ""), n: j.echem.n }));
   await reextract(true);
   if (ENVS_READY()) window.ENVS.save();
   dsTouch();

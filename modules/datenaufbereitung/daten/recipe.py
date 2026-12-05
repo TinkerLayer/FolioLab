@@ -477,7 +477,113 @@ def guess(sh: Sheet, loose: bool = False, region: str | None = None) -> list[dic
                 steps.append({"op": "meta", "cell": ref(r, c + 1), "name": t.rstrip(":= ").strip(),
                               **({"unit": unit} if unit and LT.number(unit) is None and len(unit) <= 12 else {}),
                               "as": "condition"})
+    ec = echem_of(sh, steps)
+    if ec:
+        steps = _echem_steps(steps, ec)
     return steps
+
+
+# ----------------------------------------------------------------------------- electrochemistry (EC-10)
+# role of labcalc.echem_files → symbol, quantity kind; units in the spelling labcalc.units reads
+EC_PROPS = {"E": ("E", "voltage"), "I": ("I", "current"), "t": ("t", "time"), "f": ("f", "frequency"),
+            "Zre": ("Z_re", "resistance"), "Zim": ("Z_im", "resistance"), "Q": ("Q", "charge")}
+EC_X = {"eis": "f", "cv": "E", "lsv": "E", "ca": "t", "ocp": "t", "cycler": "t"}
+EC_KINDS = {"cv": ("Zyklovoltammetrie", "cyclic voltammetry"), "lsv": ("lineare Voltammetrie", "linear sweep voltammetry"),
+            "ca": ("Chronoamperometrie", "chronoamperometry"), "ocp": ("Ruhepotential", "open-circuit potential"),
+            "eis": ("Impedanzspektroskopie", "impedance spectroscopy"), "cycler": ("Lade-/Entladezyklen", "charge/discharge cycling"),
+            "": ("Elektrochemie", "electrochemistry")}
+_EC_UNIT = {"ohm": "Ω", "kohm": "kΩ", "mohm": "MΩ", "ua": "µA", "μa": "µA", "sec": "s", "hr": "h", "mah": "mAh",
+            "ma.h": "mAh", "a.h": "Ah", "khz": "kHz", "hz": "Hz", "v": "V", "mv": "mV", "a": "A", "ma": "mA", "na": "nA",
+            "c": "C", "mc": "mC", "ms": "ms", "min": "min", "h": "h", "s": "s"}
+# names only potentiostat software writes (an open-circuit record has potential and time only; "U" over "t" is not taken)
+_EC_OWN = re.compile(r"^(ewe|we\(1\)\.potential|we\(1\)\.current|<i>|e we|ecell)$", re.I)
+
+
+def echem_of(sh: Sheet, steps) -> dict | None:
+    """EC-10: the columns of a potentiostat or cycler export, recognised by their names as `labcalc.echem_files` does
+    (Ewe/V, <I>/mA, WE(1).Potential (V), Freq/Hz, Z'/ohm, cycle number, …). None unless the table is one: a file read
+    as electrochemistry (.mpt, .DTA), or potential and current, or frequency with both impedance parts.
+    Returns {"kind", "format", "technique", "x": series, "cols": {series: (role, name, unit)}}."""
+    try:
+        L = layout_of(steps)
+    except RecipeError:
+        return None
+    if not L["block"] or L["repeat"] or L["wide"] or L["transpose"] or not L["header"]:
+        return None
+    from labcalc import echem_files as EF
+    r0, c0, r1, c1 = L["block"]
+    v = View(sh, False)
+    h = L["header"][-1]
+    names, units, raw = [], [], []
+    for c in range(c0, c1 + 1):
+        n, u = EF._name_unit(v.text(h, c))
+        ut = v.text(L["units"], c) if L["units"] is not None else ""
+        if ut:
+            u = ut.strip().strip("[]()")
+        names.append(n)
+        units.append(u)
+        raw.append((v.text(h, c).strip(), ut.strip()))
+    roles = EF._roles(names, units)
+    info = sh.meta.get("echem") or {}
+    own = any(_EC_OWN.match(names[j].strip()) for r, j in roles.items() if r in ("E", "I"))
+    if not (info or own or {"E", "I"} <= roles.keys() or {"f", "Zre", "Zim"} <= roles.keys()):
+        return None
+    cols, vals = {}, []
+    for role, j in roles.items():
+        if role == "cycle":
+            cols[j] = (role, names[j], "", raw[j])
+            continue
+        u = units[j]
+        lab = _EC_UNIT.get(u.lower(), u) if u else ""
+        if not lab or unit_problem(lab):
+            continue                                   # unit unknown: the column keeps what the first guess gave
+        cols[j] = (role, names[j], lab, raw[j])
+    if not any(c[0] in ("E", "I", "f", "Zre", "Zim") for c in cols.values()):
+        return None
+    for j in range(c1 - c0 + 1):                       # values in the reader's units, for the kind of measurement
+        role = next((r for r, k in roles.items() if k == j), None)
+        fac = EF._SCALE.get(units[j].lower(), 1.0) if role in EC_PROPS else 1.0
+        vals.append({"values": (sh.num[r0:r1 + 1, c0 + j] * fac).tolist()})
+    kind = info.get("kind")
+    if kind is None:
+        try:
+            kind = EF._kind(vals, roles)
+        except (ValueError, IndexError):
+            kind = ""
+    xr = EC_X.get(kind) or next((r for r in ("f", "E", "t") if r in roles), None)
+    x = roles.get(xr) if roles.get(xr) in cols else None
+    return {"kind": kind or "", "format": info.get("format") or "table", "technique": info.get("technique") or "",
+            "x": x, "cols": cols}
+
+
+def _echem_steps(steps: list, ec: dict) -> list:
+    """Symbol, quantity kind, unit and name for the recognised columns; the controlled quantity (E for a sweep,
+    t for a transient or a cycler, f for impedance) is x, the cycle number groups the rows."""
+    L = layout_of(steps)
+    r0, c0, r1, _ = L["block"]
+    out = []
+    for s in steps:
+        if s.get("op") == "role" and int(s["series"]) in ec["cols"]:
+            j = int(s["series"])
+            role = ec["cols"][j][0]
+            s = {"op": "role", "series": j,
+                 "role": "group" if role == "cycle" else "x" if j == ec["x"] else "y"}
+        elif s.get("op") == "role" and s.get("role") == "x" and ec["x"] is not None:
+            s = {**s, "role": "y"}
+        out.append(s)
+    for j, (role, name, unit, (htext, utext)) in sorted(ec["cols"].items()):
+        if role == "cycle":
+            continue
+        sym, kind = EC_PROPS[role]
+        if role == "Zim" and name.strip().startswith("-"):
+            sym = "-Z_im"
+        rng = range_ref(r0, c0 + j, r1, c0 + j)
+        if htext != name:                              # "Z'/ohm": name and unit in one header cell
+            out.append({"op": "name", "range": rng, "name": name})
+        if utext != unit:
+            out.append({"op": "unit", "range": rng, "unit": unit})
+        out.append({"op": "colprop", "series": j, "symbol": sym, "kind": kind})
+    return out
 
 
 # ----------------------------------------------------------------------------- extraction

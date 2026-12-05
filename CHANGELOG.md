@@ -8,6 +8,25 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.12] – 2026-12-05
+
+- **Datenaufbereitung: electrochemistry files and columns** (ticket EC-10). BioLogic EC-Lab (`.mpt`) and Gamry
+  (`.DTA`) exports open directly (through `labcalc.echem_files`; potential, current, time, frequency, impedance and
+  charge in V, A, s, Hz, Ω and mAh, several Gamry curves numbered in a `cycle` column). In these files and in any
+  table whose column names say so (NOVA `WE(1).Potential (V)`, `Ewe/V`, `<I>/mA`, `Freq/Hz`, `Z'/ohm`, …) the first
+  guess gives each such column its symbol (E, I, t, f, Z_re, Z_im, Q), quantity kind and unit, takes the
+  controlled quantity as x (E for a sweep, t for an open-circuit record, a transient or a cycler, f for impedance)
+  and groups by the cycle number. The page says what it recognised. A table is taken as electrochemistry only
+  with potential and current, with frequency and both impedance parts, or with a name only potentiostat software
+  writes; "U" over "t" stays an ordinary table. The dataset schema is unchanged (roles x/y/group, symbol, kind).
+
+| Component | Version |
+|---|---|
+| Datenaufbereitung | 0.9.0 |
+
+All other modules are unchanged from 0.9.11. Tests: Datenaufbereitung 197 (+9; the count in
+VALIDATION had lagged by 3).
+
 ## [0.9.11] – 2026-12-05
 
 - **Export from the modules** (added): overview → Exportieren opens `/export`, laid out like the report import

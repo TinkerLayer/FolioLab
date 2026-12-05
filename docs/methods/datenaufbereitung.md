@@ -61,6 +61,7 @@ Code: `daten/readers.py`, `daten/sheet.py`, `sdk/python/labtable.py`.
 | `.csv`, `.txt`, `.tsv`, `.dat`, `.asc`, `.prn` | Text decoding and dialect detection as below. |
 | `.json` | Own dataset format `suite.dataset/1`; pandas `split`, `columns`, `records`; plain rows. |
 | `.parquet` | pyarrow – an **optional** dependency, not installed with the module. Without it, reading or exporting Parquet gives the message "Parquet braucht das Python-Paket pyarrow (pip install pyarrow)." (HTTP 400 from the module server); all other formats work. |
+| `.mpt`, `.dta` | BioLogic EC-Lab and Gamry exports through `labcalc.echem_files` (since 0.9.0, EC-10): one sheet with a names line, a units line and the data. Potential, current, time, frequency, impedance and charge are converted to V, A, s, Hz, Ω and mAh; a Gamry file with several `CURVE` tables gets a `cycle` column (1, 2, …). Import options do not apply. |
 | Pasted cells | Cells copied from a spreadsheet. |
 
 Date-time cells with a time zone (Parquet timestamps with a zone, for example) are stored as UTC; date-time cells
@@ -226,6 +227,18 @@ Code: `daten/recipe.py`, `sdk/python/labdataset.py`.
   unreadable cells and flags for 20 000 cells per column; the rest was dropped without a note.)
 * Units are cleaned before lookup (for example `std` → h, `sec` → s, `l` → L). An unknown unit is refused.
 * Column roles: x, y, uncertainty, group, label, condition, or none.
+* **Electrochemistry (EC-10, since 0.9.0).** The first guess reads the column names as `labcalc.echem_files` does
+  (`Ewe/V`, `<I>/mA`, `WE(1).Potential (V)`, `Vf`, `Im`, `Freq/Hz`, `Z'/ohm`, `-Im(Z)/Ohm`, `cycle number`, …). A
+  table counts as electrochemistry when it was read from `.mpt`/`.dta`, when it has potential and current, when it
+  has frequency and both impedance parts, or when a potential or current column carries a name only potentiostat
+  software writes (`Ewe`, `WE(1).Potential`, `WE(1).Current`, `<I>`, `E we`, `Ecell`). Then each such column gets
+  symbol, quantity kind and unit (E voltage, I current, t time, f frequency, Z_re and Z_im resistance in Ω, Q charge;
+  a column named −Z'' keeps its values and gets the symbol −Z_im), and a name/unit step where the header held both
+  (`Z'/ohm`). The kind of measurement is taken from the values as in `echem_files` (impedance; cycler; a sweep whose
+  potential turns back = CV, else LSV; potential constant within 5 mV = chronoamperometry; potential over time
+  without current = open circuit). x is the controlled quantity: E for CV and LSV, t for chronoamperometry, open
+  circuit and cycler data, f for impedance; the former x becomes y; the cycle number becomes a group. A column whose
+  unit is not readable keeps the first guess. All of these are ordinary recipe steps and can be changed.
 * Metadata cells become **conditions** (at most 40 per dataset) or constant columns.
 
 ### Dataset limits and schema (`suite.dataset/1`)

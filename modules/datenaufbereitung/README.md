@@ -28,7 +28,9 @@ The page starts in German; English labels are given below with the German label 
 
 * **Load file …** (Datei laden …) or drag files into the window: Excel (`.xlsx`, `.xlsm`, `.xls`), LibreOffice
   (`.ods`), CSV/TXT (delimiter and decimal comma are detected), JSON, Parquet (optional: needs the Python package
-  pyarrow, `pip install pyarrow`; without it the module says so and all other formats work). **Paste cells …** (Zellen einfügen …)
+  pyarrow, `pip install pyarrow`; without it the module says so and all other formats work), potentiostat exports
+  from BioLogic EC-Lab (`.mpt`) and Gamry (`.DTA`); electrochemistry columns get symbol, quantity kind and unit in the
+  first guess. **Paste cells …** (Zellen einfügen …)
   takes cells copied from Excel. Each sheet is a tab; the grid loads only the visible part, so large sheets stay
   responsive.
 * **New measurement sheet …** (Neue Messtabelle …) creates an empty table for single measurement results. Type into
