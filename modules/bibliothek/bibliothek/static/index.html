@@ -153,12 +153,21 @@ const COMMON = {
   material: ["rho", "E", "nu", "Rp", "Rm", "A"], substance: ["M", "density", "mp", "bp"], constant: ["value", "u"],
   device: ["res", "mpe", "U_cal", "k_cal", "cap"], phase: ["a", "b", "c", "alpha", "beta", "gamma", "Z", "M"],
   irband: ["nu", "low", "high"], specimen: ["d0", "t0", "a0", "b0", "S0", "L0"], unit: ["factor"],
+  corrclass: ["Ecorr_lo", "Ecorr_hi", "ipass_lo", "ipass_hi", "Eb_lo", "Eb_hi", "icorr_lo", "icorr_hi"],
 };
 const SING = {
   substance: ["Neuer Stoff", "New substance"], material: ["Neuer Werkstoff", "New material"], equation: ["Neue Gleichung", "New equation"],
   constant: ["Neue Konstante", "New constant"], unit: ["Neue Einheit", "New unit"], device: ["Neues Gerät", "New device"],
   phase: ["Neue Kristallphase", "New crystal phase"], irband: ["Neue IR-Bande", "New IR band"], specimen: ["Neue Probenform", "New specimen shape"],
+  corrclass: ["Neue Korrosionsklasse", "New corrosion class"],
 };
+// Own corrosion class (EC-13): select options; the ids are those of `labcalc.polarisation.validate_class`.
+const CORR = {
+  passive: [["no", "nein, aktiv", "no, active"], ["yes", "ja, mit Passivbereich", "yes, with a passive range"], ["pits", "Lochfrass am Ruhepotential", "pitting at the open-circuit potential"]],
+  breakdown: [["", "Fenster unten (oder unbekannt)", "window below (or unknown)"], ["none", "kein Durchbruch erwartet", "no breakdown expected"]],
+  transients: [["no", "keine", "none"], ["rare", "selten", "rare"], ["typical", "typisch", "typical"]],
+};
+const corrSelect = (k, label, opts, cur) => `<label class="f">${esc(label)}<select data-x="${k}">${opts.map(([v, d, e]) => `<option value="${esc(v)}"${(cur || opts[0][0]) === v ? " selected" : ""}>${esc(en() ? e : d)}</option>`).join("")}</select></label>`;
 const S = { meta: null, type: params.get("type") || "substance", items: [], q: "", std: null, ed: null, t: null, error: null, sync: null };
 
 // Every call carries the language; errors come back as {error}. Nothing throws.
@@ -189,6 +198,7 @@ function subtitle(x) {
   if (t === "phase") return [x.formula, x.system, x.spacegroup].filter(Boolean).join(" · ");
   if (t === "irband") { const v = x.values && x.values.nu && x.values.nu[0]; return [v ? `${fnum(v.v)} cm⁻¹` : "", x.assignment].filter(Boolean).join(" · "); }
   if (t === "specimen") return [{ round: T("rund", "round"), flat: T("flach", "flat"), tube: T("Rohr", "tube"), other: T("andere", "other") }[x.shape] || x.shape, x.standard].filter(Boolean).join(" · ");
+  if (t === "corrclass") { const e = (S.meta.corr_electrolytes || []).find((y) => y.id === (x.electrolyte || "chloride")); return [x.metal, e ? (en() ? e.en : e.de).split(" (")[0] : x.electrolyte].filter(Boolean).join(" · "); }
   return "";
 }
 function chips(x) {
@@ -254,6 +264,10 @@ function basics(t, x) {
   if (t === "device") return `<label class="f">${T("Art", "Kind")}<select data-x="category">${S.meta.device_categories.map((c) => `<option value="${c.id}"${(x.category || "force") === c.id ? " selected" : ""}>${esc(en() ? c.en : c.de)}</option>`).join("")}</select></label>${fld("unit", T("Einheit der Messwerte", "Unit of the readings"), x.unit, 'placeholder="N"')}${fld("manufacturer", T("Hersteller", "Manufacturer"), x.manufacturer)}${fld("model", T("Modell", "Model"), x.model)}${fld("serial", T("Seriennummer (nicht im Bericht)", "Serial number (not in reports)"), x.serial)}${fld("cert", T("Kalibrierschein-Nr.", "Certificate no."), x.cert)}${fld("cal_date", T("Kalibriert am", "Calibrated on"), x.cal_date, 'type="date"')}${fld("cal_months", T("Intervall in Monaten", "Interval in months"), x.cal_months, 'type="number" min="0" step="1" placeholder="12"')}<div class="w2 note" id="calNote" hidden></div>`;
   if (t === "phase") return `${fld("formula", T("Formel", "Formula"), x.formula, 'placeholder="Fe"')}<label class="f">${T("Kristallsystem", "Crystal system")}<select data-x="system"><option value=""></option>${S.meta.systems.map((s) => `<option${x.system === s ? " selected" : ""}>${s}</option>`).join("")}</select></label>${fld("spacegroup", T("Raumgruppe", "Space group"), x.spacegroup, 'placeholder="Im-3m"')}${fld("structure", T("Strukturtyp", "Structure type"), x.structure, 'placeholder="bcc"')}<label class="f w2">${T("Atomlagen (je Zeile: Element x y z, optional Besetzung)", "Atom sites (one per line: element x y z, optional occupancy)")}<textarea id="phAtoms" rows="3" spellcheck="false" placeholder="Fe 0 0 0" style="font-family:Consolas,monospace">${esc(Array.isArray(x.atoms) ? x.atoms.map((a) => [a.el, a.x, a.y, a.z, ...(a.occ != null ? [a.occ] : [])].join(" ")).join("\n") : String(x.atoms || ""))}</textarea><span style="font:12px system-ui;color:var(--muted)">${T("Nur mit Atomlagen erscheint die Phase im Röntgendiagramm. Bei P-Raumgruppen alle Atome der Zelle eintragen. Trigonal: Gitterkonstanten in hexagonalen Achsen (a, c) oder rhomboedrisch (a, α).", "The phase appears in the X-ray tools only with atom sites. For P space groups, list all atoms of the cell. Trigonal: lattice parameters in hexagonal axes (a, c) or rhombohedral (a, α).")}</span></label>`;
   if (t === "irband") return `${fld("assignment", T("Zuordnung", "Assignment"), x.assignment, 'placeholder="ν(C=O)"')}${fld("group", T("Funktionelle Gruppe", "Functional group"), x.group, 'placeholder="Ester"')}<label class="f">${T("Intensität", "Intensity")}<select data-x="intensity">${["", "s", "m", "w", "br"].map((v) => `<option value="${v}"${x.intensity === v ? " selected" : ""}>${v ? { s: T("stark", "strong"), m: T("mittel", "medium"), w: T("schwach", "weak"), br: T("breit", "broad") }[v] : ""}</option>`).join("")}</select></label>`;
+  if (t === "corrclass") {
+    const refs = (S.meta.corr_refs || []).map((r) => [r.id, r.de, r.en]), els = (S.meta.corr_electrolytes || []).map((r) => [r.id, r.de, r.en]);
+    return `${fld("metal", T("Metall (Elementsymbol, für die Abtragsrate)", "Metal (element symbol, for the corrosion rate)"), x.metal, 'placeholder="Fe" spellcheck="false"')}${corrSelect("electrolyte", T("Elektrolyt", "Electrolyte"), els, x.electrolyte)}${corrSelect("ref", T("Skala der Potentiale (Bezugselektrode)", "Scale of the potentials (reference electrode)"), refs, x.ref || "sce")}${corrSelect("passive", T("Passivität", "Passivity"), CORR.passive, x.passive)}${corrSelect("breakdown", T("Durchbruch", "Breakdown"), CORR.breakdown, x.breakdown)}${corrSelect("transients", T("Stromtransienten", "Current transients"), CORR.transients, x.transients)}<div class="w2 note">${T("Je Merkmal ein Fenster von … bis; leere Merkmale werden nicht gewertet. Die Klasse erscheint in der Einordnung des Werkzeugs Korrosion (Werkstoffe), mit Stern und dieser Quelle. Eine Quelle ist nötig. Mehrere Einträge mit demselben Namen sind eine Klasse mit je einem Elektrolyten.", "One window from … to per feature; empty features are not scored. The class joins the classification of the Corrosion tool (Werkstoffe), with an asterisk and this source. A source is required. Several entries with the same name form one class with one electrolyte each.")}</div>`;
+  }
   if (t === "specimen") return `<label class="f">${T("Form", "Shape")}<select data-x="shape">${[["round", T("rund", "round")], ["flat", T("flach", "flat")], ["tube", T("Rohr", "tube")], ["other", T("andere", "other")]].map(([v, l]) => `<option value="${v}"${(x.shape || "round") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>${fld("standard", T("Norm", "Standard"), x.standard, 'placeholder="ISO 6892-1"')}`;
   return "";
 }
@@ -433,7 +447,7 @@ function eqVarUnits(names) {                       // Zahlenwertgleichungen: in 
 // does not show (phase, estimate flag and method, the source of a single row, a key the form does not know) is kept.
 function gather() {
   const ed = S.ed, t = ed.t, txt = formText(), x = ed.x, out = { id: x.id || undefined, name: txt.name, name_en: txt.name_en, description: txt.description };
-  for (const k of ["formula", "cas", "family", "designation", "condition", "category", "value_type", "unit", "sym", "symbol", "base", "manufacturer", "model", "serial", "cert", "cal_date", "cal_months", "system", "spacegroup", "structure", "assignment", "group", "intensity", "shape", "standard"]) if (txt[k] !== undefined) out[k] = txt[k];
+  for (const k of ["formula", "cas", "family", "designation", "condition", "category", "value_type", "unit", "sym", "symbol", "base", "manufacturer", "model", "serial", "cert", "cal_date", "cal_months", "system", "spacegroup", "structure", "assignment", "group", "intensity", "shape", "standard", "metal", "ref", "electrolyte", "passive", "breakdown", "transients"]) if (txt[k] !== undefined) out[k] = txt[k];
   out.tags = (txt.tags || "").split(",").map((s) => s.trim()).filter(Boolean);
   if (t === "substance") { out.synonyms = (txt.synonyms || "").split(",").map((s) => s.trim()).filter(Boolean); out.smiles = ed.smiles ?? x.smiles ?? ""; out.molfile = ed.molfile ?? x.molfile ?? ""; out.kind = x.kind || (out.smiles ? "molecule" : "mixture"); out.classes = x.classes; }
   if (t === "material") for (const k of ["curve", "rm_min", "rm_max", "basis"]) if (x[k] != null) out[k] = x[k];

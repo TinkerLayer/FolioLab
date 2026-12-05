@@ -1233,6 +1233,8 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
             own = req.get("user_classes") or None
             if not own and str(req.get("user_classes_json") or "").strip():
                 own = PZ.import_classes(req["user_classes_json"])
+            if req.get("lib_classes", True):                     # own classes of the library (EC-13)
+                own = list(own or []) + PZ.library_classes()
             ide = PZ.identify(obs, out["electrolyte"], ref, out["E_max"], wts, own)
         except PZ.PolarisationError as e:
             raise ToolError(str(e)) from None

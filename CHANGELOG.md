@@ -8,6 +8,22 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.17] – 2026-12-05
+
+- **Bibliothek 0.2.3: corrosion classes** (closes ticket EC-13). New entry type "Korrosionsklassen": one class in one
+  electrolyte with metal, passivity, breakdown, transients and the windows E_corr, i_pass, E_b, i_corr, β_a, β_c as
+  "from … to" values with units, on the scale of any reference electrode in the table. A source is required; a half
+  or reversed window and unknown options are refused on saving. Entries with the same name form one class with one
+  block per electrolyte.
+- **Werkstoffe 0.19.2:** the Korrosion tool ranks the library classes with the classes of the page (converted to
+  SCE, marked with * and their source in the ranking and report text). `lib_classes: false` in a request leaves them
+  out. Without library classes the results are unchanged. A report refresh reads the library as it is then, as for
+  own crystal phases.
+- SDK: `labentry.corrclass_block`/`corrclass_rows`, `labassist.FIELDS["corrclass"]`, `lablib` type and match key,
+  `polarisation.set_library_classes`/`library_classes`. Tests: `test_library_corrclass` (+5) and
+  `CorrCreepTest.test_own_classes_from_the_library` (+1).
+- Ticket EC-14 marked done as far as the accessible data allow (no code change).
+
 ## [0.9.16] – 2026-12-05
 
 - **Elektrochemie 0.2.0: rotating disk electrode** (closes ticket EC-10). In the CV/LSV mode, a table of rotation

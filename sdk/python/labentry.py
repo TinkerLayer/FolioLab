@@ -26,6 +26,7 @@ TEXT = {
     "phase": ("formula", "system", "spacegroup", "structure"),
     "irband": ("assignment", "group", "intensity"),
     "specimen": ("shape", "standard"),
+    "corrclass": ("metal", "ref", "electrolyte", "passive", "breakdown", "transients"),
 }
 _LONG = {"molfile": 200000, "smiles": 4000, "basis": 300, "note": 600}
 # Kind of the values of an own material (the calculation core reads it, see `labcalc.materials`): minimum, maximum,
@@ -350,6 +351,88 @@ def specimen_shape(item: dict) -> dict:
             "gruppe": "Eigene Probenformen", "werkstoffe": [], "own": True, "source": item.get("source")}
 
 
+def _corr_pair(v: dict, key: str, shift: float = 0.0):
+    lo, hi = v.get(key + "_lo"), v.get(key + "_hi")
+    if lo is None and hi is None:
+        return None
+    if lo is None or hi is None:
+        raise EntryError(f"{key}: von und bis angeben")
+    return [lo + shift, hi + shift]
+
+
+def corrclass_block(item: dict) -> tuple[str, dict]:
+    """Electrolyte and signature windows of one own corrosion class (EC-13), in the input form of
+    ``polarisation.validate_class``: potentials converted from the entry's reference electrode to SCE."""
+    from labcalc import polarisation as PZ
+    v = _known("corrclass", item)
+    ref = str(item.get("ref") or "sce")
+    shift = PZ.to_sce(0.0, ref)
+    if shift is None:
+        raise EntryError(f"unbekannte Bezugselektrode: {ref}")
+    shift = float(shift)
+    el = str(item.get("electrolyte") or "chloride")
+    block = {"Ecorr": _corr_pair(v, "Ecorr", shift), "passive": str(item.get("passive") or "no"),
+             "ipass": _corr_pair(v, "ipass"), "transients": str(item.get("transients") or "no"),
+             "icorr": _corr_pair(v, "icorr")}
+    block["Eb"] = "none" if item.get("breakdown") == "none" else _corr_pair(v, "Eb", shift)
+    for k in ("ba", "bc"):
+        p = _corr_pair(v, k)
+        if p:
+            block[k] = p
+    return el, block
+
+
+def corrclass_rows(items) -> list[dict]:
+    """Own corrosion classes of the library, checked (``polarisation.validate_class``). Entries with the same name are
+    one class with one block per electrolyte; a second entry for the same electrolyte and a damaged entry are skipped."""
+    from labcalc import polarisation as PZ
+    groups: dict[str, dict] = {}
+    for it in items:
+        try:
+            el, block = corrclass_block(it)
+        except (EntryError, ValueError, KeyError, TypeError):
+            continue
+        name = str(it.get("name") or "").strip()
+        key = name.lower()
+        if not key or not it.get("source"):
+            continue
+        g = groups.setdefault(key, {"id": "lib_" + str(it.get("id") or key), "de": name,
+                                    "en": str(it.get("name_en") or name), "metal": it.get("metal") or None,
+                                    "source": "", "_src": []})
+        if el in g:
+            continue
+        g[el] = block
+        cite = labcite.text(it["source"])
+        if cite not in g["_src"]:
+            g["_src"].append(cite)
+    out = []
+    for g in groups.values():
+        g["source"] = "; ".join(g.pop("_src"))
+        try:
+            out.append(PZ.validate_class(g))
+        except PZ.PolarisationError:
+            continue
+    return out
+
+
+def _corrclass_check(out: dict, lang: str):
+    from labcalc import polarisation as PZ
+    if not out.get("source"):
+        raise EntryError("Quelle der Fenster fehlt" if lang == "de" else "source of the windows missing")
+    for k, opts in (("passive", ("yes", "no", "pits")), ("transients", ("typical", "rare", "no")),
+                    ("breakdown", ("none",)), ("ref", tuple(PZ.references()))):
+        if out.get(k) and out[k] not in opts:
+            raise EntryError(f"{k}: {out[k]}")
+    els = [e for e in PZ.signatures()["electrolytes"] if e != "other"]
+    if out.get("electrolyte") and out["electrolyte"] not in els:
+        raise EntryError(f"electrolyte: {out['electrolyte']}")
+    el, block = corrclass_block(out)
+    try:
+        PZ.validate_class({"id": "x", "de": out["name"], "source": "x", el: block})
+    except PZ.PolarisationError as e:
+        raise EntryError(str(e)) from None
+
+
 def _material_to_legacy(it: dict, known: dict):
     """Die Felder, die der Zugversuch liest."""
     for k, old in (("E", "e_gpa"), ("Rp", "rp"), ("Rm", "rm"), ("A", "a_pct")):
@@ -440,6 +523,8 @@ def clean(ltype: str, raw: dict, lang: str = "de") -> dict:
         _material_to_legacy(out, {**res["entered"], **{k: d["v"] for k, d in res["derived"].items()}})
     if ltype == "substance" and out.get("formula") and res.get("formula"):
         out["formula"] = str(it.get("formula")).strip()
+    if ltype == "corrclass":
+        _corrclass_check(out, lang)
     return out
 
 

@@ -124,6 +124,16 @@ FIELDS = {
         _f("L0_prop", "mm", "Proportionale Messlänge 5,65√S₀", "Proportional gauge length 5.65√S₀", calc=True),
     ],
     "equation": [],
+    # own corrosion class (EC-13): signature windows of one class in one electrolyte, as in `labcalc.polarisation`.
+    # Potentials on the scale of the text field "ref" (converted to SCE when the class is used); slopes in mV per decade.
+    "corrclass": [
+        _f("Ecorr_lo", "V", "E_corr von", "E_corr from"), _f("Ecorr_hi", "V", "E_corr bis", "E_corr to"),
+        _f("ipass_lo", "µA/cm^2", "i_pass von", "i_pass from"), _f("ipass_hi", "µA/cm^2", "i_pass bis", "i_pass to"),
+        _f("Eb_lo", "V", "E_b von", "E_b from"), _f("Eb_hi", "V", "E_b bis", "E_b to"),
+        _f("icorr_lo", "µA/cm^2", "i_corr von", "i_corr from"), _f("icorr_hi", "µA/cm^2", "i_corr bis", "i_corr to"),
+        _f("ba_lo", "mV", "β_a von (mV/Dekade)", "β_a from (mV/decade)"), _f("ba_hi", "mV", "β_a bis (mV/Dekade)", "β_a to (mV/decade)"),
+        _f("bc_lo", "mV", "β_c von (mV/Dekade)", "β_c from (mV/decade)"), _f("bc_hi", "mV", "β_c bis (mV/Dekade)", "β_c to (mV/decade)"),
+    ],
 }
 
 

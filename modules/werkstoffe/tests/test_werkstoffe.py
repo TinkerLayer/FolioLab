@@ -903,6 +903,40 @@ class CorrCreepTest(unittest.TestCase):
         with self.assertRaises(T.ToolError):
             T.run("korrosion", {**req, "user_classes_json": "{kein json"}, ctx)
 
+    def test_own_classes_from_the_library(self):
+        """EC-13: a corrosion class saved in the Bibliothek joins the ranking after a library sync; lib_classes=False
+        leaves it out. Synthetic windows."""
+        import labentry as LE
+        from labcalc import polarisation as PZ
+        from werk import server as SV
+        src = {"type": "article", "authors": "Muster, A.", "year": "2020", "title": "Bibliotheksfenster", "container": "J. Test"}
+        ent = {**LE.clean("corrclass", {"name": "Bibliotheksstahl", "metal": "Fe", "ref": "agcl_sat", "passive": "no",
+                                        "breakdown": "none", "transients": "no", "source": src,
+                                        "values": {"Ecorr_lo": {"v": -0.66}, "Ecorr_hi": {"v": -0.56},
+                                                   "icorr_lo": {"v": 0.3}, "icorr_hi": {"v": 3}}}), "id": "k1"}
+
+        class Lib:
+            def items(self, t):
+                return [ent] if t == "corrclass" else []
+        E = np.round(np.arange(-1.0, -0.3, 0.002), 4)
+        i = 1e-6 * (10 ** ((E + 0.65) / 0.06) - 10 ** (-(E + 0.65) / 0.12))
+        req = {"E": E.tolist(), "i": i.tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride"}
+        SV._on_library(Lib())
+        try:
+            r = T.run("korrosion", req, T.Ctx({}))
+            mine = [c for c in r["ident"]["candidates"] if c.get("user")]
+            self.assertEqual([c["de"] for c in mine], ["Bibliotheksstahl"])
+            self.assertIn("Bibliotheksfenster", mine[0]["source"])
+            self.assertEqual(mine[0]["metal"], "Fe")
+            self.assertTrue(mine[0].get("rate"))                         # corrosion rate as for the bundled classes
+            shift = float(PZ.to_sce(0.0, "agcl_sat"))                     # window typed against Ag|AgCl, kept on SCE
+            self.assertAlmostEqual(mine[0]["windows"]["Ecorr"][0], -0.66 + shift, places=9)
+            self.assertEqual(mine[0]["verdicts"]["Ecorr"], "ok")          # −0.65 V SCE inside −0.704 … −0.604
+            r2 = T.run("korrosion", {**req, "lib_classes": False}, T.Ctx({}))
+            self.assertFalse([c for c in r2["ident"]["candidates"] if c.get("user")])
+        finally:
+            PZ.set_library_classes([])
+
     def test_signature_sources_are_in_the_bibliography(self):
         """EC-15: every source a signature window or reference electrode names resolves to a bibliography entry."""
         from labcalc import polarisation as PZ

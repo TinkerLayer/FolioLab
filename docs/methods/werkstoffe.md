@@ -640,14 +640,27 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   does), and calls the curves similar at |ΔE_corr| ≤ 0.05 V, |Δlg i_corr| ≤ 0.5 and |ΔE_b| ≤ 0.1 V. Both curves
   must be on the same reference electrode; the program does not convert the reference curve.
 - **Page and report:** fold "Eigene Klassen und Referenzkurve" with a JSON field, "Datei laden" and "Exportieren",
-  and the table and area of the reference. The classes are kept in the page state and in JSON files; a Bibliothek
-  entry type for them is still open. The Tafel view and the report figure overlay the reference (dashed, part
+  and the table and area of the reference. The classes are kept in the page state and in JSON files. The Tafel view and the report figure overlay the reference (dashed, part
   "referenz"); result block and report text give the three distances (values refDEcorr, refDlgI, refDEb with
   equations, group "Vergleich mit der Referenzkurve") and the verdict; own classes are marked with * in the
   ranking, with their source in the text.
 - Tests: `sdk/python/tests/test_polarisation.py` `OwnClassTest` (ranking, validation, export/import round trip,
   comparison); `CorrCreepTest.test_own_classes_and_reference_curve` (JSON through the tool, the reference evaluated
   alike, distances, report values with equations, figure part, refused inputs).
+- **Classes in the Bibliothek (0.19.2, suite 0.9.17):** entry type "Korrosionsklassen" (`corrclass`). One entry holds
+  one class in one electrolyte: metal, electrolyte, the scale of its potentials (any reference electrode of the
+  table), passivity, breakdown ("none" when none is expected), transients, and the windows E_corr, i_pass, E_b,
+  i_corr, β_a, β_c as "from … to" values with units (converted to V, µA/cm² and mV per decade). A source is required;
+  saving refuses a half window, a reversed window and unknown options (`labentry.clean` through `validate_class`).
+  `labentry.corrclass_rows` merges entries of the same name into one class with one block per electrolyte (the first
+  entry of an electrolyte wins), converts the potentials to SCE with the reference table and skips damaged entries.
+  On every library sync the Werkstoffe server hands them to `polarisation.set_library_classes`; the Korrosion tool
+  ranks them with the classes of the page (`lib_classes: false` in the request leaves them out). They carry the
+  same * and their source text in the ranking and report. Because the library is read at run time, a report refresh
+  uses the classes of the library as they are then, as for own crystal phases.
+- Tests: `sdk/python/tests/test_library_corrclass.py` (5: type and match key, refused entries, unit and scale
+  conversion, merging, ranking); `CorrCreepTest.test_own_classes_from_the_library` (sync, ranking with the converted
+  window, corrosion rate, `lib_classes: false`).
 
 ### 11.6 Elektrochemie tool (0.15.0, ticket EC-10, `sdk/python/labechem` since 0.18.1)
 

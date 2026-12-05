@@ -55,6 +55,10 @@ def meta() -> dict:
            "equation_modules": [{"id": i, "de": d, "en": e} for i, d, e in EQUATION_MODULES],
            "value_kinds": [{"id": i, "de": d, "en": e} for i, d, e in VALUE_KINDS],
            "structure": (OCL_DIR / "openchemlib.js").is_file(), "error": None}
+    from labcalc import polarisation as PZ                # own corrosion classes (EC-13): scales and electrolytes
+    out["corr_refs"] = [{"id": k, "de": v["de"], "en": v["en"]} for k, v in PZ.references().items()]
+    out["corr_electrolytes"] = [{"id": k, "de": v["de"], "en": v["en"]} for k, v in PZ.signatures()["electrolytes"].items()
+                                if k != "other"]
     try:
         out["counts"] = STATE.lib.counts()
     except LB.LibraryError as e:                  # unreadable file: the page offers the backups

@@ -1,7 +1,7 @@
 # Bibliothek (Library)
 
 One window for everything you want to reuse: your own substances, materials, equations, constants, units, devices,
-crystal phases, IR bands and specimen shapes. Open it from the home page or with the **Library** button in any module.
+crystal phases, IR bands, specimen shapes and corrosion classes. Open it from the home page or with the **Library** button in any module.
 It opens over the page, and what you save is available in that module immediately.
 
 ## What you can add
@@ -16,6 +16,7 @@ It opens over the page, and what you save is available in that module immediatel
 | Crystal phase | Cell from the crystal system, volume and density. Atom sites allow calculated X-ray patterns | Werkstoffe (crystallography, XRD) |
 | IR band | A wavenumber or a range, with assignment | FTIR band assignment |
 | Specimen shape | Cross-section and gauge length | Zugversuch |
+| Corrosion class | Signature windows of a metal class in one electrolyte (E_corr, i_pass, E_b, i_corr, Tafel slopes as "from … to", on any reference scale), passivity, breakdown and transients; a source is required. Entries with the same name form one class | Werkstoffe (Korrosion: classification) |
 
 ## How assistance works
 

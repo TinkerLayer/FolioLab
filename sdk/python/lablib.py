@@ -55,6 +55,7 @@ TYPES = {
     "phase": {"de": "Kristallphasen", "en": "Crystal phases"},
     "irband": {"de": "IR-Banden", "en": "IR bands"},
     "specimen": {"de": "Probenformen", "en": "Specimen shapes"},
+    "corrclass": {"de": "Korrosionsklassen", "en": "Corrosion classes"},
 }
 SCOPED = {"equation"}                 # gelten zuerst nur im Modul, dessen Grössen sie verwenden
 _OWN_FIELDS = ("ltype", "modules", "anywhere")
@@ -661,6 +662,9 @@ def match_keys(item: dict, ltype: str | None = None) -> list[tuple]:
     elif t == "specimen":
         if n:
             keys.append(("name", n, _norm(item.get("shape"))))
+    elif t == "corrclass":
+        if n:
+            keys.append(("name", n, _norm(item.get("electrolyte") or "chloride")))
     return keys
 
 

@@ -25,7 +25,7 @@ Every number in a report can be traced back to its raw file, the software versio
 | **Elementrechner** (chemistry) | Equations and balancing, stoichiometry, thermochemistry, pH and speciation, redox, solution preparation, gases, nuclear chemistry, kinetics, molecule designer | [guide](modules/elementrechner/README.md) | [methods](docs/methods/elementrechner.md) |
 | **Werkstoffe** (materials) | Ashby selection from a sourced materials database, crystallography and XRD files (xy, `.xrdml`, `.brml`, `.raw`, `.ras`), phase diagrams, steel, laminates, fatigue, Weibull and fracture, hardness, corrosion and creep data | [guide](modules/werkstoffe/README.md) | [methods](docs/methods/werkstoffe.md) |
 | **Elektrochemie** (electrochemistry) | EC-Lab, Gamry, NOVA, CHI, Arbin and Neware exports: cyclic voltammetry and Randles–Ševčík, rotating disk (Levich, Koutecký–Levich), impedance with circuit fit, cycling with fade and dQ/dV, Cottrell, fuel-cell and electrolyser polarisation; takes over earlier work from the Werkstoffe tool | [guide](modules/elektrochemie/README.md) | [methods](docs/methods/elektrochemie.md) |
-| **Bibliothek** (library) | One window for your own substances (draw, paste or link a structure), materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Values that follow from your input are calculated with formula and source, and every module uses the same entries | [guide](modules/bibliothek/README.md) | – |
+| **Bibliothek** (library) | One window for your own substances (draw, paste or link a structure), materials, equations, constants, units, devices, crystal phases, IR bands, specimen shapes and corrosion classes. Values that follow from your input are calculated with formula and source, and every module uses the same entries | [guide](modules/bibliothek/README.md) | – |
 | **Diagramme** (graphs) | Any table into any scientific figure: 39 plot types on Cartesian, polar, ternary and 3D panels, free layout, curve fits with uncertainties, data from Datenaufbereitung and other modules, optional Python scripts that run only after your approval | [guide](modules/diagramme/README.md) | – |
 
 All features are listed on one page in [FEATURES.md](FEATURES.md). The module user interfaces start in German and
@@ -158,7 +158,7 @@ Cite the software as given in [CITATION.cff](CITATION.cff) (GitHub: *Cite this r
 ## Customising Folio Lab
 
 - **Own library:** the **Library** button in every module opens one window for your own substances, materials,
-  equations, constants, units, devices, crystal phases, IR bands and specimen shapes. Entries are kept in one readable
+  equations, constants, units, devices, crystal phases, IR bands, specimen shapes and corrosion classes. Entries are kept in one readable
   file, `bibliothek.json`, in the suite folder, and can be exported and imported. Reports keep their own copy of the
   equations, devices, phases and tensile materials they use.
 - **Own devices:** choose a standard device class or configure your own, with citation, certificate, calibration date

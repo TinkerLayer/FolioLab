@@ -342,6 +342,18 @@ def validate_class(c: dict) -> dict:
     return out
 
 
+_LIBRARY: list[dict] = []
+
+
+def set_library_classes(rows) -> None:
+    """Own classes from the library (``labentry.corrclass_rows``); a module sets them when its library changes."""
+    _LIBRARY[:] = [{**c, "id": str(c["id"]).removeprefix("user_")} for c in rows or []]   # identify adds it again
+
+
+def library_classes() -> list[dict]:
+    return [dict(c) for c in _LIBRARY]
+
+
 def export_classes(classes) -> str:
     """JSON for sharing a bank of own classes between labs."""
     rows = []

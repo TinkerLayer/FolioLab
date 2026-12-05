@@ -55,7 +55,9 @@ def _on_library(lib):
     from . import finder as FI
     from . import infoboard as IB
     from . import kompendium as KP
+    from labcalc import polarisation as PZ
     C.set_library_phases(LE.rows_of(LE.phase_record, lib.items("phase")))
+    PZ.set_library_classes(LE.corrclass_rows(lib.items("corrclass")))      # eigene Korrosionsklassen (EC-13)
     for fn in (FI._index, KP._mech_entries, KP._material_entries, KP._designation, KP._entries, KP._index,
                IB._figure_cached):
         fn.cache_clear()
