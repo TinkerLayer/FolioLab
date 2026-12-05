@@ -757,6 +757,34 @@ pH, equivalence volumes or buffer compositions.
 | `modules/elementrechner/tests/test_redox.py::Redox::test_faraday_efficiency_and_yield` | m(Cu) 2.3709 g for 7200 C (places 3); η = 120 % refused | "7200 C / (2 F) · 63,546 g/mol" |
 | `modules/elementrechner/tests/test_redox.py::Redox::test_permanganate_hcl` | n = 10; E°cell 0.15 V (delta 0.01) | — |
 
+### Tool "Elektrochemie" (`analysis.py`, `echem_call`; Elementrechner 0.20.0)
+
+The tab uses the tabulated potentials of the shared `labcalc.potentials` (47 couples, Bratsch 1989 and the CRC table
+of Vanýsek; 15 reference electrodes, Kawashima et al. 2023, Metrohm, Horiba, Sawyer et al. 1995, Pavlishchuk &
+Addison 2000; 13 battery materials, Nitta et al. 2015). Unlike the redox tab, E° is not computed from ΔfG°. Constants
+are CODATA 2022; temperature is entered in °C.
+
+* **Reference electrodes:** E(vs 2) = E(vs 1) + E_ref,1 − E_ref,2, both against SHE at T (temperature coefficient
+  where one is sourced; RHE: −(RT ln 10/F)·pH).
+* **Nernst:** E = E° − (RT/nF)·ln(Π a_red^ν / Π a_ox^ν), with a(H⁺) = 10^−pH for couples that carry H⁺.
+* **Cell from the diagram:** `left|ion(a)||ion(a)|right`; both half cells by Nernst, E_cell = E_right − E_left,
+  n = lcm(n_left, n_right), Δ_rG = −nFE_cell. A diagram without `||` is refused.
+* **Battery on paper:** cell capacity Q = Q_c·Q_a/(Q_c + Q_a) (balanced electrodes, practical or theoretical
+  capacities), U = U_c − U_a, specific energy U·Q. From a formula: Q = nF/(3.6·M) in mAh/g with M from CIAAW weights.
+* **Electroplating:** m = η·M·I·t/(nF), d = m/(ρA); time for a target thickness t = d·ρ·A·n·F/(η·M·I).
+
+The report section "Elektrochemie" has one cited paragraph per entry; every value is either an input, a literature
+value or carries its worked equation (RULES.md rule 11).
+
+| Test | Checks (expected, tolerance) | Reference as stated |
+|---|---|---|
+| `modules/elementrechner/tests/test_echem_tab.py::Calculations::test_reference_conversion` | −0.250 V vs Ag/AgCl sat. → −0.2942 V vs SCE (places 9) | Kawashima et al. 2023 |
+| `…::Calculations::test_nernst_with_activity_and_ph` | Cu²⁺/Cu at a = 0.01: 0.339 − 0.05916 V; O₂/H₂O at pH 7: E° − 7·0.05916 V (places 6) | Bratsch 1989 |
+| `…::Calculations::test_cell_from_diagram` | Zn\|Zn²⁺(0.01)‖Cu²⁺(1)\|Cu: 1.101 + 0.05916 V, n = 2, Δ_rG = −2FE (places 6) | — |
+| `…::Calculations::test_battery_cell_and_formula` | LFP/graphite 114.3 mAh/g, (3.40 − 0.05)·Q Wh/kg; LiFePO4 M 157.76 g/mol (delta 0.02) | Nitta et al. 2015 |
+| `…::Calculations::test_plating_thickness_and_time` | Ni, 0.5 A, 30 min, η 95 %: m, d and the time for 20 µm (places 6) | Faraday's law |
+| `…::Report::test_every_value_has_its_equation` | no disclosure gaps in DE and EN, more than 30 values | RULES.md rule 11 |
+
 ## 13 Solution preparation, reaction set-up and green metrics
 
 ### Preparing solutions (`prep.py`)

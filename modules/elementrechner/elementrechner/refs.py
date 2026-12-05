@@ -80,3 +80,7 @@ for _k in ("pubchem2025", "pubchem_pt", "wikidata", "iupac_pka", "zheng2026", "p
            "krane", "bateman1910", "stuiver1977", "godwin1962", "steiger1977", "jaffey1971", "villa2015",
            "domalski1993", "benson1969", "chase1998", "mcbride2002", "arrhenius1889", "eyring1935", "turns2012", "davies1962", "kielland1937", "malmberg1956", "baes1976", "nistasd", "shannon1976", "nistwebbook"):
     REFS[_k] = SRC.REFS[_k]
+# EC-3/EC-8, Tab „Elektrochemie“: Bezugselektroden, Standardpotentiale, Elektrodenmaterialien, Peukert
+for _k in ("bratsch1989", "vanysek_crc", "kawashima2023", "metrohm_anec002", "horiba_ref", "sawyer1995", "pavlishchuk2000",
+           "nitta2015", "peukert1897"):
+    REFS[_k] = SRC.REFS[_k]

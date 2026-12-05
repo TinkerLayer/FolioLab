@@ -145,7 +145,7 @@ Elementrechner and FTIR suites with it.
 | SDK (`sdk/python/tests`) | 1358 | 2: the ionisation-energy unit test needs the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
 | Datenaufbereitung (data preparation) | 185 | 5: four page checks need the local Node in `tools/node`; writing `.xls` needs a writer that is not installed; reading `.xls` is tested via xlrd. Without pyarrow the Parquet tests are skipped too | [datenaufbereitung](methods/datenaufbereitung.md) |
 | Diagramme (graphs) | 271 | 0 | [diagramme](../modules/diagramme/README.md) |
-| Elementrechner | 412 | 43: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
+| Elementrechner | 429 | 43: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
 | FTIR | 153 | 3: need the optional Open Specy spectra | [ftir](methods/ftir.md) |
 | Mikroskopie (microscopy) | 133 | 0 | [mikroskopie](methods/mikroskopie.md) |
 | Rechner (calculator) | 341 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
@@ -153,7 +153,7 @@ Elementrechner and FTIR suites with it.
 | Werkstoffe (materials) | 348 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
 | Zugversuch (tensile test) | 230 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 3537 | 57 | |
+| **Total** | 3554 | 57 | |
 | Hub scripts (`tools/test_*.js`), 21 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 28.11.2026 (suite version 0.8.0): 3479 Python tests, 57 skipped, no failures; the 24 end-to-end checks and all 21

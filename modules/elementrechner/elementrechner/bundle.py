@@ -2434,6 +2434,103 @@ def _nuclear_section(b, lang, res, tables, cite, vals, used):
         b.add_text("kernchemie", "\n\n".join(paras) + "\n", P["sec"], steps=[])
 
 
+# ----------------------------------------------------------------------------- Elektrochemie (EC-3, EC-8)
+def _ctex(s: str) -> str:
+    """Redoxpaar oder Formel als Mathe: Cu2+/Cu -> Cu^{2+}/Cu, Zn(OH)2 -> Zn(OH)_{2}."""
+    t = re.sub(r"(\d*[+\-])(?=/|$|,|\))", lambda m: "^{%s}" % m.group(1), str(s))
+    t = re.sub(r"(?<=[A-Za-z)])(\d+)(?![\d+\-])", r"_{\1}", t)
+    return r"$\mathrm{" + t + "}$"
+
+
+def _echem_section(b, lang, res, cite):
+    from labcalc import potentials as P
+    en = lang == "en"
+    names = P.electrodes()
+    bar = lambda s: tex_escape(str(s)).replace("|", r"\textbar{}").replace("‖", r"\textbar{}\textbar{}")   # noqa: E731
+    el = lambda k: bar(names.get(k, {}).get("en" if en else "de", k.upper()))   # noqa: E731
+    paras = []
+    for it in res.get("echem") or []:
+        kind, r = it["kind"], it["result"]
+        T = ntex(r.get("T", 298.15) - 273.15 if kind != "convert" else r["from"]["T"] - 273.15, 3, lang)
+        if kind == "convert":
+            fr, to = r["from"], r["to"]
+            s = (f"Potential conversion: {_m(ntex(r['E_in'], 4, lang))}\\,V against {el(fr['ref'])} "
+                 f"($E = {ntex(fr['E'], 4, lang)}$\\,V vs SHE) is {_m(ntex(r['E'], 4, lang))}\\,V against {el(to['ref'])} "
+                 f"($E = {ntex(to['E'], 4, lang)}$\\,V vs SHE) at {T}\\,\\textdegree C." if en else
+                 f"Umrechnung des Potentials: {_m(ntex(r['E_in'], 4, lang))}\\,V gegen {el(fr['ref'])} "
+                 f"($E = {ntex(fr['E'], 4, lang)}$\\,V gegen SHE) sind {_m(ntex(r['E'], 4, lang))}\\,V gegen {el(to['ref'])} "
+                 f"($E = {ntex(to['E'], 4, lang)}$\\,V gegen SHE) bei {T}\\,\\textdegree C.")
+            if not r.get("T_corrected"):
+                s += (" For one of the electrodes no temperature coefficient is on record; its 25\\,\\textdegree C value is used." if en else
+                      " Für eine der Elektroden ist kein Temperaturkoeffizient hinterlegt; ihr Wert bei 25\\,\\textdegree C wird verwendet.")
+        elif kind == "nernst":
+            ph = r.get("pH")
+            s = (f"Nernst equation for {_ctex(r['couple'])} ($E^\\circ = {ntex(r['E0'], 4, lang)}$\\,V, $n = {r['n']}$) at {T}\\,\\textdegree C "
+                 f"with $a_\\mathrm{{Ox}} = {ntex(r['a_ox'], 4, lang)}$, $a_\\mathrm{{Red}} = {ntex(r['a_red'], 4, lang)}$"
+                 + (f" and pH {ntex(ph, 3, lang)}" if ph is not None else "") + f": $E = {ntex(r['E'], 4, lang)}$\\,V vs SHE." if en else
+                 f"Nernst-Gleichung für {_ctex(r['couple'])} ($E^\\circ = {ntex(r['E0'], 4, lang)}$\\,V, $n = {r['n']}$) bei {T}\\,\\textdegree C "
+                 f"mit $a_\\mathrm{{Ox}} = {ntex(r['a_ox'], 4, lang)}$, $a_\\mathrm{{Red}} = {ntex(r['a_red'], 4, lang)}$"
+                 + (f" und pH {ntex(ph, 3, lang)}" if ph is not None else "") + f": $E = {ntex(r['E'], 4, lang)}$\\,V gegen SHE.")
+            if r.get("estimate"):
+                s += " $E^\\circ$ is an estimate in the source." if en else " $E^\\circ$ ist in der Quelle ein Schätzwert."
+        elif kind == "cell":
+            sp = r["E"] > 0
+            s = (f"Cell {bar(r['notation'])} at {T}\\,\\textdegree C: left (anode) {_ctex(r['left']['couple'])} "
+                 f"$E_\\mathrm{{L}} = {ntex(r['left']['E'], 4, lang)}$\\,V, right (cathode) {_ctex(r['right']['couple'])} "
+                 f"$E_\\mathrm{{R}} = {ntex(r['right']['E'], 4, lang)}$\\,V; $E_\\mathrm{{cell}} = {ntex(r['E'], 4, lang)}$\\,V, "
+                 f"$n = {r['n']}$, $\\Delta_r G = {ntex(r['dG_kJ'], 4, lang)}$\\,kJ/mol "
+                 + ("(runs spontaneously as written)." if sp else "(does not run spontaneously as written).") if en else
+                 f"Zelle {bar(r['notation'])} bei {T}\\,\\textdegree C: links (Anode) {_ctex(r['left']['couple'])} "
+                 f"$E_\\mathrm{{L}} = {ntex(r['left']['E'], 4, lang)}$\\,V, rechts (Kathode) {_ctex(r['right']['couple'])} "
+                 f"$E_\\mathrm{{R}} = {ntex(r['right']['E'], 4, lang)}$\\,V; $E_\\mathrm{{Zelle}} = {ntex(r['E'], 4, lang)}$\\,V, "
+                 f"$n = {r['n']}$, $\\Delta_r G = {ntex(r['dG_kJ'], 4, lang)}$\\,kJ/mol "
+                 + ("(läuft wie geschrieben freiwillig ab)." if sp else "(läuft wie geschrieben nicht freiwillig ab)."))
+        elif kind == "battery" and r.get("mode") == "cell":
+            c, a = r["rows"]
+            nm = lambda m: tex_escape(m["en" if en else "de"])   # noqa: E731
+            basis = {"practical": ("practical", "praktischen"), "theoretical": ("theoretical", "theoretischen")}[r["basis"]][0 if en else 1]
+            s = (f"Lithium-ion cell on paper: cathode {nm(c)} ({ntex(c['E'], 3, lang)}\\,V vs Li/Li$^+$), anode {nm(a)} "
+                 f"({ntex(a['E'], 3, lang)}\\,V); $U = {ntex(r['U'], 3, lang)}$\\,V, with the {basis} capacities "
+                 f"$Q = {ntex(r['Q'], 4, lang)}$\\,mAh/g of both active materials (balanced, mass ratio anode/cathode "
+                 f"{ntex(r['m_ratio'], 3, lang)}) and $W = {ntex(r['Wh_kg'], 4, lang)}$\\,Wh/kg. A real cell with electrolyte, "
+                 "separator, current collectors and housing reaches roughly a third to a half of this." if en else
+                 f"Lithium-Ionen-Zelle auf dem Papier: Kathode {nm(c)} ({ntex(c['E'], 3, lang)}\\,V gegen Li/Li$^+$), Anode {nm(a)} "
+                 f"({ntex(a['E'], 3, lang)}\\,V); $U = {ntex(r['U'], 3, lang)}$\\,V, mit den {basis} Kapazitäten "
+                 f"$Q = {ntex(r['Q'], 4, lang)}$\\,mAh/g beider Aktivmaterialien (ausgeglichen, Massenverhältnis Anode/Kathode "
+                 f"{ntex(r['m_ratio'], 3, lang)}) und $W = {ntex(r['Wh_kg'], 4, lang)}$\\,Wh/kg. Eine reale Zelle mit Elektrolyt, "
+                 "Separator, Stromableitern und Gehäuse erreicht etwa ein Drittel bis die Hälfte davon.")
+        elif kind == "battery":
+            s = (f"Theoretical specific capacity of {_ctex(r['formula'])} ($M = {ntex(r['M'], 5, lang)}$\\,g/mol, "
+                 f"$n = {ntex(r['n'], 3, lang)}$): $Q = nF/(3{{.}}6\\,M) = {ntex(r['mAh_g'], 4, lang)}$\\,mAh/g" if en else
+                 f"Theoretische spezifische Kapazität von {_ctex(r['formula'])} ($M = {ntex(r['M'], 5, lang)}$\\,g/mol, "
+                 f"$n = {ntex(r['n'], 3, lang)}$): $Q = nF/(3{{,}}6\\,M) = {ntex(r['mAh_g'], 4, lang)}$\\,mAh/g")
+            if r.get("U") is not None:
+                s += (f"; at {ntex(r['U'], 3, lang)}\\,V $W = {ntex(r['Wh_kg'], 4, lang)}$\\,Wh/kg" if en else
+                      f"; bei {ntex(r['U'], 3, lang)}\\,V $W = {ntex(r['Wh_kg'], 4, lang)}$\\,Wh/kg")
+            s += "."
+        elif kind == "plating":
+            s = (f"Electroplating of {_ctex(r['formula'])} after Faraday ($n = {ntex(r['n'], 3, lang)}$, $I = {ntex(r['I'], 4, lang)}$\\,A, "
+                 f"$A = {ntex(r['A'], 4, lang)}$\\,cm$^2$, $\\rho = {ntex(r['rho'], 4, lang)}$\\,g/cm$^3$, current efficiency "
+                 f"{ntex(100 * r['eta'], 3, lang)}\\,\\%)" if en else
+                 f"Galvanische Abscheidung von {_ctex(r['formula'])} nach Faraday ($n = {ntex(r['n'], 3, lang)}$, $I = {ntex(r['I'], 4, lang)}$\\,A, "
+                 f"$A = {ntex(r['A'], 4, lang)}$\\,cm$^2$, $\\rho = {ntex(r['rho'], 4, lang)}$\\,g/cm$^3$, Stromausbeute "
+                 f"{ntex(100 * r['eta'], 3, lang)}\\,\\%)")
+            bits = []
+            if r.get("t") is not None:
+                bits.append((f"after {ntex(r['t'] / 60, 4, lang)}\\,min $m = {ntex(r['m'] * 1000, 4, lang)}$\\,g and $d = {ntex(r['d'] * 1e6, 4, lang)}$\\,$\\mu$m" if en else
+                             f"nach {ntex(r['t'] / 60, 4, lang)}\\,min $m = {ntex(r['m'] * 1000, 4, lang)}$\\,g und $d = {ntex(r['d'] * 1e6, 4, lang)}$\\,$\\mu$m"))
+            if r.get("t_for_d") is not None:
+                bits.append((f"{ntex(r['t_for_d'] / 60, 4, lang)}\\,min for the target thickness" if en else
+                             f"{ntex(r['t_for_d'] / 60, 4, lang)}\\,min für die Zielschichtdicke"))
+            s += ": " + "; ".join(bits) + "." + (" Uniform thickness assumed." if en else " Gleichmässige Schichtdicke angenommen.")
+        else:
+            continue
+        ks = [x for x in dict.fromkeys(list(r.get("refs") or []) + list(r.get("src") or [])) if x in REFS]
+        paras.append(_cite_end(s, ",".join(cite(x) for x in ks)) if ks else s)
+    if paras:
+        b.add_text("elektrochemie", "\n\n".join(paras) + "\n", "Electrochemistry" if en else "Elektrochemie", steps=[])
+
+
 # ----------------------------------------------------------------------------- Kinetik (ER-703/704)
 KT = {
     "de": {"sec": "Kinetik", "conv": "Die Geschwindigkeitskonstante ist über $-\\mathrm{d}[\\mathrm{A}]/\\mathrm{d}t = k\\,[\\mathrm{A}]^n$ definiert.",
@@ -3420,6 +3517,7 @@ _WHERE = {
     "speciation": ("Speziation", "speciation"), "empirical": ("Elementaranalyse", "elemental analysis"),
     "chain": ("Reaktionskette", "reaction chain"), "species": ("Einzelstoff", "single species"),
     "prep": ("Ansetzen", "preparation"), "nuclear": ("Kernchemie", "nuclear chemistry"), "kinetics": ("Kinetik", "kinetics"),
+    "echem": ("Elektrochemie", "electrochemistry"),
 }
 
 
@@ -3458,7 +3556,7 @@ def _failed_section(b, lang, fails) -> None:
 
 
 # sections that belong to a tool of the environment; a state that lists its tools and lacks the tool leaves them out
-TOOL_SECTIONS = {"ansetzen": ("prep", "plans"), "kern": ("nuclear",), "kinetik": ("kinetics",),
+TOOL_SECTIONS = {"ansetzen": ("prep", "plans"), "kern": ("nuclear",), "kinetik": ("kinetics",), "echem": ("echem",),
                  "ph": ("titration", "speciation", "saturation"), "thermo": ("equilibrium",)}
 
 
@@ -3689,6 +3787,11 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
     # ---- Kernchemie
     if res.get("nuclear"):
         _nuclear_section(b, lang, res, tables, cite, vals, used)
+        any_content = True
+
+    # ---- Elektrochemie (EC-3, EC-8)
+    if res.get("echem"):
+        _echem_section(b, lang, res, cite)
         any_content = True
 
     # ---- Sättigungsindex (ER-S03)

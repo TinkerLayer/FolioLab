@@ -18,7 +18,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Rechner (calculator) | 1.17.0 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 341 |
 | FTIR | 1.9.0 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets | 138 |
 | TGA | 0.18.0 | Thermogravimetry: steps, composition, library search, kinetics, DSC, TGA–FTIR, runs from datasets | 157 |
-| Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
+| Elementrechner (chemistry) | 0.20.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 429 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
 | Werkstoffe (materials) | 0.15.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry) | 348 |
@@ -589,6 +589,12 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
   Q from AME2020 masses; binding energy; decay law and specific activity, Bq ↔ Ci; decay chains (Bateman) with N(t)
   chart and equilibrium type; dating (¹⁴C conventional age, K–Ar, Ar–Ar, U–Pb, Rb–Sr isochron) with assumptions;
   isotope patterns and enriched mixtures. No dose or radiation protection, no ¹⁴C calibration.
+- **Elektrochemie tool (0.20.0):** a potential converted between any two of 15 reference electrodes (with temperature
+  coefficients where sourced, RHE with pH); the Nernst equation for 47 couples with activities, pH and temperature;
+  a cell from its diagram (`Zn|Zn2+(0.01)||Cu2+(1)|Cu`) with both half cells, cell voltage, n and Δ_rG; a lithium-ion
+  cell on paper from two materials, or the theoretical capacity of an active material from its formula; electroplating
+  mass, thickness and time with current efficiency. Every part names its sources; the report section carries every
+  value with its worked equation.
 - **Molecule card:** a drawn molecule goes into the report with its structure as vector graphics, the name and its
   origin, exact, derived and estimated properties.
 - **Rechner functions:** `M`, `Ar`, `n`, `pKa`, `pKb`, `Ksp`, `pKsp`, `lgK`, `Tm`, `Tb`, `rho`, `dfH`, `dfG`, `Sm0`,

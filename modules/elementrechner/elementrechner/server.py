@@ -298,6 +298,10 @@ class Handler(labserve.ModuleHandler):
             return (AN.nuclear_call(p[len("/api/nuclear/"):], self.json()))
         if p.startswith("/api/prep/") and p[len("/api/prep/"):] in AN.PREP_KINDS:
             return (AN.prep_call(p[len("/api/prep/"):], self.json()))
+        if p == "/api/echem/lists":                    # EC-3/EC-8: Bezugselektroden, Redoxpaare, Elektrodenmaterialien
+            return AN.echem_lists()
+        if p.startswith("/api/echem/") and p[len("/api/echem/"):] in AN.ECH_KINDS:
+            return (AN.echem_call(p[len("/api/echem/"):], self.json()))
         if p == "/api/constants":                      # UI-13: Konstanten mit Quelle (CODATA 2022, SI-Broschüre)
             from labcalc import units as UN
             return ({"constants": UN.constants_list()})

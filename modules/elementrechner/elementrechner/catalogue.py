@@ -38,6 +38,7 @@ GROUPS = {"eq": ("Reaktionsgleichung", "Reaction equation"), "st": ("Stöchiomet
           "phs": ("Speziesverteilung", "Species distribution"), "ti": ("Titration", "Titration"),
           "mm": ("Molare Masse", "Molar mass"), "emp": ("Elementaranalyse", "Elemental analysis"),
           "nuc": ("Kernchemie", "Nuclear chemistry"), "dec": ("Zerfall", "Decay"), "age": ("Datierung", "Dating"),
+          "ech": ("Elektrochemie", "Electrochemistry"), "bat": ("Batterie", "Battery"), "gal": ("Galvanik", "Electroplating"),
           "sat": ("Sättigungsindex", "Saturation index"), "vap": ("Dampfdruck", "Vapour pressure"),
           "col": ("Kolligative Eigenschaften", "Colligative properties"), "spz": ("Speziation", "Speciation"),
           "kin": ("Kinetik", "Kinetics"), "sim": ("Simulation", "Simulation"), "fl": ("Flammentemperatur", "Flame temperature"),
@@ -1308,6 +1309,105 @@ def _nuclear(cat, res, used):
                         E(r"\frac{<a>}{<s>} " + PCT, a=typed.get(kk), s=s_ if typed else None), digits=4)
 
 
+_F, _R = 96485.33212, 8.314462618                 # CODATA 2022, wie labcalc.potentials
+
+
+def _echem(cat, res):
+    """Tab „Elektrochemie“ (EC-3, EC-8): Umrechnung zwischen Bezugselektroden, Nernst, Zelle aus dem Zelldiagramm,
+    Batterie auf dem Papier, Galvanik nach Faraday."""
+    for k, it in enumerate(res.get("echem") or [], 1):
+        kind, r, req = it["kind"], it["result"], it.get("req") or {}
+        b, g = f"ec{k}", cat.g("ech")
+        if kind == "convert":
+            from labcalc import potentials as POT
+            fr, to = r["from"], r["to"]
+            nm = lambda x: POT.electrodes().get(x["ref"], {}).get("de" if cat.de else "en", x["ref"].upper()).replace("|", "/")   # noqa: E731
+            vs = cat.tr(" gegen ", " vs ")
+            cat.add(f"{b}-Ein", cat.tr("Gemessenes Potential", "Measured potential") + vs + nm(fr), r["E_in"], "V", g, "E", kind="input")
+            cat.add(f"{b}-Efrom", nm(fr) + vs + "SHE", fr["E"], "V", g, r"E_{\mathrm{ref,1}}", kind="literature", digits=4)
+            cat.add(f"{b}-Eto", nm(to) + vs + "SHE", to["E"], "V", g, r"E_{\mathrm{ref,2}}", kind="literature", digits=4)
+            cat.add(f"{b}-E", cat.tr("Potential", "Potential") + vs + nm(to), r["E"], "V", g, "E'",
+                    r"E' = E + E_{\mathrm{ref,1}} - E_{\mathrm{ref,2}}", E("<e> + <a> - <b>", e=(r["E_in"], 4), a=(fr["E"], 4), b=(to["E"], 4)))
+        elif kind == "nernst":
+            nm = r["couple"]
+            cat.add(f"{b}-E0", "E° " + nm, r["E0"], "V", g, r"E^\circ", kind="literature", digits=4)
+            cat.add(f"{b}-n", "n " + nm, r["n"], "", g, "n", kind="literature")
+            s = r["slope"] * r["n"]                       # ln10·RT/F
+            ph = r.get("pH")
+            work = r"<e> - \frac{<R> \cdot <T>}{<n> \cdot <F>} \ln\frac{<ar>}{<ao>}"
+            vals = dict(e=(r["E0"], 4), R=(_R, 6), T=(r["T"], 5), n=r["n"], F=(_F, 2), ar=r["a_red"], ao=r["a_ox"])
+            eq = r"E = E^\circ - \frac{RT}{nF}\ln\frac{a_{\mathrm{Red}}}{a_{\mathrm{Ox}}}"
+            if ph is not None and r.get("H"):
+                work += r" - \frac{<h>}{<n>} \cdot <s> \cdot <p>"
+                eq += r" - \frac{h}{n}\,s\,\mathrm{pH}"
+                vals.update(h=r["H"], s=(s, 5), p=(ph, 2))
+            if ph is not None and r.get("OH"):
+                work += r" + \frac{<oh>}{<n>} \cdot <s> \cdot (14 - <p>)"
+                eq += r" + \frac{m}{n}\,s\,(14 - \mathrm{pH})"
+                vals.update(oh=r["OH"], s=(s, 5), p=(ph, 2))
+            cat.add(f"{b}-E", "E " + nm, r["E"], "V", g, "E", eq, E(work, **vals))
+        elif kind == "cell":
+            for side, de, en in (("left", "links (Anode)", "left (anode)"), ("right", "rechts (Kathode)", "right (cathode)")):
+                h = r[side]
+                cat.add(f"{b}-E{side[0]}", f"E {h['couple']} " + cat.tr(de, en), h["E"], "V", g, f"E_{{\\mathrm{{{side[0].upper()}}}}}",
+                        r"E = E^\circ - \frac{RT}{nF}\ln\frac{a_{\mathrm{Red}}}{a_{\mathrm{Ox}}}",
+                        E(r"<e> - \frac{<R> \cdot <T>}{<n> \cdot <F>} \ln\frac{<ar>}{<ao>}", e=(h["E0"], 4), R=(_R, 6), T=(h["T"], 5), n=h["n"],
+                          F=(_F, 2), ar=h["a_red"], ao=h["a_ox"]))
+            cat.add(f"{b}-E", cat.tr("Zellspannung", "Cell voltage"), r["E"], "V", g, r"E_{\mathrm{Zelle}}",
+                    r"E_{\mathrm{Zelle}} = E_{\mathrm{R}} - E_{\mathrm{L}}", E("<r> - <l>", r=(r["right"]["E"], 4), l=(r["left"]["E"], 4)))
+            cat.add(f"{b}-n", cat.tr("Übertragene Elektronen", "Electrons transferred"), r["n"], "", g, "n",
+                    r"n = \mathrm{" + cat.tr("kgV", "lcm") + r"}(n_{\mathrm{R}}, n_{\mathrm{L}})", E(r"\mathrm{" + cat.tr("kgV", "lcm") + r"}(<a>, <b>)", a=r["right"]["n"], b=r["left"]["n"]))
+            cat.add(f"{b}-dG", cat.tr("Freie Reaktionsenthalpie", "Gibbs energy of reaction"), r["dG_kJ"], "kJ/mol", g, r"\Delta_r G",
+                    r"\Delta_r G = -nFE_{\mathrm{Zelle}}", E(r"-<n> \cdot <F> \cdot <e> / 1000", n=r["n"], F=(_F, 2), e=(r["E"], 4)))
+        elif kind == "battery":
+            g = cat.g("bat")
+            if r.get("mode") == "cell":
+                c, a = r["rows"]
+                for m, role in ((c, cat.tr("Kathode", "cathode")), (a, cat.tr("Anode", "anode"))):
+                    cat.add(f"{b}-{m['id']}-E", f"E {m['id']} ({role}) vs Li/Li+", m["E"], "V", g, "E", kind="literature", digits=3)
+                cat.add(f"{b}-Qc", "Q " + c["id"], r["Q_c"], "mAh/g", g, r"Q_{\mathrm{K}}", kind="literature", digits=4)
+                cat.add(f"{b}-Qa", "Q " + a["id"], r["Q_a"], "mAh/g", g, r"Q_{\mathrm{A}}", kind="literature", digits=4)
+                cat.add(f"{b}-U", cat.tr("Zellspannung", "Cell voltage"), r["U"], "V", g, "U", r"U = E_{\mathrm{K}} - E_{\mathrm{A}}",
+                        E("<c> - <a>", c=(c["E"], 3), a=(a["E"], 3)))
+                cat.add(f"{b}-Q", cat.tr("Kapazität je Masse beider Aktivmaterialien", "Capacity per mass of both active materials"), r["Q"], "mAh/g", g, "Q",
+                        r"Q = \frac{Q_{\mathrm{K}}\,Q_{\mathrm{A}}}{Q_{\mathrm{K}} + Q_{\mathrm{A}}}", E(r"\frac{<c> \cdot <a>}{<c> + <a>}", c=(r["Q_c"], 4), a=(r["Q_a"], 4)))
+                cat.add(f"{b}-W", cat.tr("Spezifische Energie", "Specific energy"), r["Wh_kg"], "Wh/kg", g, "W", "W = U\\,Q",
+                        E(r"<u> \cdot <q>", u=(r["U"], 3), q=(r["Q"], 4)))
+                cat.add(f"{b}-mr", cat.tr("Massenverhältnis Anode/Kathode", "Mass ratio anode/cathode"), r["m_ratio"], "", g, r"m_{\mathrm{A}}/m_{\mathrm{K}}",
+                        r"m_{\mathrm{A}}/m_{\mathrm{K}} = Q_{\mathrm{K}}/Q_{\mathrm{A}}", E(r"<c> / <a>", c=(r["Q_c"], 4), a=(r["Q_a"], 4)))
+            else:
+                f = _txt(r.get("formula"))
+                cat.add(f"{b}-M", "M " + f, r["M"], "g/mol", g, "M", kind="literature", digits=5)
+                cat.add(f"{b}-n", "n " + f, r["n"], "", g, "n", kind="input")
+                cat.add(f"{b}-Q", cat.tr("Theoretische Kapazität ", "Theoretical capacity ") + f, r["mAh_g"], "mAh/g", g, "Q",
+                        r"Q = \frac{nF}{3.6\,M}", E(r"\frac{<n> \cdot <F>}{3.6 \cdot <M>}", n=r["n"], F=(_F, 2), M=(r["M"], 4)))
+                if r.get("U") is not None:
+                    cat.add(f"{b}-U", cat.tr("Spannung", "Voltage"), r["U"], "V", g, "U", kind="input")
+                    cat.add(f"{b}-W", cat.tr("Spezifische Energie", "Specific energy"), r["Wh_kg"], "Wh/kg", g, "W", "W = U\\,Q",
+                            E(r"<u> \cdot <q>", u=(r["U"], 3), q=(r["mAh_g"], 4)))
+        elif kind == "plating":
+            g = cat.g("gal")
+            f = _txt(r.get("formula"))
+            cat.add(f"{b}-M", "M " + f, r["M"], "g/mol", g, "M", kind="literature", digits=5)
+            for s, lab, v, u in (("n", "n", r.get("n"), ""), ("I", "I", r.get("I"), "A"), ("rho", "ρ", r.get("rho"), "g/cm³"), ("A", "A", r.get("A"), "cm²"),
+                                 ("eta", "η", 100 * r["eta"], "%")):
+                cat.add(f"{b}-{s}", f"{lab} ({f})", v, u, g, {"rho": r"\rho", "eta": r"\eta"}.get(s, s), kind="input")
+            if r.get("t") is not None:
+                cat.add(f"{b}-t", cat.tr("Zeit", "Time") + f" ({f})", r["t"] / 60, "min", g, "t", kind="input")
+                cat.add(f"{b}-m", cat.tr("Abgeschiedene Masse", "Deposited mass") + f" ({f})", r["m"] * 1000, "g", g, "m",
+                        r"m = \frac{\eta\,M\,I\,t}{nF}", E(r"\frac{<e> \cdot <M> \cdot <I> \cdot <t>}{<n> \cdot <F>}", e=(r["eta"], 3), M=(r["M"], 4), I=(r["I"], 4),
+                                                          t=(r["t"], 1), n=r["n"], F=(_F, 2)))
+                cat.add(f"{b}-d", cat.tr("Schichtdicke", "Thickness") + f" ({f})", r["d"] * 1e6, "µm", g, "d",
+                        r"d = \frac{m}{\rho A}", E(r"\frac{<m>}{<r> \cdot <A>} \cdot 10^4", m=(r["m"] * 1000, 5), r=(r["rho"], 4), A=(r["A"], 4)))
+            if r.get("t_for_d") is not None:
+                dt = _num((it.get("req") or {}).get("d_um"))
+                cat.add(f"{b}-dt", cat.tr("Zielschichtdicke", "Target thickness") + f" ({f})", dt, "µm", g, r"d_{\mathrm{Ziel}}", kind="input")
+                cat.add(f"{b}-tf", cat.tr("Zeit für die Zielschichtdicke", "Time for the target thickness") + f" ({f})", r["t_for_d"] / 60, "min", g, "t",
+                        r"t = \frac{d\,\rho\,A\,nF}{\eta\,M\,I}",
+                        E(r"\frac{<d> \cdot 10^{-4} \cdot <r> \cdot <A> \cdot <n> \cdot <F>}{<e> \cdot <M> \cdot <I> \cdot 60}", d=dt, r=(r["rho"], 4), A=(r["A"], 4),
+                          n=r["n"], F=(_F, 2), e=(r["eta"], 3), M=(r["M"], 4), I=(r["I"], 4)))
+
+
 def _decay(cat, b, it, r, used):
     g = cat.g("dec")
     sp = r.get("specific")
@@ -2567,7 +2667,8 @@ def add_catalogue(b, lang, res, state, used, ntex, nplain, unit_tex):
                      ("titration", lambda: _titration(cat, res["titration"])), ("species", lambda: _species(cat, res, used)),
                      ("empirical", lambda: _empirical(cat, res["empirical"])), ("nuclear", lambda: _nuclear(cat, res, used)),
                      ("saturation", lambda: _saturation(cat, res["saturation"])), ("vapor", lambda: _vapor(cat, res["vapor"])),
-                     ("speciation", lambda: _speciation(cat, res["speciation"])), ("kinetics", lambda: _kinetics(cat, res, used))):
+                     ("speciation", lambda: _speciation(cat, res["speciation"])), ("kinetics", lambda: _kinetics(cat, res, used)),
+                     ("echem", lambda: _echem(cat, res))):
         if res.get(name):
             steps.append(fn)
     steps.append(lambda: _design(cat, kept, used))

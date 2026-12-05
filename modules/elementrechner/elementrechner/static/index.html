@@ -383,6 +383,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
       <span class="tgrp" data-i18n="er.g_rx">Reaktion und Kern</span>
       <button data-tab="kinetik" role="tab" data-i18n="er.t_kinetik">Kinetik</button>
       <button data-tab="kern" role="tab" data-i18n="er.t_kern">Kern</button>
+      <button data-tab="echem" role="tab" data-i18n="er.t_echem">Elektrochemie</button>
       <span class="tgrp"></span>
       <button data-tab="quellen" role="tab" data-i18n="er.t_quellen">Quellen</button>
     </div>
@@ -581,6 +582,33 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
         <div id="niOut"></div>
         <div class="row"><label>Gemisch <input data-nu="i.composition" style="width:200px" placeholder="6Li 95; 7Li 5"></label></div>
         <div id="neOut"></div></div></details>
+    </div>
+    <div class="pane" data-pane="echem" hidden>
+      <div class="small">Potentiale in V gegen SHE, sofern nicht anders angegeben. Standardpotentiale nach Bratsch 1989, Bezugselektroden mit Quelle je Zeile, Elektrodenmaterialien nach Nitta et al. 2015; Konstanten CODATA 2022. Temperaturen in °C.</div>
+      <details class="fold lab-fold" data-fold="ecv"><summary>Bezugselektroden umrechnen</summary><div class="in">
+        <div class="row"><label>E <input data-ec="v.E" style="width:70px" placeholder="-0,250"> V gegen</label><select data-ec="v.from" data-eclist="el" aria-label="Bezugselektrode der Messung"></select>
+          <label>umrechnen nach</label><select data-ec="v.to" data-eclist="el" aria-label="Ziel-Bezugselektrode"></select></div>
+        <div class="row"><label>T <input data-ec="v.T_C" style="width:50px" placeholder="25"> °C</label><label title="nur für die reversible Wasserstoffelektrode (RHE)">pH <input data-ec="v.pH" style="width:44px"></label></div>
+        <div id="ecvOut"></div></div></details>
+      <details class="fold lab-fold" data-fold="ecn"><summary>Nernst-Gleichung</summary><div class="in">
+        <div class="row"><select data-ec="n.couple" data-eclist="cp" aria-label="Redoxpaar"></select><label>a(Ox) <input data-ec="n.a_ox" style="width:60px" placeholder="1"></label><label>a(Red) <input data-ec="n.a_red" style="width:60px" placeholder="1"></label></div>
+        <div class="row"><label>pH <input data-ec="n.pH" style="width:44px"></label><label>T <input data-ec="n.T_C" style="width:50px" placeholder="25"> °C</label></div>
+        <div id="ecnOut"></div></div></details>
+      <details class="fold lab-fold" data-fold="ecz"><summary>Zelle aus dem Zelldiagramm</summary><div class="in">
+        <div class="row"><label>Zelle <input data-ec="z.notation" style="width:260px" placeholder="Zn|Zn2+(0.01)||Cu2+(1)|Cu"></label><label>T <input data-ec="z.T_C" style="width:50px" placeholder="25"> °C</label><label>pH <input data-ec="z.pH" style="width:44px"></label></div>
+        <div class="small">Anode links, Kathode rechts; Aktivitäten in Klammern; || ist die Salzbrücke; Pt und andere inerte Leiter werden übersprungen.</div>
+        <div id="eczOut"></div></div></details>
+      <details class="fold lab-fold" data-fold="ecb"><summary>Batterie: Kapazität und Energie</summary><div class="in">
+        <div class="row"><select data-ec="b.mode" aria-label="Art der Rechnung"><option value="cell">Li-Ionen-Zelle aus der Tabelle</option><option value="formula">Aktivmaterial aus der Formel</option></select></div>
+        <div class="row" data-ecb="cell"><label>Kathode <select data-ec="b.cathode" data-eclist="cat"></select></label><label>Anode <select data-ec="b.anode" data-eclist="an"></select></label>
+          <select data-ec="b.basis" aria-label="Kapazität"><option value="practical">praktische Kapazität</option><option value="theoretical">theoretische Kapazität</option></select></div>
+        <div class="row" data-ecb="formula" hidden><label>Formel <input data-ec="b.formula" style="width:100px" placeholder="LiFePO4"></label><label>n <input data-ec="b.n" style="width:40px" placeholder="1"></label><label>U <input data-ec="b.U" style="width:50px"> V</label></div>
+        <div id="ecbOut"></div></div></details>
+      <details class="fold lab-fold" data-fold="ecg"><summary>Galvanik: Schichtdicke und Zeit</summary><div class="in">
+        <div class="row"><label>Metall <input data-ec="g.formula" style="width:60px" placeholder="Ni"></label><label>n <input data-ec="g.n" style="width:40px" placeholder="2"></label><label>I <input data-ec="g.I" style="width:56px"> A</label>
+          <label>A <input data-ec="g.A" style="width:56px"> cm²</label><label>ρ <input data-ec="g.rho" style="width:56px"> g/cm³</label><label>η <input data-ec="g.eta" style="width:44px" placeholder="100"> %</label></div>
+        <div class="row"><label>t <input data-ec="g.t_min" style="width:56px"> min</label><span class="small">oder</span><label>Ziel-d <input data-ec="g.d_um" style="width:56px"> µm</label></div>
+        <div id="ecgOut"></div></div></details>
     </div>
     <div class="pane" data-pane="kinetik" hidden>
       <div class="small" data-lab-plain>Kinetik aus eigenen Messwerten. Konvention: k über −d[A]/dt = k·[A]ⁿ. Zahlen durch Leerzeichen, Zeilenumbruch oder Semikolon trennen, Dezimalkomma erlaubt. Unsicherheiten: Standardfehler der Regression (1 σ).</div>
@@ -2386,6 +2414,7 @@ function reportState() {
   }
   const pr = prepReportState(); if (pr.length) state.prep = pr;
   const nr = nucReportState(); if (nr.length) state.nuclear = nr;
+  const er = echReportState(); if (er.length) state.echem = er;
   const kr = kinReportState(); if (kr.length) state.kinetics = kr;
   if (SPZ_LAST) state.speciation = SPZ_LAST;
   if (SAT_LAST) state.saturation = SAT_LAST;
@@ -2393,7 +2422,7 @@ function reportState() {
   if (VAP_LAST) state.vapor = VAP_LAST;
   if (typeof DES !== "undefined" && DES.res && DES.res.smiles) state.design = { smiles: DES.res.smiles, molfile: DES.res.molfile || "", names: DES.names || {}, ocl: DES.res.ocl || {}, pub: DES.pub && DES.pub.found ? { cid: DES.pub.cid, iupac: DES.pub.iupac, title: DES.pub.title } : null };
   if ((S.plans || []).length > 1) state.plans = S.plans.map(p => ({ label: p.label, req: p.req }));
-  for (const [tool, keys] of Object.entries({ ansetzen: ["prep", "plans"], kern: ["nuclear"], kinetik: ["kinetics"], ph: ["titration", "speciation", "saturation"], thermo: ["equilibrium"] }))
+  for (const [tool, keys] of Object.entries({ ansetzen: ["prep", "plans"], kern: ["nuclear"], echem: ["echem"], kinetik: ["kinetics"], ph: ["titration", "speciation", "saturation"], thermo: ["equilibrium"] }))
     if (!toolOn(tool)) for (const k of keys) { delete state[k]; delete stale[k]; }
   if ((S.steps || []).length > 1) {                          // UI-12: Reaktionskette
     syncStep();
@@ -2415,7 +2444,7 @@ function reportContents(state) {
   if (state.ph) out.push("pH");
   const add = (k, de, en) => { if (state[k] && (!Array.isArray(state[k]) || state[k].length)) out.push(L(de, en)); };
   add("titration", "Titration", "titration"); add("equilibrium", "Gleichgewichtslage", "equilibrium composition");
-  add("prep", "Ansetzen", "preparation"); add("nuclear", "Kernchemie", "nuclear chemistry"); add("kinetics", "Kinetik", "kinetics");
+  add("prep", "Ansetzen", "preparation"); add("nuclear", "Kernchemie", "nuclear chemistry"); add("echem", "Elektrochemie", "electrochemistry"); add("kinetics", "Kinetik", "kinetics");
   add("speciation", "Speziation", "speciation"); add("saturation", "Sättigungsindex", "saturation index"); add("vapor", "Dampfdruck", "vapour pressure");
   add("design", "gezeichnetes Molekül", "drawn molecule"); add("plans", "Reaktionspläne", "reaction plans"); add("chain", "Reaktionskette", "reaction chain");
   add("values", "übernommene Werte", "adopted values");
@@ -3389,6 +3418,80 @@ function bindNuc() {
   runNucQ(); runNucEq(); runNucD(); runNucC(); runNucT(); runNucI();
 }
 
+// ------------------------------------------------------------------ Elektrochemie (EC-3, EC-8)
+const EC = () => (S.ech = S.ech || {});
+const ECH_LAST = {}, ECH_FOLD = { convert: "ecv", nernst: "ecn", cell: "ecz", battery: "ecb", plating: "ecg" };
+const ECH_G = { v: "convert", n: "nernst", z: "cell", b: "battery", g: "plating" };
+const ECH_DEF = { v: { from: "agcl_sat", to: "she" }, n: { couple: "Cu2+/Cu" }, b: { mode: "cell", cathode: "LFP", anode: "graphite", basis: "practical" } };
+let ECH_LISTS = null;
+const ecT = {};
+function echReportState() {
+  return Object.keys(ECH_FOLD).filter(k => ECH_LAST[k]).map(k => ({ kind: k, req: ECH_LAST[k] }));
+}
+const ecLater = (g) => { clearTimeout(ecT[g]); ecT[g] = setTimeout(() => runEc(g), 450); };
+const ecReq = (g) => ({ ...(ECH_DEF[g] || {}), ...(EC()[g] || {}) });
+function ecLists() {
+  const Lx = LabCore.L, Ls = ECH_LISTS || { electrodes: [], couples: [], materials: [] };
+  const mat = (role) => Ls.materials.filter(m => m.role === role).map(m => [m.id, `${Lx(m.de, m.en)} (${fmt(m.E, 3)} V)`]);
+  const opts = { el: Ls.electrodes.map(e => [e.id, Lx(e.de, e.en)]), cp: Ls.couples.map(c => [c.key, `${c.key} (E° = ${fmt(c.E0, 4)} V)`]),
+    cat: mat("cathode"), an: mat("anode") };
+  for (const s of $$("select[data-eclist]")) {
+    const [g, f] = s.dataset.ec.split("."), want = ecReq(g)[f];
+    s.innerHTML = (opts[s.dataset.eclist] || []).map(([v, tx]) => `<option value="${esc(v)}">${esc(tx)}</option>`).join("");
+    if (want != null) s.value = want;
+  }
+}
+function ecbMode() {
+  const m = ecReq("b").mode || "cell";
+  for (const r of $$("[data-ecb]")) r.hidden = r.dataset.ecb !== m;
+}
+function ecHtml(g, j) {
+  const Lx = LabCore.L, V = (v, d = 4) => fmt(v, d);
+  const nm = (id) => { const e = ((ECH_LISTS || {}).electrodes || []).find(x => x.id === id); return esc(e ? Lx(e.de, e.en) : id.toUpperCase()); };
+  if (g === "v") return `<div class="phbig" style="font-size:20px">E = ${V(j.E)} V <span class="small">${Lx("gegen", "vs")} ${nm(j.to.ref)}</span></div>
+    <div class="small">${nm(j.from.ref)}: ${V(j.from.E)} V, ${nm(j.to.ref)}: ${V(j.to.E)} V ${Lx("gegen SHE", "vs SHE")}; ${Lx("Versatz", "offset")} ${V(j.offset)} V</div>`
+    + (j.T_corrected ? "" : `<div class="small">${Lx("Für eine der Elektroden ist kein Temperaturkoeffizient hinterlegt; ihr Wert bei 25 °C wird verwendet.", "For one of the electrodes no temperature coefficient is on record; its 25 °C value is used.")}</div>`);
+  if (g === "n") return `<div class="phbig" style="font-size:20px">E = ${V(j.E)} V <span class="small">${Lx("gegen SHE", "vs SHE")}</span></div>
+    <div class="small">${esc(j.couple)}: E° = ${V(j.E0)} V, n = ${j.n}, ${Lx("Steigung", "slope")} ${V(1000 * j.slope, 4)} mV ${Lx("je Dekade", "per decade")}${j.estimate ? " · " + Lx("E° ist in der Quelle ein Schätzwert", "E° is an estimate in the source") : ""}${j.warning ? " · " + esc(j.warning) : ""}</div>`;
+  if (g === "z") return `<div class="phbig" style="font-size:20px">E<sub>${Lx("Zelle", "cell")}</sub> = ${V(j.E)} V</div>
+    <div class="small">${Lx("links (Anode)", "left (anode)")} ${esc(j.left.couple)}: ${V(j.left.E)} V · ${Lx("rechts (Kathode)", "right (cathode)")} ${esc(j.right.couple)}: ${V(j.right.E)} V</div>
+    <div class="small">n = ${j.n} · Δ<sub>r</sub>G = ${V(j.dG_kJ)} kJ/mol · ${j.spontaneous ? Lx("läuft wie geschrieben freiwillig ab", "runs spontaneously as written") : Lx("läuft wie geschrieben nicht freiwillig ab", "does not run spontaneously as written")}</div>`;
+  if (g === "b" && j.mode === "cell") return `<div class="phbig" style="font-size:20px">W = ${V(j.Wh_kg)} Wh/kg</div>
+    <div class="small">U = ${V(j.U, 3)} V · Q = ${V(j.Q_c)} · ${V(j.Q_a)} / (${V(j.Q_c)} + ${V(j.Q_a)}) = ${V(j.Q)} mAh/g ${Lx("beider Aktivmaterialien", "of both active materials")} · m<sub>A</sub>/m<sub>K</sub> = ${V(j.m_ratio, 3)}</div>
+    <div class="small">${Lx("Eine reale Zelle (Elektrolyt, Separator, Ableiter, Gehäuse) erreicht etwa ein Drittel bis die Hälfte davon.", "A real cell (electrolyte, separator, current collectors, housing) reaches roughly a third to a half of this.")}</div>`;
+  if (g === "b") return `<div class="phbig" style="font-size:20px">Q = ${V(j.mAh_g)} mAh/g</div>
+    <div class="small">M = ${V(j.M, 6)} g/mol, n = ${V(j.n, 3)}${j.U != null ? ` · ${Lx("bei", "at")} ${V(j.U, 3)} V: W = ${V(j.Wh_kg)} Wh/kg` : ""}</div>`;
+  return `${j.d != null ? `<div class="phbig" style="font-size:20px">d = ${V(1e6 * j.d)} µm <span class="small">${Lx("nach", "after")} ${V(j.t / 60)} min, m = ${V(1000 * j.m)} g</span></div>` : ""}
+    ${j.t_for_d != null ? `<div>${Lx("Zeit für die Zielschichtdicke", "Time for the target thickness")}: <b>${V(j.t_for_d / 60)} min</b></div>` : ""}
+    <div class="small">M = ${V(j.M, 6)} g/mol · ${Lx("Abscheiderate", "deposition rate")} ${V(1e6 * 60 * j.v_m_s)} µm/min · ${Lx("gleichmässige Schichtdicke angenommen", "uniform thickness assumed")}</div>`;
+}
+async function runEc(g) {
+  const kind = ECH_G[g], q = ecReq(g), out = $(`#ec${g}Out`); save();
+  const s = (k) => String(q[k] ?? "").trim();
+  const touched = Object.values(EC()[g] || {}).some(v => String(v).trim() !== "");
+  const ready = { v: () => s("E"), n: () => touched && s("couple"), z: () => s("notation"), b: () => touched,
+    g: () => s("formula") && s("I") && s("A") && s("rho") && (s("t_min") || s("d_um")) }[g]();
+  if (!ready) { if (out) out.innerHTML = ""; ECH_LAST[kind] = null; return; }
+  ECH_LAST[kind] = q;                                             // kept on error too: the report then says "not calculated"
+  const j = await api("api/echem/" + kind, q);
+  if (!out) return;
+  if (j.error) { out.innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+  out.innerHTML = ecHtml(g, j) + `<div class="src" data-lab-plain>${esc(refsShort(j.refs || []))}</div>`;
+}
+async function bindEc() {
+  try { const j = await api("api/echem/lists", {}); ECH_LISTS = j.error ? null : j; } catch (e) { ECH_LISTS = null; }
+  ecLists();
+  const p = EC();
+  for (const el of $$("[data-ec]")) {
+    const [g, f] = el.dataset.ec.split("."), v = (p[g] || {})[f] ?? (ECH_DEF[g] || {})[f];
+    if (v != null && v !== "") el.value = v;
+    el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => { const q = EC(); q[g] = q[g] || {}; q[g][f] = el.value; if (g === "b") ecbMode(); ecLater(g); });
+  }
+  ecbMode();
+  for (const k of Object.values(ECH_FOLD)) { const d = $(`details[data-fold="${k}"]`); if (d) d.open = !!(S.fold || {})[k]; }
+  for (const g of Object.keys(ECH_G)) runEc(g);
+}
+
 // ------------------------------------------------------------------ Kinetik (ER-703/704)
 const KI = () => (S.kin = S.kin || {});
 const KIN_LAST = {}, KIN_FOLD = { arrhenius: "kf", eyring: "kf", order: "ko", sim: "ks", flame: "kad" };
@@ -4224,6 +4327,7 @@ const TOOLS = [
   { id: "ph", grp: "sol", pane: "ph" }, { id: "ansetzen", grp: "sol", pane: "ansetzen" },
   { id: "stoich", grp: "rx", el: "#stCard" }, { id: "thermo", grp: "rx", el: "#thCard" },
   { id: "kinetik", grp: "rx", pane: "kinetik" }, { id: "kern", grp: "rx", pane: "kern" },
+  { id: "echem", grp: "rx", pane: "echem" },
 ];
 const MODULE_PANES = ["eigene"];                                 // UI-13: Quellen, Element und Nachschlagewerte im Nachschlagefenster
 function buildTools() {
@@ -4283,6 +4387,7 @@ function rerunLang() {
   if (toolOn("ansetzen")) [runPrepSolid, runPrepStock, runPrepSeries, runPrepMix, runPrepGas, runPrepBuffer, runPrepReaction].forEach(T);
   T(runVap);
   if (toolOn("kern")) [runNucQ, runNucEq, runNucD, runNucC, runNucT, runNucI].forEach(T);
+  if (toolOn("echem")) { T(ecLists); for (const g of Object.keys(ECH_G)) T(() => runEc(g)); }
   if (toolOn("kinetik")) [runKinF, runKinO, runKinS, runKinA].forEach(T);
 }
 // <migrateTools>
@@ -4292,7 +4397,7 @@ function rerunLang() {
 const TOOLS_V = 2;
 function migrateTools(st) {
   const has = (o) => o != null && (typeof o === "object" ? Object.values(o).some(has) : String(o).trim() !== "" && o !== false);
-  const used = { stoich: has(st.amounts), ph: has(st.phMix) || has(st.spz) || has(st.sat) || has(st.ti), ansetzen: has(st.prep), kern: has(st.nuc), kinetik: has(st.kin), thermo: has(st.theq) || has(st.thChoice) };
+  const used = { stoich: has(st.amounts), ph: has(st.phMix) || has(st.spz) || has(st.sat) || has(st.ti), ansetzen: has(st.prep), kern: has(st.nuc), echem: has(st.ech), kinetik: has(st.kin), thermo: has(st.theq) || has(st.thChoice) };
   if (!Array.isArray(st.tools)) st.tools = [];
   if (st.toolsV !== TOOLS_V) { for (const [id, on] of Object.entries(used)) if (on && !st.tools.includes(id)) st.tools.push(id); st.toolsV = TOOLS_V; }
   return st;
@@ -4302,6 +4407,7 @@ function migrateTools(st) {
 const TOOL_OWNS = {
   ansetzen: () => { for (const k of Object.keys(PREP_LAST)) delete PREP_LAST[k]; S.plans = []; },
   kern: () => { for (const k of Object.keys(NUC_LAST)) delete NUC_LAST[k]; },
+  echem: () => { for (const k of Object.keys(ECH_LAST)) delete ECH_LAST[k]; },
   kinetik: () => { for (const k of Object.keys(KIN_LAST)) delete KIN_LAST[k]; kinViews(); },
   ph: () => { SPZ_LAST = null; SAT_LAST = null; TIT_REQ = null; S.lastTit = null; titShow(null); },
   thermo: () => { THEQ_REQ = null; },
@@ -4332,7 +4438,7 @@ function toolMenu(anchor) {
 // übernehmen (S.vals); von dort wird er in Eingabefelder eingesetzt, und die Herkunft geht in den Bericht.
 const RS_SECS = ["elemente", "stoffe", "werte", "lsm", "ind", "konst", "quellen"];
 const RS_ALIAS = { element: "elemente", werte: "werte", quellen: "quellen" };
-const RS_FOR_TOOL = { stoff: "stoffe", analyse: "elemente", ph: "ind", ansetzen: "lsm", stoich: "stoffe", thermo: "werte", kinetik: "konst", kern: "elemente" };
+const RS_FOR_TOOL = { stoff: "stoffe", analyse: "elemente", ph: "ind", ansetzen: "lsm", stoich: "stoffe", thermo: "werte", kinetik: "konst", kern: "elemente", echem: "konst" };
 const RSPOS = "folio.elementrechner.rspos";
 let RS_CUR = "elemente", CONSTS = null;
 const srcRec = (key) => ({ key, short: srcShort(key), text: (META && META.refs[key] && META.refs[key].text) || srcShort(key) });
@@ -4976,7 +5082,7 @@ LabUI.strings({
   de: { "er.more": "Mehr ▾", "er.syn": "Schreibweise der Gleichung", "er.tasks": "Was möchten Sie tun?", "er.tasks_sum": "Einstieg nach Aufgabe", "er.eq": "Reaktionsgleichung",
         "er.g_sub": "Stoffe", "er.g_sol": "Lösungen", "er.g_rx": "Reaktion und Kern",
         "er.t_stoff": "Stoff", "er.t_analyse": "Elementaranalyse", "er.t_element": "Element", "er.t_werte": "Nachschlagen", "er.t_eigene": "Eigene Stoffe",
-        "er.t_ansetzen": "Ansetzen", "er.t_kinetik": "Kinetik", "er.t_kern": "Kern", "er.t_quellen": "Quellen",
+        "er.t_ansetzen": "Ansetzen", "er.t_kinetik": "Kinetik", "er.t_kern": "Kern", "er.t_echem": "Elektrochemie", "er.t_quellen": "Quellen",
         "er.k_ident": "Stoff bestimmen", "er.k_ident_h": "Name, Formel oder CAS → Stoffkarte",
         "er.k_formula": "Summenformel aus Analyse", "er.k_formula_h": "Massenanteile → empirische Formel",
         "er.k_balance": "Gleichung ausgleichen", "er.k_balance_h": "Koeffizienten, Redox, Ionen",
@@ -5008,7 +5114,7 @@ LabUI.strings({
   en: { "er.more": "More ▾", "er.syn": "How to write the equation", "er.tasks": "What would you like to do?", "er.tasks_sum": "Start from a task", "er.eq": "Reaction equation",
         "er.g_sub": "Substances", "er.g_sol": "Solutions", "er.g_rx": "Reaction and nuclear",
         "er.t_stoff": "Substance", "er.t_analyse": "Elemental analysis", "er.t_element": "Element", "er.t_werte": "Look up", "er.t_eigene": "Own substances",
-        "er.t_ansetzen": "Prepare", "er.t_kinetik": "Kinetics", "er.t_kern": "Nuclear", "er.t_quellen": "Sources",
+        "er.t_ansetzen": "Prepare", "er.t_kinetik": "Kinetics", "er.t_kern": "Nuclear", "er.t_echem": "Electrochemistry", "er.t_quellen": "Sources",
         "er.k_ident": "Identify a substance", "er.k_ident_h": "Name, formula or CAS → substance card",
         "er.k_formula": "Formula from analysis", "er.k_formula_h": "Mass fractions → empirical formula",
         "er.k_balance": "Balance an equation", "er.k_balance_h": "Coefficients, redox, ions",
@@ -5043,12 +5149,12 @@ LabUI.strings({
   de: { "er.mod": "Modul ▾", "er.mod_t": "Für das ganze Modul: eigene Stoffe, Quellen, Umgebungen, Projektindex, geteilte Eingaben", "er.mod_h": "Für das ganze Modul",
         "er.tt_stoff": "Stoff: molare Masse und Zusammensetzung", "er.tt_analyse": "Summenformel aus der Elementaranalyse", "er.tt_element": "Element",
         "er.tt_werte": "Nachschlagewerte", "er.tt_ph": "pH einer Lösung", "er.tt_ansetzen": "Lösung ansetzen", "er.tt_stoich": "Mengen und Stöchiometrie",
-        "er.tt_thermo": "Thermochemie", "er.tt_kinetik": "Kinetik", "er.tt_kern": "Kernchemie",
+        "er.tt_thermo": "Thermochemie", "er.tt_kinetik": "Kinetik", "er.tt_kern": "Kernchemie", "er.tt_echem": "Elektrochemie",
         "er.th_stoff": "Formel, Name oder CAS → molare Masse, Zusammensetzung, Stoffkarte", "er.th_analyse": "Massenanteile → empirische und Molekülformel",
         "er.th_element": "Elementkarte (Umschalt+Klick im Periodensystem)", "er.th_werte": "pKa, Ksp, lg K, Stoffeigenschaften, Dampfdruck",
         "er.th_ph": "pH, Speziation, Sättigungsindex, Titration, Puffer, Indikatoren", "er.th_ansetzen": "Einwaage, Stammlösung, Ansatz, Puffer, Gase, Verdünnung, Mischen",
         "er.th_stoich": "Mengen zur Gleichung: Gramm, Mol, Volumen, limitierendes Edukt, Ausbeute", "er.th_thermo": "ΔrH°, ΔrS°, ΔrG°, K und Gleichgewichtslage der Gleichung",
-        "er.th_kinetik": "Arrhenius, Eyring, Reaktionsordnung, Simulation, Flammentemperatur", "er.th_kern": "Q-Wert, Zerfall, Ketten, Datierung, Isotopenmuster",
+        "er.th_kinetik": "Arrhenius, Eyring, Reaktionsordnung, Simulation, Flammentemperatur", "er.th_kern": "Q-Wert, Zerfall, Ketten, Datierung, Isotopenmuster", "er.th_echem": "Bezugselektroden, Nernst, Zelldiagramm, Batterie, Galvanik",
         "er.tm_add": "+ Werkzeug", "er.tm_add_t": "Werkzeug in diese Umgebung einbinden", "er.tm_h": "Werkzeug einbinden",
         "er.tm_none": "Noch keine Werkzeuge eingebunden. Mengen, Thermochemie, pH und mehr lassen sich hier hinzufügen.",
         "er.tm_rm_t": "Aus dieser Umgebung entfernen (Eingaben bleiben erhalten)", "er.tm_removed": "„{t}“ entfernt; die Eingaben bleiben erhalten.",
@@ -5073,12 +5179,12 @@ LabUI.strings({
   en: { "er.mod": "Module ▾", "er.mod_t": "For the whole module: own substances, sources, environments, project index, shared input", "er.mod_h": "For the whole module",
         "er.tt_stoff": "Substance: molar mass and composition", "er.tt_analyse": "Formula from elemental analysis", "er.tt_element": "Element",
         "er.tt_werte": "Reference values", "er.tt_ph": "pH of a solution", "er.tt_ansetzen": "Prepare a solution", "er.tt_stoich": "Amounts and stoichiometry",
-        "er.tt_thermo": "Thermochemistry", "er.tt_kinetik": "Kinetics", "er.tt_kern": "Nuclear chemistry",
+        "er.tt_thermo": "Thermochemistry", "er.tt_kinetik": "Kinetics", "er.tt_kern": "Nuclear chemistry", "er.tt_echem": "Electrochemistry",
         "er.th_stoff": "Formula, name or CAS → molar mass, composition, substance card", "er.th_analyse": "Mass fractions → empirical and molecular formula",
         "er.th_element": "Element card (Shift+click in the periodic table)", "er.th_werte": "pKa, Ksp, lg K, properties, vapour pressure",
         "er.th_ph": "pH, speciation, saturation index, titration, buffer, indicators", "er.th_ansetzen": "Weighing, stock solution, reaction set-up, buffer, gases, dilution, mixing",
         "er.th_stoich": "Amounts for the equation: grams, moles, volume, limiting reagent, yield", "er.th_thermo": "ΔrH°, ΔrS°, ΔrG°, K and equilibrium of the equation",
-        "er.th_kinetik": "Arrhenius, Eyring, reaction order, simulation, flame temperature", "er.th_kern": "Q value, decay, chains, dating, isotope patterns",
+        "er.th_kinetik": "Arrhenius, Eyring, reaction order, simulation, flame temperature", "er.th_kern": "Q value, decay, chains, dating, isotope patterns", "er.th_echem": "Reference electrodes, Nernst, cell diagram, battery, electroplating",
         "er.tm_add": "+ Tool", "er.tm_add_t": "Import a tool into this environment", "er.tm_h": "Import a tool",
         "er.tm_none": "No tools imported yet. Amounts, thermochemistry, pH and more can be added here.",
         "er.tm_rm_t": "Remove from this environment (inputs are kept)", "er.tm_removed": "“{t}” removed; its inputs are kept.",
@@ -5410,6 +5516,12 @@ function renderTasks() { LabUI.tasks($("#tasks"), TASKS.map(([id, act]) => ({ id
 // interface is English; German text is restored when switching back. Phrases not listed stay German. Whole-sentence
 // strings with their own German/English pair use L(de, en) instead.
 const EN_GLOSS = {
+  "Bezugselektroden umrechnen": "Convert between reference electrodes", "Nernst-Gleichung": "Nernst equation", "Zelle aus dem Zelldiagramm": "Cell from the cell diagram", "Batterie: Kapazität und Energie": "Battery: capacity and energy",
+  "Galvanik: Schichtdicke und Zeit": "Electroplating: thickness and time", "Li-Ionen-Zelle aus der Tabelle": "Li-ion cell from the table", "Aktivmaterial aus der Formel": "Active material from the formula", "praktische Kapazität": "practical capacity", "theoretische Kapazität": "theoretical capacity",
+  "Metall": "Metal", "Ziel-d": "Target d", "umrechnen nach": "convert to", "Bezugselektrode der Messung": "Reference electrode of the measurement", "Ziel-Bezugselektrode": "Target reference electrode", "Redoxpaar": "Redox couple", "Art der Rechnung": "Kind of calculation", "Kapazität": "Capacity",
+  "nur für die reversible Wasserstoffelektrode (RHE)": "only for the reversible hydrogen electrode (RHE)",
+  "Anode links, Kathode rechts; Aktivitäten in Klammern; || ist die Salzbrücke; Pt und andere inerte Leiter werden übersprungen.": "Anode left, cathode right; activities in brackets; || is the salt bridge; Pt and other inert conductors are skipped.",
+  "Potentiale in V gegen SHE, sofern nicht anders angegeben. Standardpotentiale nach Bratsch 1989, Bezugselektroden mit Quelle je Zeile, Elektrodenmaterialien nach Nitta et al. 2015; Konstanten CODATA 2022. Temperaturen in °C.": "Potentials in V vs SHE unless stated otherwise. Standard potentials after Bratsch 1989, reference electrodes with a source per row, electrode materials after Nitta et al. 2015; constants CODATA 2022. Temperatures in °C.",
   "Mengen und Stöchiometrie": "Amounts and stoichiometry", "Für einen oder mehrere Edukte eine Menge eingeben": "Enter an amount for one or more reactants",
   "Produkte optional mit der tatsächlich erhaltenen Menge (Ausbeute)": "products optionally with the amount actually obtained (yield)", "Standardzustand 298,15 K und 1 bar.": "Standard state 298.15 K and 1 bar.",
   "Molare Masse und Zusammensetzung": "Molar mass and composition", "Summenformel aus Massenanteilen": "Empirical formula from mass fractions",
@@ -6319,6 +6431,7 @@ async function init() {
   bindPrep();
   bindNuc();
   bindKin();
+  bindEc();
   bindSpz();
   bindVap();
   bindDatasets();                                                 // DP-12: „Aus Datensatz …“; live folgt der neuesten Version

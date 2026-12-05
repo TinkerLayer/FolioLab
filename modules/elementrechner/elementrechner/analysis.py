@@ -513,6 +513,97 @@ def nuclear_call(kind: str, r: dict) -> dict:
     raise C.ChemError(f"Unbekannte Kernrechnung „{kind}“")
 
 
+ECH_KINDS = ("convert", "nernst", "cell", "battery", "plating")
+
+
+def _f(r: dict, k: str, d=None, name: str = ""):
+    """Zahl aus dem Formular (Dezimalkomma erlaubt); leer → d; sonst ein Fehler mit dem Namen des Felds."""
+    v = r.get(k)
+    if v in (None, ""):
+        return d
+    try:
+        x = float(str(v).replace(",", ".").replace("−", "-"))
+    except ValueError:
+        raise ValueError(f"{name or k}: keine Zahl") from None
+    if not math.isfinite(x):
+        raise ValueError(f"{name or k}: keine Zahl")
+    return x
+
+
+def echem_lists() -> dict:
+    """Auswahllisten des Tabs „Elektrochemie“: Bezugselektroden, Redoxpaare, Elektrodenmaterialien (je mit Quelle)."""
+    from labcalc import battery as B, potentials as P
+    el = [{"id": k, "de": v["de"], "en": v["en"], "E": v.get("E"), "pH": bool(v.get("pH"))} for k, v in P.electrodes().items()]
+    cp = [{"key": k, "E0": v["E0"], "n": v["n"], "H": bool(v.get("H")), "OH": bool(v.get("OH"))} for k, v in P.couples().items()]
+    cp.sort(key=lambda c: c["E0"])
+    mats = [{"id": m["id"], "role": m["role"], "de": m["de"], "en": m["en"], "E": m["E"], "Q_th": m["Q_th"], "Q_prac": m.get("Q_prac")}
+            for m in B.materials()["materials"]]
+    return {"electrodes": el, "couples": cp, "materials": mats}
+
+
+def echem_call(kind: str, r: dict) -> dict:
+    """Rechnungen des Tabs „Elektrochemie“ (EC-3, EC-8); Server und Bericht nutzen dieselbe Funktion.
+    Potentiale in V, Temperaturen in °C auf der Seite (K in labcalc)."""
+    from labcalc import battery as B, potentials as P
+    T = _f(r, "T_C", 25.0, "T") + 273.15
+    pH = _f(r, "pH", None, "pH")
+    if kind == "convert":
+        E = _f(r, "E", None, "E")
+        if E is None:
+            raise ValueError("Potential E angeben")
+        out = P.convert(E, str(r.get("from") or "she"), str(r.get("to") or "she"), T, pH)
+        out.update(E_in=E, refs=P.cite_keys(out))
+        return out
+    if kind == "nernst":
+        if not str(r.get("couple") or "").strip():
+            raise ValueError("Redoxpaar wählen")
+        out = P.nernst(str(r["couple"]), _f(r, "a_ox", 1.0, "a(Ox)"), _f(r, "a_red", 1.0, "a(Red)"), pH, T)
+        c = P.couples()[out["couple"]]
+        out.update(H=c.get("H") or 0, OH=c.get("OH") or 0, refs=P.cite_keys(out))
+        return out
+    if kind == "cell":
+        if not str(r.get("notation") or "").strip():
+            raise ValueError("Zelldiagramm angeben, z. B. Zn|Zn2+(0.01)||Cu2+(1)|Cu")
+        out = P.cell_from_notation(str(r["notation"]), T, pH)
+        out["refs"] = P.cite_keys(out)
+        return out
+    if kind == "battery":
+        mode = r.get("mode") or "cell"
+        if mode == "cell":
+            out = B.cell(str(r.get("cathode") or ""), str(r.get("anode") or ""), r.get("basis") or "practical")
+            out["rows"] = [B.material(out["cathode"]), B.material(out["anode"])]
+            out["refs"] = sorted(set(out["src"]))
+        elif mode == "formula":
+            f = str(r.get("formula") or "").strip()
+            if not f:
+                raise ValueError("Formel des Aktivmaterials angeben")
+            out = B.specific_capacity(f, _f(r, "n", 1.0, "n"))
+            out["formula"] = f
+            U = _f(r, "U", None, "U")
+            if U is not None:
+                out.update(U=U, **B.specific_energy(U, out["mAh_g"]))
+            out["refs"] = list(B.REFS_FARADAY) + ["codata2022", "ciaaw2021"]
+        else:
+            raise ValueError("Batterie: mode = cell oder formula")
+        out["mode"] = mode
+        return out
+    if kind == "plating":
+        f = str(r.get("formula") or "").strip()
+        if not f:
+            raise ValueError("Metall angeben, z. B. Ni")
+        t = _f(r, "t_min", None, "t")
+        d = _f(r, "d_um", None, "d")
+        if t is None and d is None:
+            raise ValueError("Zeit t oder Zielschichtdicke d angeben")
+        out = B.plating(f, _f(r, "n", 2.0, "n"), _f(r, "I", None, "I") or 0, t * 60 if t is not None else None,
+                        (_f(r, "rho", None, "ρ") or 0) * 1000.0, (_f(r, "A", None, "A") or 0) * 1e-4,
+                        _f(r, "eta", 100.0, "η") / 100.0, d * 1e-6 if d is not None else None)
+        out.update(formula=f, n=_f(r, "n", 2.0, "n"), I=_f(r, "I", None, "I"), rho=_f(r, "rho", None, "ρ"), A=_f(r, "A", None, "A"),
+                   eta=_f(r, "eta", 100.0, "η") / 100.0, refs=list(B.REFS_FARADAY) + ["codata2022", "ciaaw2021"])
+        return out
+    raise C.ChemError(f"Unbekannte Elektrochemie-Rechnung „{kind}“")
+
+
 # a section that fails for any ordinary reason is reported as "not calculated"; it never takes the whole report down
 _ERR = (ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError)
 
@@ -632,6 +723,17 @@ def run(state: dict) -> dict:
             out["errors"].append({"where": f"nuclear:{kind}", "error": str(e)})
     if nuc:
         out["nuclear"] = nuc
+    ech = []
+    for item in state.get("echem") or []:
+        kind = (item or {}).get("kind")
+        if kind not in ECH_KINDS:
+            continue
+        try:
+            ech.append({"kind": kind, "req": item.get("req") or {}, "result": echem_call(kind, item.get("req") or {})})
+        except _ERR as e:
+            out["errors"].append({"where": f"echem:{kind}", "error": str(e)})
+    if ech:
+        out["echem"] = ech
     kin = []
     for item in state.get("kinetics") or []:
         kind = (item or {}).get("kind")

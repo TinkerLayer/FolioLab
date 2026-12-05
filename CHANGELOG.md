@@ -8,6 +8,25 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.9] – 2026-12-05
+
+- **Elementrechner: tool "Elektrochemie"** (tickets EC-3 and EC-8, the Elementrechner tab). A new tool under
+  "Reaktion und Kern" with five parts: **reference electrodes** (a potential converted between any two of the 15
+  electrodes, with temperature coefficients where sourced and the pH for RHE), the **Nernst equation** for any of the
+  47 couples with typed activities, pH and temperature, a **cell from its diagram** (`Zn|Zn2+(0.01)||Cu2+(1)|Cu`:
+  both half cells by Nernst, cell voltage, n and Δ_rG), a **battery on paper** (a balanced lithium-ion cell from two
+  rows of the materials table, or the theoretical capacity of an active material from its formula, with the specific
+  energy at a typed voltage) and **electroplating** (mass and thickness after a time, or the time for a target
+  thickness, with current efficiency). Each part shows its sources; the report has the section "Elektrochemie" with
+  a cited paragraph per part and every value with its worked equation. Removing the tool takes its section out of
+  the report.
+
+| Component | Version |
+|---|---|
+| Elementrechner | 0.20.0 |
+
+All other modules are unchanged from 0.9.8. Tests: Elementrechner 429.
+
 ## [0.9.8] – 2026-12-05
 
 - **Werkstoffe: Elektrochemie tool** (ticket EC-10, third part). A new tool under "Prüfen & Auswerten" opens an
