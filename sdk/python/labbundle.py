@@ -1155,6 +1155,8 @@ class Bundle:
                 plt.close(fig)
             if not (spec or want_desc or pv):
                 if fid in self._pending:    # as the module drew it
+                    # a legend under the axis is left out of the layout; without this the tight box cuts it off
+                    labstyle.legends_below(fig)
                     if cdef.get("spread"):
                         labstyle.spread_labels(fig)
                     pdf, png = io.BytesIO(), io.BytesIO()

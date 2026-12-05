@@ -154,11 +154,14 @@ assert.ok(en['M/E/values/values.csv'].toString('utf8').startsWith('\ufeffkey,gro
   const s = await suite.list();
   const edir = path.join(suite.SUITE_DIR, 'projects', s.active, 'env', 'werkstoffe', 'standard');
   fs.mkdirSync(path.join(edir, 'raw'), { recursive: true });
-  const rid = `${sha(RAW).slice(0, 16)}-probe.txt`;
+  const rid = `${sha(RAW).slice(0, 16)}-Probe 1.txt`;                                // stored names keep their spaces
+  const RAW2 = Buffer.from('E;I\n0,1;2e-6\n');
+  const rid2 = `${sha(RAW2).slice(0, 16)}-M3 PDP.txt`;                                 // a second curve (overlay), not in the bundle source
   fs.writeFileSync(path.join(edir, 'raw', rid), RAW);
+  fs.writeFileSync(path.join(edir, 'raw', rid2), RAW2);
   fs.writeFileSync(path.join(edir, 'raw', 'deadbeefdeadbeef-alt.txt'), 'old');        // no longer used by the page
-  fs.writeFileSync(path.join(edir, 'manifest.json'), JSON.stringify({ id: 'standard', name: 'Standard', raw: { [rid]: { name: 'Probe 1.txt', sha256: sha(RAW) }, 'deadbeefdeadbeef-alt.txt': { name: 'alt.txt' } } }));
-  fs.writeFileSync(path.join(edir, 'state.json'), JSON.stringify({ items: { a: { raw: rid, file: 'Probe 1.txt' } } }));
+  fs.writeFileSync(path.join(edir, 'manifest.json'), JSON.stringify({ id: 'standard', name: 'Standard', raw: { [rid]: { name: 'Probe 1.txt', sha256: sha(RAW) }, [rid2]: { name: 'M3 PDP.txt' }, 'deadbeefdeadbeef-alt.txt': { name: 'alt.txt' } } }));
+  fs.writeFileSync(path.join(edir, 'state.json'), JSON.stringify({ items: { a: { raw: rid, file: 'Probe 1.txt' }, b: { raw: rid2 }, c: { raw: '../../suite.json' } } }));
   const folio = require('../server/folio');
   const modules = require('../server/modules');
   const stage = path.join(dir, 'stage');
@@ -174,7 +177,8 @@ assert.ok(en['M/E/values/values.csv'].toString('utf8').startsWith('\ufeffkey,gro
   const zz = unzip(r.buffer);
   assert.ok(/^FolioLab-Export .*\.zip$/.test(r.filename), r.filename);
   assert.ok(zz['Materials/Standard/measurements/Probe 1.txt'].equals(RAW));
-  assert.ok(!Object.keys(zz).some((n) => n.includes('alt.txt')));
+  assert.ok(zz['Materials/Standard/measurements/M3 PDP.txt'].equals(RAW2));
+  assert.ok(!Object.keys(zz).some((n) => n.includes('alt.txt') || n.includes('suite.json')));
   const r2 = await X.zip({ lang: 'de', envs: [{ module: 'werkstoffe', env: 'standard', keys: ['value:icorr'], raw: false }] });
   const z2 = unzip(r2.buffer);
   assert.ok(!Object.keys(z2).some((n) => n.includes('messdaten/')) && z2['Werkstoffe/Standard/werte/werte.csv']);

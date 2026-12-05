@@ -1498,7 +1498,7 @@ def _ident_text(s: Sec, res: dict, req: dict):
     refs = PZ.references()
     el = PZ.electrolytes().get(ide.get("electrolyte") or "other") or {}
     rn = refs.get(ide.get("ref") or "")
-    scale = s.L(f"Potentiale gegen {rn['de']} gemessen und zum Vergleich auf SCE umgerechnet", f"potentials measured against {rn['en']} and converted to SCE for comparison") if rn \
+    scale = s.L(f"Potentiale gegen {tx(rn['de'])} gemessen und zum Vergleich auf SCE umgerechnet", f"potentials measured against {tx(rn['en'])} and converted to SCE for comparison") if rn \
         else s.L("Bezugselektrode nicht angegeben: Potentialfenster nicht gewertet, nur Formmerkmale", "reference electrode not given: potential windows not scored, shape features only")
     chk, info = ide.get("checked"), ide.get("check") or {}
     if chk is True:
@@ -1509,11 +1509,11 @@ def _ident_text(s: Sec, res: dict, req: dict):
     else:
         state = s.L("und sind noch nicht am Original geprüft", "and have not yet been checked against the printed source")
     s.m.append(s.L(f"Einordnung des Metalls: jedes Merkmal ($E_{{corr}}$, Passivität, $i_{{pass}}$, $E_b$, Transienten, $i_{{corr}}$) wird mit den Fenstern "
-                   f"einer Signaturtabelle ({len(cands)} Klassen) verglichen ({el.get('de', '')}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
+                   f"einer Signaturtabelle ({len(cands)} Klassen) verglichen ({tx(el.get('de', ''))}; {scale}); ein Merkmal im Fenster zählt 1, am Rand (±0{{,}}1\\,V bzw. Faktor 3) ½, "
                    f"sonst 0, der Anteil ist der Wert der Übereinstimmung. Die Liste ist eine Verträglichkeitsaussage, keine Bestimmung; die Fenster stammen aus den "
                    f"genannten Quellen{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} {state}.",
                    f"Classification of the metal: each feature ($E_{{corr}}$, passivity, $i_{{pass}}$, $E_b$, transients, $i_{{corr}}$) is compared with the windows "
-                   f"of a signature table ({len(cands)} classes) ({el.get('en', '')}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
+                   f"of a signature table ({len(cands)} classes) ({tx(el.get('en', ''))}; {scale}); a feature inside its window counts 1, at the edge (±0.1\\,V or a factor of 3) ½, "
                    f"otherwise 0, and the fraction is the consistency score. The list is a consistency statement, not an identification; the windows come from the "
                    f"sources named{s.c(sorted({k for c in cands[:3] for k in c.get('src', [])}))} {state}."))
     top = cands[0]
@@ -1739,7 +1739,8 @@ def _overlay_text(s: Sec, res: dict, req: dict):
                    "(denominator $n - 1$) of $E_{corr}$ and $\\lg i_{corr}$; converted back, $\\lg i_{corr}$ gives the geometric mean "
                    "$10^{\\overline{\\lg i_{corr}}}$ and the scatter factor $10^{s}$. $E_b$ is averaged only over the curves that break down. "
                    f"Repeats are reported as a mean with its scatter as for the reference curve of ASTM G5{s.c('astmg5')}."))
-    head = [s.L("Kurve", "Curve"), "$A$ [cm$^2$]", "$E_{corr}$ [V]", "$i_{corr}$ [$\\mu$A/cm$^2$]", "$\\beta_a$ [mV/dec]", "$\\beta_c$ [mV/dec]", "$E_b$ [V]"]
+    # plain text: Sec.table escapes the header (tx), as in the identification table
+    head = [s.L("Kurve", "Curve"), "A [cm²]", "E_corr [V]", "i_corr [µA/cm²]", "β_a [mV/dec]", "β_c [mV/dec]", "E_b [V]"]
     rows = [[tex_escape(x.get("label") or x.get("name") or str(k + 1)) + (s.L(" (Probe)", " (sample)") if x.get("own") else ""),
              num(x["area"], 3, s.lang), num(x["Ecorr"], 3, s.lang), num(x["icorr"], 3, s.lang),
              num(x["ba"], 0, s.lang) if x.get("ba") is not None else "–", num(x["bc"], 0, s.lang) if x.get("bc") is not None else "–",
@@ -1764,7 +1765,7 @@ def _overlay_text(s: Sec, res: dict, req: dict):
     elif 0 < eb["n"] < n:
         parts.append(s.L(f"nur {eb['n']} von {n} Kurven brechen durch", f"only {eb['n']} of {n} curves break down"))
     s.r.append(s.L(f"Über {vn} Kurven: ", f"Over {vn} curves: ") + "; ".join(parts) + ".")
-    s.fig(_draw(CH.fig_overlay, ov, s.lang), "vergleich", tx(s.L(f"{n} Polarisationskurven in einem Bild", f"{n} polarisation curves in one figure"))
+    s.fig(_draw(CH.fig_overlay, ov, s.lang, ref=req.get("ref")), "vergleich", tx(s.L(f"{n} Polarisationskurven in einem Bild", f"{n} polarisation curves in one figure"))
           + "{parts}.", cites=["astmg5"], width="0.7", **FP.overlay(ov, s.lang, s.pid))
 
 
@@ -1846,7 +1847,7 @@ def _galvanic_text(s: Sec, res: dict, req: dict):
         an = s.L("die Probe", "the sample") if ev["anode"] == 1 else tex_escape(ev.get("name") or s.L("der Partner", "the partner"))
         s.r.append(s.L(f"Gekoppelt: $E_c$ = {ve}, $I_g$ = {vi}; Anode ist {an} mit {vj}.",
                        f"Coupled: $E_c$ = {ve}, $I_g$ = {vi}; the anode is {an} at {vj}."))
-        s.fig(_draw(CH.fig_couple, ev, s.lang), "kopplung", tx(s.L("Evans-Diagramm der beiden Elektroden", "Evans diagram of the two electrodes")) + "{parts}." + fc,
+        s.fig(_draw(CH.fig_couple, ev, s.lang, ref=req.get("ref")), "kopplung", tx(s.L("Evans-Diagramm der beiden Elektroden", "Evans diagram of the two electrodes")) + "{parts}." + fc,
               cites=["wagner1938"], width="0.6", **FP.couple(ev, s.lang, s.pid))
 
 

@@ -245,7 +245,10 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
     const vtext = new Map();
     for (const vi of items.filter((i) => i.kind === 'values')) {
       for (const v of vi.values || []) {
-        vtext.set(v.key, v.text || plainTex(v.latex));
+        // the LaTeX form carries the decimal mark of the export language (448{,}6; the text form is always "448.6"),
+        // unless it spells the unit in siunitx macros, which plainTex does not translate
+        const fromTex = v.latex && !/\\(SI|si|qty|unit|num)\b/.test(v.latex) ? plainTex(v.latex) : '';
+        vtext.set(v.key, fromTex || v.text || plainTex(v.latex));
         if (v.eq) vtext.set(`${v.key}-eq`, plainTex(v.eq));
         if (v.eqn) vtext.set(`${v.key}-eqn`, plainTex(v.eqn));
       }
@@ -480,7 +483,8 @@ async function envRaw(envDir) {
   for (const rid of used) if (!ids.includes(rid)) ids.push(rid);
   const out = [];
   for (const rid of ids) {
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(rid)) continue;
+    // a plain file name inside raw/ (the modules keep the original name, spaces included: "<sha16>-M1 PDP.txt")
+    if (!/^[^\\/:*?"<>|\x00-\x1f]{1,200}$/.test(rid) || /^\.+$/.test(rid) || /^\s|\s$/.test(rid)) continue;
     const data = await fsp.readFile(path.join(envDir, 'raw', rid)).catch(() => null);
     if (data) out.push({ name: (all[rid] && all[rid].name) || rid.replace(/^[0-9a-f]{16}-/, ''), data, added: (all[rid] && all[rid].added) || null });
   }

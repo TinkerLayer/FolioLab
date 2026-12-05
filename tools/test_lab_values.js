@@ -199,7 +199,9 @@ test('values of an environment already in the report are reused, not imported ag
 });
 
 test('an equation is drawn as MathML, and odd input stays readable', async () => {
-  const { texToMathML } = await import(pathToFileURL(path.join(__dirname, '..', 'public', 'js', 'editor', 'mathview.mjs')).href);
+  const { texToMathML, plain } = await import(pathToFileURL(path.join(__dirname, '..', 'public', 'js', 'editor', 'mathview.mjs')).href);
+  // list captions: symbols become characters, not their command names ("cdot")
+  assert.equal(plain(String.raw`(+ im Fenster, $\cdot$ nicht gewertet; $\beta_a$ in $\mu$A, \toprule)`), '(+ im Fenster, · nicht gewertet; βa in µA, toprule)');   // \to is not taken out of \toprule
   const a = texToMathML(String.raw`\overline{\Delta F} = \frac{1}{n}\sum_{i=1}^{n}\left(F_{\mathrm{S},i} - F_{\mathrm{T},i}\right)`);
   for (const tag of ['<mfrac>', '<munderover>', '<mover', 'Δ', '∑']) assert.ok(a.includes(tag), tag);
   assert.ok(!a.includes('\\'));

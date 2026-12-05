@@ -220,10 +220,13 @@ class Parser {
 /** MathML of a LaTeX equation; a piece it cannot parse is shown as its source text. */
 const SUPERSCRIPT = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '-': '⁻', '−': '⁻' };
 
+const PLAIN_SYM = { cdot: '·', times: '×', pm: '±', mu: 'µ', alpha: 'α', beta: 'β', gamma: 'γ', eta: 'η', rho: 'ρ', tau: 'τ', Omega: 'Ω', approx: '≈', le: '≤', leq: '≤', ge: '≥', geq: '≥', to: '→', infty: '∞' };
+
 /** LaTeX snippet text -> readable plain text for lists and previews (display only: the stored text is never changed). */
 export function plain(s) {
   return String(s ?? '')
     .replace(/~?\\cite\{[^}]*\}/g, '')
+    .replace(/\\([a-zA-Z]+)(?![a-zA-Z])(\{\})?/g, (m, n) => PLAIN_SYM[n] || m)
     .replace(/\\_/g, '\u0001')                      // an escaped underscore is a character, not a subscript
     .replace(/\{,\}/g, ',')
     .replace(/\\[,;:!]|\\ |~/g, ' ')

@@ -1369,7 +1369,13 @@ def fig_cpt(cp: dict, lang: str = "de", show=None, options=None):
     return fig
 
 
-def fig_couple(ev: dict, lang: str = "de", show=None, options=None):
+def _e_axis(ref, lang: str) -> str:
+    """Potentialachse mit der Bezugselektrode der Messung, sofern bekannt."""
+    name = ref_short(ref, lang)
+    return f"E vs. {name} [V]" if name else "E [V]"
+
+
+def fig_couple(ev: dict, lang: str = "de", show=None, options=None, ref=None):
     """Galvanische Kopplung zweier gemessener Kurven (Evans-Diagramm): E über |I| = A·|j| beider Elektroden, das
     Kopplungspotential und der galvanische Strom."""
     de = _de(lang)
@@ -1388,7 +1394,7 @@ def fig_couple(ev: dict, lang: str = "de", show=None, options=None):
         _put(ax.axvline(Ig, color=COLORS[4], lw=0.9, ls="-.", label=f"I_g = {_g(Ig, lang)} µA"), "igalv", show)
         _put(ax.plot([Ig], [Ec], "o", color=COLORS[4], ms=5, zorder=5)[0], "igalv", show)
     ax.set_xscale("log")
-    _ax(ax, "|I| [µA]", "E [V]")
+    _ax(ax, "|I| [µA]", _e_axis(ref, lang))
     ax.grid(True, which="minor", color=GRIDC, lw=0.3)
     an = nm1 if ev["anode"] == 1 else nm2
     rows = [("k.anode", (f"Anode: {an}, j = {_g(ev['j_anode'], lang)} µA/cm²" if de else f"anode: {an}, j = {_g(ev['j_anode'], lang)} µA/cm²")),
@@ -1400,7 +1406,7 @@ def fig_couple(ev: dict, lang: str = "de", show=None, options=None):
     return fig
 
 
-def fig_overlay(ov: dict, lang: str = "de", show=None, options=None):
+def fig_overlay(ov: dict, lang: str = "de", show=None, options=None, ref=None):
     """Mehrere Proben in einem Bild (EC-5): E über |i| je Kurve, E_corr jeder Kurve markiert, auf Wunsch E_b; Mittelwert
     und Streuung als Zeilen der Legende."""
     de = _de(lang)
@@ -1421,7 +1427,7 @@ def fig_overlay(ov: dict, lang: str = "de", show=None, options=None):
         _put(ax.axhline(st["Ecorr"]["mean"], color=INK, lw=0.8, ls=":", label=(f"E_corr Mittel {_fmt(st['Ecorr']['mean'], lang, 3)} V" if de
                                                                               else f"E_corr mean {_fmt(st['Ecorr']['mean'], lang, 3)} V")), "mittel", show)
     ax.set_xscale("log")
-    _ax(ax, "|i| [µA/cm²]", "E [V]")
+    _ax(ax, "|i| [µA/cm²]", _e_axis(ref, lang))
     ax.grid(True, which="minor", color=GRIDC, lw=0.3)
     e, lg = st["Ecorr"], st["lg_icorr"]
     rows = [("k.n", (f"n = {st['n']} Kurven" if de else f"n = {st['n']} curves"))]
