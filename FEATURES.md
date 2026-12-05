@@ -21,7 +21,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.15.0 | Equations, substances, thermochemistry, designer, redox, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 369 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.13.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, NOVA files), creep | 341 |
+| Werkstoffe (materials) | 0.14.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (195 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files), creep | 342 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -754,6 +754,10 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   the verdict for a harsh, normal or controlled environment; a second measured curve with its own area coupled to
   the sample (Evans diagram: couple potential, galvanic current, current density on the anode). The classification
   takes feature weights, the hysteresis sign and a typed PREN, and says clear / unsure / weak.
+- **Own classes and reference curves (0.14.0):** own classes for the classification (windows per electrolyte and a
+  source, JSON import and export to share between labs) are ranked with the bundled ones and marked *; a stored
+  polarisation curve as reference, evaluated alike, overlaid in the Tafel plot and compared by ΔE_corr, Δlg i_corr
+  and ΔE_b.
 - **Pourbaix diagram (0.13.0):** potential–pH diagram of Fe, Cu, Zn, Ni or Al in water at 25 °C from ΔfG° (CODATA,
   NBS 1982), dissolved species at a chosen activity, water lines; the measured E_corr on the SHE scale at the typed pH
   with the reading immunity, corrosion or passivation possible. No chloride complexes.

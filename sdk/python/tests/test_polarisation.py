@@ -295,6 +295,56 @@ class IdentifyTest(unittest.TestCase):
         self.assertAlmostEqual(float(PZ.to_sce(0.0, "hgo_1m")), 0.108 - 0.2412, places=6)
 
 
+MY_CLASS = {"id": "Probe A", "de": "Hausstahl A", "en": "House steel A", "metal": "Fe", "source": "eigene Messreihe 2026, 12 Proben",
+            "chloride": {"Ecorr": [-0.20, -0.12], "passive": "yes", "ipass": [0.5, 2.0], "Eb": [0.15, 0.25],
+                         "transients": "typical", "icorr": [0.3, 1.5]}}
+
+
+class OwnClassTest(unittest.TestCase):
+    """EC-13: own classes join the ranking, export/import, reference curves."""
+
+    def test_own_class_ranks_and_is_flagged(self):
+        obs = {"Ecorr": -0.16, "passive": True, "ipass": 1.0, "Eb": 0.20, "transients": 4, "icorr": 0.8}
+        r = PZ.identify(obs, "chloride", "sce", E_max=1.6, user_classes=[MY_CLASS])
+        top = next(c for c in r["candidates"] if c["id"] == "user_probe_a")
+        self.assertEqual(top["score"], r["candidates"][0]["score"])          # tied with nickel; ties sort by id
+        self.assertTrue(top["user"])
+        self.assertEqual(top["source"], MY_CLASS["source"])
+        self.assertEqual(top["src"], [])
+        self.assertEqual(top["score"], 1.0)
+        self.assertEqual(len(r["candidates"]), len(PZ.identify(obs, "chloride", "sce", E_max=1.6)["candidates"]) + 1)
+
+    def test_validation(self):
+        for bad in ({**MY_CLASS, "source": ""}, {**MY_CLASS, "de": ""},
+                    {**MY_CLASS, "chloride": {**MY_CLASS["chloride"], "Ecorr": [0.1, -0.1]}},
+                    {**MY_CLASS, "chloride": {**MY_CLASS["chloride"], "passive": "maybe"}},
+                    {**MY_CLASS, "chloride": {**MY_CLASS["chloride"], "icorr": [0, 1]}},
+                    {k: v for k, v in MY_CLASS.items() if k != "chloride"}):
+            with self.assertRaises(PZ.PolarisationError):
+                PZ.validate_class(bad)
+        self.assertEqual(PZ.validate_class({**MY_CLASS, "chloride": {**MY_CLASS["chloride"], "Eb": "none"}})["chloride"]["Eb"], "none")
+
+    def test_export_import_round_trip(self):
+        txt = PZ.export_classes([MY_CLASS])
+        back = PZ.import_classes(txt)
+        self.assertEqual(back, [PZ.validate_class(MY_CLASS)])
+        with self.assertRaises(PZ.PolarisationError):
+            PZ.import_classes(PZ.export_classes([MY_CLASS, MY_CLASS]))       # duplicate id
+        with self.assertRaises(PZ.PolarisationError):
+            PZ.import_classes('{"format": "other", "classes": []}')
+        with self.assertRaises(PZ.PolarisationError):
+            PZ.import_classes("not json")
+
+    def test_compare_reference(self):
+        d = PZ.compare_reference({"Ecorr": -0.20, "icorr": 1.0, "Eb": 0.30}, {"Ecorr": -0.23, "icorr": 0.5, "Eb": 0.25})
+        self.assertAlmostEqual(d["dEcorr"], 0.03, places=12)
+        self.assertAlmostEqual(d["dlg_icorr"], np.log10(2), places=12)
+        self.assertAlmostEqual(d["dEb"], 0.05, places=12)
+        self.assertTrue(d["similar"])
+        self.assertFalse(PZ.compare_reference({"Ecorr": -0.20, "icorr": 1.0, "Eb": 0.30}, {"Ecorr": -0.20, "icorr": 1.0})["similar"])
+        self.assertFalse(PZ.compare_reference({"Ecorr": -0.40, "icorr": 1.0}, {"Ecorr": -0.20, "icorr": 1.0})["similar"])
+
+
 class NovaTest(unittest.TestCase):
     def test_roles(self):
         pdp = ["Potential applied", "Time", "WE(1).Current", "WE(1).Potential", "Index", "Current range", "Overload"]

@@ -90,6 +90,7 @@ GROUPS = {
     "lochfrass": ("Lochfrass-Kennwerte", "Pitting indices"),
     "galvanisch": ("Galvanische Kopplung", "Galvanic coupling"),
     "pourbaix": ("Potential-pH-Diagramm", "Potential–pH diagram"),
+    "referenz": ("Vergleich mit der Referenzkurve", "Comparison with the reference curve"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
     "norton": ("Norton", "Norton"),
@@ -1737,6 +1738,7 @@ def _cyclic(c: Cat, res: dict) -> None:
         c.add("CPTt", c.t("Zeit bis zum Kriterium", "Time to the criterion"), cp["t"], 0, "s", sym="t_1", kind="measured")
     _galvanic(c, res)
     _pourbaix(c, res)
+    _refcurve(c, res)
 
 
 def _pourbaix(c: Cat, res: dict) -> None:
@@ -1749,6 +1751,24 @@ def _pourbaix(c: Cat, res: dict) -> None:
     c.say("EcorrSHE", r"E_{corr,SHE}", r"E_{corr,SHE} = E_{corr} + E_{ref,SHE}",
           c.f(r"E_{corr,SHE} = # + # = #,\quad pH = #", (p["E_meas"], 3), (p["shift"], 3), (p["E"], 3), (p["pH"], 1)),
           num=p["E"], unit="V")
+
+
+def _refcurve(c: Cat, res: dict) -> None:
+    """Abstand der Probe zu einer gespeicherten Referenzkurve (EC-13)."""
+    rc = res.get("refcurve")
+    if not rc:
+        return
+    d = rc["compare"]
+    c.use("referenz")
+    if "dEcorr" in d:
+        c.say("refDEcorr", r"\Delta E_{corr}", r"\Delta E_{corr} = E_{corr} - E_{corr,ref}",
+              c.f(r"\Delta E_{corr} = # - # = #", (res["Ecorr"] * 1e3, 0), (rc["Ecorr"] * 1e3, 0), (d["dEcorr"] * 1e3, 0)), num=d["dEcorr"] * 1e3, unit="mV")
+    if "dlg_icorr" in d:
+        c.say("refDlgI", r"\Delta\lg i_{corr}", r"\Delta\lg i_{corr} = \lg i_{corr} - \lg i_{corr,ref}",
+              c.f(r"\Delta\lg i_{corr} = \lg # - \lg # = #", _v(res["icorr"]), _v(rc["icorr"]), (d["dlg_icorr"], 2)), num=d["dlg_icorr"])
+    if "dEb" in d:
+        c.say("refDEb", r"\Delta E_{b}", r"\Delta E_{b} = E_{b} - E_{b,ref}",
+              c.f(r"\Delta E_{b} = # - # = #", (res["breakdown"]["E_b"] * 1e3, 0), (rc["Eb"] * 1e3, 0), (d["dEb"] * 1e3, 0)), num=d["dEb"] * 1e3, unit="mV")
 
 
 def _galvanic(c: Cat, res: dict) -> None:

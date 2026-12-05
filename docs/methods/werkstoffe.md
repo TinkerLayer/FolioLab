@@ -591,6 +591,33 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
   errors); `CorrCreepTest.test_pourbaix_point` (SHE conversion, reading, sources, report items and values, figure,
   errors).
 
+### 11.5 Own classes and reference curves (0.14.0, ticket EC-13)
+
+- **Own classes (`labcalc.polarisation`):** `validate_class` checks a class in the format of the bundled signature
+  table: `id`, `de` (name), optional `en` and `metal`, a required `source` text, and one block per electrolyte with
+  `Ecorr` [V vs SCE], `passive` (yes / no / pits), `ipass` [µA/cm²] or null, `Eb` [V vs SCE], `"none"` or null,
+  `transients` (typical / rare / no), `icorr` [µA/cm²]; optional `pren`. Windows must be finite, ordered, potentials
+  within ±5 V, current densities positive. The id becomes `user_<slug>`. `export_classes` writes
+  `{"format": "foliolab-korrosionsklassen", "version": 1, "classes": [...]}`; `import_classes` reads that or a bare
+  list and refuses a foreign format and duplicate ids. `identify(..., user_classes=)` scores them with the same
+  verdicts and weights after the bundled classes; candidates from them carry `user` and `source` and no
+  bibliography keys.
+- **Reference curve:** a stored polarisation table (`refcurve_item`, area `refcurve_area`, default the sample's) is
+  evaluated like the sample: instrument overload and potential-not-held points excluded, forward branch, the same
+  Tafel windows, passive region and breakdown criterion j_b. `compare_reference` gives ΔE_corr = E_corr − E_corr,ref,
+  Δlg i_corr = lg(i_corr / i_corr,ref) and ΔE_b = E_b − E_b,ref (only when both break down; otherwise a note when one
+  does), and calls the curves similar at |ΔE_corr| ≤ 0.05 V, |Δlg i_corr| ≤ 0.5 and |ΔE_b| ≤ 0.1 V. Both curves
+  must be on the same reference electrode; the program does not convert the reference curve.
+- **Page and report:** fold "Eigene Klassen und Referenzkurve" with a JSON field, "Datei laden" and "Exportieren",
+  and the table and area of the reference. The classes are kept in the page state and in JSON files; a Bibliothek
+  entry type for them is still open. The Tafel view and the report figure overlay the reference (dashed, part
+  "referenz"); result block and report text give the three distances (values refDEcorr, refDlgI, refDEb with
+  equations, group "Vergleich mit der Referenzkurve") and the verdict; own classes are marked with * in the
+  ranking, with their source in the text.
+- Tests: `sdk/python/tests/test_polarisation.py` `OwnClassTest` (ranking, validation, export/import round trip,
+  comparison); `CorrCreepTest.test_own_classes_and_reference_curve` (JSON through the tool, the reference evaluated
+  alike, distances, report values with equations, figure part, refused inputs).
+
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 
 The calculation is the suite's ([uncertainty.md](uncertainty.md)); this module supplies the models and inputs. The

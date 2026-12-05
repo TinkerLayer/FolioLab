@@ -1390,7 +1390,7 @@ const DEF = {
   korrosion: { item: "", colE: 0, colI: 1, Eunit: "V", iunit: "A", area: 1, eta_min: 0.05, eta_max: 0.15, Ecorr: "", bv: false, eta_fit: 0.02, metal: "", EW: "", rho: "", data: null,
                ocp_item: "", ocp_colT: "", ocp_colE: "", ocp_window: 60, drift_limit: 1, ref: "", electrolyte: "chloride", ident: true, j_b: 100,
                pren_Cr: "", pren_Mo: "", pren_N: "", pren_W: "", pren_form: "N16", cpt_item: "", cpt_colt: "", cpt_colT: "", cpt_colI: "", cpt_level: 100, cpt_hold: 60,
-               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "" },
+               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "", uc_text: "", refcurve_item: "", refcurve_area: "" },
   kriechen: { rows: [], C: 20, fitC: false, deg: 2, ps: "", pT: "" },
 };
 const VIEWS = {
@@ -1506,6 +1506,8 @@ const REQ = {
     if (i.galv_self && i.galv_partner) { r.galv_self = i.galv_self; r.galv_partner = i.galv_partner; r.galv_env = i.galv_env || "normal"; r.galv_ratio = nz(i.galv_ratio); }
     if (i.couple_item && S.items.some(x => x.id === i.couple_item)) { r.couple_item = i.couple_item; r.couple_area = i.couple_area; }
     if (i.pb_metal) { r.pb_metal = i.pb_metal; r.pb_pH = nz(i.pb_pH); r.pb_a = nz(i.pb_a); }
+    if (i.ident && (i.uc_text || "").trim()) r.user_classes_json = i.uc_text;
+    if (i.refcurve_item && S.items.some(x => x.id === i.refcurve_item)) { r.refcurve_item = i.refcurve_item; r.refcurve_area = nz(i.refcurve_area); }
     if (i.ident && KW_FEATS.some(f => nz(i["w_" + f]) !== null)) r.id_weights = Object.fromEntries(KW_FEATS.filter(f => nz(i["w_" + f]) !== null).map(f => [f, Number(i["w_" + f])]));
     if (nz(i.pren_Cr) !== null) { r.pren_Cr = i.pren_Cr; r.pren_Mo = nz(i.pren_Mo); r.pren_N = nz(i.pren_N); r.pren_W = nz(i.pren_W); r.pren_form = i.pren_form; }
     const c0 = (v) => (nz(v) === null ? null : Math.round(Number(v)) - 1);      // Spaltennummer ab 1 → Index ab 0
@@ -1776,6 +1778,11 @@ const PANE = {
       ${fold("pb", L("Potential-pH-Diagramm (Pourbaix)", "Potential–pH diagram (Pourbaix)"), `<div class="row3"><div>${sel("pb_metal", L("Metall", "Metal"), [["", "–"], ["Fe", "Fe"], ["Cu", "Cu"], ["Zn", "Zn"], ["Ni", "Ni"], ["Al", "Al"]])}</div><div>${fld("pb_pH", "pH")}</div><div>${fld("pb_a", L("Aktivität gelöst", "Activity dissolved"), { ph: "1e-6" })}</div></div>
         <div class="small">${esc(L("Braucht die Bezugselektrode oben: E_corr wird auf die SHE-Skala umgerechnet. 25 °C, ohne Chloridkomplexe.", "Needs the reference electrode above: E_corr is converted to the SHE scale. 25 °C, without chloride complexes."))}</div>`,
         i.pb_metal ? "✓" : "")}
+      ${fold("eigen", L("Eigene Klassen und Referenzkurve", "Own classes and reference curve"), `${tabs.length ? `<div class="row2"><div>${sel("refcurve_item", L("Referenzkurve (gespeicherte Tabelle)", "Reference curve (stored table)"), [["", "–"], ...tabs])}</div><div>${fld("refcurve_area", L("Fläche der Referenz", "Area of the reference"), { u: "cm²", ph: L("wie Probe", "as sample") })}</div></div>` : ""}
+        ${area("uc_text", L("Eigene Klassen (JSON, foliolab-korrosionsklassen)", "Own classes (JSON, foliolab-korrosionsklassen)"), '{"format": "foliolab-korrosionsklassen", "version": 1, "classes": [{"id": "...", "de": "...", "source": "...", "chloride": {"Ecorr": [-0.3, -0.2], "passive": "yes", "ipass": [0.5, 5], "Eb": [0.2, 0.4], "transients": "typical", "icorr": [0.01, 0.5]}}]}')}
+        <div class="row"><button type="button" data-act="ucload">${esc(L("Datei laden …", "Load file …"))}</button> <button type="button" data-act="ucsave"${(i.uc_text || "").trim() ? "" : " disabled"}>${esc(L("Exportieren", "Export"))}</button></div>
+        <div class="small">${esc(L("Potentiale gegen SCE, Stromdichten in µA/cm², je Elektrolyt ein Block; jede Klasse braucht eine Quelle. Eigene Klassen erscheinen in der Rangliste mit *.", "Potentials vs SCE, current densities in µA/cm², one block per electrolyte; each class needs a source. Own classes appear in the ranking with *."))}</div>`,
+        (i.uc_text || "").trim() || i.refcurve_item ? "✓" : "")}
       <div id="res"></div>`;
   },
   kriechen: (i) => `${grid("rows", [{ k: "s", label: "σ", u: "MPa" }, { k: "T", label: "T", u: "°C" }, { k: "t", label: "t_r", u: "h" }, { k: "rate", label: "ε̇", u: "1/h" }], { file: true })}
@@ -2055,6 +2062,18 @@ const RES = {
       if (!p.in_water) h += caveat(esc(L("Der Punkt liegt ausserhalb der Wasserlinien.", "The point lies outside the water lines.")), "warn");
       h += `<div class="small">${esc(L("ΔfG° aus CODATA bzw. NBS 1982, 25 °C; das Diagramm zeigt Stabilität, nicht Geschwindigkeit, und kennt keine Chloridkomplexe.", "ΔfG° from CODATA or NBS 1982, 25 °C; the diagram shows stability, not rate, and knows no chloride complexes."))}</div>`;
     }
+    if (r.refcurve) {
+      const rc = r.refcurve, d = rc.compare || {};
+      h += `<h4 class="sub">${esc(L("Vergleich mit der Referenzkurve", "Comparison with the reference curve"))} ${esc(rc.name || "")}</h4>`;
+      h += `<div class="big">${esc(d.similar ? L("ähnlich", "similar") : L("verschieden", "different"))}</div>`;
+      const rows = [];
+      if (d.dEcorr != null) rows.push(["ΔE_corr", `${dKey("korrosion-refDEcorr", fmt(d.dEcorr * 1000, 0))} mV (${L("Referenz", "reference")} ${fmt(rc.Ecorr, 3)} V)`]);
+      if (d.dlg_icorr != null) rows.push(["Δlg i_corr", `${dKey("korrosion-refDlgI", fmt(d.dlg_icorr, 2))} (${L("Referenz", "reference")} ${sig(rc.icorr, 3)} µA/cm²)`]);
+      if (d.dEb != null) rows.push(["ΔE_b", `${dKey("korrosion-refDEb", fmt(d.dEb * 1000, 0))} mV (${L("Referenz", "reference")} ${fmt(rc.Eb, 3)} V)`]);
+      h += kv(rows);
+      if (d.Eb_only_one) h += caveat(esc(L("Nur eine der beiden Kurven bricht durch.", "Only one of the two curves breaks down.")), "warn");
+      h += `<div class="small">${esc(L("Probe minus Referenz, gleich ausgewertet; ähnlich bei |ΔE_corr| ≤ 50 mV, |Δlg i_corr| ≤ 0,5 und |ΔE_b| ≤ 100 mV.", "Sample minus reference, evaluated alike; similar at |ΔE_corr| ≤ 50 mV, |Δlg i_corr| ≤ 0.5 and |ΔE_b| ≤ 100 mV."))}</div>`;
+    }
     const ide = r.ident;
     if (ide && ide.candidates && ide.candidates.length) {
       const sym = { ok: "✓", weak: "(✓)", no: "–", na: "·" };
@@ -2069,7 +2088,7 @@ const RES = {
       const wSet = ide.weights && Object.entries(ide.weights).filter(([, x]) => x !== 1);
       if (wSet && wSet.length) h += note(esc(L("Gewichte: ", "Weights: ") + wSet.map(([f, x]) => `${fHead[f]} ${fmt(x, 2)}`).join(", ")));
       h += tbl([L("Klasse", "Class"), "%"].concat(feats.map(f => fHead[f]), ["CR [mm/a]"]),
-        ide.candidates.slice(0, 6).map((c, k) => [esc(EN() ? c.en : c.de), dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}`, fmt(c.score * 100, 0))]
+        ide.candidates.slice(0, 6).map((c, k) => [esc(EN() ? c.en : c.de) + (c.user ? `<span title="${esc(L("eigene Klasse: ", "own class: ") + (c.source || ""))}"> *</span>` : ""), dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}`, fmt(c.score * 100, 0))]
           .concat(feats.map(f => `<span title="${esc(tip[c.verdicts[f]])}">${sym[c.verdicts[f]]}</span>`))
           .concat([c.rate ? dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}-CR`, fmt(c.rate.mm_a, 3)) : "–"])), { names: [0] });
       const chkTxt = ide.checked === true ? L("am Original geprüft", "checked against the printed source")
@@ -2404,6 +2423,10 @@ const PLOT = {
     }
     const c = r.curve, aj = c.j.map(Math.abs);
     const layers = [{ t: "line", x: aj, y: c.E, c: PAL[0], name: L("Messung |i|", "Measured |i|") }];
+    if (r.refcurve) {                                                      // gespeicherte Referenzkurve (EC-13)
+      const rc = r.refcurve, ok = rc.curve.j.map((j, k) => Math.abs(j) > 0 ? k : -1).filter(k => k >= 0);
+      layers.push({ t: "line", x: ok.map(k => Math.abs(rc.curve.j[k])), y: ok.map(k => rc.curve.E[k]), c: css("--muted"), dash: "4 2", w: 1.1, name: L("Referenz: ", "reference: ") + (rc.name || "").slice(0, 28) });
+    }
     const xmax = Math.max(...aj, ...((r.flags && r.flags.lost) ? r.flags.lost.j.map(Math.abs) : [0]), ...((r.flags && r.flags.over) ? r.flags.over.j.map(Math.abs) : [0]));
     const lim = (f, sgn) => { const js = [r.icorr / 3, Math.max(...aj) * 2]; return { t: "line", x: js, y: js.map(j => f.a + f.b * Math.log10(j)), c: css("--accent2"), dash: "6 4", nofit: true, nolegend: sgn < 0 }; };
     layers.push({ ...lim(r.fit_a, 1), name: L("Tafel-Geraden", "Tafel lines") }, lim(r.fit_c, -1));
@@ -2775,7 +2798,7 @@ function renderPane() {
 const LOCAL_KEYS = new Set(["struktur.etch", "auswahl.groups"]);
 // Felder, deren Änderung den Eingabebereich neu aufbaut (andere Felder erscheinen)
 const KW_FEATS = ["Ecorr", "passive", "ipass", "Eb", "transients", "icorr", "hysteresis", "pren"];   // Merkmale der Einordnung (labcalc.polarisation)
-const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "pb_metal", "ref", "electrolyte", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
+const REBUILD = new Set(["custom", "cust.on", "cust.system", "own", "material", "system", "unit", "metal", "item", "ocp_item", "cpt_item", "couple_item", "galv_self", "galv_partner", "pb_metal", "refcurve_item", "ref", "electrolyte", "ident", "tube", "marin.on", "size.kind1", "size.kind2", "kq.geom", "table", "method", "grain.mode", "phase"]);
 function wirePane(pane) {
   const i = I(), t = S.tool;
   $$("[data-k]", pane).forEach(e => {
@@ -2975,13 +2998,21 @@ function act(a) {
   if (a === "hardtable") pickFile(".csv,.txt,.tsv", (fs) => openFiles(fs, "hardtable"));
   if (a === "table") pickFile(".csv,.txt,.tsv,.dat", (fs) => openFiles(fs, "table"));
   if (a === "kdrop") { S.inp.korrosion.data = null; renderPane(); runSoon(0); }
+  if (a === "ucload") pickFile(".json,.txt", async (fs) => { S.inp.korrosion.uc_text = await fs[0].text(); renderPane(); runSoon(0); });
+  if (a === "ucsave") {
+    let d; try { d = JSON.parse(S.inp.korrosion.uc_text); } catch (e) { return; }
+    const body = JSON.stringify(Array.isArray(d) ? { format: "foliolab-korrosionsklassen", version: 1, classes: d } : d, null, 1);
+    const el = document.createElement("a");
+    el.href = URL.createObjectURL(new Blob([body], { type: "application/json" })); el.download = "korrosionsklassen.json"; el.click();
+    setTimeout(() => URL.revokeObjectURL(el.href), 2000);
+  }
   if (a === "ownax") { const i = S.inp.auswahl; [i.x, i.y] = i.eigen_ax; i.anchor = null; renderPane(); runSoon(0); }
   if (a === "wbfile") pickFile(".csv,.txt,.tsv,.dat", async (fs) => { const d = await loadFile(fs[0], "table"); if (d) gridFromTable("values", d.id); });
 }
 async function removeItem(id) {
   await api("api/remove", { id });
   S.items = S.items.filter(x => x.id !== id);
-  for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["korrosion", "ocp_item"], ["korrosion", "cpt_item"], ["korrosion", "couple_item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
+  for (const [t, k] of [["xrd", "item"], ["korrosion", "item"], ["korrosion", "ocp_item"], ["korrosion", "cpt_item"], ["korrosion", "couple_item"], ["korrosion", "refcurve_item"], ["haerte", "table"]]) if (S.inp[t][k] === id) { S.inp[t][k] = ""; delete S.res[t]; }
   await loadPhases();
   renderChips(); renderPane(); showTool(); saveSoon();
 }

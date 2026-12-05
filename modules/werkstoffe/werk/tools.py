@@ -954,6 +954,43 @@ def _galvanic(req: dict, ctx: Ctx, Ef, jf, area: float, Ecorr: float, ref) -> di
     return out or None
 
 
+def _refcurve(req: dict, ctx: Ctx, out: dict) -> dict | None:
+    """Gespeicherte Messung als Referenzkurve (EC-13): gleiche Auswertung wie die Probe (Hinlauf, Tafel, Durchbruch),
+    Abstand von E_corr, i_corr und E_b."""
+    if not req.get("refcurve_item"):
+        return None
+    from labcalc import polarisation as PZ
+    tb = table({"item": req["refcurve_item"]}, ctx)
+    ro = tb["roles"]
+    E = _col(tb, ro.get("E", 0)) * {"V": 1, "mV": 1e-3}.get(req.get("Eunit") or "V", 1)
+    A = _f(req.get("refcurve_area"), "Fläche der Referenz", 0, None, _f(req.get("area"), "Fläche", 0, None, 1))
+    i = _col(tb, ro.get("I", 1))
+    bad = np.zeros(len(E), bool)
+    if ro.get("over") is not None:
+        bad |= np.array([bool(str(s or "").strip()) for s in tb["columns"][ro["over"]]["text"]])
+    if ro.get("Eappl") is not None:
+        bad |= PZ.control_check(_col(tb, ro["Eappl"]) * {"V": 1, "mV": 1e-3}.get(req.get("Eunit") or "V", 1), E)
+    try:
+        sp = PZ.split_scan(E)
+        use = np.zeros(len(E), bool)
+        use[sp["fwd"]] = True
+    except PZ.PolarisationError:
+        use = np.ones(len(E), bool)
+    use &= ~bad
+    try:
+        t = CC.tafel(E[use], i[use], req.get("iunit") or "A", A, _f(req.get("eta_min"), "η min", 0, 1, 0.05),
+                     _f(req.get("eta_max"), "η max", 0, 2, 0.15), None, False, 0.02)
+    except Exception as e:                                       # noqa: BLE001 – die Auswertung meldet ihre Fehler selbst
+        raise ToolError(f"Referenzkurve: {e}") from None
+    Ef, jf = np.asarray(t["E"]), np.asarray(t["j"])
+    pas = PZ.passive_region(Ef, jf, t["Ecorr"], j_max=_f(req.get("j_pass_max"), "i_pass max", 0, None, 1000.0))
+    br = PZ.breakdown(Ef, jf, t["Ecorr"], out.get("j_b", 100.0), E_from=pas["E0"] if pas else None)
+    x, y = thin(Ef, jf)
+    me = {"Ecorr": out["Ecorr"], "icorr": out["icorr"], "Eb": (out.get("breakdown") or {}).get("E_b")}
+    rf = {"Ecorr": t["Ecorr"], "icorr": t["icorr"], "Eb": br["E_b"] if br else None}
+    return {"name": tb.get("name"), **rf, "area": A, "curve": {"E": x, "j": y}, "compare": PZ.compare_reference(me, rf)}
+
+
 def _pourbaix(req: dict, Ecorr: float, ref) -> dict | None:
     """Potential-pH-Diagramm des gewählten Metalls mit dem gemessenen E_corr (auf SHE umgerechnet) beim angegebenen
     pH (EC-7)."""
@@ -1075,6 +1112,9 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     pb = _pourbaix(req, Ec, ref)
     if pb:
         out["pourbaix"] = pb
+    rc = _refcurve(req, ctx, out)
+    if rc:
+        out["refcurve"] = rc
     # Ruhepotential
     o = _ocp(req, ctx)
     if o:
@@ -1090,7 +1130,10 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
                "pren": PZ.pren(**out["pren"]["composition"])["PREN"] if out.get("pren") else None}   # windows in the 16 N form
         wts = {k: _f(x, "Gewicht " + k, 0, 100, 1.0) for k, x in (req.get("id_weights") or {}).items() if x not in (None, "")}
         try:
-            ide = PZ.identify(obs, out["electrolyte"], ref, out["E_max"], wts)
+            own = req.get("user_classes") or None
+            if not own and str(req.get("user_classes_json") or "").strip():
+                own = PZ.import_classes(req["user_classes_json"])
+            ide = PZ.identify(obs, out["electrolyte"], ref, out["E_max"], wts, own)
         except PZ.PolarisationError as e:
             raise ToolError(str(e)) from None
         lang = req.get("lang", "de")

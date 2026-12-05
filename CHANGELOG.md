@@ -8,6 +8,26 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.4] – 2026-12-05
+
+- **Werkstoffe, Korrosion: own classes and reference curves** (ticket EC-13). `labcalc.polarisation` checks own
+  classes in the format of the bundled signature table (`validate_class`: name, source text, per electrolyte the
+  windows E_corr, passive, i_pass, E_b, transients, i_corr; potentials vs SCE) and reads and writes them as JSON
+  (`import_classes`, `export_classes`, format `foliolab-korrosionsklassen`), so labs can share their banks.
+  `identify` ranks them after the same rules as the bundled classes; they carry a flag and their source. A stored
+  polarisation table can be chosen as reference curve: it is evaluated like the sample (forward branch, Tafel
+  windows, breakdown criterion) and compared by ΔE_corr, Δlg i_corr and ΔE_b (`compare_reference`, "similar" at
+  50 mV, half a decade and 100 mV). On the page a fold "Eigene Klassen und Referenzkurve" (JSON field, load and
+  export buttons, table and area of the reference); the Tafel view and the report figure overlay the reference
+  curve (figure part "Referenzkurve"); the report gives the comparison with equations and marks own classes with *.
+  The classes live in the page state and in JSON files, not yet as a Bibliothek entry type.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.14.0 |
+
+All other modules are unchanged from 0.9.3.
+
 ## [0.9.3] – 2026-12-05
 
 - **Werkstoffe, Korrosion: Pourbaix diagrams** (ticket EC-7). `labcalc.pourbaix` computes the potential–pH diagram of

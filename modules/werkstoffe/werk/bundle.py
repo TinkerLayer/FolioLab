@@ -1532,6 +1532,11 @@ def _ident_text(s: Sec, res: dict, req: dict):
                                                               "pren": "die PREN aus der eingegebenen Zusammensetzung (16-N-Form) gegen den Bereich, der aus den Analysengrenzen der Sorten nach EN 10088-1 folgt (am Rand ±3)"}[f] for f in extra) + ".",
                        "Also scored: " + ", ".join({"hysteresis": "the sign of the hysteresis on the reverse scan (positive expected for classes with a pitting window, negative for classes without breakdown; ASTM G61 reading)",
                                                     "pren": "the PREN from the typed composition (16 N form) against the range that follows from the composition limits of the grades in EN 10088-1 (edge ±3)"}[f] for f in extra) + "."))
+    own = [c for c in cands if c.get("user")]
+    if own:
+        s.m.append(s.L("Eigene Klassen (nicht aus der Literaturtabelle, Fenster und Quelle vom Benutzer): ",
+                       "Own classes (not from the literature table; windows and source given by the user): ")
+                   + "; ".join(f"{tex_escape(c['de'] if s.de else c['en'])} ({tex_escape(c.get('source') or '')})" for c in own) + ".")
     wset = {k: x for k, x in (ide.get("weights") or {}).items() if x != 1}
     if wset:
         s.m.append(s.L("Gewichte der Merkmale (Standard 1): ", "Feature weights (default 1): ") + ", ".join(f"{k} {num(x, 2, s.lang)}" for k, x in wset.items())
@@ -1543,11 +1548,12 @@ def _ident_text(s: Sec, res: dict, req: dict):
     rows = []
     for c in cands[:6]:
         v = c["verdicts"]
-        rows.append([tex_escape(c["de"] if s.de else c["en"]), num(c["score"] * 100, 0, s.lang)] + [sym[v[k]] for k in feats]
+        rows.append([tex_escape(c["de"] if s.de else c["en"]) + ("*" if c.get("user") else ""), num(c["score"] * 100, 0, s.lang)] + [sym[v[k]] for k in feats]
                     + [num(c["rate"]["mm_a"], 3, s.lang) if c.get("rate") else "–"])
     s.table("ident", head, rows, "lr" + "c" * len(feats) + "r",
             tx(s.L("Verträglichkeit der Messung mit den Signaturen der Metallklassen (+ im Fenster, (+) am Rand, – ausserhalb, · nicht gewertet); Wert in Prozent; CR: Abtragsrate, falls es dieses Metall wäre.",
-                   "Consistency of the measurement with the signatures of the metal classes (+ inside the window, (+) at the edge, – outside, · not scored); score in percent; CR: corrosion rate if it were this metal.")),
+                   "Consistency of the measurement with the signatures of the metal classes (+ inside the window, (+) at the edge, – outside, · not scored); score in percent; CR: corrosion rate if it were this metal."))
+            + (tx(s.L(" *: eigene Klasse.", " *: own class.")) if any(c.get("user") for c in cands[:6]) else ""),
             cites=sorted({k for c in cands[:3] for k in c.get("src", [])}), small=True)
     feat = "{opt:merkmal}" if ide.get("scale_known") else s.L("i_corr und i_pass", "i_corr and i_pass")
     s.fig(_draw(CH.fig_signatures, res, s.lang), "signatur",
@@ -1604,8 +1610,35 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         _galvanic_text(s, res, req)
     if res.get("pourbaix"):
         _pourbaix_text(s, res, req)
+    if res.get("refcurve"):
+        _refcurve_text(s, res, req)
     if res.get("ident"):
         _ident_text(s, res, req)
+
+
+def _refcurve_text(s: Sec, res: dict, req: dict):
+    """Vergleich mit einer gespeicherten Referenzkurve (EC-13)."""
+    rc = res["refcurve"]
+    d = rc["compare"]
+    fc = _file_cite(s, s.ctx.get(req["refcurve_item"])) if req.get("refcurve_item") else ""
+    nm = tex_escape(rc.get("name") or s.L("Referenz", "reference"))
+    s.m.append(s.L(f"Referenzkurve {nm}{fc}: gleich ausgewertet wie die Probe (Hinlauf, Tafel-Fenster, Durchbruchkriterium); verglichen werden "
+                   "$\\Delta E_{corr}$, $\\Delta\\lg i_{corr}$ und $\\Delta E_b$ (Probe minus Referenz). Als ähnlich gilt die Probe bei "
+                   "$|\\Delta E_{corr}| \\le 0{,}05$\\,V, $|\\Delta\\lg i_{corr}| \\le 0{,}5$ und $|\\Delta E_b| \\le 0{,}1$\\,V.",
+                   f"Reference curve {nm}{fc}: evaluated like the sample (forward branch, Tafel windows, breakdown criterion); compared are "
+                   "$\\Delta E_{corr}$, $\\Delta\\lg i_{corr}$ and $\\Delta E_b$ (sample minus reference). The sample counts as similar at "
+                   "$|\\Delta E_{corr}| \\le 0.05$\\,V, $|\\Delta\\lg i_{corr}| \\le 0.5$ and $|\\Delta E_b| \\le 0.1$\\,V."))
+    parts = []
+    if "dEcorr" in d:
+        parts.append("$\\Delta E_{corr}$ = " + s.val("refDEcorr", s.L("Abstand E_corr zur Referenz", "E_corr distance to the reference"), d["dEcorr"] * 1000, 0, "mV"))
+    if "dlg_icorr" in d:
+        parts.append("$\\Delta\\lg i_{corr}$ = " + s.val("refDlgI", s.L("Abstand lg i_corr zur Referenz", "lg i_corr distance to the reference"), d["dlg_icorr"], 2, ""))
+    if "dEb" in d:
+        parts.append("$\\Delta E_b$ = " + s.val("refDEb", s.L("Abstand E_b zur Referenz", "E_b distance to the reference"), d["dEb"] * 1000, 0, "mV"))
+    if d.get("Eb_only_one"):
+        parts.append(s.L("nur eine der beiden Kurven bricht durch", "only one of the two curves breaks down"))
+    verdict = s.L("ähnlich", "similar") if d["similar"] else s.L("verschieden", "different")
+    s.r.append(s.L(f"Gegen die Referenz {nm}: ", f"Against the reference {nm}: ") + ", ".join(parts) + f"; {verdict}.")
 
 
 def _chem_tex(f: str) -> str:

@@ -831,6 +831,45 @@ class CorrCreepTest(unittest.TestCase):
         with self.assertRaises(T.ToolError):
             T.run("korrosion", {**req, "pb_metal": "Xx"}, T.Ctx({}))
 
+    def test_own_classes_and_reference_curve(self):
+        """EC-13: own classes (JSON) ranked by identify, a stored reference curve evaluated alike and compared."""
+        import json
+        import labbundle
+        E = np.round(np.arange(-1.0, -0.3, 0.002), 4)
+        bv_ = lambda E, Ec, i0: i0 * (10 ** ((E - Ec) / 0.06) - 10 ** (-(E - Ec) / 0.12))   # noqa: E731  A at 1 cm²
+        refcsv = "E (V);I (A)\n" + "\n".join(f"{a:.4f};{b:.4e}" for a, b in zip(E, bv_(E, -0.62, 2e-6))) + "\n"
+        ctx = T.Ctx({"rf": {"kind": "table", "name": "referenz.csv", "obj": refcsv}})
+        own = {"format": "foliolab-korrosionsklassen", "version": 1, "classes": [
+            {"id": "laborstahl", "de": "Laborstahl A", "source": "eigene Messreihe 2026",
+             "chloride": {"Ecorr": [-0.70, -0.60], "passive": "no", "ipass": None, "Eb": "none", "transients": "no", "icorr": [0.3, 3]}}]}
+        req = {"E": E.tolist(), "i": bv_(E, -0.65, 1e-6).tolist(), "area": 1, "ref": "sce", "electrolyte": "chloride",
+               "user_classes_json": json.dumps(own), "refcurve_item": "rf"}
+        r = T.run("korrosion", req, ctx)
+        mine = [c for c in r["ident"]["candidates"] if c.get("user")]
+        self.assertEqual(len(mine), 1)
+        self.assertEqual(mine[0]["source"], "eigene Messreihe 2026")
+        self.assertAlmostEqual(mine[0]["score"], r["ident"]["candidates"][0]["score"], places=9)   # at the top (ties allowed)
+        rc = r["refcurve"]
+        self.assertAlmostEqual(rc["Ecorr"], -0.62, delta=0.005)
+        self.assertAlmostEqual(rc["compare"]["dEcorr"], r["Ecorr"] - rc["Ecorr"], places=12)
+        self.assertAlmostEqual(rc["compare"]["dEcorr"], -0.03, delta=0.006)
+        self.assertAlmostEqual(rc["compare"]["dlg_icorr"], np.log10(0.5), delta=0.1)
+        self.assertTrue(rc["compare"]["similar"])
+        for lang in ("de", "en"):
+            b = B.build({"sections": [{"tool": "korrosion", "req": req}], "lang": lang, "describe_figures": True}, ctx, {})
+            vals = [v for it in b["items"] if it.get("kind") == "values" for v in it["values"]]
+            by = {v["key"] for v in vals}
+            self.assertTrue({"korrosion-refDEcorr", "korrosion-refDlgI"} <= by, by)
+            self.assertEqual(labbundle.disclosure_gaps(vals)["no_equation"], [])
+            txt = json.dumps(b["items"], ensure_ascii=False)
+            self.assertIn("Laborstahl A", txt)
+            self.assertIn("referenz.csv" if lang == "de" else "reference", txt)
+            self.assertTrue(CH.fig_tafel(r, lang, {"referenz"}))
+        with self.assertRaises(T.ToolError):                                  # a class without a source is refused
+            T.run("korrosion", {**req, "user_classes_json": json.dumps([{"id": "x", "de": "X", "chloride": {"Ecorr": [-1, 0]}}])}, ctx)
+        with self.assertRaises(T.ToolError):
+            T.run("korrosion", {**req, "user_classes_json": "{kein json"}, ctx)
+
     def test_signature_sources_are_in_the_bibliography(self):
         """EC-15: every source a signature window or reference electrode names resolves to a bibliography entry."""
         from labcalc import polarisation as PZ

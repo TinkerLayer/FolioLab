@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -250,8 +251,115 @@ def _expected_hysteresis(s: dict) -> str | None:
     return None
 
 
+# ----------------------------------------------------------------------------- own classes (EC-13)
+CLASS_FORMAT = "foliolab-korrosionsklassen"
+
+
+def _pair(x, name, lo=-5.0, hi=5.0, pos=False):
+    if x is None:
+        return None
+    if not (isinstance(x, (list, tuple)) and len(x) == 2):
+        raise PolarisationError(f"{name}: [von, bis] erwartet")
+    a, b = float(x[0]), float(x[1])
+    if not (np.isfinite(a) and np.isfinite(b)) or a > b:
+        raise PolarisationError(f"{name}: von ≤ bis, endlich")
+    if pos and a <= 0:
+        raise PolarisationError(f"{name}: Stromdichten > 0 (µA/cm²)")
+    if not pos and (a < lo or b > hi):
+        raise PolarisationError(f"{name}: ausserhalb {lo} … {hi}")
+    return [a, b]
+
+
+def validate_class(c: dict) -> dict:
+    """An own class in the format of the signature table, checked and normalised. Fields: ``id``, ``de`` (name),
+    ``en`` (optional), ``metal`` (optional), ``source`` (free text, required: where the windows come from) and one
+    block per electrolyte (``chloride``, ``sulfate``, ``alkaline``, … as in the bundled table) with ``Ecorr`` [V vs
+    SCE], ``passive`` (yes / no / pits), ``ipass`` [µA/cm²] or null, ``Eb`` [V vs SCE], ``"none"`` or null,
+    ``transients`` (typical / rare / no), ``icorr`` [µA/cm²]; optional ``pren`` {"N16": [lo, hi]}."""
+    if not isinstance(c, dict):
+        raise PolarisationError("Klasse: Objekt erwartet")
+    cid = re.sub(r"[^a-z0-9_]+", "_", str(c.get("id") or c.get("de") or "").strip().lower()).strip("_")[:40]
+    name = str(c.get("de") or "").strip()[:80]
+    src = str(c.get("source") or "").strip()[:300]
+    if not cid or not name:
+        raise PolarisationError("Klasse: id und Name (de) nötig")
+    if not src:
+        raise PolarisationError(f"Klasse {name}: Quelle der Fenster fehlt")
+    els = [e for e in signatures()["electrolytes"] if e != "other"]
+    out = {"id": "user_" + cid, "de": name, "en": str(c.get("en") or name).strip()[:80], "metal": c.get("metal") or None,
+           "source": src, "user": True, "short": [name[:24], str(c.get("en") or name).strip()[:24]]}
+    n = 0
+    for e in els:
+        s = c.get(e)
+        if s is None:
+            continue
+        if not isinstance(s, dict):
+            raise PolarisationError(f"{name}, {e}: Objekt erwartet")
+        p = s.get("passive", "no")
+        if p not in ("yes", "no", "pits"):
+            raise PolarisationError(f"{name}, {e}: passive = yes, no oder pits")
+        tr = s.get("transients", "no")
+        if tr not in ("typical", "rare", "no"):
+            raise PolarisationError(f"{name}, {e}: transients = typical, rare oder no")
+        eb = s.get("Eb")
+        out[e] = {"Ecorr": _pair(s.get("Ecorr"), f"{name} E_corr"), "passive": p,
+                  "ipass": _pair(s.get("ipass"), f"{name} i_pass", pos=True),
+                  "Eb": "none" if eb == "none" else _pair(eb, f"{name} E_b"), "transients": tr,
+                  "icorr": _pair(s.get("icorr"), f"{name} i_corr", pos=True)}
+        n += 1
+    if not n:
+        raise PolarisationError(f"Klasse {name}: kein Elektrolyt mit Fenstern ({', '.join(els)})")
+    if c.get("pren"):
+        out["pren"] = {"N16": _pair((c["pren"] or {}).get("N16"), f"{name} PREN", 0, 100)}
+    return out
+
+
+def export_classes(classes) -> str:
+    """JSON for sharing a bank of own classes between labs."""
+    rows = []
+    for c in classes or []:
+        v = validate_class(c)
+        rows.append({k: x for k, x in {**v, "id": v["id"].removeprefix("user_")}.items() if k not in ("user", "short")})
+    return json.dumps({"format": CLASS_FORMAT, "version": 1, "classes": rows}, ensure_ascii=False, indent=1)
+
+
+def import_classes(text: str) -> list[dict]:
+    """Own classes from an exported JSON text (or a bare list), each checked; duplicate ids → error."""
+    try:
+        d = json.loads(text)
+    except (TypeError, ValueError) as e:
+        raise PolarisationError(f"keine gültige JSON-Datei: {e}") from None
+    rows = d.get("classes") if isinstance(d, dict) else d
+    if isinstance(d, dict) and d.get("format") not in (None, CLASS_FORMAT):
+        raise PolarisationError("Format ist keine Klassentabelle von Folio Lab")
+    if not isinstance(rows, list):
+        raise PolarisationError("Liste der Klassen fehlt")
+    out = [validate_class(c) for c in rows]
+    ids = [c["id"] for c in out]
+    if len(set(ids)) != len(ids):
+        raise PolarisationError("doppelte id in den Klassen")
+    return out
+
+
+def compare_reference(sample: dict, ref: dict) -> dict:
+    """Distance of a new scan from a stored reference curve: ΔE_corr and ΔE_b in V (sample − reference, same scale),
+    i_corr ratio in decades; ``similar`` when |ΔE_corr| ≤ 0.05 V, |Δlg i_corr| ≤ 0.5 and, where both have one,
+    |ΔE_b| ≤ 0.1 V."""
+    d = {}
+    if sample.get("Ecorr") is not None and ref.get("Ecorr") is not None:
+        d["dEcorr"] = float(sample["Ecorr"]) - float(ref["Ecorr"])
+    if (sample.get("icorr") or 0) > 0 and (ref.get("icorr") or 0) > 0:
+        d["dlg_icorr"] = math.log10(float(sample["icorr"]) / float(ref["icorr"]))
+    if sample.get("Eb") is not None and ref.get("Eb") is not None:
+        d["dEb"] = float(sample["Eb"]) - float(ref["Eb"])
+    d["Eb_only_one"] = (sample.get("Eb") is None) != (ref.get("Eb") is None)
+    d["similar"] = bool(abs(d.get("dEcorr", 0)) <= 0.05 and abs(d.get("dlg_icorr", 0)) <= 0.5
+                        and abs(d.get("dEb", 0)) <= 0.1 and not d["Eb_only_one"] and "dEcorr" in d)
+    return d
+
+
 def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E_max: float | None = None,
-             weights: dict | None = None) -> dict:
+             weights: dict | None = None, user_classes=None) -> dict:
     """Ranked consistency list of the signature classes.
 
     ``obs``: Ecorr [V, measured scale], passive (bool), ipass [µA/cm²] or None, Eb [V, measured scale] or None,
@@ -259,6 +367,8 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
     (number, 16 N form, from a typed composition). ``ref``: id of the reference electrode (converts to SCE); None →
     potential windows are not scored. ``E_max``: last potential of the scan (a breakdown that was never reached counts
     only up to there). ``weights``: {feature: weight ≥ 0}, default 1 each; 0 leaves a feature out.
+    ``user_classes``: own classes (``validate_class``) ranked after the same rules; they carry ``user`` and
+    ``source`` and no bibliography keys.
 
     Returns {electrolyte, scale_known, transpassive (bool: E_b lies above the transpassive limit), features used,
     candidates: [{id, de, en, metal, score, n, verdicts: {feature: ok|weak|no|na}, src}], note,
@@ -291,7 +401,8 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
     hyst = obs.get("hysteresis") if obs.get("hysteresis") in ("positive", "negative") else None
     pren_obs = float(obs["pren"]) if obs.get("pren") is not None and np.isfinite(float(obs["pren"])) else None
     out = []
-    for c in sig["classes"]:
+    own = [validate_class(c) for c in (user_classes or [])]
+    for c in list(sig["classes"]) + own:
         s = c.get(el) if el else None
         if s is None:
             continue
@@ -334,7 +445,8 @@ def identify(obs: dict, electrolyte: str = "chloride", ref: str | None = None, E
                     "metal": c.get("metal"), "score": round(score, 3),
                     "n": len(used), "n_ok": sum(1 for k in used if v[k] == "ok"), "n_weak": sum(1 for k in used if v[k] == "weak"),
                     "verdicts": v, "windows": {**{k: s.get(k) for k in FEATURES}, "hysteresis": exp_h, "pren": pw},
-                    "src": list(c.get("src") or []) + [k for k in (c.get("pren") or {}).get("src", []) if v["pren"] != "na"]})
+                    "src": list(c.get("src") or []) + [k for k in (c.get("pren") or {}).get("src", []) if v["pren"] != "na"],
+                    **({"user": True, "source": c["source"]} if c.get("user") else {})})
     out.sort(key=lambda r: (-r["score"], -r["n_ok"], r["id"]))
     note = ""
     if not out:

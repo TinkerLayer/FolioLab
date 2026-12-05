@@ -1166,6 +1166,13 @@ def fig_tafel(res: dict, lang: str = "de", show=None, options=None):
     ok = np.abs(j) > 0
     aj = np.abs(j[ok]) * jf
     P(aj, E[ok], color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
+    rc = res.get("refcurve")
+    if rc and _on(show, "referenz"):
+        rE = np.asarray(rc["curve"]["E"], float) + dE
+        rj = np.abs(np.asarray(rc["curve"]["j"], float))
+        rok = rj > 0
+        _put(P(rj[rok] * jf, rE[rok], color=MUTED, lw=1.0, ls=(0, (4, 2)),
+               label=("Referenz: " if de else "reference: ") + str(rc.get("name") or "")[:28]), "referenz", show)
     lg = np.linspace(math.log10(res["icorr"]) - 0.3, math.log10(np.abs(j[ok]).max()), 20)
     _put(P(10 ** lg * jf, res["fit_a"]["a"] + res["fit_a"]["b"] * lg + dE, ls="--", color=COLORS[1], lw=0.9,
            label=f"β_a = {_fmt(res['ba'], lang, 0)} mV/dec"), "tafel", show)

@@ -479,6 +479,8 @@ def tafel(res: dict, lang: str, step: str) -> dict:
     if res.get("transient_pts"):
         p.add("transienten", "Stromtransienten", "Current transients", "m", off=True, caption=p.t("den Stromtransienten", "the current transients"),
               cites=["szklarska1986"], hint=p.t("Dreiecke an den Spitzen vor dem Abfall", "Triangles at the peaks before the drop"))
+    if res.get("refcurve"):
+        p.add("referenz", "Referenzkurve", "Reference curve", "d", caption=p.t("der Referenzkurve", "the reference curve"))
     if res.get("ocp"):
         p.add("ocp", "Ruhepotential E_OCP", "Open-circuit potential E_OCP", "m", off=True, caption=p.t("dem Ruhepotential", "the open-circuit potential"),
               cites=["astmg59"])
