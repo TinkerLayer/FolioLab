@@ -1116,9 +1116,12 @@ def echem_items() -> dict:
             t += dur
     tt = np.arange(0.01, 10.0, 0.01)
     ca = ["Nov. 5, 2026", "Chronoamperometry", "", "Time/sec, Current/A", ""] + [f"{a:.3f}, {b:.6e}" for a, b in zip(tt, VO.cottrell(1, 0.0707, 1e-5, 1e-3, tt))]
+    jf = np.linspace(0.0, 1.4, 57)                                      # fuel cell after Kim et al. (1995), 5 cm²
+    Uf = np.where(jf > 0, 0.98 - 0.06 * np.log10(np.maximum(jf, 1e-9)) - 0.18 * jf - 2e-4 * np.exp(5.5 * jf), 1.0)
+    fc = "E (V);I (A)\n" + "\n".join(f"{u:.7f};{x * 5:.7f}" for u, x in zip(Uf, jf)) + "\n"
     return {"e1": {"kind": "table", "name": "cv.mpt", "obj": cv}, "e2": {"kind": "table", "name": "eis.DTA", "obj": "\n".join(eis) + "\n"},
             "e3": {"kind": "table", "name": "zyklen.csv", "obj": "\n".join(cyc) + "\n"},
-            "e4": {"kind": "table", "name": "ca.txt", "obj": "\n".join(ca) + "\n"}}
+            "e4": {"kind": "table", "name": "ca.txt", "obj": "\n".join(ca) + "\n"}, "e5": {"kind": "table", "name": "fc.csv", "obj": fc}}
 
 
 ECHEM_CASES = [
@@ -1236,6 +1239,7 @@ def all_cases():
                                {"s": 120, "T": 600, "t": 3000}, {"s": 100, "T": 650, "t": 500},
                                {"s": 80, "T": 650, "t": 2000}], "predict": {"s": 130, "T": 600}}),
         *ECHEM_CASES,
+        ("elektrochemie", {"item": "e5", "mode": "polar", "device": "fuelcell", "area": 5, "T": 25}),
         ("struktur", {"material": "c45e-qt", "T": 20, "n": 3, "show": "gefuege"}),
         ("struktur", {"material": "en-aw-6061-t6", "show": "gefuege",
                       "temper": {"steps": [{"name": "Lösungsglühen", "T": 540, "t": 1}, {"name": "Abschrecken", "T": 20, "t": 0, "quench": True},
@@ -1439,7 +1443,7 @@ class BundleTest(unittest.TestCase):
 
     def test_used_items(self):
         self.assertEqual(sorted(B.used_items(self.req["sections"])),          # k2: OCP record beside k1; e1–e4: Elektrochemie
-                         ["e1", "e2", "e3", "e4", "k1", "k2", "p1", "t1"])
+                         ["e1", "e2", "e3", "e4", "e5", "k1", "k2", "p1", "t1"])
 
 
 # ============================================================================= Server

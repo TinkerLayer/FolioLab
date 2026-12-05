@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-MODES = ("cv", "eis", "zyklen", "ca")
+MODES = ("cv", "eis", "zyklen", "ca", "polar")
 AUTO = {"eis": "eis", "cycler": "zyklen", "cv": "cv", "lsv": "cv", "ca": "ca"}
 
 
@@ -44,15 +44,15 @@ def elektrochemie(req: dict, ctx) -> dict:
     if mode == "auto":
         mode = AUTO.get(f["kind"], "")
     if mode not in MODES:
-        raise T.ToolError("Technik nicht erkannt: CV, Impedanz, Zyklen oder Chronoamperometrie wählen")
-    need = {"cv": ("E", "I"), "eis": ("f", "Zre", "Zim"), "zyklen": ("t", "I", "E"), "ca": ("t", "I")}[mode]
+        raise T.ToolError("Technik nicht erkannt: CV, Impedanz, Zyklen, Chronoamperometrie oder Polarisationskurve wählen")
+    need = {"cv": ("E", "I"), "eis": ("f", "Zre", "Zim"), "zyklen": ("t", "I", "E"), "ca": ("t", "I"), "polar": ("E", "I")}[mode]
     miss = [r for r in need if a.get(r) is None]
     if miss:
         raise T.ToolError(f"{name}: Spalten fehlen für diese Technik: {', '.join(miss)}")
     out = {"file": {"name": name, "format": f["format"], "kind": f["kind"], "n": f["n"], "technique": f["meta"].get("technique") or f["meta"].get("TAG") or ""},
            "mode": mode}
     try:
-        keys = {"cv": _cv, "eis": _eis, "zyklen": _zyklen, "ca": _ca}[mode](req, a, out)
+        keys = {"cv": _cv, "eis": _eis, "zyklen": _zyklen, "ca": _ca, "polar": _polar}[mode](req, a, out)
     except (ValueError, ArithmeticError, IndexError, np.linalg.LinAlgError) as e:
         if isinstance(e, T.ToolError):
             raise
@@ -254,3 +254,52 @@ def _ca(req, a, out):
     out["curve"] = {"t": x, "I": y}
     out["fitpts"] = {"x": (t[keep] ** -0.5).tolist(), "y": np.abs(I[keep]).tolist()}
     return VO.REFS
+
+
+# ----------------------------------------------------------------------------- Polarisationskurve
+def _polar(req, a, out):
+    """Polarisationskurve einer Wasserstoff-Brennstoffzelle oder eines Wasser-Elektrolyseurs: Spalte E ist die
+    Zellspannung, der Betrag des Stroms durch die Fläche die Stromdichte (labcalc.polcurve)."""
+    from labcalc import polcurve as PC
+    T = _tools()
+    m = _ok(a["E"], a["I"])
+    U, I = a["E"][m], np.abs(a["I"][m])
+    A = T._f(req.get("area"), "Fläche", 1e-6, 1e5, 1.0)
+    dev = req.get("device") or "fuelcell"
+    if dev not in ("fuelcell", "electrolyser"):
+        raise T.ToolError("Gerät: Brennstoffzelle oder Elektrolyseur")
+    Tk = _T(req)
+    try:
+        w = PC.water_voltages(Tk)
+        fit = PC.fit_fuelcell(I / A, U) if dev == "fuelcell" else PC.fit_electrolyser(I / A, U)
+        pw = PC.power(I / A, U) if dev == "fuelcell" else None
+    except PC.PolCurveError as e:
+        raise T.ToolError(str(e)) from None
+    ii, uu, uf = (np.asarray(fit.pop(k), float) for k in ("i", "U", "U_fit"))
+    fit.pop("refs", None)
+    i_at = req.get("i_at")
+    if i_at in (None, ""):
+        if pw:
+            i_at, src = pw["i_Pmax"], "pmax"
+        elif ii[0] <= 1.0 <= ii[-1]:
+            i_at, src = 1.0, "one"
+        else:
+            i_at, src = float(ii[-1]), "max"
+    else:
+        i_at, src = T._f(i_at, "Bezugsstromdichte", 1e-9, 100), "input"
+    U_at = PC.at_current(ii, uu, i_at)
+    if U_at is None:
+        raise T.ToolError(f"Bezugsstromdichte {i_at:g} A/cm² ausserhalb der Messung ({ii[0]:g} … {ii[-1]:g} A/cm²)")
+    if dev == "fuelcell":
+        eff = {"hhv": U_at / w["E_tn"], "rev": U_at / w["E_rev"]}
+    else:
+        eff = {"hhv": w["E_tn"] / U_at, "rev": w["E_rev"] / U_at}
+    x, y, z = T.thin(ii, uu, uf)
+    out.update(device=dev, area=A, T=Tk, water={k: w[k] for k in ("E_rev", "E_tn", "dH", "dS", "dG", "S")}, fit=fit,
+               power={k: pw[k] for k in ("P_max", "i_Pmax", "U_Pmax", "at_end")} if pw else None,
+               i0=PC.exchange_current(fit, w["E_rev"]), i_at=float(i_at), at_src=src, U_at=U_at, eff=eff,
+               i_range=[float(ii[0]), float(ii[-1])], n_fit=int(len(ii)),
+               curve={"i": np.asarray(x, float).tolist(), "U": np.asarray(y, float).tolist(), "U_fit": np.asarray(z, float).tolist()})
+    if pw:
+        out["curve"]["P"] = (np.asarray(x, float) * np.asarray(y, float)).tolist()
+    return PC.REFS + PC.REFS_THERMO

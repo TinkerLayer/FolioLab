@@ -7202,6 +7202,24 @@
    "result": "not_found",
    "against": "",
    "note": "Note not opened. The formula C = Q^(1/alpha) R^((1-alpha)/alpha) is the commonly quoted form of this note; it follows from C = Q omega_max^(alpha-1) with omega_max = (R Q)^(-1/alpha)."
+  },
+  "kim1995": {
+   "cite": "Kim, Lee, Srinivasan, Chamberlin, Modeling of proton exchange membrane fuel cell performance with an empirical equation, J. Electrochem. Soc. 142 (1995) 2670-2674",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_opened",
+   "against": "",
+   "note": "Article not opened for 0.9.10. The equation U = E0 - b log i - R i - m exp(n i) is the form quoted in the fuel-cell literature; the fit in labcalc/polcurve.py is tested against synthetic curves of that form."
+  },
+  "larminie2003": {
+   "cite": "Larminie, Dicks, Fuel Cell Systems Explained, 2nd ed. (2003)",
+   "n": 1,
+   "date": "2026-12-05",
+   "level": "none",
+   "result": "not_opened",
+   "against": "",
+   "note": "Book not opened for 0.9.10. Cited for the loss types of the polarisation curve and the voltage efficiency against the heating value; the water voltages are computed from the CODATA values (cox1989)."
   }
  }
 }

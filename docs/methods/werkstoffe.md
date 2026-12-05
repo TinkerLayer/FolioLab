@@ -624,8 +624,15 @@ An interim tool for files of the planned `elektrochemie` module: CV, impedance, 
 read and evaluated with the SDK engines. Methods, inputs and limits in
 [elektrochemie.md](elektrochemie.md#5-werkstoffe-tool-elektrochemie-werkstoffe-0150-suite-098).
 
+- **Polarisation curve (0.16.0):** fifth mode "Polarisationskurve" for a hydrogen fuel cell or water electrolyser
+  (device, active area, cell temperature, optional reference current density); fit, power maximum, apparent i₀,
+  water voltages and efficiency after
+  [elektrochemie.md §6](elektrochemie.md#6-fuel-cell-and-electrolyser-polarisation-labcalcpolcurvepy-0910).
+  Tests: `tests/test_polar_mode.py` (model parameters recovered from synthetic curves, power maximum and efficiency,
+  reference outside the measurement refused, report values without disclosure gaps, figures, page wiring).
 - **Views by mode:** CV and Randles–Ševčík (`cv`, `rs`), Nyquist and Bode (`nyquist`, `bode`), cycles and dQ/dV
-  (`zyklen`, `dqdv`), Cottrell (`cottrell`); a view of another mode is not offered. Each view has its compendium
+  (`zyklen`, `dqdv`), Cottrell (`cottrell`), polarisation and power (`polar`, `leistung`; `leistung` only for a fuel
+  cell); a view of another mode is not offered. Each view has its compendium
   entry with sources (Bard & Faulkner; Orazem & Tribollet; Hsu & Mansfeld); the fade and dQ/dV statements are open.
 - **Figures:** key values on the graph (peaks, apex of the semicircle, limit line or end of life), legends below the
   axes, the Nyquist plot at equal scale.
@@ -634,6 +641,30 @@ read and evaluated with the SDK engines. Methods, inputs and limits in
 - Tests: `tests/test_werkstoffe.py` `ElektrochemieTest` (technique from the file, CV peaks and D, impedance with the
   fitted R_ct and the apex, cycles with fade and limit, Cottrell D, report values and sources), all on synthetic
   files.
+
+### 11.7 Mass-loss coupons and cathodic protection (0.16.0, ticket EC-6, `tools._coupon`, `tools._cp`)
+
+Two optional blocks of the Korrosion tool, computed by the shared `labcalc.corrosion`.
+
+- **Coupons (ASTM G1-90 (1999)e1, §8.1):** mass loss per coupon in mg (several coupons separated by `;` or spaces),
+  area per coupon, exposure time and density (own field, otherwise the metal chosen for the corrosion rate). Per coupon
+  CR = 8.76·10⁴·W/(A·T·ρ) in mm/a (W in g, A in cm², T in h, ρ in g/cm³), also mpy, and the mass loss rate
+  2.40·10⁵·W/(A·T) in g/(m²·d), which needs no density. Several coupons: mean, standard deviation and relative
+  standard deviation. With an electrochemical rate from i_corr (metal or EW and ρ chosen) the ratio
+  CR_EC/CR_G1; the page warns beyond a factor of 3. Repeated-cleaning curve (G1 §7.1.2): one line per step (number
+  of cleanings; mass loss in mg), two least-squares lines AB and BC split where the sum of squared residuals is
+  smallest, point B at their intersection, n_B = (a₂ − a₁)/(b₁ − b₂), W_B = a₁ + b₁·n_B. Without typed coupon values,
+  W_B is the coupon's mass loss. There is no figure of the cleaning curve yet.
+- **Cathodic protection (DNV-RP-B401, 2010):** protected area, design life, climate, depth band, coating category
+  (bare, I, II, III), anode material and type. Design current densities from Tables 10-1/10-2, coating breakdown
+  factors f_ci = a, f_cm = a + b·t_f/2, f_cf = a + b·t_f (Table 10-4), current demand I_c = A_c·i_c·f_c (initial,
+  mean, final), net anode mass M_a = I_cm·t_f·8760/(u·ε) with ε from Table 10-6 and u from Table 10-8. A design on
+  paper: the number of anodes, anode resistance and final current output are not checked.
+- **Report:** paragraphs in the Korrosion section citing ASTM G1 and DNV-RP-B401; values in the groups "Massenverlust
+  (Coupons)" and "Kathodischer Schutz", inputs and table values marked as such, the rest with worked equations.
+- Tests: `tests/test_coupon_cp.py` (rate, flux and scatter against the closed forms; density from the metal and the
+  comparison with i_corr; refused inputs; current demand and anode mass for coated and bare steel; report values,
+  citations and page wiring), on a synthetic Butler–Volmer curve.
 
 ## 11a Measurement uncertainty (`tools.py`, shared `labcalc/uncertainty.py`)
 

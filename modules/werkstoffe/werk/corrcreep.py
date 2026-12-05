@@ -25,7 +25,7 @@ REFS = {"tafel": ["stern1957", "bard"], "rp": ["astmg59", "stern1957"], "rate": 
         "ocp": ["astmg59", "iso17475"], "pdp": ["astmg5", "astmg61", "iso17475"], "ident": ["astmg82", "revie2008"],
         "cyclic": ["astmg61"], "cpt": ["astmg150"], "pren": ["norsokm001"], "pren_N30": ["cramer2005"], "pren_W": ["iso15156_3"],
         "galvanic": ["calder1995", "astmg82", "eun2020"], "evans": ["wagner1938"],
-        "pourbaix": ["pourbaix1974", "cox1989", "wagman1982"],
+        "pourbaix": ["pourbaix1974", "cox1989", "wagman1982"], "massloss": ["astmg1"], "cp": ["dnvrpb401"],
         "lmp": ["larsonmiller1952"], "norton": ["norton1929", "dowling"]}
 K1 = 3.27e-3                                    # mm·g/(µA·cm·a)
 VALENCE = {"Fe": 2, "Al": 3, "Cu": 2, "Zn": 2, "Ni": 2, "Mg": 2, "Ti": 4, "Cr": 3, "Sn": 2, "Pb": 2, "Ag": 1, "Co": 2}

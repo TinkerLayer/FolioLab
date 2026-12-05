@@ -1013,6 +1013,88 @@ def _pourbaix(req: dict, Ecorr: float, ref) -> dict | None:
     return d
 
 
+def _numlist(s, name: str) -> list:
+    """Zahlen getrennt durch Leerzeichen oder Semikolon; Dezimalkomma erlaubt."""
+    import re
+    out = []
+    for x in re.split(r"[;\s]+", str(s or "").strip()):
+        if not x:
+            continue
+        try:
+            v = float(x.replace(",", "."))
+        except ValueError:
+            raise ToolError(f"{name}: „{x}“ ist keine Zahl") from None
+        if not math.isfinite(v):
+            raise ToolError(f"{name}: „{x}“ ist keine Zahl")
+        out.append(v)
+    return out
+
+
+def _coupon(req: dict, out: dict) -> dict | None:
+    """Massenverlust gewogener Coupons (ASTM G1 §8.1, EC-6): Abtragsrate je Coupon, Mittel und Streuung, Vergleich mit
+    der elektrochemischen Rate aus i_corr. Dichte aus dem Feld des Coupons, sonst die des Metalls oben."""
+    import re
+    from labcalc import corrosion as CO
+    cc = None
+    lines = [x for x in re.split(r"[\r\n]+", str(req.get("ml_clean") or "")) if x.strip()]
+    if lines:
+        rows = [_numlist(x, "Reinigungskurve") for x in lines]
+        if any(len(r) != 2 for r in rows):
+            raise ToolError("Reinigungskurve: je Zeile Zahl der Reinigungen und Massenverlust in mg")
+        try:
+            cc = CO.cleaning_cycles([r[0] for r in rows], [r[1] for r in rows])
+        except CO.CorrosionError as e:
+            raise ToolError("Reinigungskurve: " + str(e)) from None
+        cc = {"W_B": cc["W_B"], "n_B": cc["n_B"], "AB": cc["AB"], "BC": cc["BC"], "n": len(rows), "split": cc["split"],
+              "cycles": [r[0] for r in rows], "W": [r[1] for r in rows]}
+    W = _numlist(req.get("ml_W"), "Massenverlust")
+    if not W and cc:
+        if cc["W_B"] < 0:
+            raise ToolError("Reinigungskurve: Punkt B liegt bei negativem Massenverlust")
+        W = [cc["W_B"]]
+        cc["used"] = True
+    if not W:
+        return None
+    A = _f(req.get("ml_A"), "Coupon-Fläche", 0)
+    t = _f(req.get("ml_t"), "Auslagerungsdauer", 0)
+    rho = req.get("ml_rho") if req.get("ml_rho") not in (None, "") else out.get("rho")
+    rho = _f(rho, "Dichte", 0) if rho not in (None, "") else None
+    if any(w < 0 for w in W):
+        raise ToolError("Massenverlust: nicht negativ")
+    try:
+        per = [CO.mass_loss_rate(w / 1000.0, A, t, rho)["rates"] for w in W]
+        mean = CO.mass_loss_rate(sum(W) / len(W) / 1000.0, A, t, rho)["rates"]
+        rp = CO.replicates([p["mm/y"] for p in per]) if rho else None
+        rf = CO.replicates([p["g/(m2·d)"] for p in per])
+    except CO.CorrosionError as e:
+        raise ToolError("Massenverlust: " + str(e)) from None
+    r = {"W_mg": W, "n": len(W), "W_mean": sum(W) / len(W), "A": A, "t_h": t, "rho": rho,
+         "rho_from": "coupon" if req.get("ml_rho") not in (None, "") else ("metal" if rho else None),
+         "flux": mean["g/(m2·d)"], "flux_s": rf["s"], "per_flux": [p["g/(m2·d)"] for p in per]}
+    if cc:
+        r["clean"] = cc
+    if rho:
+        r.update(mm_a=mean["mm/y"], s=rp["s"], rsd=rp["rsd"], per_mm=[p["mm/y"] for p in per], mpy=mean["mpy"])
+        ec = (out.get("rate") or {}).get("mm_a")
+        if ec and mean["mm/y"] > 0:
+            r["ec_mm_a"] = ec
+            r["ratio"] = ec / mean["mm/y"]
+    return r
+
+
+def _cp(req: dict) -> dict | None:
+    """Kathodischer Schutz nach DNV-RP-B401 (2010): Schutzstrombedarf und Netto-Anodenmasse (EC-6)."""
+    if req.get("cp_A") in (None, ""):
+        return None
+    from labcalc import corrosion as CO
+    try:
+        return CO.cp_design(_f(req.get("cp_A"), "Geschützte Fläche", 0), _f(req.get("cp_tf"), "Auslegungsdauer", 0, 200, 25),
+                            req.get("cp_depth") or "0-30", req.get("cp_climate") or "temperate", req.get("cp_coating") or None,
+                            req.get("cp_anode") or "al_sw", req.get("cp_atype") or "long_standoff")
+    except CO.CorrosionError as e:
+        raise ToolError("Kathodischer Schutz: " + str(e)) from None
+
+
 def korrosion(req: dict, ctx: Ctx) -> dict:
     from labcalc import polarisation as PZ
     E = req.get("E") or []
@@ -1151,6 +1233,12 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     if EW and rho:
         out["rate"] = CC.corrosion_rate(out["icorr"], float(EW), float(rho))
         out["EW"], out["rho"] = float(EW), float(rho)
+    ml = _coupon(req, out)
+    if ml:
+        out["coupon"] = ml
+    cp = _cp(req)
+    if cp:
+        out["cp"] = cp
     keys = set(CC.REFS["tafel"] + (CC.REFS["rp"] if out.get("Rp") else []) + (CC.REFS["rate"] if out.get("rate") else []))
     if out.get("ocp"):
         keys.update(CC.REFS["ocp"])
@@ -1166,6 +1254,10 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
         keys.update(CC.REFS["evans"])
     if out.get("pourbaix"):
         keys.update(CC.REFS["pourbaix"])
+    if out.get("coupon"):
+        keys.update(CC.REFS["massloss"])
+    if out.get("cp"):
+        keys.update(CC.REFS["cp"])
     if out.get("pren") and out["pren"]["form"] != "N16":
         keys.update(CC.REFS["pren_" + out["pren"]["form"]])
     if out.get("ident"):

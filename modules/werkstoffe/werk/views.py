@@ -32,10 +32,11 @@ V = {
                   "pourbaix": (["pourbaix1974", "cox1989", "wagman1982"],)},
     "kriechen": {"lmp": (["larsonmiller1952"],), "norton": (["norton1929", "dowling"],)},
     "elektrochemie": {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"],),
-                      "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],)},
+                      "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],),
+                      "polar": (["kim1995", "larminie2003", "cox1989"],), "leistung": (["larminie2003"],)},
 }
 # Elektrochemie: Ansichten je Messart (nur diese erscheinen im Ergebnis)
-EC_VIEWS = {"cv": ("cv", "rs"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",)}
+EC_VIEWS = {"cv": ("cv", "rs"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",), "polar": ("polar", "leistung")}
 
 # Struktur: Art der Ansicht nach Panel-ID
 S_CAT = {
@@ -115,6 +116,8 @@ def annotate(tool: str, out, req: dict, lang: str = "de"):
         ent = {}
         for vid, sp in spec.items():
             if tool == "elektrochemie" and vid not in EC_VIEWS.get(out.get("mode"), ()):
+                continue
+            if tool == "elektrochemie" and vid == "leistung" and not out.get("power"):   # Elektrolyseur: keine Leistungskurve
                 continue
             ks = list(sp[0])
             if tool == "phasen" and vid == "diagram":

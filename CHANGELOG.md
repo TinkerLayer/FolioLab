@@ -8,6 +8,35 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.10] – 2026-12-05
+
+- **Werkstoffe: mass-loss coupons and cathodic protection on the page** (ticket EC-6). The Korrosion tool has two new
+  optional blocks. "Massenverlust (Coupons, ASTM G1)": the mass loss of one or more coupons with area, exposure time
+  and density (own field or the metal chosen above) gives the corrosion rate in mm/a and mpy and the mass loss rate in
+  g/(m²·d), with mean, standard deviation and relative standard deviation of several coupons; with a rate from i_corr
+  the page shows the ratio and warns beyond a factor of 3. A repeated-cleaning curve (G1 §7.1.2) gives point B, which
+  is used as the mass loss when no coupon values are typed. "Kathodischer Schutz (DNV-RP-B401)": protected area,
+  design life, climate, depth, coating category and anode give the current demand (initial, mean, final) and the net
+  anode mass. Both blocks write report paragraphs with their standard and values with equations; inputs and table
+  values are marked as such.
+- **Werkstoffe: polarisation curve of a fuel cell or water electrolyser** (ticket EC-10). The tool "Elektrochemie"
+  has a fifth mode, "Polarisationskurve": a file with cell voltage and current (or current density) and the active
+  area gives the curve in A/cm² with the fitted model, the power density curve with its maximum (fuel cell), the
+  exchange current density from the fitted E₀ and the reversible voltage, and the voltage and efficiency (against the thermoneutral
+  voltage, HHV basis, and against the reversible voltage) at a reference current density. The fuel cell is fitted with the model of Kim et al. (1995)
+  U = E₀ − b·lg i − R·i − m·e^(n·i), the electrolyser with U = E₀ + b·lg i + R·i; the reversible and thermoneutral
+  water voltages at the cell temperature come from the CODATA key values. Report values carry their equations; the
+  report cites the model and the thermodynamic data.
+- **SDK `labcalc.polcurve`:** `water_voltages(T)`, `fit_fuelcell` (variable projection over the exponent n; the linear
+  parameters are kept non-negative, a term that would turn negative is set to zero and the rest refitted, and the
+  mass-transport term is left out when it is negligible), `fit_electrolyser`, `exchange_current`, `power`, `at_current`; sources `kim1995`, `larminie2003`.
+
+| Component | Version |
+|---|---|
+| Werkstoffe | 0.16.0 |
+
+All other modules are unchanged from 0.9.9. Tests: Werkstoffe 367 (+19), SDK 1365 (+7).
+
 ## [0.9.9] – 2026-12-05
 
 - **Elementrechner: tool "Elektrochemie"** (tickets EC-3 and EC-8, the Elementrechner tab). A new tool under

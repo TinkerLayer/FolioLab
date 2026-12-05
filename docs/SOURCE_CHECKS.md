@@ -16,8 +16,8 @@ A confirmed reference and a confirmed value are different things. A source keeps
 | Values compared | 19 |
 | Partly compared | 14 |
 | Catalogue only | 251 |
-| Not reached | 169 |
-| **All** | **453** |
+| Not reached | 171 |
+| **All** | **455** |
 
 The catalogue status of ASTM standards is not listed in this edition. These sources count as not compared and keep the † mark.
 
@@ -545,6 +545,8 @@ Statements counts how many compendium statements cite the source on the check da
 | ISO, ISO 6506-1:2014 Metallic materials – Brinell hardness test – Part 1: Test m… (2014) | `iso6506` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | ISO, ISO 6507-1:2018 Metallic materials – Vickers hardness test – Part 1: Test m… (2018) | `iso6507` | 1 | Not reached | refused the request |  | iso.org refused the automated request (HTTP 403). Catalogue page not read. |
 | Ito, Weldability formula of high strength steels related to heat-affected zone c… (1968) | `ito1968` | 1 | Not reached | not found |  | No issuer or catalogue page for IIW Doc. IX-576-68 reached. Only third-party citations in search results, not read as sources; they disagree on the number (IX-576-68 vs IX-576-78) |
+| Kim, Lee, Srinivasan, Chamberlin, Modeling of proton exchange membrane fuel cell performance with an empirical equation, J. Electrochem. Soc. 142 (1995) 2670-2674 | `kim1995` | 1 | Not reached | PDF not opened |  | Article not opened for 0.9.10. The equation U = E0 - b log i - R i - m exp(n i) is the form quoted in the fuel-cell literature; the fit in labcalc/polcurve.py is tested against synthetic curves of that form. |
+| Larminie, Dicks, Fuel Cell Systems Explained, 2nd ed. (2003) | `larminie2003` | 1 | Not reached | PDF not opened |  | Book not opened for 0.9.10. Cited for the loss types of the polarisation curve and the voltage efficiency against the heating value; the water voltages are computed from the CODATA values (cox1989). |
 | Pavlishchuk & Addison, Inorg. Chim. Acta 298 (2000) 97 | `pavlishchuk2000` | 1 | Not reached | refused the request |  | Publisher refused the request; Fc+/Fc value via a secondary converter, marked unverified. |
 | Scherrer, Bestimmung der Grösse und der inneren Struktur von Kolloidteilchen mittels… (1918) | `scherrer1918` | 1 | Not reached | not compared |  | No DOI on record and no matching Crossref entry. Original not read. |
 | Schutz, Corrosion of titanium and titanium alloys, ASM Handbook 13B (2005) | `schutz2005` | 1 | Not reached | not found |  | Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. |

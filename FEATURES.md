@@ -21,7 +21,7 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.20.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation | 429 |
 | Datenaufbereitung (Data Purification) | 0.6.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 178 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.1 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands and specimen shapes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.15.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry) | 348 |
+| Werkstoffe (materials) | 0.16.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep, electrochemistry files (CV, impedance, cycling, chronoamperometry, fuel-cell and electrolyser polarisation curves) | 367 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 263 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -772,6 +772,10 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
 - **Pourbaix diagram (0.13.0):** potential–pH diagram of Fe, Cu, Zn, Ni or Al in water at 25 °C from ΔfG° (CODATA,
   NBS 1982), dissolved species at a chosen activity, water lines; the measured E_corr on the SHE scale at the typed pH
   with the reading immunity, corrosion or passivation possible. No chloride complexes.
+- **Mass-loss coupons and cathodic protection (0.16.0):** in the Korrosion tool, the corrosion rate of weighed coupons
+  after ASTM G1 (mm/a, mpy, g/(m²·d)) with mean and scatter of several coupons, the density from the chosen metal, the
+  ratio to the rate from i_corr, and the repeated-cleaning curve with point B; cathodic protection after DNV-RP-B401
+  (2010): current demand initial, mean and final with coating breakdown, net anode mass for Al or Zn anodes.
 - **Elektrochemie tool (0.15.0):** a measurement file from BioLogic, Gamry, CHI, PalmSens, Arbin, Neware or NOVA
   (text export) is read with its technique and evaluated by mode: cyclic voltammetry (peaks, ΔE_p, E½, peak ratio,
   Randles–Ševčík plot of i_p against √v with the diffusion coefficient), impedance (Nyquist and Bode, equivalent
@@ -779,6 +783,11 @@ Detail: `modules/werkstoffe/README.md`; methods: `docs/methods/werkstoffe.md`.
   efficiency, fade and end of life at a settable limit, dQ/dV with peaks) and chronoamperometry (Cottrell plot, D from
   the slope). Each mode with its figures, values with equation, report section and view sources. Interim home in
   Werkstoffe until the own module (EC-10).
+- **Polarisation curve of a fuel cell or water electrolyser (0.16.0):** fifth mode of the Elektrochemie tool. Cell
+  voltage against current density with the fitted model (fuel cell after Kim et al. 1995 with activation, ohmic and
+  mass-transport terms; electrolyser with Tafel and ohmic terms), power density curve with its maximum, exchange
+  current density, reversible and thermoneutral water voltages at the cell temperature (CODATA), voltage and
+  efficiency at a reference current density.
 - **Measurement uncertainty:** K_Q and the critical crack length (± on P, B, W, a, S, K_Ic, σ, Y), the hardness mean
   (indent scatter as type A, plus force and length measurement), CE, CET, Pcm, Ms, Ac1, Ac3 and the preheat
   temperature (± on every element and on thickness, hydrogen and heat input); a result that depends on no uncertain

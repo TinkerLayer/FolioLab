@@ -1390,9 +1390,10 @@ const DEF = {
   korrosion: { item: "", colE: 0, colI: 1, Eunit: "V", iunit: "A", area: 1, eta_min: 0.05, eta_max: 0.15, Ecorr: "", bv: false, eta_fit: 0.02, metal: "", EW: "", rho: "", data: null,
                ocp_item: "", ocp_colT: "", ocp_colE: "", ocp_window: 60, drift_limit: 1, ref: "", electrolyte: "chloride", ident: true, j_b: 100,
                pren_Cr: "", pren_Mo: "", pren_N: "", pren_W: "", pren_form: "N16", cpt_item: "", cpt_colt: "", cpt_colT: "", cpt_colI: "", cpt_level: 100, cpt_hold: 60,
-               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "", uc_text: "", refcurve_item: "", refcurve_area: "" },
+               galv_self: "", galv_partner: "", galv_env: "normal", galv_ratio: "", couple_item: "", couple_area: 1, pb_metal: "", pb_pH: 7, pb_a: "", uc_text: "", refcurve_item: "", refcurve_area: "",
+               ml_W: "", ml_clean: "", ml_A: "", ml_t: "", ml_rho: "", cp_A: "", cp_tf: 25, cp_depth: "0-30", cp_climate: "temperate", cp_coating: "", cp_anode: "al_sw", cp_atype: "long_standoff" },
   kriechen: { rows: [], C: 20, fitC: false, deg: 2, ps: "", pT: "" },
-  elektrochemie: { item: "", mode: "auto", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
+  elektrochemie: { item: "", mode: "auto", device: "fuelcell", i_at: "", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
                    circuit: "R0-p(R1,Q1)", fmin: "", fmax: "", mass: "", limit: 80, dq_cycle: "", dU: 5, smooth: 5, own_cycles: false,
                    charge_positive: true, t_min: 0.1, t_max: "", intercept: false },
 };
@@ -1415,6 +1416,7 @@ const VIEWS = {
   elektrochemie: (r) => !r ? [] : r.mode === "eis" ? [["nyquist", "Nyquist", "Nyquist"], ["bode", "Bode", "Bode"]]
     : r.mode === "zyklen" ? [["zyklen", "Kapazität je Zyklus", "Capacity per cycle"]].concat(r.dqdv && Object.keys(r.dqdv).length ? [["dqdv", "dQ/dV", "dQ/dV"]] : [])
     : r.mode === "ca" ? [["cottrell", "Cottrell", "Cottrell"]]
+    : r.mode === "polar" ? [["polar", "Polarisationskurve", "Polarisation curve"]].concat(r.power ? [["leistung", "Leistungsdichte", "Power density"]] : [])
     : [["cv", "Zyklovoltammogramm", "Cyclic voltammogram"]].concat(r.rs ? [["rs", "Randles–Ševčík", "Randles–Ševčík"]] : []),
 };
 const viewsOf = (t) => typeof VIEWS[t] === "function" ? VIEWS[t](S.res[t], S.inp[t]) : (VIEWS[t] || []);
@@ -1513,6 +1515,8 @@ const REQ = {
     if (i.galv_self && i.galv_partner) { r.galv_self = i.galv_self; r.galv_partner = i.galv_partner; r.galv_env = i.galv_env || "normal"; r.galv_ratio = nz(i.galv_ratio); }
     if (i.couple_item && S.items.some(x => x.id === i.couple_item)) { r.couple_item = i.couple_item; r.couple_area = i.couple_area; }
     if (i.pb_metal) { r.pb_metal = i.pb_metal; r.pb_pH = nz(i.pb_pH); r.pb_a = nz(i.pb_a); }
+    if (String(i.ml_W || "").trim() || String(i.ml_clean || "").trim()) { r.ml_W = i.ml_W || ""; r.ml_clean = i.ml_clean || ""; r.ml_A = nz(i.ml_A); r.ml_t = nz(i.ml_t); r.ml_rho = nz(i.ml_rho); }
+    if (nz(i.cp_A) !== null) { r.cp_A = i.cp_A; r.cp_tf = nz(i.cp_tf); r.cp_depth = i.cp_depth; r.cp_climate = i.cp_climate; r.cp_coating = i.cp_coating || null; r.cp_anode = i.cp_anode; r.cp_atype = i.cp_atype; }
     if (i.ident && (i.uc_text || "").trim()) r.user_classes_json = i.uc_text;
     if (i.refcurve_item && S.items.some(x => x.id === i.refcurve_item)) { r.refcurve_item = i.refcurve_item; r.refcurve_area = nz(i.refcurve_area); }
     if (i.ident && KW_FEATS.some(f => nz(i["w_" + f]) !== null)) r.id_weights = Object.fromEntries(KW_FEATS.filter(f => nz(i["w_" + f]) !== null).map(f => [f, Number(i["w_" + f])]));
@@ -1525,7 +1529,8 @@ const REQ = {
   elektrochemie: (i) => ({ item: i.item, mode: i.mode || "auto", area: i.area, n: i.n, T: i.T, C: nz(i.C), v: nz(i.v), cycle: nz(i.cycle), foot: i.foot,
     rs_rows: (i.rs_rows || []).filter(x => nz(x.v) !== null && nz(x.ip) !== null).map(x => ({ v: x.v, ip: x.ip })), rs_intercept: !!i.rs_intercept,
     circuit: i.circuit || null, fmin: nz(i.fmin), fmax: nz(i.fmax), mass: nz(i.mass), limit: i.limit, dq_cycle: nz(i.dq_cycle), dU: i.dU, smooth: i.smooth,
-    own_cycles: !!i.own_cycles, charge_positive: i.charge_positive !== false, t_min: i.t_min, t_max: nz(i.t_max), intercept: !!i.intercept }),
+    own_cycles: !!i.own_cycles, charge_positive: i.charge_positive !== false, t_min: i.t_min, t_max: nz(i.t_max), intercept: !!i.intercept,
+    device: i.device || "fuelcell", i_at: nz(i.i_at) }),
 };
 const READY = {
   xrd: (i) => !!i.item && S.items.some(x => x.id === i.item),
@@ -1791,6 +1796,16 @@ const PANE = {
       ${fold("pb", L("Potential-pH-Diagramm (Pourbaix)", "Potential–pH diagram (Pourbaix)"), `<div class="row3"><div>${sel("pb_metal", L("Metall", "Metal"), [["", "–"], ["Fe", "Fe"], ["Cu", "Cu"], ["Zn", "Zn"], ["Ni", "Ni"], ["Al", "Al"]])}</div><div>${fld("pb_pH", "pH")}</div><div>${fld("pb_a", L("Aktivität gelöst", "Activity dissolved"), { ph: "1e-6" })}</div></div>
         <div class="small">${esc(L("Braucht die Bezugselektrode oben: E_corr wird auf die SHE-Skala umgerechnet. 25 °C, ohne Chloridkomplexe.", "Needs the reference electrode above: E_corr is converted to the SHE scale. 25 °C, without chloride complexes."))}</div>`,
         i.pb_metal ? "✓" : "")}
+      ${fold("coupon", L("Massenverlust (Coupons, ASTM G1)", "Mass loss (coupons, ASTM G1)"), `${fld("ml_W", L("Massenverlust je Coupon, getrennt durch ; oder Leerzeichen", "Mass loss per coupon, separated by ; or spaces"), { u: "mg", text: true, ph: L("12,3; 11,8; 12,9", "12.3; 11.8; 12.9") })}
+        <div class="row3"><div>${fld("ml_A", L("Fläche je Coupon", "Area per coupon"), { u: "cm²" })}</div><div>${fld("ml_t", L("Auslagerungsdauer", "Exposure time"), { u: "h" })}</div><div>${fld("ml_rho", "ρ", { u: "g/cm³", ph: L("Metall oben", "metal above") })}</div></div>
+        ${area("ml_clean", L("Reinigungskurve (optional): je Zeile Zahl der Reinigungen ; Massenverlust [mg]", "Cleaning curve (optional): per line number of cleanings ; mass loss [mg]"), L("1; 10,2\n2; 10,9\n3; 11,1\n4; 11,3\n5; 11,5", "1; 10.2\n2; 10.9\n3; 11.1\n4; 11.3\n5; 11.5"))}
+        <div class="small">${esc(L("Massenverlust nach dem Reinigen; ohne Coupon-Werte gilt Punkt B der Reinigungskurve (G1 7.1.2). Ohne Dichte nur die Massenverlustrate in g/(m²·d); mit Metall oder ρ auch mm/a und der Vergleich mit der Rate aus i_corr.", "Mass loss after cleaning. Without a density only the mass loss rate in g/(m²·d); with a metal or ρ also mm/a and the comparison with the rate from i_corr."))}</div>`,
+        String(i.ml_W || "").trim() || String(i.ml_clean || "").trim() ? "✓" : "")}
+      ${fold("kks", L("Kathodischer Schutz (DNV-RP-B401)", "Cathodic protection (DNV-RP-B401)"), `<div class="row3"><div>${fld("cp_A", L("Geschützte Fläche", "Protected area"), { u: "m²" })}</div><div>${fld("cp_tf", L("Auslegungsdauer", "Design life"), { u: L("Jahre", "years") })}</div><div>${sel("cp_coating", L("Beschichtung", "Coating"), [["", L("blank", "bare")], ["I", "I"], ["II", "II"], ["III", "III"]])}</div></div>
+        <div class="row2"><div>${sel("cp_climate", L("Klima (Oberflächenwasser)", "Climate (surface water)"), [["tropical", L("tropisch > 20 °C", "tropical > 20 °C")], ["subtropical", L("subtropisch 12–20 °C", "subtropical 12–20 °C")], ["temperate", L("gemässigt 7–12 °C", "temperate 7–12 °C")], ["arctic", L("arktisch < 7 °C", "arctic < 7 °C")]])}</div><div>${sel("cp_depth", L("Wassertiefe", "Water depth"), [["0-30", "0–30 m"], ["30-100", "30–100 m"], ["100-300", "100–300 m"], [">300", "> 300 m"]])}</div></div>
+        <div class="row2"><div>${sel("cp_anode", L("Anode", "Anode"), [["al_sw", L("Al-Legierung, Meerwasser", "Al alloy, seawater")], ["al_sed", L("Al-Legierung, Sediment", "Al alloy, sediment")], ["zn_sw", L("Zink, Meerwasser", "Zinc, seawater")], ["zn_sed", L("Zink, Sediment", "Zinc, sediment")]])}</div><div>${sel("cp_atype", L("Anodenform", "Anode type"), [["long_standoff", L("lang, abgesetzt (u 0,90)", "long, stand-off (u 0.90)")], ["short_standoff", L("kurz, abgesetzt (u 0,85)", "short, stand-off (u 0.85)")], ["long_flush", L("lang, anliegend (u 0,85)", "long, flush (u 0.85)")], ["short_flush", L("kurz, anliegend (u 0,80)", "short, flush (u 0.80)")], ["bracelet", L("Armband (u 0,80)", "bracelet (u 0.80)")]])}</div></div>
+        <div class="small">${esc(L("Auslegung auf dem Papier für Stahl in Meerwasser mit galvanischen Anoden (Ausgabe 2010): Schutzstrom und Netto-Anodenmasse, nicht Anodenzahl und Widerstand.", "Design on paper for steel in seawater with galvanic anodes (2010 edition): current demand and net anode mass, not the number of anodes or their resistance."))}</div>`,
+        nz(i.cp_A) !== null ? "✓" : "")}
       ${fold("eigen", L("Eigene Klassen und Referenzkurve", "Own classes and reference curve"), `${tabs.length ? `<div class="row2"><div>${sel("refcurve_item", L("Referenzkurve (gespeicherte Tabelle)", "Reference curve (stored table)"), [["", "–"], ...tabs])}</div><div>${fld("refcurve_area", L("Fläche der Referenz", "Area of the reference"), { u: "cm²", ph: L("wie Probe", "as sample") })}</div></div>` : ""}
         ${area("uc_text", L("Eigene Klassen (JSON, foliolab-korrosionsklassen)", "Own classes (JSON, foliolab-korrosionsklassen)"), '{"format": "foliolab-korrosionsklassen", "version": 1, "classes": [{"id": "...", "de": "...", "source": "...", "chloride": {"Ecorr": [-0.3, -0.2], "passive": "yes", "ipass": [0.5, 5], "Eb": [0.2, 0.4], "transients": "typical", "icorr": [0.01, 0.5]}}]}')}
         <div class="row"><button type="button" data-act="ucload">${esc(L("Datei laden …", "Load file …"))}</button> <button type="button" data-act="ucsave"${(i.uc_text || "").trim() ? "" : " disabled"}>${esc(L("Exportieren", "Export"))}</button></div>
@@ -1822,13 +1837,16 @@ const PANE = {
       ${fold("ecdq", L("Auswertung", "Evaluation"), `<div class="row2"><div>${fld("dU", L("Spannungsraster", "Voltage grid"), { u: "mV" })}</div><div>${fld("smooth", L("Glättung", "Smoothing"), { u: L("Punkte", "points") })}</div></div>
         ${chk("own_cycles", L("Zyklen selbst zählen (nicht aus der Datei)", "Count cycles here (not from the file)"))}${chk("charge_positive", L("Laden mit positivem Strom", "Charge with positive current"))}`)}`;
     if (m === "ca") h += `<div class="row3"><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div><div>${fld("t_min", "t min", { u: "s" })}</div><div>${fld("t_max", "t max", { u: "s", ph: L("Ende", "end") })}</div></div>${chk("intercept", L("Achsenabschnitt frei", "Free intercept"))}`;
+    if (m === "polar") h += `<div class="row3"><div>${sel("device", L("Gerät", "Device"), [["fuelcell", L("Brennstoffzelle (H₂/O₂)", "Fuel cell (H₂/O₂)")], ["electrolyser", L("Elektrolyseur (Wasser)", "Electrolyser (water)")]])}</div><div>${fld("area", L("Aktive Fläche", "Active area"), { u: "cm²" })}</div><div>${fld("T", "T", { u: "°C" })}</div></div>
+      ${fld("i_at", L("Bezugsstromdichte", "Reference current density"), { u: "A/cm²", ph: i.device === "electrolyser" ? L("1 A/cm²", "1 A/cm²") : L("Leistungsmaximum", "power maximum") })}
+      <div class="small">${esc(L("Spalte E ist die Zellspannung, der Betrag des Stroms durch die Fläche die Stromdichte; Punkte mit i = 0 bleiben aus der Anpassung.", "Column E is the cell voltage, the magnitude of the current over the area the current density; points with i = 0 stay out of the fit."))}</div>`;
     return h + `<div id="res"></div>`;
   },
 };
 
 // ---- Ergebnisse (rechts) und Diagramme (Mitte)
 const dag = (u) => u ? " †" : "";
-const EC_MODE = () => ({ cv: L("Zyklovoltammetrie (CV, LSV)", "Cyclic voltammetry (CV, LSV)"), eis: L("Impedanz (EIS)", "Impedance (EIS)"), zyklen: L("Zyklen (Batterie)", "Cycling (battery)"), ca: L("Chronoamperometrie", "Chronoamperometry") });
+const EC_MODE = () => ({ cv: L("Zyklovoltammetrie (CV, LSV)", "Cyclic voltammetry (CV, LSV)"), eis: L("Impedanz (EIS)", "Impedance (EIS)"), zyklen: L("Zyklen (Batterie)", "Cycling (battery)"), ca: L("Chronoamperometrie", "Chronoamperometry"), polar: L("Polarisationskurve (Brennstoffzelle, Elektrolyse)", "Polarisation curve (fuel cell, electrolysis)") });
 const RES = {
   auswahl: (r, i) => {
     let h = `<div class="small" style="margin-top:8px" data-lab-kind="count">${esc(L(`${r.points.length} Werkstoffe im Diagramm.`, `${r.points.length} materials in the chart.`))}</div>`;
@@ -2097,6 +2115,31 @@ const RES = {
       if (!p.in_water) h += caveat(esc(L("Der Punkt liegt ausserhalb der Wasserlinien.", "The point lies outside the water lines.")), "warn");
       h += `<div class="small">${esc(L("ΔfG° aus CODATA bzw. NBS 1982, 25 °C; das Diagramm zeigt Stabilität, nicht Geschwindigkeit, und kennt keine Chloridkomplexe.", "ΔfG° from CODATA or NBS 1982, 25 °C; the diagram shows stability, not rate, and knows no chloride complexes."))}</div>`;
     }
+    if (r.coupon) {
+      const m = r.coupon;
+      h += `<h4 class="sub">${esc(L("Massenverlust (ASTM G1)", "Mass loss (ASTM G1)"))}</h4>`;
+      if (m.mm_a != null) h += `<div class="big">CR ${dKey("korrosion-mlCR", sig(m.mm_a, 4))} mm/a</div>`;
+      h += kv([[L("Coupons", "Coupons"), `${dKey("korrosion-mlN", m.n)} · ${m.n > 1 ? L("Mittel", "mean") + " " : ""}${dKey(m.clean && m.clean.used ? "korrosion-mlWB" : "korrosion-mlW", fmt(m.W_mean, 2))} mg`],
+        [L("Massenverlustrate", "Mass loss rate"), `${dKey("korrosion-mlFlux", sig(m.flux, 3))} g/(m²·d)`],
+        m.mpy != null && ["CR", `${dKey("korrosion-mlMpy", sig(m.mpy, 3))} mpy`],
+        m.s != null && [L("Streuung", "Scatter"), `s ${dKey("korrosion-mlS", sig(m.s, 3))} mm/a (${dKey("korrosion-mlRsd", fmt(m.rsd * 100, 1))} %)`],
+        m.rho != null && ["ρ", `${dKey("korrosion-mlRho", fmt(m.rho, 3))} g/cm³`],
+        m.clean && [L("Punkt B (Reinigungskurve)", "Point B (cleaning curve)"), `n_B ${dKey("korrosion-mlnB", fmt(m.clean.n_B, 2))} · W_B ${dKey("korrosion-mlWB", fmt(m.clean.W_B, 2))} mg${m.clean.used ? " " + esc(L("(verwendet)", "(used)")) : ""}`],
+        m.ratio != null && [L("Rate aus i_corr / gravimetrisch", "Rate from i_corr / gravimetric"), `${sig(m.ec_mm_a, 3)} / ${sig(m.mm_a, 3)} = ${dKey("korrosion-mlRatio", fmt(m.ratio, 2))}`]]);
+      if (m.mm_a == null) h += caveat(esc(L("Ohne Dichte keine Abtragsrate in mm/a: Metall oben wählen oder ρ eingeben.", "No rate in mm/a without a density: choose the metal above or enter ρ.")));
+      else if (m.ratio != null && (m.ratio > 3 || m.ratio < 1 / 3)) h += caveat(esc(L("Elektrochemische und gravimetrische Rate weichen um mehr als den Faktor 3 ab: Tafel-Fenster, Fläche und Reinigung prüfen.", "Electrochemical and gravimetric rate differ by more than a factor of 3: check the Tafel windows, the area and the cleaning.")), "warn");
+      else if (m.ratio == null) h += `<div class="small">${esc(L("Für den Vergleich mit der Rate aus i_corr oben das Metall wählen (oder EW und ρ eingeben).", "To compare with the rate from i_corr, choose the metal above (or enter EW and ρ)."))}</div>`;
+    }
+    if (r.cp) {
+      const d = r.cp, fc = d.f_c;
+      h += `<h4 class="sub">${esc(L("Kathodischer Schutz (DNV-RP-B401)", "Cathodic protection (DNV-RP-B401)"))}</h4>`;
+      h += `<div class="big">M_a ${dKey("korrosion-cpM", fmt(d.M_a, 0))} kg · I_cm ${dKey("korrosion-cpIcm", fmt(d.I_cm, 2))} A</div>`;
+      h += kv([[L("Schutzstrom Anfang / Ende", "Current demand initial / final"), `${dKey("korrosion-cpIci", fmt(d.I_ci, 2))} / ${dKey("korrosion-cpIcf", fmt(d.I_cf, 2))} A`],
+        [L("Stromdichte Anfang / Mittel / Ende", "Current density initial / mean / final"), `${dKey("korrosion-cpii", fmt(d.i.initial, 3))} / ${dKey("korrosion-cpim", fmt(d.i.mean, 3))} / ${dKey("korrosion-cpif", fmt(d.i.final, 3))} A/m²`],
+        fc.a != null && ["f_c", `${dKey("korrosion-cpfci", fmt(fc.fci, 3))} / ${dKey("korrosion-cpfcm", fmt(fc.fcm, 3))} / ${dKey("korrosion-cpfcf", fmt(fc.fcf, 3))}`],
+        [L("Anode", "Anode"), `ε ${dKey("korrosion-cpEps", fmt(d.eps, 0))} Ah/kg, u ${dKey("korrosion-cpU", fmt(d.u, 2))}, E ${dKey("korrosion-cpEcc", fmt(d.E_cc, 2))} V ${esc(L("vs. Ag/AgCl/Meerwasser", "vs Ag/AgCl/seawater"))}`]]);
+      h += `<div class="small">${esc(L("Tabellen 10-1, 10-2, 10-4, 10-6, 10-8 der Ausgabe 2010; Netto-Masse ohne Zuschläge.", "Tables 10-1, 10-2, 10-4, 10-6, 10-8 of the 2010 edition; net mass without allowances."))}</div>`;
+    }
     if (r.refcurve) {
       const rc = r.refcurve, d = rc.compare || {};
       h += `<h4 class="sub">${esc(L("Vergleich mit der Referenzkurve", "Comparison with the reference curve"))} ${esc(rc.name || "")}</h4>`;
@@ -2184,6 +2227,19 @@ const RES = {
       h += kv([[L("Zeitfenster", "Time window"), `${dKey(K("t0"), fmt(r.window[0], 3))} … ${dKey(K("t1"), fmt(r.window[1], 2))} s`], ["N", dKey(K("nFit"), r.n_fit)]]);
       if (r.cottrell) h += kv([["D", `${dKey(K("D"), sig(r.cottrell.D, 3))} cm²/s`], ["R²", dKey(K("r2"), fmt(r.cottrell.r2, 4))]]);
       else h += note(esc(L("Für D die Konzentration c angeben.", "Enter the concentration c for D.")));
+    } else if (r.mode === "polar") {
+      const f = r.fit, w = r.water, fc = r.device === "fuelcell";
+      h += `<div class="big">U ${dKey(K("polUat"), fmt(r.U_at, 3))} V · η_HHV ${dKey(K("polEffH"), fmt(100 * r.eff.hhv, 1))} %</div>`;
+      h += kv([[L("bei i", "at i"), `${dKey(K("polIat"), sig(r.i_at, 3))} A/cm²${r.at_src === "pmax" ? " (" + L("Leistungsmaximum", "power maximum") + ")" : ""}`],
+        ["b", `${dKey(K("polB"), fmt(f.b * 1000, 1))} mV/dec`], ["R", `${dKey(K("polR"), sig(f.R, 3))} Ω·cm²`],
+        f.m ? [L("Stofftransport", "Mass transport"), `m ${dKey(K("polM"), sig(f.m, 3))} V, n ${dKey(K("polNexp"), fmt(f.n, 2))} cm²/A`] : null,
+        ["E₀", `${dKey(K("polE0"), fmt(f.E0, 4))} V`], [L("RMS-Abweichung", "RMS deviation"), `${dKey(K("polRmse"), fmt(f.rmse * 1000, 2))} mV (N = ${dKey(K("polN"), r.n_fit)})`],
+        ["E_rev / E_tn", `${dKey(K("polErev"), fmt(w.E_rev, 4))} / ${dKey(K("polEtn"), fmt(w.E_tn, 4))} V`],
+        ["η_rev", `${dKey(K("polEffR"), fmt(100 * r.eff.rev, 1))} %`],
+        r.i0 ? [L("i₀ (scheinbar)", "i₀ (apparent)"), `${dKey(K("polI0"), sig(r.i0, 3))} A/cm²`] : null,
+        r.power ? ["P_max", `${dKey(K("polPmax"), fmt(r.power.P_max, 3))} W/cm² ${esc(L("bei", "at"))} ${sig(r.power.i_Pmax, 3)} A/cm², ${dKey(K("polUP"), fmt(r.power.U_Pmax, 3))} V`] : null]);
+      if (r.power && r.power.at_end) h += note(esc(L("Das Leistungsmaximum liegt am Ende der Messung; es kann höher liegen.", "The power maximum lies at the end of the measurement; it may lie higher.")), "warn");
+      if (!fc && !(r.i_range[0] <= 1 && 1 <= r.i_range[1]) && r.at_src !== "input") h += note(esc(L("1 A/cm² liegt nicht in der Messung: Bezug ist die grösste gemessene Stromdichte.", "1 A/cm² is not in the measurement: the reference is the largest measured current density.")));
     }
     return h + refsHtml(r.refs);
   },
@@ -2603,6 +2659,24 @@ const PLOT = {
       const [fa, u] = amp(r.fitpts.y), x = r.fitpts.x, layers = [{ t: "pts", x, y: r.fitpts.y.map(y => y * fa), c: PAL[0], r: 2.5, hollow: true, name: L("|I| im Zeitfenster", "|I| in the time window") }];
       if (r.cottrell) { const xs = [0, Math.max(...x) * 1.05]; layers.push({ t: "line", x: xs, y: xs.map(q => (r.cottrell.intercept + r.cottrell.slope * q) * fa), c: css("--accent2"), w: 2, keys: [[sig(r.cottrell.D, 3), K("D")]], name: `D = ${sig(r.cottrell.D, 3)} cm²/s` }); }
       return { key: "ecca", xlab: "t^(−1/2) [s^(−1/2)]", ylab: `|I| [${u}]`, layers, legendLeft: true, xr: [0, Math.max(...x) * 1.05] };
+    }
+    if (r.mode === "polar") {
+      const c = r.curve, xr = [0, Math.max(...c.i) * 1.05];
+      if (v === "leistung") {
+        if (!r.power) return null;
+        const p = r.power;
+        return { key: "ecpow", xlab: "i [A/cm²]", ylab: "P [W/cm²]", xr, legendLeft: true, ypad: 0.2, layers: [
+          { t: "line", x: c.i, y: c.P, c: PAL[0], name: "P = U·i" },
+          { t: "pts", x: [p.i_Pmax], y: [p.P_max], c: css("--accent2"), r: 5, shape: "dia", nolegend: true, labels: [`P_max = ${fmt(p.P_max, 3)} W/cm²`], keys: [[fmt(p.P_max, 3), K("polPmax")]],
+            tips: [`i = ${sig(p.i_Pmax, 3)} A/cm²\nU = ${fmt(p.U_Pmax, 3)} V`] }] };
+      }
+      const w = r.water, layers = [{ t: "pts", x: c.i, y: c.U, c: PAL[0], r: 2.5, hollow: true, name: L("Messung", "Measurement") },
+        { t: "line", x: c.i, y: c.U_fit, c: css("--accent2"), w: 2, name: r.device === "fuelcell" ? L("Anpassung (Kim et al.)", "Fit (Kim et al.)") : L("Anpassung (Tafel + R)", "Fit (Tafel + R)") },
+        { t: "hline", v: w.E_rev, c: css("--muted"), dash: "6 3", keys: [[fmt(w.E_rev, 3), K("polErev")]], label: `E_rev = ${fmt(w.E_rev, 3)} V` },
+        { t: "pts", x: [r.i_at], y: [r.U_at], c: PAL[2], r: 5, shape: "dia", nolegend: true, labels: [`U = ${fmt(r.U_at, 3)} V`], keys: [[fmt(r.U_at, 3), K("polUat")]],
+          tips: [`i = ${sig(r.i_at, 3)} A/cm²\nη_HHV = ${fmt(100 * r.eff.hhv, 1)} %`] }];
+      if (r.device === "electrolyser") layers.push({ t: "hline", v: w.E_tn, c: css("--muted"), dash: "1 3", keys: [[fmt(w.E_tn, 3), K("polEtn")]], label: `E_tn = ${fmt(w.E_tn, 3)} V` });
+      return { key: "ecpol", xlab: "i [A/cm²]", ylab: "U [V]", xr, layers, legendLeft: r.device !== "fuelcell", ypad: 0.15 };
     }
     return null;
   },
@@ -3251,7 +3325,7 @@ const REPORT_FIG = {
   haerte: (r, i, v) => (v === "hp" && r.hp ? "hallpetch" : ""),
   korrosion: (r, i, v) => (v === "ocp" ? (r.ocp ? "ocp" : "") : v === "cpt" ? (r.cpt ? "cpt" : "") : v === "kopplung" ? ((r.galvanic || {}).evans ? "kopplung" : "") : v === "reihe" ? ((r.galvanic || {}).series ? "reihe" : "") : v === "pourbaix" ? (r.pourbaix ? "pourbaix" : "") : v === "signatur" ? (r.ident && r.ident.candidates.length ? "signatur" : "") : "tafel"),
   kriechen: (r, i, v) => (v === "norton" ? (r.norton ? "norton" : "") : (r.lmp ? "lmp" : "")),
-  elektrochemie: (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell"].includes(v) ? v : ""),
+  elektrochemie: (r, i, v) => (v === "rs" ? (r.rs ? "rs" : "") : v === "dqdv" ? (r.dqdv && Object.keys(r.dqdv).length ? "dqdv" : "") : v === "leistung" ? (r.power ? "leistung" : "") : ["cv", "nyquist", "bode", "zyklen", "cottrell", "polar"].includes(v) ? v : ""),
 };
 function reportFigure() {
   const t = S.tool, r = S.res[t], f = REPORT_FIG[t];

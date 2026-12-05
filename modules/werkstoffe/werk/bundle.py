@@ -1612,8 +1612,86 @@ def w_korrosion(s: Sec, res: dict, req: dict):
         _pourbaix_text(s, res, req)
     if res.get("refcurve"):
         _refcurve_text(s, res, req)
+    if res.get("coupon"):
+        _coupon_text(s, res)
+    if res.get("cp"):
+        _cp_text(s, res)
     if res.get("ident"):
         _ident_text(s, res, req)
+
+
+def _coupon_text(s: Sec, res: dict):
+    """Massenverlust gewogener Coupons nach ASTM G1 (EC-6)."""
+    m = res["coupon"]
+    n = m["n"]
+    dens = ""
+    if m.get("rho"):
+        dens = s.L(f" und der Dichte {num(m['rho'], 3, s.lang)}\\,g/cm$^3$", f" and the density {num(m['rho'], 3, s.lang)}\\,g/cm$^3$")
+    s.m.append(s.L(f"Massenverlust von {n} Coupon{'s' if n > 1 else ''} nach ASTM G1{s.c('astmg1')} (Abschnitt 8.1): $CR = K\\,W/(A\\,T\\,\\rho)$ mit $W$ in g, "
+                   f"$A$ = {num(m['A'], 2, s.lang)}\\,cm$^2$, $T$ = {num(m['t_h'], 1, s.lang)}\\,h{dens}; $K$ = 8{{,}}76$\\cdot 10^4$ für mm/a, "
+                   "2{,}40$\\cdot 10^5$ für g/(m$^2$\\,d). Der Massenverlust gilt nach dem Reinigen; ob die Reinigung das Grundmetall angreift, "
+                   "zeigt erst die Reinigungskurve (G1, Abschnitt 7.1.2).",
+                   f"Mass loss of {n} coupon{'s' if n > 1 else ''} after ASTM G1{s.c('astmg1')} (section 8.1): $CR = K\\,W/(A\\,T\\,\\rho)$ with $W$ in g, "
+                   f"$A$ = {num(m['A'], 2, s.lang)}\\,cm$^2$, $T$ = {num(m['t_h'], 1, s.lang)}\\,h{dens}; $K$ = 8.76$\\cdot 10^4$ for mm/a, "
+                   "2.40$\\cdot 10^5$ for g/(m$^2$\\,d). The mass loss is taken after cleaning; whether cleaning attacks the base metal only the "
+                   "cleaning curve shows (G1, section 7.1.2)."))
+    cc = m.get("clean")
+    if cc:
+        vb = s.val("mlWB", s.L("Massenverlust bei Punkt B", "Mass loss at point B"), cc["W_B"], 2, "mg")
+        use = s.L(" Dieser Wert ist der Massenverlust des Coupons.", " This value is the mass loss of the coupon.") if cc.get("used") else ""
+        s.m.append(s.L(f"Reinigungskurve nach ASTM G1{s.c('astmg1')} (Abschnitt 7.1.2) aus {cc['n']} Schritten: zwei Geraden nach kleinsten "
+                       "Quadraten, AB (Abtrag der Korrosionsprodukte) und BC (Angriff auf das Grundmetall), mit der Trennstelle, die die "
+                       "Summe der Fehlerquadrate am kleinsten macht; der Massenverlust durch Korrosion liegt bei ihrem Schnittpunkt B.",
+                       f"Cleaning curve after ASTM G1{s.c('astmg1')} (section 7.1.2) from {cc['n']} steps: two least-squares lines, AB "
+                       "(removal of corrosion products) and BC (attack on the base metal), split where the sum of squared residuals is "
+                       "smallest; the mass loss due to corrosion lies at their intersection B."))
+        s.r.append(s.L(f"Punkt B nach {num(cc['n_B'], 2, s.lang)} Reinigungen: $W_B$ = {vb}.{use}",
+                       f"Point B after {num(cc['n_B'], 2, s.lang)} cleanings: $W_B$ = {vb}.{use}"))
+    vf = s.val("mlFlux", s.L("Massenverlustrate", "Mass loss rate"), m["flux"], 3, "g/(m²·d)")
+    parts = [s.L(f"Massenverlustrate {vf}", f"mass loss rate {vf}")]
+    if m.get("mm_a") is not None:
+        vc = s.val("mlCR", s.L("Abtragsrate aus dem Massenverlust", "Corrosion rate from the mass loss"), m["mm_a"], 4, "mm/a")
+        parts.insert(0, s.L(f"Abtragsrate {vc}", f"corrosion rate {vc}") + (s.L(" (Mittel)", " (mean)") if n > 1 else ""))
+        if m.get("rsd") is not None:
+            vs = s.val("mlRsd", s.L("Relative Standardabweichung", "Relative standard deviation"), m["rsd"] * 100, 1, "%")
+            parts.append(s.L(f"Streuung zwischen den Coupons {vs}", f"scatter between the coupons {vs}"))
+    head = s.L("Aus dem Massenverlust: ", "From the mass loss: ")
+    s.r.append(head + "; ".join(parts) + ".")
+    if m.get("ratio") is not None:
+        vr = s.val("mlRatio", s.L("Verhältnis elektrochemisch / gravimetrisch", "Ratio electrochemical / gravimetric"), m["ratio"], 2, "")
+        s.r.append(s.L(f"Die Rate aus $i_{{corr}}$ ist das {vr}-fache der gravimetrischen. Die Polarisationskurve misst einen Augenblick, die Coupons "
+                       "mitteln über die ganze Auslagerung; eine Abweichung um den Faktor 2 bis 3 ist ohne weiteren Befund nicht ungewöhnlich.",
+                       f"The rate from $i_{{corr}}$ is {vr} times the gravimetric one. The polarisation curve measures one moment, the coupons average over "
+                       "the whole exposure; a difference by a factor of 2 to 3 is not unusual without further findings."))
+
+
+CP_CLIMATE = {"tropical": ("tropisch", "tropical"), "subtropical": ("subtropisch", "subtropical"), "temperate": ("gemässigt", "temperate"),
+              "arctic": ("arktisch", "arctic")}
+CP_ANODE = {"al_sw": ("Al-Legierung in Meerwasser", "Al alloy in seawater"), "al_sed": ("Al-Legierung im Sediment", "Al alloy in sediment"),
+            "zn_sw": ("Zink in Meerwasser", "zinc in seawater"), "zn_sed": ("Zink im Sediment", "zinc in sediment")}
+
+
+def _cp_text(s: Sec, res: dict):
+    """Schutzstrombedarf und Netto-Anodenmasse nach DNV-RP-B401 (EC-6)."""
+    d = res["cp"]
+    depth = {"0-30": "0–30\\,m", "30-100": "30–100\\,m", "100-300": "100–300\\,m", ">300": s.L("über 300\\,m", "over 300\\,m")}[d["depth"]]
+    coat = (s.L(f"Beschichtungskategorie {d['coating']}", f"coating category {d['coating']}") if d.get("coating")
+            else s.L("blanker Stahl", "bare steel"))
+    s.m.append(s.L(f"Kathodischer Schutz mit galvanischen Anoden nach DNV-RP-B401 (2010){s.c('dnvrpb401')}: Schutzstrom $I_c = A_c\\,i_c\\,f_c$ mit der "
+                   f"Schutzstromdichte für {CP_CLIMATE[d['climate']][0]}es Klima und {depth} Wassertiefe (Tabellen 10-1 und 10-2), {coat}, "
+                   f"{tex_escape(CP_ANODE[d['anode']][0])}; Netto-Anodenmasse $M_a = I_{{cm}}\\,t_f\\cdot 8760/(u\\,\\varepsilon)$. Eine Auslegung "
+                   "auf dem Papier: Anodenzahl, Widerstand und Endstrom der Anoden prüft sie nicht.",
+                   f"Cathodic protection with galvanic anodes after DNV-RP-B401 (2010){s.c('dnvrpb401')}: current demand $I_c = A_c\\,i_c\\,f_c$ with the "
+                   f"design current density for a {CP_CLIMATE[d['climate']][1]} climate and {depth} water depth (tables 10-1 and 10-2), {coat}, "
+                   f"{tex_escape(CP_ANODE[d['anode']][1])}; net anode mass $M_a = I_{{cm}}\\,t_f\\cdot 8760/(u\\,\\varepsilon)$. A design on paper: "
+                   "it does not check the number of anodes, their resistance or their final current output."))
+    vi = s.val("cpIcm", s.L("Schutzstrom Mittel", "Current demand, mean"), d["I_cm"], 2, "A")
+    vf = s.val("cpIcf", s.L("Schutzstrom Ende", "Current demand, final"), d["I_cf"], 2, "A")
+    vm = s.val("cpM", s.L("Netto-Anodenmasse", "Net anode mass"), d["M_a"], 0, "kg")
+    s.r.append(s.L(f"Für {num(d['A'], 1, s.lang)}\\,m$^2$ über {num(d['t_f'], 0, s.lang)} Jahre: mittlerer Schutzstrom {vi}, am Ende {vf}; "
+                   f"Netto-Anodenmasse {vm}.",
+                   f"For {num(d['A'], 1, s.lang)}\\,m$^2$ over {num(d['t_f'], 0, s.lang)} years: mean current demand {vi}, final {vf}; "
+                   f"net anode mass {vm}."))
 
 
 def _refcurve_text(s: Sec, res: dict, req: dict):
@@ -1835,10 +1913,11 @@ def w_elektrochemie(s: Sec, res: dict, req: dict):
     fc = _file_cite(s, s.ctx.get(req["item"])) if req.get("item") else ""
     fl = res["file"]
     what = {"cv": ("Zyklovoltammetrie", "Cyclic voltammetry"), "eis": ("Impedanzspektrum", "Impedance spectrum"),
-            "zyklen": ("Zyklierdaten", "Cycling data"), "ca": ("Chronoamperometrie", "Chronoamperometry")}[res["mode"]]
+            "zyklen": ("Zyklierdaten", "Cycling data"), "ca": ("Chronoamperometrie", "Chronoamperometry"),
+            "polar": ("Polarisationskurve", "Polarisation curve")}[res["mode"]]
     s.m.append(s.L(f"Messdatei {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} Zeilen), ausgewertet als {what[0]}.",
                    f"Data file {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} rows), evaluated as {what[1].lower()}."))
-    {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca}[res["mode"]](s, res, req)
+    {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca, "polar": _ec_polar}[res["mode"]](s, res, req)
 
 
 def _ec_cv(s: Sec, res: dict, req: dict):
@@ -2013,6 +2092,58 @@ def _ec_ca(s: Sec, res: dict, req: dict):
                        f"$D$ = {_sci(ct['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(ct['r2'], 4, s.lang)}."))
     else:
         s.r.append(s.L("Ohne Konzentration kein Diffusionskoeffizient.", "No diffusion coefficient without a concentration."))
+
+
+def _ec_polar(s: Sec, res: dict, req: dict):
+    """Polarisationskurve einer Brennstoffzelle oder eines Elektrolyseurs (EC-10)."""
+    fc = res["device"] == "fuelcell"
+    f, w = res["fit"], res["water"]
+    dev = s.L("Brennstoffzelle", "fuel cell") if fc else s.L("Elektrolyseur", "electrolyser")
+    s.fig(_draw(CH.fig_polar, res, s.lang), "polar", tx(s.L(f"Polarisationskurve ({dev})", f"Polarisation curve ({dev})")) + "{parts}.",
+          cites=["kim1995"] if fc else ["larminie2003"], width="0.65", **FP.polar(res, s.lang, s.pid))
+    tC = num(res["T"] - 273.15, 1, s.lang)
+    s.m.append(s.L(f"Spalte E als Zellspannung, Betrag des Stroms durch die Fläche A = {num(res['area'], 3, s.lang)}\\,cm$^2$ als Stromdichte; "
+                   f"{res['n_fit']} Punkte mit $i > 0$ von {num(res['i_range'][0], 4, s.lang)} bis {num(res['i_range'][1], 3, s.lang)}\\,A/cm$^2$. "
+                   f"Reversible und thermoneutrale Zellspannung von H$_2$ + ½ O$_2$ → H$_2$O(l) bei {tC}\\,\\textdegree C aus den CODATA-Werten{s.c('cox1989')} "
+                   "($E_{rev} = -\\Delta_rG/(2F)$, $E_{tn} = -\\Delta_rH/(2F)$, $\\Delta_rH$ und $\\Delta_rS$ von 25\\,\\textdegree C).",
+                   f"Column E as the cell voltage, the magnitude of the current over the area A = {num(res['area'], 3, s.lang)}\\,cm$^2$ as the current density; "
+                   f"{res['n_fit']} points with $i > 0$ from {num(res['i_range'][0], 4, s.lang)} to {num(res['i_range'][1], 3, s.lang)}\\,A/cm$^2$. "
+                   f"Reversible and thermoneutral cell voltage of H$_2$ + ½ O$_2$ → H$_2$O(l) at {tC}\\,\\textdegree C from the CODATA values{s.c('cox1989')} "
+                   "($E_{rev} = -\\Delta_rG/(2F)$, $E_{tn} = -\\Delta_rH/(2F)$, $\\Delta_rH$ and $\\Delta_rS$ of 25\\,\\textdegree C).").replace("½", "$\\frac{1}{2}$").replace("→", "$\\rightarrow$"))
+    if fc:
+        s.m.append(s.L(f"Angepasst nach Kim et al.{s.c('kim1995')}: $U = E_0 - b\\lg i - R\\,i - m\\,e^{{n i}}$ (kleinste Quadrate, für festes $n$ linear, "
+                       "$n$ durch Suche; Terme, die negativ würden, entfallen). $E_0$ ist eine Anpassungskonstante.",
+                       f"Fitted after Kim et al.{s.c('kim1995')}: $U = E_0 - b\\lg i - R\\,i - m\\,e^{{n i}}$ (least squares, linear for fixed $n$, "
+                       "$n$ by search; terms that would turn negative are dropped). $E_0$ is a fit constant."))
+    else:
+        s.m.append(s.L(f"Angepasst als $U = E_0 + b\\lg i + R\\,i$ (Aktivierung und Widerstand{s.c('larminie2003')}, lineare kleinste Quadrate); "
+                       "ein Stofftransportterm fehlt.",
+                       f"Fitted as $U = E_0 + b\\lg i + R\\,i$ (activation and resistance{s.c('larminie2003')}, linear least squares); "
+                       "there is no mass-transport term."))
+    vb = s.val("polB", s.L("Tafel-Steigung", "Tafel slope"), f["b"] * 1000, 1, "mV/dec")
+    vr = s.val("polR", s.L("Flächenwiderstand", "Area-specific resistance"), f["R"], 4, "Ω·cm²")
+    vu = s.val("polUat", s.L("Spannung bei der Bezugsstromdichte", "Voltage at the reference current density"), res["U_at"], 3, "V")
+    ve = s.val("polEffH", s.L("Spannungswirkungsgrad (Brennwert)", "Voltage efficiency (higher heating value)"), 100 * res["eff"]["hhv"], 1, "%")
+    src = {"pmax": s.L("beim Leistungsmaximum", "at the power maximum"), "one": "", "max": s.L("bei der grössten gemessenen Stromdichte", "at the largest measured current density"),
+           "input": ""}[res["at_src"]]
+    s.r.append(s.L(f"Tafel-Steigung {vb}, Flächenwiderstand {vr}" + (f", Stofftransport $m$ = {_sci(f['m'], s.lang)}\\,V, $n$ = {num(f['n'], 2, s.lang)}\\,cm$^2$/A" if f.get("m") else "")
+                   + f"; RMS-Abweichung {num(f['rmse'] * 1000, 1, s.lang)}\\,mV. Bei $i$ = {num(res['i_at'], 3, s.lang)}\\,A/cm$^2$ {src}: $U$ = {vu}, "
+                   f"Spannungswirkungsgrad gegen den Brennwert {ve}.",
+                   f"Tafel slope {vb}, area-specific resistance {vr}" + (f", mass transport $m$ = {_sci(f['m'], s.lang)}\\,V, $n$ = {num(f['n'], 2, s.lang)}\\,cm$^2$/A" if f.get("m") else "")
+                   + f"; RMS deviation {num(f['rmse'] * 1000, 1, s.lang)}\\,mV. At $i$ = {num(res['i_at'], 3, s.lang)}\\,A/cm$^2$ {src}: $U$ = {vu}, "
+                   f"voltage efficiency against the higher heating value {ve}.").replace("  ", " ").replace(" :", ":"))
+    if res.get("i0"):
+        vi = s.val("polI0", s.L("Scheinbarer Austauschstrom", "Apparent exchange current density"), res["i0"], 3, "A/cm²")
+        s.r.append(s.L(f"Scheinbarer Austauschstrom aus dem Achsenabschnitt {vi}; er gilt nur, wenn der Tafel-Term die Aktivierung allein beschreibt.",
+                       f"Apparent exchange current density from the intercept {vi}; it holds only if the Tafel term alone describes activation."))
+    pw = res.get("power")
+    if pw:
+        s.fig(_draw(CH.fig_power, res, s.lang), "leistung", tx(s.L("Leistungsdichte", "Power density")) + "{parts}.",
+              cites=["larminie2003"], width="0.6", **FP.power(res, s.lang, s.pid))
+        vp = s.val("polPmax", s.L("Grösste Leistungsdichte", "Maximum power density"), pw["P_max"], 3, "W/cm²")
+        tail = s.L(" (am Ende der Messung: das Maximum liegt vielleicht höher)", " (at the end of the measurement: the maximum may lie higher)") if pw["at_end"] else ""
+        s.r.append(s.L(f"Grösste Leistungsdichte {vp} bei {num(pw['i_Pmax'], 3, s.lang)}\\,A/cm$^2$ und {num(pw['U_Pmax'], 3, s.lang)}\\,V{tail}.",
+                       f"Maximum power density {vp} at {num(pw['i_Pmax'], 3, s.lang)}\\,A/cm$^2$ and {num(pw['U_Pmax'], 3, s.lang)}\\,V{tail}."))
 
 
 WRITERS = {"auswahl": w_auswahl, "karten": w_karten, "kristall": w_kristall, "struktur": w_struktur, "gitter": w_gitter, "xrd": w_xrd, "phasen": w_phasen,

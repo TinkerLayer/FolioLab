@@ -1851,6 +1851,52 @@ def fig_cottrell(res: dict, lang: str = "de", show=None, options=None):
     return _done(fig)
 
 
+def fig_polar(res: dict, lang: str = "de", show=None, options=None):
+    """Polarisationskurve U über i mit der angepassten Kurve und der Spannung bei der Bezugsstromdichte."""
+    de = _de(lang)
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    c = res["curve"]
+    i, U = np.asarray(c["i"], float), np.asarray(c["U"], float)
+    _put(ax.plot(i, U, "o", color=COLORS[0], ms=3, mfc="none", label="Messung" if de else "Measurement"), "punkte", show)
+    _put(ax.plot(i, np.asarray(c["U_fit"], float), color=COLORS[1], lw=1.2,
+                 label=("Anpassung nach Kim et al." if de else "Fit after Kim et al.") if res["device"] == "fuelcell"
+                 else ("Anpassung Tafel + Widerstand" if de else "Fit Tafel + resistance")), "modell", show)
+    w = res["water"]
+    for k, v, ls in (("rev", w["E_rev"], "--"), ("tn", w["E_tn"], ":")):
+        if _extra(show, "k." + k):
+            labstyle.layer(ax.axhline(v, color=COLORS[3], lw=0.8, ls=ls,
+                                      label=(f"E_rev = {_fmt(v, lang, 3)} V" if k == "rev" else f"E_tn = {_fmt(v, lang, 3)} V")), "k." + k)
+    _ax(ax, "i [A/cm²]", "U [V]")
+    _room(ax, 0.12, 0.12)
+    below = True                                                   # unter der Kurve ist Platz: fällt (Zelle) oder steigt konkav (Elektrolyse)
+    _mark(ax, res["i_at"], res["U_at"], f"U = {_fmt(res['U_at'], lang, 3)} V\ni = {_g(res['i_at'], lang)} A/cm²", COLORS[2], "bezug", show, below=below)
+    f = res["fit"]
+    rows = [("k.b", f"b = {_fmt(f['b'] * 1e3, lang, 1)} mV/dec"), ("k.R", f"R = {_g(f['R'], lang)} Ω·cm²"),
+            ("k.eff", (f"η_HHV = {_fmt(100 * res['eff']['hhv'], lang, 1)} %"))]
+    _rows(ax, show, rows)
+    ax.set_xlim(left=0)
+    _legend(ax, below=True)
+    return _done(fig)
+
+
+def fig_power(res: dict, lang: str = "de", show=None, options=None):
+    """Leistungsdichte P = U·i über i mit dem Maximum."""
+    de = _de(lang)
+    fig, ax = plt.subplots(figsize=(5.0, 3.4))
+    c = res["curve"]
+    i, P = np.asarray(c["i"], float), np.asarray(c["P"], float)
+    _put(ax.plot(i, P, "o-", color=COLORS[0], ms=2.5, lw=0.9, mfc="none", label="P = U·i"), "kurve", show)
+    _ax(ax, "i [A/cm²]", "P [W/cm²]")
+    _room(ax, 0.22, 0.0)
+    pw = res["power"]
+    _mark(ax, pw["i_Pmax"], pw["P_max"], f"P_max = {_fmt(pw['P_max'], lang, 3)} W/cm²\ni = {_g(pw['i_Pmax'], lang)} A/cm²", COLORS[2], "pmax", show, below=False)   # über dem Maximum liegt keine Kurve
+    _rows(ax, show, [("k.u", f"U(P_max) = {_fmt(pw['U_Pmax'], lang, 3)} V")])
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0)
+    _legend(ax, below=True)
+    return _done(fig)
+
+
 def close(fig):
     plt.close(fig)
 

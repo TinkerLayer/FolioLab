@@ -115,9 +115,46 @@ in Werkstoffe) is read with section 4. The mode follows the detected technique a
   efficiency, fade per cycle and the cycle at the limit (default 80 %); dQ/dV of a chosen cycle with smoothing and
   voltage step, discharge drawn negative.
 - **Chronoamperometry:** i against t^-½ in a settable time window, D from the Cottrell slope.
+- **Polarisation curve** (Werkstoffe 0.16.0, suite 0.9.10): see section 6.
 
 Each mode adds its values to the value catalogue (with equation), its figures to the report and its view sources to
 the bibliography. The tool does not judge whether a measurement is good; it reports what the file gives.
+
+## 6 Fuel-cell and electrolyser polarisation (`labcalc/polcurve.py`, 0.9.10)
+
+**Water voltages.** For H₂ + ½ O₂ → H₂O(l) the reversible voltage is E_rev = −Δ_rG/(2F) and the thermoneutral voltage
+E_tn = −Δ_rH/(2F), from the CODATA key values (Cox et al. 1989) in `thermo.json`: 1.2289 V and 1.4812 V at 25 °C.
+Away from 25 °C, Δ_rH and Δ_rS are held at their 25 °C values (Δ_rG = Δ_rH − TΔ_rS). This is an approximation for
+liquid water; temperatures outside 0–100 °C are refused.
+
+**Fuel cell.** The curve is fitted with the empirical equation of Kim et al. (1995),
+U = E₀ − b·lg i − R·i − m·e^(n·i), i in A/cm². For a fixed n the model is linear in E₀, b, R and m, so the fit is a
+variable projection: linear least squares at each n, n first on a logarithmic grid, then refined by golden-section
+search. b, R and m must not be negative; a term that would come out negative is set to zero and the rest refitted.
+When m·e^(n·i_max) stays below 10⁻⁹ V the mass-transport term is dropped and the fit repeated without it.
+
+**Electrolyser.** U = E₀ + b·lg i + R·i (activation and ohmic losses), linear least squares; a negative b or R is
+refused.
+
+**Derived values.**
+- Power density P = U·i and its maximum on the measured points (fuel cell only). The page warns when the maximum is
+  the last point.
+- Apparent exchange current density from the fitted intercept: lg i₀ = (E₀ − E_rev)/b (fuel cell) or
+  (E_rev − E₀)/b (electrolyser). This is a property of the electrode only if the Tafel term describes the activation
+  loss. With crossover, a large mass-transport term or a curve without a low-current region it is just a fit
+  parameter; the page and the report call it "apparent".
+- Voltage and efficiency at a reference current density. The voltage comes from linear interpolation on the measured
+  points; a reference outside the measured range is refused. Default reference: the power maximum (fuel cell),
+  otherwise 1 A/cm² if measured, otherwise the largest measured current density. Efficiency of a fuel cell U/E_tn
+  (HHV basis) and U/E_rev; of an electrolyser E_tn/U and E_rev/U.
+
+**Werkstoffe tool.** The mode "Polarisationskurve" takes column E as the cell voltage and |I| divided by the typed
+active area as the current density. Rows with i ≤ 0 (open circuit) are left out of the fit. Inputs: device,
+area (cm²), cell temperature and an optional reference current density. Views: `polar` (points, model curve,
+reference point, E_rev and E_tn lines, fitted b and R, efficiency) and `leistung` (power curve with its maximum;
+fuel cell only). Report: paragraph with model, fit quality (RMSE, R²), water voltages and the values at the
+reference point. Every value comes with its equation (group `ec-polar`), and the report cites Kim et al. or
+Larminie & Dicks and Cox et al.
 
 ## Tests
 
@@ -145,6 +182,11 @@ technique, roles, unit conversion, sign of Z'', h:mm:ss times, and refused files
   - the dQ/dV peak of a tanh plateau, on charge and on discharge.
 
 ## Sources
+
+Polarisation (section 6): Kim, Lee, Srinivasan & Chamberlin, J. Electrochem. Soc. 142 (1995) 2670–2674
+(doi 10.1149/1.2050072); Larminie & Dicks, *Fuel Cell Systems Explained*, 2nd ed. (2003); Cox, Wagman & Medvedev,
+*CODATA Key Values for Thermodynamics* (1989). The Kim et al. article was not opened; the equation is the form
+quoted in the fuel-cell literature. The water voltages are computed from the CODATA values in the repository.
 
 Bard & Faulkner, *Electrochemical Methods* (2001). Orazem & Tribollet, *Electrochemical Impedance Spectroscopy*
 (2008). Hsu & Mansfeld, Corrosion 57 (2001) 747–748. None of the three was opened for this release; the formulas are

@@ -700,6 +700,27 @@ def cottrell(res: dict, lang: str, step: str) -> dict:
     return p.spec(name="Cottrell")
 
 
+def polar(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("punkte", "Messpunkte", "Measured points", "d", calc=False)
+    p.add("modell", "Angepasste Kurve", "Fitted curve", "f")
+    p.add("bezug", "Spannung bei der Bezugsstromdichte", "Voltage at the reference current density", "m")
+    p.key("k.rev", "Reversible Zellspannung", "Reversible cell voltage", True)
+    p.key("k.tn", "Thermoneutrale Spannung", "Thermoneutral voltage", True)
+    p.key("k.b", "Tafel-Steigung b", "Tafel slope b", True)
+    p.key("k.R", "Flächenwiderstand R", "Area-specific resistance R", True)
+    p.key("k.eff", "Spannungswirkungsgrad", "Voltage efficiency", True)
+    return p.spec(name=p.t("Polarisationskurve", "Polarisation curve"))
+
+
+def power(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("kurve", "Leistungsdichte", "Power density", "d")
+    p.add("pmax", "Maximum", "Maximum", "m")
+    p.key("k.u", "Spannung beim Maximum", "Voltage at the maximum", True)
+    return p.spec(name=p.t("Leistungsdichte", "Power density"))
+
+
 # ----------------------------------------------------------------------------- Wärmebehandlung
 def temper(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)

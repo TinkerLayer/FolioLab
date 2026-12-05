@@ -739,6 +739,15 @@ REFS: dict[str, dict] = {
         "title": "DNV-RP-B401 Cathodic Protection Design", "year": "2010",
         "url": "https://rules.dnv.com/docs/pdf/dnvpm/codes/docs/2010-10/Rp-B401.pdf",
         "note": "Ausgabe Oktober 2010, Tabellen 10-1, 10-2, 10-4, 10-6, 10-8, Gl. 1 und 2; Ausgabe 2021 nummeriert die Tabellen neu"},
+    "kim1995": {
+        "type": "article", "authors": "Kim, J.; Lee, S.-M.; Srinivasan, S.; Chamberlin, C. E.",
+        "title": "Modeling of proton exchange membrane fuel cell performance with an empirical equation",
+        "container": "Journal of the Electrochemical Society 142, 2670–2674", "year": "1995", "doi": "10.1149/1.2050072",
+        "note": "Gleichung E = E0 − b log i − R i − m exp(n i); Angaben nicht am Original geprüft"},
+    "larminie2003": {
+        "type": "book", "authors": "Larminie, J.; Dicks, A.", "title": "Fuel Cell Systems Explained",
+        "container": "Wiley, Chichester", "year": "2003", "edition": "2. Auflage",
+        "note": "Verlustarten der Polarisationskurve, Spannungswirkungsgrad gegen den Brennwert; Angaben nicht am Original geprüft"},
 }
 
 

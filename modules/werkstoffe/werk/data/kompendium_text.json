@@ -211,6 +211,15 @@
    ],
    "cottrell": [
     ["cottrell", "Nach einem Potentialsprung auf das Diffusionsplateau fällt der Strom wie i = nFAC·√(D/(πt)) (Cottrell); aus der Steigung von i über t^(−1/2) folgt D.", "After a potential step to the diffusion plateau the current falls as i = nFAC·√(D/(πt)) (Cottrell); D follows from the slope of i against t^(−1/2).", ["bard"]]
+   ],
+   "polar": [
+    ["verluste", "Die Spannung einer Brennstoffzelle fällt mit der Stromdichte durch drei Verluste: Aktivierung (logarithmisch, Tafel), Widerstand (linear) und Stofftransport (steiler Abfall bei hoher Stromdichte); beim Elektrolyseur kommen Aktivierung und Widerstand zur reversiblen Spannung hinzu.", "The voltage of a fuel cell falls with current density through three losses: activation (logarithmic, Tafel), resistance (linear) and mass transport (steep drop at high current density); in an electrolyser activation and resistance add to the reversible voltage.", ["larminie2003"]],
+    ["kim", "Kim et al. fassen die Kurve einer PEM-Brennstoffzelle empirisch als U = E₀ − b·lg i − R·i − m·exp(n·i); E₀ ist eine Anpassungskonstante, nicht die reversible Zellspannung.", "Kim et al. describe the curve of a PEM fuel cell empirically as U = E₀ − b·lg i − R·i − m·exp(n·i); E₀ is a fit constant, not the reversible cell voltage.", ["kim1995"]],
+    ["reversibel", "Für H₂ + ½ O₂ → H₂O(l) rechnet das Programm die reversible Zellspannung −Δ_rG/(2F) (1,229 V bei 25 °C) und die thermoneutrale −Δ_rH/(2F) (1,481 V) aus den CODATA-Werten; bei anderer Temperatur mit Δ_rH und Δ_rS von 25 °C.", "For H₂ + ½ O₂ → H₂O(l) the program computes the reversible cell voltage −Δ_rG/(2F) (1.229 V at 25 °C) and the thermoneutral voltage −Δ_rH/(2F) (1.481 V) from the CODATA values; at other temperatures with Δ_rH and Δ_rS of 25 °C.", ["cox1989"], "sw"],
+    ["i0", "Der Austauschstrom aus dem Achsenabschnitt (lg i₀ = ±(E₀ − E_rev)/b) ist scheinbar: er gilt nur, wenn der Tafel-Term allein die Aktivierung beschreibt, ohne Gasdurchtritt und Mischpotential.", "The exchange current from the intercept (lg i₀ = ±(E₀ − E_rev)/b) is apparent: it holds only if the Tafel term alone describes activation, without gas crossover and mixed potential.", [], "sw"]
+   ],
+   "leistung": [
+    ["leistung", "Die Leistungsdichte P = U·i einer Brennstoffzelle hat ein Maximum; darüber wachsen die Verluste schneller als der Strom. Der Spannungswirkungsgrad gegen den Brennwert ist U/E_tn, beim Elektrolyseur E_tn/U.", "The power density P = U·i of a fuel cell has a maximum; beyond it the losses grow faster than the current. The voltage efficiency against the higher heating value is U/E_tn, for an electrolyser E_tn/U.", ["larminie2003"]]
    ]
   },
   "struktur": {

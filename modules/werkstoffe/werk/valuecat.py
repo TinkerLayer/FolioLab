@@ -90,6 +90,8 @@ GROUPS = {
     "lochfrass": ("Lochfrass-Kennwerte", "Pitting indices"),
     "galvanisch": ("Galvanische Kopplung", "Galvanic coupling"),
     "pourbaix": ("Potential-pH-Diagramm", "Potential–pH diagram"),
+    "coupon": ("Massenverlust (Coupons)", "Mass loss (coupons)"),
+    "kks": ("Kathodischer Schutz", "Cathodic protection"),
     "referenz": ("Vergleich mit der Referenzkurve", "Comparison with the reference curve"),
     "lmp": ("Larson-Miller", "Larson-Miller"),
     "vorhersage": ("Vorhersage", "Prediction"),
@@ -104,6 +106,7 @@ GROUPS = {
     "ec-fade": ("Kapazitätsverlust", "Capacity fade"),
     "ec-dqdv": ("dQ/dV-Peaks", "dQ/dV peaks"),
     "ec-cottrell": ("Cottrell", "Cottrell"),
+    "ec-polar": ("Polarisationskurve", "Polarisation curve"),
 }
 
 _R2 = r"R^2 = 1 - \frac{\sum_i (y_i - \hat y_i)^2}{\sum_i (y_i - \bar y)^2}"
@@ -1748,6 +1751,95 @@ def _cyclic(c: Cat, res: dict) -> None:
     _galvanic(c, res)
     _pourbaix(c, res)
     _refcurve(c, res)
+    _coupon(c, res)
+    _cp(c, res)
+
+
+def _coupon(c: Cat, res: dict) -> None:
+    """Massenverlust gewogener Coupons, ASTM G1 §8.1 (EC-6)."""
+    m = res.get("coupon")
+    if not m:
+        return
+    c.use("coupon")
+    n = m["n"]
+    c.add("mlN", c.t("Zahl der Coupons", "Number of coupons"), n, 0, sym="n", kind="count")
+    c.add("mlA", c.t("Fläche je Coupon", "Area per coupon"), m["A"], 3, "cm²", sym="A", kind="input")
+    c.add("mlT", c.t("Auslagerungsdauer", "Exposure time"), m["t_h"], 1, "h", sym="T", kind="input")
+    if m.get("rho"):
+        c.add("mlRho", c.t("Dichte", "Density"), m["rho"], 3, "g/cm³", sym=r"\rho", kind="input" if m["rho_from"] == "coupon" else "literature")
+    if n > 1:
+        W = m["W_mg"]
+        c.add("mlW", c.t("Mittlerer Massenverlust", "Mean mass loss"), m["W_mean"], 2, "mg", sym=r"\bar W", eq=r"\bar W = \frac{1}{n}\sum_i W_i",
+              eqn=c.f(r"\bar W = \frac{" + " + ".join(["#"] * n) + "}{#} = #", *[(w, 2) for w in W], (n, 0), (m["W_mean"], 2)) if n <= 6
+              else c.f(r"\bar W = \frac{#}{#} = #", (sum(W), 2), (n, 0), (m["W_mean"], 2)))
+    elif not (m.get("clean") or {}).get("used"):
+        c.add("mlW", c.t("Massenverlust", "Mass loss"), m["W_mean"], 2, "mg", sym="W", kind="measured")
+    cc = m.get("clean")
+    if cc:
+        a1, b1, a2, b2 = cc["AB"]["a"], cc["AB"]["b"], cc["BC"]["a"], cc["BC"]["b"]
+        c.add("mlCleanN", c.t("Reinigungsschritte", "Cleaning steps"), cc["n"], 0, sym="k", kind="count")
+        c.add("mlnB", c.t("Reinigungen bis Punkt B", "Cleanings to point B"), cc["n_B"], 2, sym="n_B", eq=r"n_B = \frac{a_2 - a_1}{b_1 - b_2}",
+              eqn=c.f(r"n_B = \frac{# - #}{# - #} = #", (a2, 3), (a1, 3), (b1, 3), (b2, 3), (cc["n_B"], 2)))
+        c.say("mlWB", "W_B", r"W_B = a_1 + b_1\,n_B", c.f(r"W_B = # + # \cdot # = #", (a1, 3), (b1, 3), (cc["n_B"], 2), (cc["W_B"], 2)), num=cc["W_B"], unit="mg")
+        for k, (a, b), lab in (("mlAB", (a1, b1), ("Gerade AB (Korrosionsprodukte)", "Line AB (corrosion products)")),
+                               ("mlBC", (a2, b2), ("Gerade BC (Grundmetall)", "Line BC (base metal)"))):
+            c.add(k + "b", c.t(*lab) + c.t(": Steigung", ": slope"), b, 3, "mg", sym="b", eq=r"W = a + b\,n",
+                  eqn=c.f(r"W = # + # \cdot n", (a, 3), (b, 3)))
+    flux = r"\dot m = \frac{2.40\cdot 10^{5}\,W}{A\,T}"
+    c.say("mlFlux", r"\dot m", flux, c.f(r"\dot m = \frac{2.40\cdot 10^{5} \cdot #}{# \cdot #} = #", (m["W_mean"] / 1000, 5), (m["A"], 3), (m["t_h"], 1), _v(m["flux"])),
+          num=m["flux"], unit="g/(m²·d)")
+    if m.get("mm_a") is not None:
+        cr = r"CR = \frac{8.76\cdot 10^{4}\,W}{A\,T\,\rho}"
+        c.say("mlCR", "CR", cr, c.f(r"CR = \frac{8.76\cdot 10^{4} \cdot #}{# \cdot # \cdot #} = #", (m["W_mean"] / 1000, 5), (m["A"], 3), (m["t_h"], 1), (m["rho"], 3), _v(m["mm_a"])),
+              num=m["mm_a"], unit="mm/a")
+        c.add("mlMpy", c.t("Abtragsrate in mpy", "Corrosion rate in mpy"), m["mpy"], 3, "mpy", sym=r"CR_{mpy}",
+              eq=r"CR_{mpy} = \frac{3.45\cdot 10^{6}\,W}{A\,T\,\rho}",
+              eqn=c.f(r"CR_{mpy} = \frac{3.45\cdot 10^{6} \cdot #}{# \cdot # \cdot #} = #", (m["W_mean"] / 1000, 5), (m["A"], 3), (m["t_h"], 1), (m["rho"], 3), _v(m["mpy"])))
+        if m.get("s") is not None:
+            c.add("mlS", c.t("Standardabweichung der Abtragsrate", "Standard deviation of the corrosion rate"), m["s"], 4, "mm/a", sym="s_{CR}",
+                  eq=r"s_{CR} = \sqrt{\frac{\sum_i (CR_i - \overline{CR})^2}{n - 1}}",
+                  eqn=c.f(r"s_{CR} = \sqrt{\frac{#}{#}} = #", _v(sum((x - m["mm_a"]) ** 2 for x in m["per_mm"])), (n - 1, 0), _v(m["s"])))
+            c.say("mlRsd", "s_{rel}", r"s_{rel} = s_{CR} / \overline{CR}", c.f(r"s_{rel} = # / # = #", _v(m["s"]), _v(m["mm_a"]), (m["rsd"] * 100, 1)),
+                  num=m["rsd"] * 100, unit="%")
+        if m.get("ratio") is not None:
+            c.say("mlRatio", r"CR_{EC}/CR_{G1}", r"CR_{EC}/CR_{G1}",
+                  c.f(r"CR_{EC}/CR_{G1} = # / # = #", _v(m["ec_mm_a"]), _v(m["mm_a"]), (m["ratio"], 2)), num=m["ratio"])
+
+
+def _cp(c: Cat, res: dict) -> None:
+    """Schutzstrombedarf und Anodenmasse nach DNV-RP-B401 (2010), EC-6."""
+    d = res.get("cp")
+    if not d:
+        return
+    c.use("kks")
+    fc, i = d["f_c"], d["i"]
+    c.add("cpA", c.t("Geschützte Fläche", "Protected area"), d["A"], 2, "m²", sym="A_c", kind="input")
+    c.add("cpTf", c.t("Auslegungsdauer", "Design life"), d["t_f"], 0, "a", sym="t_f", kind="input")
+    for key, k, lab, sym in (("cpii", "initial", ("Schutzstromdichte Anfang", "Design current density, initial"), "i_{ci}"),
+                             ("cpim", "mean", ("Schutzstromdichte Mittel", "Design current density, mean"), "i_{cm}"),
+                             ("cpif", "final", ("Schutzstromdichte Ende", "Design current density, final"), "i_{cf}")):
+        c.add(key, c.t(*lab), i[k], 3, "A/m²", sym=sym, kind="literature")
+    if fc.get("a") is not None:
+        c.add("cpa", c.t("Beschichtungskonstante a", "Coating constant a"), fc["a"], 3, sym="a", kind="literature")
+        c.add("cpb", c.t("Beschichtungskonstante b", "Coating constant b"), fc["b"], 3, "1/a", sym="b", kind="literature")
+        c.add("cpfci", c.t("Beschichtungsfaktor Anfang", "Coating breakdown factor, initial"), fc["fci"], 3, sym="f_{ci}", eq="f_{ci} = a", eqn=c.f("f_{ci} = #", (fc["fci"], 3)))
+        c.add("cpfcm", c.t("Beschichtungsfaktor Mittel", "Coating breakdown factor, mean"), fc["fcm"], 3, sym="f_{cm}", eq=r"f_{cm} = a + b\,t_f/2",
+              eqn=c.f(r"f_{cm} = # + # \cdot # / 2 = #", (fc["a"], 3), (fc["b"], 3), (d["t_f"], 0), (fc["fcm"], 3)))
+        c.add("cpfcf", c.t("Beschichtungsfaktor Ende", "Coating breakdown factor, final"), fc["fcf"], 3, sym="f_{cf}", eq=r"f_{cf} = a + b\,t_f",
+              eqn=c.f(r"f_{cf} = # + # \cdot # = #", (fc["a"], 3), (fc["b"], 3), (d["t_f"], 0), (fc["fcf"], 3)))
+    for k, s, ik, fk in (("cpIci", "I_{ci}", "initial", "fci"), ("cpIcm", "I_{cm}", "mean", "fcm"), ("cpIcf", "I_{cf}", "final", "fcf")):
+        val = {"cpIci": d["I_ci"], "cpIcm": d["I_cm"], "cpIcf": d["I_cf"]}[k]
+        lab = {"cpIci": ("Schutzstrom Anfang", "Current demand, initial"), "cpIcm": ("Schutzstrom Mittel", "Current demand, mean"),
+               "cpIcf": ("Schutzstrom Ende", "Current demand, final")}[k]
+        eq = s + r" = A_c\,i_{c" + ik[0] + r"}\,f_{c" + ik[0] + "}"
+        eqn = c.f(s + r" = # \cdot # \cdot # = #", (d["A"], 2), (i[ik], 3), (fc[fk], 3), _v(val))
+        if not c.add(k, c.t(*lab), val, 2, "A", sym=s, eq=eq, eqn=eqn):
+            c.say(k, s, eq, eqn, num=val, unit="A")
+    c.add("cpEps", c.t("Elektrochemische Kapazität der Anode", "Electrochemical capacity of the anode"), d["eps"], 0, "Ah/kg", sym=r"\varepsilon", kind="literature")
+    c.add("cpU", c.t("Ausnutzungsfaktor", "Utilisation factor"), d["u"], 2, sym="u", kind="literature")
+    c.add("cpEcc", c.t("Arbeitspotential der Anode (vs. Ag/AgCl/Meerwasser)", "Closed-circuit potential of the anode (vs Ag/AgCl/seawater)"), d["E_cc"], 2, "V", sym="E_{a}", kind="literature")
+    c.say("cpM", "M_a", r"M_a = \frac{I_{cm}\,t_f\cdot 8760}{u\,\varepsilon}",
+          c.f(r"M_a = \frac{# \cdot # \cdot 8760}{# \cdot #} = #", _v(d["I_cm"]), (d["t_f"], 0), (d["u"], 2), (d["eps"], 0), _v(d["M_a"])), num=d["M_a"], unit="kg")
 
 
 def _pourbaix(c: Cat, res: dict) -> None:
@@ -2036,6 +2128,8 @@ def _elektrochemie(c: Cat, res: dict, req: dict) -> None:
                     c.add(f"{kind[:2]}{j}-U", c.t(f"{de}: Peak {j}, Spannung", f"{en.capitalize()}: peak {j}, voltage"), p["U"], 3, "V", sym=f"U_{{{j}}}", kind="measured")
                     c.add(f"{kind[:2]}{j}-h", c.t(f"{de}: Peak {j}, Höhe", f"{en.capitalize()}: peak {j}, height"), p["dQdV"], 1, "mAh/V", sym=r"dQ/dU",
                           kind="measured")
+    elif mode == "polar":
+        _ec_polar(c, res)
     elif mode == "ca":
         c.use("ec-cottrell")
         w0, w1 = res["window"]
@@ -2053,6 +2147,58 @@ def _elektrochemie(c: Cat, res: dict, req: dict) -> None:
             fp = res.get("fitpts") or {}
             c.add("r2", "R² (Cottrell)", ct.get("r2"), 4, sym="R^2", eq=_R2,
                   eqn=_r2n(c, fp.get("x", []), fp.get("y", []), ct["intercept"], ct["slope"], ct.get("r2")))
+
+
+def _ec_polar(c: Cat, res: dict) -> None:
+    """Polarisationskurve (EC-10): Anpassung, Wasser-Spannungen, Bezugspunkt, Wirkungsgrad, Leistung."""
+    c.use("ec-polar")
+    f, w = res["fit"], res["water"]
+    fc = res["device"] == "fuelcell"
+    c.add("polN", c.t("Punkte mit i > 0", "Points with i > 0"), res["n_fit"], 0, sym="N", kind="count")
+    c.add("polDH", c.t("Reaktionsenthalpie H₂ + ½ O₂ → H₂O(l)", "Reaction enthalpy H₂ + ½ O₂ → H₂O(l)"), w["dH"] / 1000, 2, "kJ/mol", sym=r"\Delta_rH", kind="literature")
+    c.add("polDS", c.t("Reaktionsentropie", "Reaction entropy"), w["dS"], 3, "J/(mol·K)", sym=r"\Delta_rS",
+          eq=r"\Delta_rS = S(\mathrm{H_2O}) - S(\mathrm{H_2}) - \frac{1}{2}\,S(\mathrm{O_2})",
+          eqn=c.f(r"\Delta_rS = # - # - \frac{1}{2} \cdot # = #", (w["S"]["H2O"], 3), (w["S"]["H2"], 3), (w["S"]["O2"], 3), (w["dS"], 3))
+          if w.get("S") else c.f(r"\Delta_rS = #", (w["dS"], 3)))
+    c.add("polErev", c.t("Reversible Zellspannung", "Reversible cell voltage"), w["E_rev"], 4, "V", sym="E_{rev}",
+          eq=r"E_{rev} = -\frac{\Delta_rH - T\,\Delta_rS}{2F}",
+          eqn=c.f(r"E_{rev} = -\frac{# - # \cdot (#)}{2 \cdot 96485} = #", (w["dH"], 0), (res["T"], 2), (w["dS"], 3), (w["E_rev"], 4)))
+    c.add("polEtn", c.t("Thermoneutrale Spannung", "Thermoneutral voltage"), w["E_tn"], 4, "V", sym="E_{tn}", eq=r"E_{tn} = -\frac{\Delta_rH}{2F}",
+          eqn=c.f(r"E_{tn} = -\frac{#}{2 \cdot 96485} = #", (w["dH"], 0), (w["E_tn"], 4)))
+    model = r"U = E_0 - b\lg i - R\,i - m\,e^{n i}" if fc else r"U = E_0 + b\lg i + R\,i"
+    lsq = r"\min \sum_k (U_k - U(i_k))^2"
+    c.add("polE0", c.t("Anpassungskonstante E₀", "Fit constant E₀"), f["E0"], 4, "V", sym="E_0", eq=model + r",\quad " + lsq, eqn=c.f("E_0 = #", (f["E0"], 4)))
+    c.say("polB", "b", model + r",\quad " + lsq, c.f("b = #", (f["b"] * 1000, 1)), num=f["b"] * 1000, unit="mV/dec")
+    c.say("polR", "R", model + r",\quad " + lsq, c.f("R = #", (f["R"], 4)), num=f["R"], unit="Ω·cm²")
+    if f.get("m"):
+        c.add("polM", c.t("Stofftransport: Vorfaktor m", "Mass transport: prefactor m"), f["m"], 3, "V", sym="m", eq=model + r",\quad " + lsq, eqn=c.f("m = #", _v(f["m"])))
+        c.add("polNexp", c.t("Stofftransport: Exponent n", "Mass transport: exponent n"), f["n"], 3, "cm²/A", sym="n", eq=model + r",\quad " + lsq, eqn=c.f("n = #", (f["n"], 3)))
+    c.add("polRmse", c.t("RMS-Abweichung der Anpassung", "RMS deviation of the fit"), f["rmse"] * 1000, 2, "mV", sym=r"s_U",
+          eq=r"s_U = \sqrt{\frac{1}{N}\sum_k (U_k - U(i_k))^2}", eqn=c.f(r"s_U = \sqrt{\frac{#}{#}} = #", _v(f["sse"]), (res["n_fit"], 0), (f["rmse"] * 1000, 2)))
+    if res["at_src"] == "input":
+        c.add("polIat", c.t("Bezugsstromdichte", "Reference current density"), res["i_at"], 4, "A/cm²", sym="i_{ref}", kind="input")
+    elif res["at_src"] == "pmax":
+        c.add("polIat", c.t("Bezugsstromdichte (Leistungsmaximum)", "Reference current density (power maximum)"), res["i_at"], 4, "A/cm²", sym="i_{ref}",
+              eq=r"i_{ref} = \arg\max_k\,U_k i_k", eqn=c.f(r"i_{ref} = \arg\max_k\,U_k i_k = #", (res["i_at"], 4)))
+    else:
+        c.add("polIat", c.t("Bezugsstromdichte", "Reference current density"), res["i_at"], 4, "A/cm²", sym="i_{ref}", kind="measured")
+    c.say("polUat", "U(i_{ref})", r"U(i_{ref}) = U_k + \frac{U_{k+1} - U_k}{i_{k+1} - i_k}(i_{ref} - i_k)", c.f(r"U(i_{ref}) = #", (res["U_at"], 3)),
+          num=res["U_at"], unit="V")
+    eh = r"\eta_{HHV} = U/E_{tn}" if fc else r"\eta_{HHV} = E_{tn}/U"
+    c.say("polEffH", r"\eta_{HHV}", eh, c.f(r"\eta_{HHV} = # / # = #", *(((res["U_at"], 3), (w["E_tn"], 4)) if fc else ((w["E_tn"], 4), (res["U_at"], 3))),
+                                               (100 * res["eff"]["hhv"], 1)), num=100 * res["eff"]["hhv"], unit="%")
+    c.add("polEffR", c.t("Spannungswirkungsgrad (reversibel)", "Voltage efficiency (reversible)"), 100 * res["eff"]["rev"], 1, "%", sym=r"\eta_{rev}",
+          eq=r"\eta_{rev} = U/E_{rev}" if fc else r"\eta_{rev} = E_{rev}/U",
+          eqn=c.f(r"\eta_{rev} = # / # = #", *(((res["U_at"], 3), (w["E_rev"], 4)) if fc else ((w["E_rev"], 4), (res["U_at"], 3))), (100 * res["eff"]["rev"], 1)))
+    if res.get("i0"):
+        c.say("polI0", "i_0", (r"\lg i_0 = (E_0 - E_{rev})/b" if fc else r"\lg i_0 = (E_{rev} - E_0)/b"),
+              c.f(r"\lg i_0 = (# - #)/# = #", *(((f["E0"], 4), (w["E_rev"], 4)) if fc else ((w["E_rev"], 4), (f["E0"], 4))), (f["b"], 4), (math.log10(res["i0"]), 3)),
+              num=res["i0"], unit="A/cm²")
+    pw = res.get("power")
+    if pw:
+        c.say("polPmax", "P_{max}", r"P_{max} = \max_k\,U_k i_k", c.f(r"P_{max} = # \cdot # = #", (pw["U_Pmax"], 3), (pw["i_Pmax"], 4), (pw["P_max"], 4)),
+              num=pw["P_max"], unit="W/cm²")
+        c.add("polUP", c.t("Spannung beim Leistungsmaximum", "Voltage at the power maximum"), pw["U_Pmax"], 3, "V", sym="U(P_{max})", kind="measured")
 
 
 CATALOGUE = {"auswahl": _auswahl, "karten": _karten, "kristall": _kristall, "struktur": _struktur, "gitter": _gitter, "xrd": _xrd,
