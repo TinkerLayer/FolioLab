@@ -25,6 +25,9 @@ but have not yet been validated independently.
 - Searched without an accessible table (EC-12, 2026-12-06, Europe PMC open-access full texts): 1 M NaOH, phosphate
   buffer pH 7 at room temperature, chloride-free pore solution (one study only), deaerated E_corr, temperature bands
   for stainless pitting potentials.
+- EC-12 is closed with this release (decision 2026-12-06). These items get no set from the literature, nor do Ni and
+  Ti in acid or Co-Cr-Mo and NiTi in physiological solution. They are added when a lab supplies its own measurements,
+  as own classes in the Bibliothek (EC-13).
 
 ## [0.9.18] – 2026-12-05
 
