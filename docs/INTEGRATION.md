@@ -54,6 +54,8 @@ attributes and answered 500 for every real dataset (its test used only an unknow
    - Does a module that **owns this niche** lack something this change needs? Then that gap is a ticket here.
    - Does the same calculation exist elsewhere? Then one implementation in the SDK (RULES 1.2).
 3. Every finding becomes a ticket in section 4 or is fixed in the same change. Nothing is left as a remark.
+4. Then run the feature completeness check in `docs/COMPLETENESS.md` (checklists per kind of feature, sibling
+   comparison, addenda).
 
 ## 4. Tickets
 

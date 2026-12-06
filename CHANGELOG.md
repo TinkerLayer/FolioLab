@@ -8,6 +8,17 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.23] – 2026-12-06
+
+Process only, no module output changed (module versions as in 0.9.21).
+
+- **Feature completeness check** (`docs/COMPLETENESS.md`), run with the integration check on every change: checklists
+  for graphs (G), calculations (C), imports (I) and report sections (R), a comparison with sibling features in every
+  module, and addenda that turn a correction fitting several features into a checklist item checked everywhere.
+  `test_completeness_doc` keeps the file sound and requires proof of the figure data (G-8) per module. Open: CP-1 (first
+  full run over every figure and calculation), CP-2 (figure-data tests for Rechner, Diagramme, Datenaufbereitung),
+  CP-3 (raw-character tests over every module's `.tex` files).
+
 ## [0.9.22] – 2026-12-06
 
 Tests only, no module output changed (module versions as in 0.9.21). IN-13: the Elementrechner golden files now hold

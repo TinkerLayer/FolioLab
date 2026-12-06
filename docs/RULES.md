@@ -73,6 +73,9 @@ A feature that breaks one of these rules is not finished.
 - [ ] Do old saved files still open? Is it in German and English? Is it tested, and checked in the real app?
 - [ ] Integration check (docs/INTEGRATION.md, section 3): compared against every other module, what it takes and gives
       is updated there, and every match, offer or missing piece is fixed or written down as an IN ticket.
+- [ ] Completeness check (docs/COMPLETENESS.md, section 2): every checklist item of the feature's classes (graph,
+      calculation, import, report section) is met; it can do whatever its siblings in other modules can; a correction
+      that fits more than one feature is added to the checklists as an addendum; every miss is fixed or a CP ticket.
 
 `sdk/python/tests/test_rules.py` checks the parts a machine can check, so a new module cannot silently skip the shared
 connections. A rule that a test cannot check still applies.
@@ -110,6 +113,7 @@ Open items against these rules. Close them when working in that area, and remove
 - Titration runs: replicate runs have no outlier test (Grubbs and Dixon live in the Datenaufbereitung, not in the SDK).
   The turning point of a measurement against a calculated curve is the steepest point of its own curve, without the
   refinement the unknown-sample evaluation applies. Calculated comparison curves are drawn in the figure but, like the
-  main calculated curve, are not written as data tables.
+  main calculated curve, are not module data tables (the report has them as the data item `titration-daten` since
+  0.9.21).
 - Long lists are capped as single values: Mikroskopie and Werkstoffe items at 30, Werkstoffe search hits at 8 and ranking
   places at 20. The full lists stay in their tables and data files.
