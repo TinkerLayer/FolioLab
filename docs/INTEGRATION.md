@@ -35,12 +35,12 @@ Missing shared paths (found 2026-12-06): `labdataset` in elektrochemie, ftir, tg
 | mikroskopie → werkstoffe | grain size d → Hall-Petch; phase fractions → phase diagram / lever rule | not linked (IN-1) |
 | zugversuch → werkstoffe | R_p0,2 / R_m of a specimen series → Weibull, Hall-Petch σ_y, hardness conversion check | partly (IN-2) |
 | datenaufbereitung → elektrochemie, ftir, tga, rechner | cleaned datasets with units and column roles (`echem_files` roles already known) | not linked (IN-3) |
-| elektrochemie → diagramme, report export | curves as shared data, data items behind every figure | check (IN-4) |
-| werkstoffe korrosion ↔ elektrochemie ↔ rechner | i_corr, E_corr, corrosion rate (ASTM G102), capacity; same `labcalc` functions | check (IN-5) |
+| elektrochemie → diagramme, report export | curves as shared data, data items behind every figure | missing: 11 figures, 0 data items (IN-4) |
+| werkstoffe korrosion ↔ elektrochemie ↔ rechner | i_corr, E_corr, corrosion rate (ASTM G102), capacity; same `labcalc` functions | G102 rate only inside Werkstoffe (IN-5) |
 | tga ↔ elementrechner | molar masses and stoichiometry | duplicate helper in tga (IN-6) |
 | werkstoffe XRD ↔ mikroskopie | crystallite size (Scherrer) vs grain size | not cross-referenced (IN-7) |
-| elementrechner titration ↔ rechner potentiometry | one titration model | check (IN-8) |
-| every module with `data` in `produces` | the points behind each figure as a data item (export, Diagramme) | enforced for werkstoffe korrosion (464c8bf); others (IN-9) |
+| elementrechner titration → rechner | V_eq and c from titration results fill Rechner's equation `ch_titration` | no duplicate model (Rechner has only the 1:1 equation); values not offered (IN-8) |
+| every module with `data` in `produces` | the points behind each figure as a data item (export, Diagramme) | werkstoffe korrosion since 464c8bf; tga 1 data item for 10 figures, zugversuch 1 for 12 (IN-9) |
 
 ## 3. The check (every change, addition and update)
 
@@ -59,9 +59,9 @@ Missing shared paths (found 2026-12-06): `labdataset` in elektrochemie, ftir, tg
 | IN-1 | Hall-Petch takes grain sizes from Mikroskopie results (line intercept, planimetric) instead of typed rows; phase fractions from Mikroskopie can be compared with the lever rule in Werkstoffe phases. Mikroskopie is the only module no other module reads. | mikroskopie, werkstoffe |
 | IN-2 | Weibull, Hall-Petch (σ_y) and the hardness-to-strength conversion take R_p0,2 / R_m directly from Zugversuch environments (one value per specimen), with provenance. | zugversuch, werkstoffe |
 | IN-3 | Elektrochemie, FTIR, TGA and Rechner accept Datenaufbereitung datasets (`labdataset`) like the other measurement modules; Elektrochemie uses the `echem_files` column roles Datenaufbereitung already assigns. | datenaufbereitung, elektrochemie, ftir, tga, rechner |
-| IN-4 | Elektrochemie gets `labshare`/`labimport` (curves open in Diagramme, results importable elsewhere) and a data item behind every figure, as Werkstoffe korrosion has since 464c8bf. | elektrochemie, diagramme |
-| IN-5 | Rechner's corrosion, battery and potential equations can be filled with measured i_corr, E_corr, capacity from Werkstoffe and Elektrochemie values; a test pins that the corrosion rate is the same number in all three (one `labcalc.corrosion`). | rechner, werkstoffe, elektrochemie |
+| IN-4 | Elektrochemie gets `labshare`/`labimport` (curves open in Diagramme, results importable elsewhere) and a data item behind every figure: `labechem` draws 11 figures and writes no data item. Same pattern as Werkstoffe korrosion since 464c8bf. | elektrochemie, diagramme |
+| IN-5 | The electrochemical corrosion rate (ASTM G102: K₁ = 3.27·10⁻³, equivalent weight, `corrosion_rate`, `equivalent_weight`) lives only in `modules/werkstoffe/werk/corrcreep.py`. Move it to `labcalc.corrosion` (which has only mass loss and CP design), use it from Werkstoffe, Elektrochemie and Rechner, and let Rechner's equations take measured i_corr, E_corr and capacity values from Werkstoffe and Elektrochemie. | rechner, werkstoffe, elektrochemie |
 | IN-6 | TGA `composition.py` keeps its own `ATOMIC_WEIGHT` / `formula_mass`; use `labcalc.chem` so TGA stoichiometry and Elementrechner molar masses cannot differ (RULES 1.2). | tga, elementrechner |
 | IN-7 | XRD crystallite size (Scherrer, Werkstoffe) and grain size (Mikroskopie) of the same sample can be shown side by side, with the note that they measure different things. | werkstoffe, mikroskopie |
-| IN-8 | Check that Elementrechner titration and Rechner potentiometry use one titration model from the SDK; merge if not. | elementrechner, rechner |
-| IN-9 | Every module whose `produces` lists `data` writes the points behind each of its figures as data items; add a test per module (the gap was found in Werkstoffe korrosion by the NOVA export). | all |
+| IN-8 | Rechner's titration equation (`ch_titration`, c_a·V_a = c_b·V_b) can be filled with V_eq and c from Elementrechner titration results. Checked: there is no second titration model (both use `labcalc.titration_*` / `potentiometry`). | elementrechner, rechner |
+| IN-9 | Every module whose `produces` lists `data` writes the points behind each of its figures as data items, with a test per module. Found: TGA 1 data item for 10 figures, Zugversuch 1 for 12 (some figures may share data; list which do). The gap was found in Werkstoffe korrosion by the NOVA export. | all |
