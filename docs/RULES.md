@@ -71,6 +71,8 @@ A feature that breaks one of these rules is not finished.
 - [ ] What would an expert in this field expect that is still missing?
 - [ ] Do its results have the basic verbs, and does it work in both directions?
 - [ ] Do old saved files still open? Is it in German and English? Is it tested, and checked in the real app?
+- [ ] Integration check (docs/INTEGRATION.md, section 3): compared against every other module, what it takes and gives
+      is updated there, and every match, offer or missing piece is fixed or written down as an IN ticket.
 
 `sdk/python/tests/test_rules.py` checks the parts a machine can check, so a new module cannot silently skip the shared
 connections. A rule that a test cannot check still applies.
