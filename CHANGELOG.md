@@ -8,6 +8,12 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.22] – 2026-12-06
+
+Tests only, no module output changed (module versions as in 0.9.21). IN-13: the Elementrechner golden files now hold
+the two data items of IN-11 (`dg-t-daten`, `titration-daten`); they were regenerated with the optional reference data
+installed and differ from 0.9.21 only by these additions.
+
 ## [0.9.21] – 2026-12-06
 
 Integration tickets IN-10 to IN-12 (`docs/INTEGRATION.md`); IN-13 stays open.

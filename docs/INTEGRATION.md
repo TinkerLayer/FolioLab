@@ -57,7 +57,7 @@ attributes and answered 500 for every real dataset (its test used only an unknow
 
 ## 4. Tickets
 
-State 2026-12-06: IN-1 to IN-12 done as described under "Done" (section 5); IN-13 open. New findings go below as IN-14 and up.
+State 2026-12-06: IN-1 to IN-13 done as described under "Done" (section 5). New findings go below as IN-14 and up.
 
 | ID | Ticket | Modules |
 |---|---|---|
@@ -91,3 +91,4 @@ State 2026-12-06: IN-1 to IN-12 done as described under "Done" (section 5); IN-1
 | IN-10 | TGA writes `\textdegree{}` instead of a raw ° everywhere in its LaTeX: `tg` data labels, table headers and cells, values and texts. Golden files regenerated: only these characters differ. | `test_latex_files_have_no_raw_unicode` (every `.tex` of the bundle) |
 | IN-11 | FTIR: suche, anpassung, mischung, vergleich. Mikroskopie: histogramm, groessen, vergleichsverteilung, vergleich (the micrographs and outlines have none; `form` shares `partikel`). Elementrechner: ΔG(T), titration (long format, every curve and point drawn), deviation, decay chain, speciation, Arrhenius/Eyring, reaction order, simulation; a "Daten" switch in the report dialog; `module.json` now lists figure and data. Werkstoffe: kristall-linien, xrd reflexe/wh/nr/reference lines, phase diagram lines and cooling, laminate stresses, Haigh, rainflow, damage, crack length, Hall-Petch, LMP, Norton, structure path, info board charts. Older items whose id equals their figure (`spektrum`, `profil{i}`, `ermuedung-woehler`) keep it, reports refer to them. | `test_figure_data.py` in ftir, mikroskopie, elementrechner, werkstoffe (a new figure fails until it is mapped to data or listed as a drawing); FTIR and Mikroskopie golden files: additions only |
 | IN-12 | `tex_escape` writes `\textbar{}` for `\|`. No golden file changed. | `test_labbundle.test_specials`; Werkstoffe `test_labels_are_latex` now also checks korrosion and elektrochemie |
+| IN-13 | Optional data installed (`tools/fetch_optional_data.py pka srd46 asd burcat`), Elementrechner golden files regenerated: 56 lines added per language (`dg-t-daten`, `titration-daten`), nothing changed or removed. | `test_golden`; Elementrechner suite with the data: 435 tests, 3 skipped (43 without it) |

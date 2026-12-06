@@ -24,6 +24,20 @@
    ],
    "type": "tex"
   },
+  "data/dg-t-daten.csv": {
+   "first": "200,-209.964,-209.932",
+   "header": "T_K,dG_kJ_mol,dG_cp_kJ_mol",
+   "last": "3000,-189.86,-182.404",
+   "rows": 61,
+   "type": "csv"
+  },
+  "data/titration-daten.csv": {
+   "first": "0,2.8814,\"calculated: 0,1 M CH3COOH / NaOH\"",
+   "header": "V_mL,pH,curve",
+   "last": "25,8.72536,equivalence points",
+   "rows": 162,
+   "type": "csv"
+  },
   "fig/dg-t.pdf": {
    "size": 20291,
    "type": "pdf"
@@ -881,6 +895,27 @@
    "width": "0.9"
   },
   {
+   "columns": [
+    "T_K",
+    "dG_kJ_mol",
+    "dG_cp_kJ_mol"
+   ],
+   "description": "Gibbs energy of reaction over temperature with constant $\\Delta_\\mathrm{r}H^\\circ$ and $\\Delta_\\mathrm{r}S^\\circ$ and with $C_p(T)$ (empty cell: not calculated there).",
+   "file": "data/dg-t-daten.csv",
+   "id": "dg-t-daten",
+   "kind": "data",
+   "labels": {
+    "T_K": "$T$ [K]",
+    "dG_cp_kJ_mol": "$\\Delta_\\mathrm{r}G$ with $C_p(T)$ [kJ/mol]",
+    "dG_kJ_mol": "$\\Delta_\\mathrm{r}G$, $\\Delta_\\mathrm{r}H^\\circ$ and $\\Delta_\\mathrm{r}S^\\circ$ constant [kJ/mol]"
+   },
+   "plot": {
+    "x": "T_K",
+    "y": "dG_cp_kJ_mol"
+   },
+   "rows": 61
+  },
+  {
    "key": "er-karen2016",
    "kind": "citation",
    "title": "Comprehensive definition of oxidation state (IUPAC Recommendations 2016)"
@@ -1040,6 +1075,27 @@
    ],
    "preview": "fig/titration.png",
    "width": "0.9"
+  },
+  {
+   "columns": [
+    "V_mL",
+    "pH",
+    "curve"
+   ],
+   "description": "Titration curve: every curve and point drawn, in long format; the column curve names the curve.",
+   "file": "data/titration-daten.csv",
+   "id": "titration-daten",
+   "kind": "data",
+   "labels": {
+    "V_mL": "$V$ [mL]",
+    "pH": "pH"
+   },
+   "plot": {
+    "style": "marks",
+    "x": "V_mL",
+    "y": "pH"
+   },
+   "rows": 162
   },
   {
    "file": "text-molmasse-1.tex",
