@@ -75,6 +75,182 @@ def _n(v, nd, lang):
     return num(v, nd, lang) if v is not None and np.isfinite(v) else "--"
 
 
+# IN-9: die Punkte hinter jeder Abbildung als Datensatz (CSV-Export, Diagramme). Achsentitel sind LaTeX.
+LAB_T = r"T [\textdegree{}C]"
+LAB_DTG = r"DTG [\%/\textdegree{}C]"
+
+
+def _cell(v):
+    """Eine Zahl für die CSV; fehlend oder nicht endlich bleibt die Zelle leer."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) else None
+
+
+def _columns(*cols, step: int = 1) -> list:
+    """Zeilen aus Spalten verschiedener Länge (je Spalte jeder step-te Punkt); fehlende Werte als leere Zellen."""
+    cols = [[] if c is None else np.asarray(c, float).ravel()[::step] for c in cols]
+    n = max((len(c) for c in cols), default=0)
+    return [[_cell(c[i]) if i < len(c) else None for c in cols] for i in range(n)]
+
+
+def _search_data(b: Bundle, pid: str, q, drawn: list, n: str, lang: str):
+    """fig_search: DTG der Probe und der gezeichneten Treffer, je auf ihr Maximum normiert (ohne den Versatz der Zeichnung)."""
+    de = lang == "de"
+    top = float(np.nanmax(q)) or 1.0
+    head, cols = ["T_C", "sample_norm"], [GRID, np.asarray(q, float) / top]
+    names = []
+    for i, h in enumerate(drawn, 1):
+        y = np.asarray(h["y"], float)
+        head.append(f"hit{i}_norm")
+        cols.append(y / (float(np.nanmax(y)) or 1.0))
+        names.append(f"hit{i}\\_norm = {tx(h.get('name') or i)}")
+    norm = "DTG, normiert" if de else "DTG, normalised"
+    b.add_data_csv(f"suche{pid}-daten", head, _columns(*cols),
+                   (f"Bibliothekssuche {n}: DTG je auf das Maximum normiert, Probe und " if de else
+                    f"Library search {n}: DTG normalised to its maximum, sample and ") + "; ".join(names) + ".",
+                   labels={"T_C": LAB_T, **{h: norm for h in head[1:]}}, plot={"x": "T_C", "y": "sample_norm"})
+
+
+def _mix_data(b: Bundle, pid: str, mix: dict, n: str, lang: str):
+    """fig_mixture: DTG der Probe, angepasste Mischung, Komponenten und Rest über dem Temperaturraster."""
+    de = lang == "de"
+    q = mix["query"]
+    v = np.isfinite(q)
+    head = ["T_C", "sample_dtg", "fit_dtg"]
+    fit = mix.get("fit")
+    cols = [GRID, q, np.where(v, fit, np.nan) if fit is not None else None]
+    names = []
+    for i, c in enumerate(mix.get("components") or [], 1):
+        head.append(f"comp{i}_dtg")
+        cols.append(c.get("y"))
+        names.append(f"comp{i}\\_dtg = {tx(c.get('name') or i)} ({num(100 * c['frac'], 1, lang)}~\\%)")
+    head.append("residual_dtg")
+    cols.append(mix.get("residual"))
+    rest = r"Rest [\%/\textdegree{}C]" if de else r"Residual [\%/\textdegree{}C]"
+    b.add_data_csv(f"mischung{pid}-daten", head, _columns(*cols),
+                   (f"Mischungsanalyse {n}: DTG der Probe, Anpassung, Komponenten und Rest; " if de else
+                    f"Mixture analysis {n}: sample DTG, fit, components and residual; ") + "; ".join(names) + ".",
+                   labels={"T_C": LAB_T, **{h: LAB_DTG for h in head[1:-1]}, "residual_dtg": rest},
+                   plot={"x": "T_C", "y": "sample_dtg"})
+
+
+def _comp_data(b: Bundle, pid: str, comp: dict, n: str, lang: str):
+    """fig_composition: die Balken, je Anteil eine Zeile (Nummer, Werte, Name zuletzt)."""
+    de = lang == "de"
+    rows = [r for r in comp["rows"] if r.get("pct") is not None and r["pct"] > 0]
+    keys = C.comp_values(comp)
+    col = {"pct": "pct", "dry": "dry_pct", "mg": "m_mg"}
+    lab = {"pct": r"Anteil [\%]" if de else r"Fraction [\%]",
+           "dry": r"Anteil, wasserfrei [\%]" if de else r"Fraction, moisture-free [\%]",
+           "mg": "Masse [mg]" if de else "Mass [mg]"}
+    b.add_data_csv(f"zusammensetzung{pid}-daten", ["no"] + [col[k] for k in keys] + ["name"],
+                   [[i] + [_cell(r.get(k)) for k in keys] + [str(r["name"])] for i, r in enumerate(rows, 1)],
+                   (f"Zusammensetzung {n} ({tx(comp['label'])}): ein Balken je Anteil." if de else
+                    f"Composition {n} ({tx(comp['label'])}): one bar per fraction."),
+                   labels={"no": "Nr." if de else "No.", **{col[k]: lab[k] for k in keys}},
+                   plot={"x": "no", "y": "pct", "style": "marks"})
+
+
+def _dc_data(b: Bundle, pid: str, dc: dict, n: str, lang: str):
+    """fig_deconv: gemessene DTG, Summe der Spitzen, jede Spitze und Rest."""
+    de = lang == "de"
+    peaks = dc["peaks"]
+    head = ["T_C", "dtg", "sum"] + [f"peak{i}" for i in range(1, len(peaks) + 1)] + ["residual"]
+    rate = r"$-\mathrm{d}m/\mathrm{d}T$ [\%/\textdegree{}C]"
+    names = "; ".join(f"peak{i} = {tx(p.get('name') or i)}" for i, p in enumerate(peaks, 1))
+    b.add_data_csv(f"trennung{pid}-daten", head,
+                   _columns(dc["x"], dc["y"], dc.get("fit"), *[p.get("y") for p in peaks], dc.get("residual")),
+                   (f"DTG-Trennung {n}: Messung, Summe, Fraser-Suzuki-Spitzen und Rest; " if de else
+                    f"DTG separation {n}: measurement, sum, Fraser-Suzuki peaks and residual; ") + names + ".",
+                   labels={"T_C": LAB_T, **{h: rate for h in head[1:-1]},
+                           "residual": (r"Rest [\%/\textdegree{}C]" if de else r"Residual [\%/\textdegree{}C]")},
+                   plot={"x": "T_C", "y": "dtg"})
+
+
+def _dsc_data(b: Bundle, pid: str, r, dsc: dict, n: str, lang: str):
+    """fig_dsc: Wärmestrom über T und die lineare Basislinie jedes ausgewerteten Peaks (leer ausserhalb seines Bereichs)."""
+    de = lang == "de"
+    T, hf = np.asarray(r.T, float), np.asarray(r.extra["hf"], float)
+    unit = dsc.get("unit") or "mW"
+    uc = {"mW": "mW", "W/g": "W_g", "uV": "uV"}.get(unit, "mW")
+    ul = {"mW": "mW", "W/g": "W/g", "uV": r"$\mu$V"}.get(unit, "mW")
+    flow = "Wärmestrom" if de else "Heat flow"
+    head, cols = ["T_C", f"hf_{uc}"], [T, hf]
+    labels = {"T_C": LAB_T, f"hf_{uc}": f"{flow} [{ul}]"}
+    for i, p in enumerate(p for p in dsc.get("peaks") or [] if "error" not in p):
+        k = np.nonzero((T >= p["lo"]) & (T <= p["hi"]))[0]
+        if len(k) < 2:
+            continue
+        x, y = T[k], hf[k]
+        base = np.full(len(T), np.nan)
+        base[k] = np.interp(x, [x[0], x[-1]], [y[: max(3, len(x) // 40)].mean(), y[-max(3, len(x) // 40):].mean()])
+        head.append(f"baseline{i + 1}_{uc}")
+        cols.append(base)
+        labels[head[-1]] = f"{'Basislinie Peak' if de else 'Baseline peak'} {i + 1} [{ul}]"
+    b.add_data_csv(f"dsc{pid}-daten", head, _columns(*cols, step=max(1, len(T) // 3000)),
+                   (f"DSC {n}: Wärmestrom und lineare Basislinie je Peak." if de else f"DSC {n}: heat flow and linear baseline per peak."),
+                   labels=labels, plot={"x": "T_C", "y": f"hf_{uc}"})
+
+
+def _kin_data(b: Bundle, res: dict, lang: str):
+    """fig_kinetics: links Umsatz α(T) je Heizrate, rechts Eₐ(α) je Verfahren mit 95-%-Vertrauensbereich."""
+    de = lang == "de"
+    curves = res.get("curves") or []
+    head, cols, names = [], [], []
+    for i, c in enumerate(curves, 1):
+        head += [f"T_C_{i}", f"alpha_{i}"]
+        cols += [c["T"], c["a"]]
+        names.append(f"{i}: {num(c['beta'], 1, lang)}~K/min ({tx(c.get('name') or '')})")
+    conv = r"Umsatz $\alpha$" if de else r"Conversion $\alpha$"
+    if curves:
+        b.add_data_csv("kinetik-umsatz", head, _columns(*cols),
+                       ("Kinetik: Umsatz über der Temperatur je Heizrate; " if de else "Kinetics: conversion over temperature per heating rate; ")
+                       + "; ".join(names) + ".",
+                       labels={h: (LAB_T if h.startswith("T_C") else conv) for h in head}, plot={"x": "T_C_1", "y": "alpha_1"})
+    meth = res["iso"]["methods"]
+    ms = [m for m in (*C.KIN_METHODS, "starink") if meth.get(m)]
+    if not ms:
+        return
+    al = sorted({round(float(r["alpha"]), 6) for m in ms for r in meth[m]})
+    by = {m: {round(float(r["alpha"]), 6): r for r in meth[m]} for m in ms}
+    head = ["alpha"]
+    labels = {"alpha": r"$\alpha$"}
+    for m in ms:
+        lab = C.METHOD_LABEL[m]
+        head += [f"Ea_{m}_kJ_mol", f"ci_{m}_kJ_mol"]
+        labels[f"Ea_{m}_kJ_mol"] = f"$E_a$ {lab} [kJ/mol]"
+        labels[f"ci_{m}_kJ_mol"] = (f"95-\\%-Vertrauensbereich {lab} [kJ/mol]" if de else f"95~\\% confidence interval {lab} [kJ/mol]")
+    rows = [[a] + [_cell((by[m].get(a) or {}).get(k)) for m in ms for k in ("E", "ci")] for a in al]
+    b.add_data_csv("kinetik-daten", head, rows,
+                   ("Kinetik: Aktivierungsenergie je Umsatz und Verfahren, mit halber Breite des 95-\\%-Vertrauensbereichs." if de else
+                    "Kinetics: activation energy per conversion and method, with the half width of the 95~\\% confidence interval."),
+                   labels=labels, plot={"x": "alpha", "y": f"Ea_{ms[0]}_kJ_mol"})
+
+
+def _overlay_data(b: Bundle, series: list, lang: str):
+    """fig_overlay: je Lauf Zeit, Temperatur, Masse und DTG (je Lauf höchstens etwa 3000 Punkte)."""
+    de = lang == "de"
+    head, cols, labels, names = [], [], {}, []
+    for i, s in enumerate(series, 1):
+        step = max(1, len(s["m"]) // 3000)
+        part = [(f"t_min_{i}", s.get("t"), "t [min]"), (f"T_C_{i}", s["x"], LAB_T),
+                (f"m_pct_{i}", s["m"], r"m [\%]"), (f"dtg_pct_C_{i}", s["dtg"], LAB_DTG)]
+        if s.get("dtg_t") is not None:
+            part.append((f"dtg_pct_min_{i}", s["dtg_t"], r"DTG [\%/min]"))
+        for h, c, lab in part:
+            head.append(h)
+            cols.append(None if c is None else np.asarray(c, float)[::step])
+            labels[h] = lab
+        names.append(f"{i} = {tx(s['name'])}")
+    b.add_data_csv("vergleich-daten", head, _columns(*cols),
+                   ("TG- und DTG-Kurven im Vergleich, je Lauf eigene Spalten; " if de else "TG and DTG curves compared, columns per run; ")
+                   + "; ".join(names) + ".",
+                   labels=labels, plot={"x": "T_C_1", "y": "m_pct_1"})
+
+
 def mcite(b: Bundle, key: str) -> str:
     return labcite.to_bib(b, "tga-" + key, REFS[key])
 
@@ -403,12 +579,16 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
                          L["fig_search"].format(n=n, mod=L["fig_search_mod"] if mod else ""), width="0.9", dpi=150,
                          steps=["suche", "dtg"], parts=_search_parts(drawn, hparts, lang),
                          name=("Bibliothekssuche" if de else "Library search") + of)
+            if inc.get("data", True):
+                _search_data(b, pid, q, drawn, n, lang)
         if mix and mix["query"] is not None:
             mparts = [{"id": f"komponente{i}", "label": x.get("name") or f"{i}", "cites": ref_keys(b, [x], lang) if cit else []}
                       for i, x in enumerate(mix.get("components") or [], 1)]
             b.add_figure(lambda show=None, options=None: C.fig_mixture(GRID, mix["query"], mix, lang, a.name, show=show, options=options),
                          f"mischung{pid}", L["fig_mix"].format(n=n), width="0.9", dpi=150, steps=["mischung", "dtg"],
                          parts=_mix_parts(mix, mparts, lang), spread=True, name=("Mischung" if de else "Mixture") + of)
+            if inc.get("data", True):
+                _mix_data(b, pid, mix, n, lang)
         if a.comp and a.comp.get("rows"):
             copt = _comp_options(a.comp, lang)
             ccap = L["fig_comp"].format(n=n, p=tx(a.comp["label"]))
@@ -419,11 +599,15 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
                          + ([_opt_part("bereiche", "Bereiche in der Legende" if de else "Ranges in the legend", "")]
                             if any(r.get("from") for r in a.comp["rows"]) else []),
                          options=copt, name=("Zusammensetzung" if de else "Composition") + of)
+            if inc.get("data", True):
+                _comp_data(b, pid, a.comp, n, lang)
         if a.deconv and not a.deconv.get("error"):
             b.add_figure(lambda show=None, options=None: C.fig_deconv(a.deconv, lang, a.name, show=show, options=options), f"trennung{pid}",
                          L["fig_dc"].format(n=n), width="0.9", dpi=150, cites=cites["fs"].split(",") if cites.get("fs") else None,
                          steps=["dtg", "trennung"], parts=_dc_parts(a.deconv, lang), spread=True,
                          name=("DTG-Trennung" if de else "DTG separation") + of)
+            if inc.get("data", True):
+                _dc_data(b, pid, a.deconv, n, lang)
         if a.dsc and any("error" not in p for p in (a.dsc.get("peaks") or []) + (a.dsc.get("tg") or [])):
             dk = cites["dsc"].split(",") if cites.get("dsc") else []
             dparts = _dsc_parts(a.dsc, dk, lang)
@@ -434,6 +618,8 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
             b.add_figure(lambda show=None, options=None: C.fig_dsc(a.run, a.dsc, lang, show=show, options=options), f"dsc{pid}",
                          f"Wärmestrom von {n}{{parts}}." if lang == "de" else f"Heat flow of {n}{{parts}}.",
                          width="0.9", dpi=150, steps=["dsc"], parts=dparts, presets=dpre, spread=True, name="DSC" + of)
+            if inc.get("data", True):
+                _dsc_data(b, pid, a.run, a.dsc, n, lang)
     if inc.get("tables", True):
         if st:
             rows = [[str(x["no"]), _n(x.get("T_onset"), 1, lang), _n(x.get("T_peak"), 1, lang), _n(x.get("T_endset"), 1, lang),
@@ -930,6 +1116,8 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
         b.add_figure(lambda show=None, options=None: C.fig_kinetics(res, lang, show=show, options=options), "kinetik",
                      T[lang]["fig_kin"].format(k=len(runs)).replace("ₐ", "$_a$").replace("α", r"$\alpha$"),
                      width="0.95", dpi=150, steps=["kinetik"], parts=kparts, presets=kpre, name="Kinetik" if de else "Kinetics")
+        if inc.get("data", True):
+            _kin_data(b, res, lang)
         if (res.get("master") or {}).get("ranking"):
             best = res["master"]["ranking"][0]["model"]
             b.add_panel(lambda show=None, options=None: C.fig_master(res, lang, show=show, options=options), "kinetik-master", "Master-Plot",
@@ -1120,6 +1308,8 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
                          L["fig_cmp"].format(n="").replace(": .", "{parts}."),
                          width="0.9", dpi=150, steps=[], parts_lead=":", parts=vparts, options=vopt, spread=True,
                          name="Vergleich" if de else "Comparison")
+            if inc.get("data", True):
+                _overlay_data(b, series, lang)
         rows, raw_vals = [], []
         differing = 0
         VC.name_runs([a for a, _, _ in analyses])

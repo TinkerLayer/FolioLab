@@ -9,6 +9,34 @@
   "title": "Zugversuch Synthetische Kurve"
  },
  "files": {
+  "data/abweichung-daten.csv": {
+   "first": "0,2.56958e-14,2.79155",
+   "header": "t_s,dev_sigma_MPa,thr_sigma_MPa",
+   "last": "4.9263,459.761,2.79155",
+   "rows": 102,
+   "type": "csv"
+  },
+  "data/feld-daten.csv": {
+   "first": "0,0,Synthetische Kurve",
+   "header": "eps_pct,sigma_MPa,kurve",
+   "last": "7,265.05,Referenz EN AW-5052-H38",
+   "rows": 14181,
+   "type": "csv"
+  },
+  "data/kandidaten-daten.csv": {
+   "first": "0,105.087,139.577,Synthetische Kurve,Messung",
+   "header": "nr,Rp_MPa,Rm_MPa,werkstoff,rolle",
+   "last": "7,220,285,EN AW-5052-H38,Referenz",
+   "rows": 8,
+   "type": "csv"
+  },
+  "data/linear-daten.csv": {
+   "first": "0,0,2.56958e-14,Fitfenster",
+   "header": "t_s,sigma_MPa,fit_sigma_MPa,fitfenster",
+   "last": "72.03,0.3,8403.5,",
+   "rows": 481,
+   "type": "csv"
+  },
   "data/messdaten.csv": {
    "first": "0,0,0,0,elastisch",
    "header": "t_s,F_N,sigma_MPa,eps_pct,phase",
@@ -1064,6 +1092,29 @@
    "width": "0.9"
   },
   {
+   "columns": [
+    "t_s",
+    "sigma_MPa",
+    "fit_sigma_MPa",
+    "fitfenster"
+   ],
+   "description": "Linearer Abschnitt der Messung Synthetische Kurve: Zeit, Spannung, verlängerte Ausgleichsgerade, Fitfenster.",
+   "file": "data/linear-daten.csv",
+   "id": "linear-daten",
+   "kind": "data",
+   "labels": {
+    "fit_sigma_MPa": "Ausgleichsgerade $\\sigma$ [MPa]",
+    "sigma_MPa": "Spannung $\\sigma$ [MPa]",
+    "t_s": "Zeit $t$ [s]"
+   },
+   "plot": {
+    "style": "marks",
+    "x": "t_s",
+    "y": "sigma_MPa"
+   },
+   "rows": 481
+  },
+  {
    "caption": "Abweichung der Messpunkte von der Ausgleichsgeraden mit der Schwelle des Fliessbeginns (2,0\\,\\% von $R_m$).",
    "cites": [],
    "file": "fig/abweichung.pdf",
@@ -1077,6 +1128,27 @@
    },
    "preview": "fig/abweichung.png",
    "width": "0.9"
+  },
+  {
+   "columns": [
+    "t_s",
+    "dev_sigma_MPa",
+    "thr_sigma_MPa"
+   ],
+   "description": "Abweichung der Messpunkte der Messung Synthetische Kurve von der Ausgleichsgeraden: Zeit, Abweichung, Schwelle des Fliessbeginns.",
+   "file": "data/abweichung-daten.csv",
+   "id": "abweichung-daten",
+   "kind": "data",
+   "labels": {
+    "dev_sigma_MPa": "Abweichung $\\Delta \\sigma$ [MPa]",
+    "t_s": "Zeit $t$ [s]",
+    "thr_sigma_MPa": "Schwelle Fliessbeginn [MPa]"
+   },
+   "plot": {
+    "x": "t_s",
+    "y": "dev_sigma_MPa"
+   },
+   "rows": 102
   },
   {
    "caption": "Gemessene Spannungs-Dehnungs-Kurve im Feld der Vergleichsgruppe Aluminium und mit dem Referenzwerkstoff EN AW-5052-H38~\\cite{mat-en-aw-5052-h38}. Dehnung aus dem Weg an der Probe. Die Werkstoffkurven sind idealisiert und dienen nur der Orientierung. Die Zahlen an den Kurvenenden bezeichnen die Werkstoffe im Schlüssel; Kennwerte aus den angegebenen Quellen~\\cite{mat-en-aw-1050a-weich,mat-en-aw-8011a-o-folie,mat-en-aw-1050a-h14,mat-en-aw-3003-h14,mat-en-aw-6060-t6,mat-en-aw-5754-o-h111,mat-en-aw-5052-h32,mat-en-aw-5754-h22,mat-en-aw-5052-h38,mat-en-aw-5086-h116-h32,mat-en-aw-5083-o-h111,mat-en-aw-6061-t6,mat-en-aw-6082-t6,mat-en-aw-7020-t6,mat-en-aw-2017a-t4,mat-en-aw-2024-t3,mat-en-aw-7075-t6}.",
@@ -1148,6 +1220,27 @@
    "width": "0.9"
   },
   {
+   "columns": [
+    "eps_pct",
+    "sigma_MPa",
+    "kurve"
+   ],
+   "description": "Spannungs-Dehnungs-Feld Aluminium mit der Messung Synthetische Kurve: Dehnung, Spannung, Kurve (Messung, Grenzen, Werkstoffe, Referenz).",
+   "file": "data/feld-daten.csv",
+   "id": "feld-daten",
+   "kind": "data",
+   "labels": {
+    "eps_pct": "Dehnung $\\varepsilon$ [\\%]",
+    "sigma_MPa": "Spannung $\\sigma$ [MPa]"
+   },
+   "plot": {
+    "style": "marks",
+    "x": "eps_pct",
+    "y": "sigma_MPa"
+   },
+   "rows": 14181
+  },
+  {
    "caption": "Fliessbeginn und Zugfestigkeit der Messung im Vergleich mit den nächstliegenden Werkstoffen der Gruppe Aluminium~\\cite{mat-en-aw-1050a-h14,mat-en-aw-3003-h14,mat-en-aw-6060-t6,mat-en-aw-8011a-o-folie,mat-en-aw-5754-o-h111,mat-en-aw-5052-h32,mat-en-aw-5052-h38}.",
    "cites": [
     "mat-en-aw-1050a-h14",
@@ -1171,6 +1264,30 @@
    },
    "preview": "fig/kandidaten.png",
    "width": "0.9"
+  },
+  {
+   "columns": [
+    "nr",
+    "Rp_MPa",
+    "Rm_MPa",
+    "werkstoff",
+    "rolle"
+   ],
+   "description": "Fliessbeginn und Zugfestigkeit der Messung Synthetische Kurve und der nächstliegenden Werkstoffe der Gruppe Aluminium: Nummer, Fliessbeginn bzw. Rp0,2, Rm, Werkstoff, Rolle.",
+   "file": "data/kandidaten-daten.csv",
+   "id": "kandidaten-daten",
+   "kind": "data",
+   "labels": {
+    "Rm_MPa": "Zugfestigkeit $R_m$ [MPa]",
+    "Rp_MPa": "Fliessbeginn (Messung) bzw. $R_{p0,2}$ [MPa]",
+    "nr": "Nr."
+   },
+   "plot": {
+    "style": "marks",
+    "x": "nr",
+    "y": "Rm_MPa"
+   },
+   "rows": 8
   },
   {
    "caption": "Kennwerte der Messung Synthetische Kurve.",

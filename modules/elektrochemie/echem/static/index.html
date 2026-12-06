@@ -192,6 +192,7 @@ footer #stInfo { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 <script src="labplot.js"></script>
 <script src="labenv.js"></script>
 <script src="labindex.js"></script>
+<script src="labimport.js"></script>
 <script src="labboard.js"></script>
 <script src="laboverview.js"></script>
 <script>/* Rückfall: Modulserver älter als die Seite (vor einer Aktualisierung gestartet) liefert labenv.js/labindex.js nicht.
@@ -981,6 +982,81 @@ async function openFiles(files) {
 function act(a) {
   if (a === "echem") pickFile(ACCEPT(), (fs) => openFiles(fs), true);
   if (a === "takeover") takeoverDialog();
+  if (a === "dataset") dsImport();
+}
+// IN-3: Messreihe aus einem Datensatz der Datenaufbereitung: Spalten den Rollen zuordnen, der Server macht daraus eine
+// Messdatei (Werte in SI), die wie eine geöffnete Datei ausgewertet wird
+const DS_ROLES = () => [["E", L("Potential E", "Potential E")], ["I", L("Strom I", "Current I")], ["t", L("Zeit t", "Time t")], ["cycle", L("Zyklus", "Cycle")],
+  ["f", L("Frequenz f", "Frequency f")], ["Zre", "Z'"], ["Zim", "Z''"], ["Q", L("Ladung Q", "Charge Q")]];
+function dsGuess(cols) {
+  const out = {}, num = cols.filter(c => c.dtype !== "text"), u = (c) => String(c.unit || "").toLowerCase(), n = (c) => String(c.name || c.key).toLowerCase();
+  const take = (role, f) => { const c = num.find(x => f(x) && !Object.values(out).includes(x.key)); if (c) out[role] = c.key; };
+  take("cycle", c => /cycle|zyklus/.test(n(c)));
+  take("f", c => u(c) === "hz" || /^f(req)?/.test(n(c)));
+  take("Zre", c => /z'|zre|re\(z\)|z_re/.test(n(c)) && !/''/.test(n(c)));
+  take("Zim", c => /z''|zim|im\(z\)|z_im/.test(n(c)));
+  take("t", c => ["s", "min", "h", "ms"].includes(u(c)) || /^(t|time|zeit)\b/.test(n(c)));
+  take("E", c => ["v", "mv"].includes(u(c)) || /^(e|ewe|u|potential|potenzial|spannung|voltage)\b/.test(n(c)));
+  take("I", c => ["a", "ma", "µa", "ua", "na"].includes(u(c)) || /^(i|current|strom)\b/.test(n(c)));
+  take("Q", c => ["c", "mah", "ah"].includes(u(c)) || /^(q|charge|ladung|capacity|kapazit)/.test(n(c)));
+  return out;
+}
+const EC_IMP = {
+  actions: [{ id: "file", label: () => L("Als Messdatei öffnen", "Open as data file"), hint: () => L("Spalten den Rollen E, I, t, Zyklus, f, Z', Z'' zuordnen.", "Assign columns to the roles E, I, t, cycle, f, Z', Z''.") }],
+  check: (d) => ((d.columns || []).filter(c => c.dtype !== "text").length >= 2 ? "" : L("Braucht mindestens zwei Zahlenspalten.", "Needs at least two number columns.")),
+  run: (p) => dsImport(p),
+};
+async function dsImport(pk = null) {
+  if (!pk) {
+    if (OV && OV.ok && OV.importDataset) return OV.importDataset();
+    if (!window.LabImport) return toast(L("Datensätze sind hier nicht verfügbar.", "Datasets are not available here."), true);
+    pk = await LabImport.open({ api, module: "elektrochemie", actions: EC_IMP.actions, check: EC_IMP.check });
+    if (!pk) return;
+  }
+  const info = await withBusy(() => api("api/dataset/columns", { id: pk.id, mode: pk.mode, version: pk.version }));
+  if (info.error) return toast(info.error, true);
+  const cols = info.columns || [], pick = dsGuess(cols);
+  const opt = (sel) => `<option value="">–</option>` + cols.filter(c => c.dtype !== "text").map(c => `<option value="${esc(c.key)}"${c.key === sel ? " selected" : ""}>${esc(c.name || c.key)}${c.unit ? ` [${esc(c.unit)}]` : ""}</option>`).join("");
+  const body = `<div class="small">${esc(L("Spalten des Datensatzes den Rollen zuordnen. Die Werte werden in SI-Einheiten übernommen; die Technik ergibt sich aus den Rollen (E und I: Zyklovoltammetrie oder Polarisation, f/Z'/Z'': Impedanz, Zyklus: Zyklieren).",
+    "Assign the dataset's columns to the roles. Values are taken in SI units; the technique follows from the roles (E and I: voltammetry or polarisation, f/Z'/Z'': impedance, cycle: cycling)."))}</div>
+    <div class="dsr" style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;margin-top:8px">${DS_ROLES().map(([r, nm]) => `<label for="dsr_${r}">${esc(nm)}</label><select id="dsr_${r}" data-dsrole="${r}">${opt(pick[r])}</select>`).join("")}</div>
+    <div class="note" style="margin-top:8px">${esc(L("Z'' mit dem Vorzeichen der Messung (Kapazität: negativ).", "Z'' with the sign of the measurement (capacitive: negative)."))}</div>`;
+  let roles = null;
+  const v = await LabDialog.open({
+    title: `${L("Messreihe aus Datensatz", "Data from dataset")}: ${info.title || pk.title || pk.id}`, body, dirty: false,
+    buttons: [{ value: "ok", label: L("Öffnen", "Open"), primary: true }, { value: "cancel", label: L("Abbrechen", "Cancel"), cancel: true }],
+    onOpen: (b) => { const read = () => { roles = {}; b.querySelectorAll("[data-dsrole]").forEach(s => { if (s.value) roles[s.dataset.dsrole] = s.value; }); }; read(); b.addEventListener("change", read); },
+  });
+  if (v !== "ok" || !roles) return;
+  const j = await withBusy(() => api("api/dataset/file", { id: pk.id, mode: pk.mode, version: pk.mode === "pin" ? pk.version : null, roles }));
+  if (j.error) return toast(j.error, true);
+  delete j._status;
+  S.items = S.items.filter(x => x.id !== j.id); S.items.push(j);
+  I().item = j.id;
+  renderChips(); saveSoon();
+  if (OV && OV.showDetail) OV.showDetail();
+  renderPane(); runSoon(0);
+}
+// Werte aus dem Projektindex in die Eingaben (Fläche, Konzentration, n, T, Vorschub): z. B. c aus einer Titration im
+// Elementrechner oder die Elektrodenfläche aus der Mikroskopie
+const TAKE_FIELDS = () => [["area", L("Elektrodenfläche A", "Electrode area A"), { "cm²": 1, "cm^2": 1, "mm²": 0.01, "mm^2": 0.01, "m²": 1e4, "m^2": 1e4 }],
+  ["C", L("Konzentration c", "Concentration c"), { "mol/L": 1, "mol/l": 1, "mmol/L": 1e-3, "mmol/l": 1e-3, "M": 1, "mM": 1e-3, "mol/m³": 1e-3 }],
+  ["n", L("Elektronenzahl n", "Electron number n"), { "": 1, "1": 1 }],
+  ["T", L("Temperatur T", "Temperature T"), { "°C": 1, "K": null }],
+  ["v", L("Vorschubgeschwindigkeit v", "Scan rate v"), { "V/s": 1, "mV/s": 1e-3 }]];
+async function takeIndex(e) {
+  const q = (e && e.quantity) || {}, unit = String(q.unit || "").trim(), val = +q.value;
+  if (!isFinite(val)) return toast(L("Der Eintrag hat keine Zahl.", "The entry has no number."), true);
+  const fits = TAKE_FIELDS().filter(([, , u]) => unit in u);
+  if (!fits.length) return toast(L(`Kein Eingabefeld hier nimmt die Einheit „${unit || "–"}“.`, `No input here takes the unit “${unit || "–"}”.`), true);
+  const v = await LabDialog.open({ title: L("Wert übernehmen in …", "Use value for …"), dirty: false,     // immer fragen: die Einheit allein sagt nicht, welches Feld
+    body: `<div class="small">${esc(`${e.label || e.key}: ${val} ${unit}`)}</div>`,
+    buttons: fits.map(([id, nm], j) => ({ value: id, label: nm, primary: j === 0 })).concat([{ value: "cancel", label: L("Abbrechen", "Cancel"), cancel: true }]) });
+  const k = fits.find(f => f[0] === v); if (!k) return;
+  const f = k[2][unit];
+  setp(I(), k[0], f === null ? +(val - 273.15).toPrecision(6) : +(val * f).toPrecision(6));
+  toast(L(`${k[1]} aus dem Projektindex: ${e.label || e.key}`, `${k[1]} from the project index: ${e.label || e.key}`));
+  renderPane(); runSoon(0); saveSoon();
 }
 async function removeItem(id) {
   await api("api/remove", { id });
@@ -1128,6 +1204,8 @@ function indexEntries() {
   } else if (r.mode === "eis") {
     for (const d of r.derived || []) { add(`R_ct (${d.R})`, L("Durchtrittswiderstand", "Charge-transfer resistance"), d.Rct, "Ω"); add(`C (${d.R} ∥ ${d.el})`, L("Kapazität", "Capacitance"), d.C, "F", "calculated"); }
   } else if (r.mode === "zyklen") {
+    const c1 = (r.cycles || [])[0];
+    if (c1) add(r.mass ? "q_dis (1)" : "Q_dis (1)", L("Entladekapazität im ersten Zyklus", "Discharge capacity in the first cycle"), r.mass ? c1.q_dis : c1.Q_dis, r.mass ? "mAh/g" : "mAh");
     if (r.fade) { add(L("Kapazitätsverlust", "Capacity fade"), L("Verlust je Zyklus", "Loss per cycle"), r.fade.loss_pct_per_cycle, "%"); add(L("Kapazitätserhalt", "Capacity retention"), L("letzter Zyklus", "last cycle"), 100 * r.fade.retention_last, "%"); }
   } else if (r.mode === "ca") {
     if (r.cottrell) add("D (Cottrell)", L("Diffusionskoeffizient", "Diffusion coefficient"), r.cottrell.D, "cm²/s", "calculated");
@@ -1178,13 +1256,14 @@ function helpDialog() {
 const MENUS = [
   { label: () => L("Datei", "File"), items: [
     { label: () => L("Messdatei öffnen …", "Open data file …"), hotkey: L("Strg+O", "Ctrl+O"), act: () => act("echem") },
+    { label: () => L("Messreihe aus Datensatz …", "Data from dataset …"), act: () => act("dataset") },
     { label: () => L("Aus Werkstoffe übernehmen …", "Take over from Materials …"), act: () => act("takeover") },
     "-",
     { label: () => L("Umgebungen …", "Environments …"), act: () => ENVS.dialog() },
     "-",
     { label: () => L("Zum Bericht …", "To report …"), enabled: () => !!window.Lab && reportable(), act: sendToReport },
     { label: () => L("Ergebnisse in den Projektindex …", "Results to the project index …"), enabled: () => indexEntries().length > 0, act: indexAll },
-    { label: () => L("Projektindex …", "Project index …"), act: () => LabIndex.browse(api, toast) },
+    { label: () => L("Projektindex …", "Project index …"), act: () => LabIndex.browse(api, toast, takeIndex) },
     { label: () => L("Ansicht als SVG speichern", "Save view as SVG"), enabled: () => !!PL.spec && $("#plot").style.display !== "none", act: saveSvg },
     { label: () => L("Ansicht als PNG speichern", "Save view as PNG"), enabled: () => !!PL.spec && $("#plot").style.display !== "none", act: savePng },
     "-",
@@ -1306,7 +1385,9 @@ async function init() {
     OV = LabOverview.create({
       api: (p, b) => api(p, b), toast, module: "elektrochemie", envs: () => window.ENVS,
       detail: [$("#menubar"), $("main")], crumbs: $("#crumbs"),
-      values: { catalogue: valCatalogue, apply: () => {}, version: META.version || "" },
+      values: { catalogue: valCatalogue, apply: () => {}, version: META.version || "" },   // gibt Werte ab; hereinkommende nimmt der Projektindex (takeIndex)
+      imports: EC_IMP,                                                                    // IN-3: Datensatz → Messdatei
+      index: () => LabIndex.browse(api, toast, (e) => { OV.showDetail(); takeIndex(e); }),
       onView: (v) => { if (v === "detail") setTimeout(drawPlot, 0); },
     });
     if (OV) { OV.start(); if (OV.ok) $("#envName").remove(); }

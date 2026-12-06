@@ -27,8 +27,10 @@ REFS = {"tafel": ["stern1957", "bard"], "rp": ["astmg59", "stern1957"], "rate": 
         "galvanic": ["calder1995", "astmg82", "eun2020"], "evans": ["wagner1938"],
         "pourbaix": ["pourbaix1974", "cox1989", "wagman1982"], "massloss": ["astmg1"], "cp": ["dnvrpb401"],
         "lmp": ["larsonmiller1952"], "norton": ["norton1929", "dowling"]}
-K1 = 3.27e-3                                    # mm·g/(µA·cm·a)
-VALENCE = {"Fe": 2, "Al": 3, "Cu": 2, "Zn": 2, "Ni": 2, "Mg": 2, "Ti": 4, "Cr": 3, "Sn": 2, "Pb": 2, "Ag": 1, "Co": 2}
+from labcalc import corrosion as _CO                 # ASTM G102 lives in the SDK (IN-5); the old names stay
+
+K1 = _CO.G102_K1                                # mm·g/(µA·cm·a)
+VALENCE = _CO.VALENCE
 
 
 class CorrError(ValueError):
@@ -36,17 +38,11 @@ class CorrError(ValueError):
 
 
 def equivalent_weight(el: str) -> dict:
-    """EW = M/n für ein reines Metall; Dichte aus der Werkstoffdatenbank (Element)."""
-    from labcalc import chem
-    from labcalc import materials as Mt
-    if el not in VALENCE:
-        raise CorrError(f"Für {el} ist keine Wertigkeit hinterlegt")
-    M = chem.element_weight(el)[0]
+    """EW = M/n für ein reines Metall; Dichte aus der Werkstoffdatenbank (Element). labcalc.corrosion.equivalent_weight."""
     try:
-        rho = Mt.get(el, "rho") / 1000
-    except Mt.MatError:
-        rho = None
-    return {"el": el, "M": M, "n": VALENCE[el], "EW": M / VALENCE[el], "rho": rho}
+        return _CO.equivalent_weight(el)
+    except _CO.CorrosionError as e:
+        raise CorrError(str(e)) from e
 
 
 def _units_i(i, unit: str, area_cm2: float) -> np.ndarray:
@@ -126,9 +122,9 @@ def tafel(E_V, i, unit: str = "A", area_cm2: float = 1.0, eta_min: float = 0.05,
 
 
 def corrosion_rate(icorr_uA_cm2: float, EW: float, rho: float) -> dict:
-    """mm/a und mpy nach ASTM G102."""
-    cr = K1 * icorr_uA_cm2 * EW / rho
-    return {"mm_a": cr, "mpy": cr / 0.0254, "um_a": cr * 1e3}
+    """mm/a und mpy nach ASTM G102 (labcalc.corrosion.g102_rate)."""
+    r = _CO.g102_rate(icorr_uA_cm2, EW, rho)
+    return {"mm_a": r["mm_a"], "mpy": r["mpy"], "um_a": r["um_a"]}
 
 
 # ----------------------------------------------------------------------------- Kriechen

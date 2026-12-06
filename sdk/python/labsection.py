@@ -374,6 +374,20 @@ class Sec:
         if self.inc.get("data", True) and rows:
             self.b.add_data_csv(self.id(id), header, rows, desc, labels=labels or {}, plot=plot or {})
 
+    def curve(self, id, cols, columns, desc, labels=None, plot=None):
+        """The points behind a figure as a data item (IN-9): ``columns`` are equal-length sequences, one per column name in
+        ``cols``; a row with a missing or non-finite number is left out. ``desc`` is plain text (escaped here)."""
+        rows = []
+        for vals in zip(*[list(c) for c in columns]):
+            try:
+                r = [float(v) for v in vals]
+            except (TypeError, ValueError):
+                continue
+            if all(math.isfinite(v) for v in r):
+                rows.append(r)
+        self.data(id, list(cols), rows, tx(desc), labels=labels,
+                  plot=plot or ({"x": cols[0], "y": cols[1]} if len(cols) > 1 else {}))
+
     def finish(self):
         self.m = [uni(x) for x in self.m]
         self.r = [uni(x) for x in self.r]

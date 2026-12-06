@@ -4,7 +4,7 @@ What each module is for, what it takes and what it gives, compared module agains
 change or module repeats the check in section 3 before it is done (RULES.md section 3). `sdk/python/tests/test_integration_doc.py`
 fails when a module is missing here or its `accepts`/`produces` no longer match its `module.json`.
 
-Last full check: 2026-12-06 (suite 0.9.19).
+Last full check: 2026-12-06 (suite 0.9.19); IN-1 to IN-9 done in 0.9.20.
 
 ## 1. Protocol per module
 
@@ -16,31 +16,34 @@ Last full check: 2026-12-06 (suite 0.9.19).
 | bibliothek | Own substances, materials, equations, constants, units, devices, crystal phases, IR bands, specimens, corrosion classes | `.json` | library entries (no report items) | – | all modules through `lablib` |
 | datenaufbereitung | Large tables made usable: ranges, units, cleaning, shared datasets | `.xlsx .xlsm .xls .ods .csv .txt .tsv .dat .asc .prn .json .parquet` | figure, table, data, values, citation, text; shared datasets (`labdataset`/`labshare`) | other environments (`labprov`) | diagramme, elementrechner, mikroskopie, werkstoffe, zugversuch (`labdataset`) |
 | diagramme | Any table into any scientific figure, fits, export | `.csv .txt .tsv .dat .xlsx .xlsm .json` | figure, table, data, values, text | datasets, other environments | – |
-| elektrochemie | CV, EIS, cycling, chronoamperometry, rotating disk from potentiostat files | `.mpt .dta .txt .csv .tsv .dat` | figure, table, values, data, citation, text | werkstoffe (takes over old environments) | werkstoffe (old reports refresh through `labechem`) |
-| elementrechner | Reactions, thermochemistry, equilibria, titration, nuclear | `.json` | table, values, text, citation (also figures and data) | datasets (`pickData`), tga, ftir, rechner | – |
+| elektrochemie | CV, EIS, cycling, chronoamperometry, rotating disk from potentiostat files | `.mpt .dta .txt .csv .tsv .dat` | figure, table, values, data (the points behind every figure), citation, text; index entries (E½, D, R_ct, Q_dis, …) | werkstoffe (takes over old environments), datasets (`/api/dataset`, column roles E, I, t, cycle, f, Z', Z'', Q), project index (A, c, n, T, v) | werkstoffe (old reports refresh through `labechem`), diagramme (data items), rechner (index) |
+| elementrechner | Reactions, thermochemistry, equilibria, titration, nuclear | `.json` | table, values, text, citation (also figures and data); titration c_a, V_a, c_b, V_b to Rechner and the index | datasets (`pickData`), tga, ftir, rechner | rechner (`ch_titration`), elektrochemie (c through the index) |
 | ftir | IR spectra: baseline, bands, assignments, library search | `.jdx .dx .jcamp .jcm .spa .spc .fir .csv .txt .dpt .0–.9` | figure, table, values, data, citation, text | bibliothek (IR bands) | elementrechner, tga |
-| mikroskopie | Micrographs: threshold, particles, grain size, phase fractions | `.tif .tiff .png .jpg .jpeg .bmp .gif` | figure, table, values, data, citation, text | datasets | **nobody by name** |
+| mikroskopie | Micrographs: threshold, particles, grain size, phase fractions | `.tif .tiff .png .jpg .jpeg .bmp .gif` | figure, table, values, data, citation, text; index entries l̄, G, phase area fractions | datasets | werkstoffe (Hall-Petch d, XRD comparison, through the index) |
 | rechner | Calculator with units, 365 equations, plots | `.json` | figure, table, values, data, text | other environments' values (`labprov`) | elementrechner |
-| tga | Thermogravimetry: DTG, steps, residue, composition, stoichiometry | `.txt .csv .tsv .asc .dat .xlsx` | figure, table, values, data, citation, text | bibliothek, ftir | elementrechner |
-| werkstoffe | Material selection, crystallography, XRD, phases, hardness, fatigue, Weibull, corrosion | `.xy .xye .xrdml .brml .raw .uxd .ras .asc .dat .cif .csv .txt` | figure, table, values, data, citation, text | zugversuch, elektrochemie, datasets | zugversuch, elektrochemie |
-| zugversuch | Tensile test (.flps): curve, linear range, yield, break, material comparison | `.flps .csv .tsv .txt` | figure, table, values, data, citation, text | werkstoffe (materials), datasets | werkstoffe |
+| tga | Thermogravimetry: DTG, steps, residue, composition, stoichiometry | `.txt .csv .tsv .asc .dat .xlsx` | figure, table, values, data, citation, text | bibliothek, ftir, datasets, `labcalc.chem` (molar masses) | elementrechner |
+| werkstoffe | Material selection, crystallography, XRD, phases, hardness, fatigue, Weibull, corrosion | `.xy .xye .xrdml .brml .raw .uxd .ras .asc .dat .cif .csv .txt` | figure, table, values, data, citation, text; index entries (i_corr, E_corr, D, …) | zugversuch, elektrochemie, mikroskopie, datasets, project index (any number field or grid cell), `labcalc.corrosion` (G102) | zugversuch, elektrochemie, rechner (index) |
+| zugversuch | Tensile test (.flps): curve, linear range, yield, break, material comparison | `.flps .csv .tsv .txt` | figure, table, values, data, citation, text; index entries F_max, R_m, R_p0,2 | werkstoffe (materials), datasets | werkstoffe (Weibull, Hall-Petch σ through the index) |
 
 Shared paths every module with a report has: `sendToReport`, `labprov` (provenance), `lablib` (Bibliothek), `labstyle` figures.
-Missing shared paths (found 2026-12-06): `labdataset` in elektrochemie, ftir, tga, rechner; `labshare` and `labimport` in elektrochemie.
+Shared paths checked again on 2026-12-06 while doing IN-3: FTIR, TGA and Rechner already took datasets (DP-13, DP-M6, their
+own `/api/dataset` routes and `labimport` on the page); the first audit had missed them. Only Elektrochemie lacked the
+dataset import, and has it now. The check also found that Werkstoffe' `/api/dataset/columns` read the dataset columns as
+attributes and answered 500 for every real dataset (its test used only an unknown id); fixed, with a test on a real dataset.
 
 ## 2. Comparison: matches, offers and needs
 
 | From → to | What flows (or should) | State |
 |---|---|---|
-| mikroskopie → werkstoffe | grain size d → Hall-Petch; phase fractions → phase diagram / lever rule | not linked (IN-1) |
-| zugversuch → werkstoffe | R_p0,2 / R_m of a specimen series → Weibull, Hall-Petch σ_y, hardness conversion check | partly (IN-2) |
-| datenaufbereitung → elektrochemie, ftir, tga, rechner | cleaned datasets with units and column roles (`echem_files` roles already known) | not linked (IN-3) |
-| elektrochemie → diagramme, report export | curves as shared data, data items behind every figure | missing: 11 figures, 0 data items (IN-4) |
-| werkstoffe korrosion ↔ elektrochemie ↔ rechner | i_corr, E_corr, corrosion rate (ASTM G102), capacity; same `labcalc` functions | G102 rate only inside Werkstoffe (IN-5) |
-| tga ↔ elementrechner | molar masses and stoichiometry | duplicate helper in tga (IN-6) |
-| werkstoffe XRD ↔ mikroskopie | crystallite size (Scherrer) vs grain size | not cross-referenced (IN-7) |
-| elementrechner titration → rechner | V_eq and c from titration results fill Rechner's equation `ch_titration` | no duplicate model (Rechner has only the 1:1 equation); values not offered (IN-8) |
-| every module with `data` in `produces` | the points behind each figure as a data item (export, Diagramme) | werkstoffe korrosion since 464c8bf; tga 1 data item for 10 figures, zugversuch 1 for 12 (IN-9) |
+| mikroskopie → werkstoffe | grain size d → Hall-Petch; phase fractions → phase diagram / lever rule | linked through the project index (IN-1) |
+| zugversuch → werkstoffe | R_p0,2 / R_m of a specimen series → Weibull, Hall-Petch σ_y, hardness conversion check | linked through the project index (IN-2) |
+| datenaufbereitung → elektrochemie, ftir, tga, rechner | cleaned datasets with units and column roles | linked; ftir, tga, rechner already were (IN-3) |
+| elektrochemie → diagramme, report export | curves as shared data, data items behind every figure | linked: one data item per figure, Nyquist and Bode share one (IN-4) |
+| werkstoffe korrosion ↔ elektrochemie ↔ rechner | i_corr, E_corr, corrosion rate (ASTM G102), capacity; same `labcalc` functions | one implementation in `labcalc.corrosion`; values through the index (IN-5) |
+| tga ↔ elementrechner | molar masses and stoichiometry | one implementation, `labcalc.chem` (IN-6) |
+| werkstoffe XRD ↔ mikroskopie | crystallite size (Scherrer) vs grain size | shown side by side on the XRD page (IN-7) |
+| elementrechner titration → rechner | V_eq and c from titration results fill Rechner's equation `ch_titration` | offered in the value drawer under the equation's symbols (IN-8) |
+| every module with `data` in `produces` | the points behind each figure as a data item (export, Diagramme) | werkstoffe korrosion, elektrochemie, tga, zugversuch (IN-9); ftir, mikroskopie, rechner, diagramme not yet counted (IN-11) |
 
 ## 3. The check (every change, addition and update)
 
@@ -54,6 +57,8 @@ Missing shared paths (found 2026-12-06): `labdataset` in elektrochemie, ftir, tg
 
 ## 4. Tickets
 
+State 2026-12-06: IN-1 to IN-9 done as described under "Done" (section 5). New findings go below as IN-10 and up.
+
 | ID | Ticket | Modules |
 |---|---|---|
 | IN-1 | Hall-Petch takes grain sizes from Mikroskopie results (line intercept, planimetric) instead of typed rows; phase fractions from Mikroskopie can be compared with the lever rule in Werkstoffe phases. Mikroskopie is the only module no other module reads. | mikroskopie, werkstoffe |
@@ -65,3 +70,19 @@ Missing shared paths (found 2026-12-06): `labdataset` in elektrochemie, ftir, tg
 | IN-7 | XRD crystallite size (Scherrer, Werkstoffe) and grain size (Mikroskopie) of the same sample can be shown side by side, with the note that they measure different things. | werkstoffe, mikroskopie |
 | IN-8 | Rechner's titration equation (`ch_titration`, c_a·V_a = c_b·V_b) can be filled with V_eq and c from Elementrechner titration results. Checked: there is no second titration model (both use `labcalc.titration_*` / `potentiometry`). | elementrechner, rechner |
 | IN-9 | Every module whose `produces` lists `data` writes the points behind each of its figures as data items, with a test per module. Found: TGA 1 data item for 10 figures, Zugversuch 1 for 12 (some figures may share data; list which do). The gap was found in Werkstoffe korrosion by the NOVA export. | all |
+| IN-10 | The TGA `tg` data item labels hold a raw ° (`T [°C]`, `DTG [\%/°C]`), against the LaTeX rule; the labels are pinned in `tests/golden/tga_*.json`, so the fix changes them to `\textdegree{}` and regenerates the golden files (`FOLIO_GOLDEN_UPDATE=1`). Found while doing IN-9. | tga |
+| IN-11 | IN-9 for the remaining modules. Static count of figure calls against data-item calls (2026-12-06; some figures may share data): FTIR 5 / 2, Elementrechner 10 / 4, Mikroskopie 4 / 3, Werkstoffe tools other than korrosion 33 / 16. Check figure by figure, add the missing items and a test like `modules/tga/tests/test_figure_data.py`. | ftir, elementrechner, mikroskopie, werkstoffe |
+
+## 5. Done (2026-12-06)
+
+| ID | What changed | Test |
+|---|---|---|
+| IN-1 | Mikroskopie puts l̄, G (line intercept, planimetric) and phase area fractions into the project index (File ▸ "Korngrösse und Phasen in den Projektindex"). Werkstoffe takes any index value into the number field or grid cell clicked last (`takeIndex`, with unit conversion), so Hall-Petch d comes from there. | page code only, syntax-checked; not yet tried in the browser |
+| IN-2 | Zugversuch also indexes R_p0,2 (only a real one: extensometer on the specimen, not apparent). Weibull and Hall-Petch σ take R_m / R_p0,2 cell by cell through the index. | page code only, syntax-checked |
+| IN-3 | Elektrochemie: `/api/dataset/columns` and `/api/dataset/file` (columns to the roles E, I, t, cycle, f, Z', Z'', Q, converted with the dataset's units to s, V, A, Hz, Ω, C, then read like a data file); page: `labimport`, `imports:`, File ▸ "Messreihe aus Datensatz". FTIR, TGA, Rechner already had it. Werkstoffe' dataset route fixed (500 on every real dataset). | `test_dataset_becomes_a_data_file` (mV/mA dataset gives the same E_pa as the .mpt), `test_dataset_columns_and_table`; browser |
+| IN-4 | `labsection.Sec.curve` (one helper for the points behind a figure); `labechem.report` writes a data item next to every figure (cv, rs, levich, kl, eis for Nyquist and Bode, zyklen, dQ/dU per branch, cottrell, polar, leistung). Elektrochemie takes A, c, n, T, v from the project index and indexes the first-cycle discharge capacity. | `test_every_figure_has_its_points_as_data`; browser |
+| IN-5 | `labcalc.corrosion.g102_rate`, `equivalent_weight`, `G102_K1`, `VALENCE`; Werkstoffe `corrcreep` uses them; Werkstoffe indexes E_corr next to i_corr. | `sdk/python/tests/test_corrosion_g102.py` (agrees with Rechner's Faraday equation `wk_corr_rate` within 0.2 %) |
+| IN-6 | TGA `formula_mass` uses `labcalc.chem.molar_mass`; its own atomic weights are gone. | TGA suite (same numbers for every formula it uses) |
+| IN-7 | Werkstoffe XRD: a length taken from the index can be shown as "grain size for comparison" next to the Williamson–Hall crystallite size, with the ratio and the note that they measure different things. | page code only, syntax-checked |
+| IN-8 | Elementrechner value drawer offers c_b (titrant), V_a (V₀), V_b (first turning point) and c_a (sample, mean of the series with CI) under the symbols of Rechner's `ch_titration`; to Rechner or the index. | browser: a synthetic acetic acid curve (75 mL, NaOH 0.1 mol/L) gives c_a·V_a = 0.3746 and c_b·V_b = 0.3750 mmol |
+| IN-9 | TGA: data behind suche, mischung, zusammensetzung, trennung, dsc, kinetik (conversion and E_a), vergleich. Zugversuch: linear, abweichung, feld (long format, one `kurve` column), kandidaten, lastspitzen (also the values panel), lastspitzen-ausgleich, verlauf and dehnung of a series (long format), kennwerte; the single-run curve keeps `messdaten`, the specimen sketch has none (a drawing). Golden files regenerated: only the added items differ. | `modules/tga/tests/test_figure_data.py`, `modules/zugversuch/tests/test_figure_data.py` |

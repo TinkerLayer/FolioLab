@@ -14,6 +14,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 from matplotlib.text import Text  # noqa: E402
 from matplotlib.ticker import FuncFormatter, ScalarFormatter  # noqa: E402
 
@@ -26,6 +27,7 @@ except ImportError:  # Modul ausserhalb des Hubs gestartet: SDK aus dem Suite-Or
     from labbundle import Bundle, booktabs, cite, num, slugify, split_sentences, tex_escape  # noqa: E402
 import labcompose  # noqa: E402  (the SDK folder is on the path by now)
 
+from . import alloys as alloys_mod  # noqa: E402
 from . import peaks as peaks_mod  # noqa: E402
 from . import report_values as RV  # noqa: E402
 from .analyse import PHASES, Result, specimen_label  # noqa: E402
@@ -76,6 +78,21 @@ T = {
         "col_q": "Kennwert", "col_v": "Wert", "col_meas": "gemessen", "col_ref": "Referenz", "col_dev": "Abweichung",
         "col_name": "Messung",
         "data": "Messdaten der Messung {n}: Zeit, Kraft{more}.",
+        # Datenteile hinter den Abbildungen (IN-9): die Punkte, die die Abbildung zeichnet
+        "q_st": "Spannung", "q_f": "Kraft",
+        "data_fit": "Linearer Abschnitt der Messung {n}: Zeit, {q}, verlängerte Ausgleichsgerade, Fitfenster.",
+        "data_dev": "Abweichung der Messpunkte der Messung {n} von der Ausgleichsgeraden: Zeit, Abweichung{thr}.",
+        "data_dev_thr": ", Schwelle des Fliessbeginns",
+        "data_field": "Spannungs-Dehnungs-Feld {g} mit der Messung {n}: Dehnung, Spannung, Kurve (Messung, Grenzen, Werkstoffe{ref}).",
+        "data_field_ref": ", Referenz",
+        "data_cand": ("Fliessbeginn und Zugfestigkeit der Messung {n} und der nächstliegenden Werkstoffe der Gruppe {g}: "
+                      "Nummer, Fliessbeginn bzw. Rp0,2, Rm, Werkstoff, Rolle."),
+        "data_peaks": "Lastspitzen der Messung {n}: Nummer, Zeit und {q} von Spitze und Tal, Kennwerte je Spitze{env}.",
+        "data_peaks_env": ", Hüllkurve",
+        "data_pkfit": "Spitzenlasten der Messung {n} mit den Ausgleichskurven: Nummer, {x}, Spitzenlast, Ausgleichskurven, im Ausgleich.",
+        "data_ov_time": "Überlagerter Verlauf der Messungen {n}: Zeit, {q}, Messung.",
+        "data_ov_strain": "Überlagerte Spannungs-Dehnungs-Kurven der Messungen {n}: Dehnung, Spannung, Messung.",
+        "data_kpis": "Kennwerte der Messungen {n}: Nummer, Fliessbeginn, Maximum, vor dem Bruch, Plateau, Messung.",
         "rows": {"a0": "Querschnitt $A_0$", "l0": "Messlänge $L_0$", "v": "Prüfgeschwindigkeit", "yield": "Fliessbeginn ({thr}\\,\\%)",
                  "max_s": "Zugfestigkeit $R_m$", "max_f": "Maximalkraft $F_\\mathrm{{max}}$", "brk": "vor dem Bruch",
                  "drop": "Abfall Maximum bis Bruch", "hold": "Haltezeit über {h}\\,\\%", "ratio": "Verhältnis Maximum/Fliessbeginn",
@@ -113,6 +130,20 @@ T = {
         "col_q": "Quantity", "col_v": "Value", "col_meas": "measured", "col_ref": "reference", "col_dev": "deviation",
         "col_name": "Measurement",
         "data": "Measured data of {n}: time, force{more}.",
+        "q_st": "stress", "q_f": "force",
+        "data_fit": "Linear section of {n}: time, {q}, extended regression line, fit window.",
+        "data_dev": "Deviation of the data points of {n} from the regression line: time, deviation{thr}.",
+        "data_dev_thr": ", yield-onset threshold",
+        "data_field": "Stress-strain field {g} with {n}: strain, stress, curve (measurement, bounds, materials{ref}).",
+        "data_field_ref": ", reference",
+        "data_cand": ("Yield onset and tensile strength of {n} and the closest materials of the group {g}: "
+                      "number, yield onset or Rp0.2, Rm, material, role."),
+        "data_peaks": "Load peaks of {n}: number, time and {q} of peak and valley, values per peak{env}.",
+        "data_peaks_env": ", envelope",
+        "data_pkfit": "Peak loads of {n} with the fitted curves: number, {x}, peak load, fitted curves, in the fit.",
+        "data_ov_time": "Overlaid curves of the measurements {n}: time, {q}, measurement.",
+        "data_ov_strain": "Overlaid stress-strain curves of the measurements {n}: strain, stress, measurement.",
+        "data_kpis": "Key values of the measurements {n}: number, yield onset, maximum, before break, plateau, measurement.",
         "rows": {"a0": "Cross-section $A_0$", "l0": "Gauge length $L_0$", "v": "Test speed", "yield": "Yield onset ({thr}\\,\\%)",
                  "max_s": "Tensile strength $R_m$", "max_f": "Maximum force $F_\\mathrm{{max}}$", "brk": "Before break",
                  "drop": "Drop maximum to break", "hold": "Hold time above {h}\\,\\%", "ratio": "Ratio maximum/yield onset",
@@ -435,6 +466,263 @@ def _curve_data(b: Bundle, r: Result, lang: str, piece: str = "messdaten", name:
                    plot={"x": "t_s", "y": "sigma_MPa" if st else "F_N"})
 
 
+# ----------------------------------------------------------------------------- Punkte hinter den Abbildungen (IN-9)
+# Jede Abbildung bekommt einen Datenteil "<Abbildung>-daten" mit den Punkten, die sie zeichnet (in der gemessenen
+# Einheit, wie die Abbildung ohne Wahl der Einheit): so erreichen sie den CSV-Export und das Modul Diagramme. Der Verlauf
+# einer Messung ist der Datenteil "messdaten" selbst; die Probenskizze ist eine Zeichnung ohne Daten.
+def _yq(r: Result, lang: str) -> tuple[str, str, str, str]:
+    """(Spalte, Symbol als LaTeX, Einheit, Grösse in Worten) der Auswertegrösse: σ in MPa oder F in N."""
+    if r.mode == "Spannung":
+        return "sigma_MPa", r"\sigma", "MPa", T[lang]["q_st"]
+    return "F_N", "F", "N", T[lang]["q_f"]
+
+
+def _t_label(lang: str) -> str:
+    return r"Zeit $t$ [s]" if lang == "de" else r"Time $t$ [s]"
+
+
+def _y_label(r: Result, lang: str, de_word: str = "", en_word: str = "") -> str:
+    """Achsenbeschriftung der Auswertegrösse; ohne Wort "Spannung"/"Kraft"."""
+    _c, sym, u, q = _yq(r, lang)
+    word = (de_word if lang == "de" else en_word) or q[:1].upper() + q[1:]
+    return f"{word} ${sym}$ [{u}]"
+
+
+def _strain_label(lang: str, apparent: bool) -> str:
+    return ((r"Dehnung $\varepsilon$ [\%]" if lang == "de" else r"Strain $\varepsilon$ [\%]")
+            + ((" (scheinbar)" if lang == "de" else " (apparent)") if apparent else ""))
+
+
+def _f(v):
+    """Zahl für eine Zelle; None oder NaN wird eine leere Zelle."""
+    if v is None:
+        return None
+    v = float(v)
+    return v if np.isfinite(v) else None
+
+
+def _fit_data(b: Bundle, r: Result, lang: str) -> None:
+    """linear (chart2_fit, full): alle Messpunkte, die verlängerte Ausgleichsgerade ab t0 und das Fitfenster."""
+    de = lang == "de"
+    yc, _s, _u, q = _yq(r, lang)
+    k, q0, lo, hi, t0 = float(r.fit.k), float(r.fit.q), r.fit.lo, r.fit.hi, float(r.t0)
+    win = "Fitfenster" if de else "fit window"
+    rows = [[round(float(t), 4), _f(y), (k * float(t) + q0) if t >= t0 else None, win if lo <= i <= hi else ""]
+            for i, (t, y) in enumerate(zip(r.t, r.y))]
+    fc = "fit_" + yc
+    b.add_data_csv("linear-daten", ["t_s", yc, fc, "fitfenster"], rows, T[lang]["data_fit"].format(n=r.name, q=q),
+                   labels={"t_s": _t_label(lang), yc: _y_label(r, lang),
+                           fc: _y_label(r, lang, "Ausgleichsgerade", "Regression line")},
+                   plot={"x": "t_s", "y": yc, "style": "marks"})
+
+
+def _dev_data(b: Bundle, r: Result, lang: str) -> None:
+    """abweichung (chart2_dev): Abweichung der Messpunkte von der Geraden im gezeigten Bereich, dazu die Schwelle."""
+    yc, sym, u = _yq(r, lang)[:3]
+    end = C._lin_end(r)
+    start = max(0, r.fit.lo - int(1.5 * r.prep.rate_hz))
+    thr_on = (r.kv.get("ep") or {}).get("on", True)          # ohne Einteilung elastisch/plastisch keine Schwelle
+    thr = float(r.config.yield_threshold * r.y[r.imax])
+    k, q0 = float(r.fit.k), float(r.fit.q)
+    rows = [[round(float(r.t[i]), 4), _f(k * float(r.t[i]) + q0 - float(r.y[i]))] + ([thr] if thr_on else [])
+            for i in range(start, end + 1)]
+    dc, tc = "dev_" + yc, "thr_" + yc
+    labels = {"t_s": _t_label(lang), dc: _y_label(r, lang, "Abweichung", "Deviation").replace("$" + sym, r"$\Delta " + sym)}
+    if thr_on:
+        labels[tc] = (f"Schwelle Fliessbeginn [{u}]" if lang == "de" else f"Yield-onset threshold [{u}]")
+    b.add_data_csv("abweichung-daten", ["t_s", dc] + ([tc] if thr_on else []), rows,
+                   T[lang]["data_dev"].format(n=r.name, thr=T[lang]["data_dev_thr"] if thr_on else ""),
+                   labels=labels, plot={"x": "t_s", "y": dc})
+
+
+def _field_data(b: Bundle, r: Result, lang: str) -> None:
+    """feld (chart3): Messkurve, obere und untere Grenze, jede nummerierte Werkstoffkurve und die Referenz, untereinander
+    mit dem Namen der Kurve in der letzten Spalte."""
+    de = lang == "de"
+    members = C.field_members(r)
+    if not members:
+        return
+    group = sorted(r.alloys or [], key=lambda a: (a.rm, a.name))
+    rows = []
+
+    def add(xs, ys, name):
+        rows.extend([float(x), float(y), name] for x, y in zip(xs, ys) if np.isfinite(x) and np.isfinite(y))
+    add(*C.measured_strain_curve(r), r.name)
+    eps, up, lo, curves = alloys_mod.envelope(group or members, eps_max=max(C._a_end(a) for a in members) / 100.0)
+    add(eps * 100, up, "obere Grenze" if de else "upper bound")
+    add(eps * 100, lo, "untere Grenze" if de else "lower bound")
+    for nr, (a, c) in enumerate(zip(group, curves) if group else [], 1):
+        add(eps * 100, c, f"{nr} {a.name}")
+    for j, a in enumerate(members[len(group):]):
+        add(eps * 100, alloys_mod.ideal_curve(a, eps), f"{len(group) + j + 1} {a.name}")
+    ref = r.reference
+    if ref is not None:
+        e2 = np.linspace(0, C._a_end(ref) / 100.0, 800)
+        add(e2 * 100, alloys_mod.ideal_curve(ref, e2), ("Referenz " if de else "Reference ") + ref.name)
+    L = T[lang]
+    b.add_data_csv("feld-daten", ["eps_pct", "sigma_MPa", "kurve"], rows,
+                   L["data_field"].format(g=r.group, n=r.name, ref=L["data_field_ref"] if ref is not None else ""),
+                   labels={"eps_pct": _strain_label(lang, r.config.displacement_source != "probe"),
+                           "sigma_MPa": r"Spannung $\sigma$ [MPa]" if de else r"Stress $\sigma$ [MPa]"},
+                   plot={"x": "eps_pct", "y": "sigma_MPa", "style": "marks"})
+
+
+def _cand_data(b: Bundle, r: Result, lang: str, top: int = 6) -> None:
+    """kandidaten (chart4): je Balkenpaar Fliessbeginn bzw. Rp0,2 und Rm; Nummer 0 ist die Messung."""
+    de = lang == "de"
+    rows_ = list(r.comparison["rows"][:top])
+    ref = r.reference
+    if ref is not None and all(x["name"] != ref.name for x in rows_):
+        rows_.append({"name": ref.name, "Rp": ref.rp, "Rm": ref.rm})
+    y = r.kv.get("yield")
+    rows = [[0, _f(y["y"]) if y else None, _f(r.kv["Rm"]), r.name, "Messung" if de else "measurement"]]
+    for i, x in enumerate(rows_, 1):
+        is_ref = ref is not None and x["name"] == ref.name
+        rows.append([i, _f(x.get("Rp")) or None, _f(x.get("Rm")), x["name"],
+                     ("Referenz" if de else "reference") if is_ref else ("Vergleich" if de else "comparison")])
+    b.add_data_csv("kandidaten-daten", ["nr", "Rp_MPa", "Rm_MPa", "werkstoff", "rolle"], rows,
+                   T[lang]["data_cand"].format(n=r.name, g=r.group),
+                   labels={"nr": "Nr." if de else "No.",
+                           "Rp_MPa": (r"Fliessbeginn (Messung) bzw. $R_{p0,2}$ [MPa]" if de else
+                                      r"Yield onset (measurement) or $R_{p0.2}$ [MPa]"),
+                           "Rm_MPa": r"Zugfestigkeit $R_m$ [MPa]" if de else r"Tensile strength $R_m$ [MPa]"},
+                   plot={"x": "nr", "y": "Rm_MPa", "style": "marks"})
+
+
+def _peaks_data(b: Bundle, r: Result, lang: str) -> None:
+    """lastspitzen (curve_figure): Spitzen und Täler mit ihren Kennwerten je Spitze (auch die Punkte des Panels
+    "lastspitzen-werte"), dazu die Hüllkurven über der Zeit. Die Kurve selbst ist "messdaten"."""
+    de = lang == "de"
+    yc, _s, u, q = _yq(r, lang)
+    pk = r.kv["peaks"]
+    pts = pk["list"]
+    fit = pk.get("fit") or {}
+    cv = fit.get("curve") or {}
+    best = fit.get("best")
+    head = ["nr", "t_s", yc, "t_tal_s", "tal_" + yc]
+    labels = {"nr": "Nr." if de else "No.", "t_s": _t_label(lang), yc: _y_label(r, lang, "Lastspitze", "Load peak"),
+              "t_tal_s": r"Zeit des Tals $t$ [s]" if de else r"Time of the valley $t$ [s]",
+              "tal_" + yc: _y_label(r, lang, "Tal", "Valley")}
+    mcol = {"drop_y": "abfall_" + yc, "drop_pct": "abfall_pct", "dauer": "dauer_s", "ratio": "verhaeltnis",
+            "k_N_s": "anstieg_N_s", "W_J": "arbeit_J"}
+    munit = {"drop_y": u, "drop_pct": r"\%", "dauer": "s", "ratio": "", "k_N_s": "N/s", "W_J": "J"}
+    mets = C.peak_metrics(r)
+    for k in mets:
+        head.append(mcol[k])
+        labels[mcol[k]] = C.PEAK_METRICS[k][0 if de else 1] + (f" [{munit[k]}]" if munit[k] else "")
+    env = [m for m in (best, "exp" if best == "line" else "line") if best and m in cv and cv.get("t")]
+    if env:
+        head.append("t_huelle_s")
+        labels["t_huelle_s"] = r"Zeit der Hüllkurve $t$ [s]" if de else r"Time of the envelope $t$ [s]"
+        for i, m in enumerate(env):
+            c = ("huelle_" if i == 0 else "huelle2_") + yc
+            head.append(c)
+            labels[c] = (_y_label(r, lang, "Hüllkurve", "Envelope") if i == 0 else
+                         _y_label(r, lang, "Anderes Modell", "Other model"))
+    n_env = len(cv["t"]) if env else 0
+    rows = []
+    for i in range(max(len(pts), n_env)):
+        row = [None] * (5 + len(mets))
+        if i < len(pts):
+            e = pts[i]
+            row = [e["nr"], _f(e["t"]), _f(e["y"]), _f(e["valley_t"]), _f(e["valley_y"])] + [_f(e.get(k)) for k in mets]
+        if env:
+            row += [_f(cv["t"][i]) if i < n_env else None] + [_f(cv[m][i]) if i < n_env else None for m in env]
+        rows.append(row)
+    b.add_data_csv("lastspitzen-daten", head, rows,
+                   T[lang]["data_peaks"].format(n=r.name, q=q, env=T[lang]["data_peaks_env"] if env else ""),
+                   labels=labels, plot={"x": "t_s", "y": yc, "style": "marks"})
+
+
+def _pkfit_data(b: Bundle, r: Result, lang: str) -> None:
+    """lastspitzen-ausgleich (peaks_fit_figure): Spitzenlast über x bei der Spitze, ob sie im Ausgleich ist, und die
+    Ausgleichskurven (Gerade, Exponentialfunktion) auf ihrem eigenen x-Raster."""
+    de = lang == "de"
+    yc = _yq(r, lang)[0]
+    pk = r.kv["peaks"]
+    pts = pk["list"]
+    fit = pk.get("fit") or {}
+    cv = fit.get("curve") or {}
+    kind = pk["x_kind"]
+    xc = {"strain": "eps_pct", "travel": "weg_mm", "time": "t_s"}[kind]
+    base = {"strain": (r"Dehnung $\varepsilon$ [\%]", r"Strain $\varepsilon$ [\%]"),
+            "travel": (r"Traversenweg $v\,(t - t_0)$ [mm]", r"Crosshead travel $v\,(t - t_0)$ [mm]"),
+            "time": (r"Zeit $t$ [s]", r"Time $t$ [s]")}[kind][0 if de else 1]
+    base += ((" (scheinbar)" if de else " (apparent)") if pk.get("x_apparent") else "")
+    models = [m for m in ("line", "exp") if (fit.get(m) or {}).get("ok") and m in cv]
+    mc = {"line": "gerade_" + yc, "exp": "exp_" + yc}
+    head = ["nr", xc, yc] + (["fit_" + xc] + [mc[m] for m in models] if models else []) + ["im_ausgleich"]
+    labels = {"nr": "Nr." if de else "No.", xc: base, yc: _y_label(r, lang, "Spitzenlast", "Peak load")}
+    if models:
+        labels["fit_" + xc] = ("Ausgleichskurven: " if de else "Fitted curves: ") + base
+        for m in models:
+            labels[mc[m]] = _y_label(r, lang, *{"line": ("Gerade", "Straight line"),
+                                                 "exp": ("Exponentialfunktion", "Exponential")}[m])
+    yes, no = ("ja", "nein") if de else ("yes", "no")
+    n_cv = len(cv.get("x") or []) if models else 0
+    rows = []
+    for i in range(max(len(pts), n_cv)):
+        e = pts[i] if i < len(pts) else None
+        row = [e["nr"], _f(e["x"]), _f(e["y"])] if e else [None, None, None]
+        if models:
+            row += [_f(cv["x"][i]) if i < n_cv else None] + [_f(cv[m][i]) if i < n_cv else None for m in models]
+        rows.append(row + [(no if e.get("excluded") else yes) if e else ""])
+    xw = {"strain": ("Dehnung", "strain"), "travel": ("Traversenweg", "crosshead travel"),
+          "time": ("Zeit", "time")}[kind][0 if de else 1]
+    b.add_data_csv("lastspitzen-ausgleich-daten", head, rows, T[lang]["data_pkfit"].format(n=r.name, x=xw),
+                   labels=labels, plot={"x": xc, "y": yc, "style": "marks"})
+
+
+def _overlay_time_data(b: Bundle, results: list[Result], lang: str) -> None:
+    """verlauf einer Serie (overlay_time): jede Messkurve über der Zeit, untereinander mit dem Namen der Messung."""
+    r0 = results[0]
+    st = r0.mode == "Spannung"
+    yc, _s, _u, q = _yq(r0, lang)
+    rows = []
+    for r in results:
+        rows.extend([round(float(r.t[i]), 4), _f(r.y[i])] + ([_f(r.force[i])] if st else []) + [r.name]
+                    for i in range(len(r.t)))
+    labels = {"t_s": _t_label(lang), yc: _y_label(r0, lang)}
+    if st:
+        labels["F_N"] = r"Kraft $F$ [N]" if lang == "de" else r"Force $F$ [N]"
+    b.add_data_csv("verlauf-daten", ["t_s", yc] + (["F_N"] if st else []) + ["messung"], rows,
+                   T[lang]["data_ov_time"].format(n=", ".join(r.name for r in results), q=q),
+                   labels=labels, plot={"x": "t_s", "y": yc, "style": "marks"})
+
+
+def _overlay_strain_data(b: Bundle, results: list[Result], lang: str) -> None:
+    """dehnung einer Serie (overlay_strain): die Spannungs-Dehnungs-Kurve jeder Messung mit Dehnung."""
+    rows, apparent = [], False
+    for r in results:
+        if r.strain is None or r.mode != "Spannung":
+            continue
+        apparent = apparent or r.config.displacement_source != "probe"
+        x, y = C.measured_strain_curve(r)
+        rows.extend([float(a), float(c), r.name] for a, c in zip(x, y) if np.isfinite(a) and np.isfinite(c))
+    b.add_data_csv("dehnung-daten", ["eps_pct", "sigma_MPa", "messung"], rows,
+                   T[lang]["data_ov_strain"].format(n=", ".join(r.name for r in results)),
+                   labels={"eps_pct": _strain_label(lang, apparent),
+                           "sigma_MPa": r"Spannung $\sigma$ [MPa]" if lang == "de" else r"Stress $\sigma$ [MPa]"},
+                   plot={"x": "eps_pct", "y": "sigma_MPa", "style": "marks"})
+
+
+def _kpi_data(b: Bundle, results: list[Result], lang: str) -> None:
+    """kennwerte einer Serie (grouped_kpis): je Messung Fliessbeginn, Maximum, Wert vor dem Bruch und Plateau."""
+    de = lang == "de"
+    r0 = results[0]
+    yc, _s, _u, _q = _yq(r0, lang)
+    cols = [("fliessbeginn_" + yc, lambda r: r.kv["yield"]["y"] if r.kv.get("yield") else None, ("Fliessbeginn", "Yield onset")),
+            ("max_" + yc, lambda r: r.y[r.imax], ("Maximum", "Maximum")),
+            ("bruch_" + yc, lambda r: r.kv["break"]["y"] if r.kv.get("break") else None, ("Vor dem Bruch", "Before break")),
+            ("plateau_" + yc, lambda r: (r.kv.get("plateau") or {}).get("mittel"), ("Plateau (Mittel)", "Plateau (mean)"))]
+    rows = [[i] + [_f(fn(r)) for _c, fn, _w in cols] + [r.name] for i, r in enumerate(results, 1)]
+    labels = {"nr": "Nr. der Messung" if de else "Measurement no."}
+    labels.update({c: _y_label(r0, lang, *w) for c, _fn, w in cols})
+    b.add_data_csv("kennwerte-daten", ["nr"] + [c for c, _fn, _w in cols] + ["messung"], rows,
+                   T[lang]["data_kpis"].format(n=", ".join(r.name for r in results)),
+                   labels=labels, plot={"x": "nr", "y": "max_" + yc, "style": "marks"})
+
+
 def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
     L = T[lang]
     st = r.mode == "Spannung"
@@ -579,6 +867,7 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
 
     if inc.get("figures", True):
         de = lang == "de"
+        data = inc.get("data", True)            # Punkte hinter jeder Abbildung (IN-9), wie "messdaten" abschaltbar
         # Verlauf: die Phasen folgen aus dem linearen Abschnitt (Fliessbeginn); Marken als Teile
         marks = {}
         if ep_on and r.yield_idx is not None:
@@ -593,10 +882,15 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
                      parts_lead="mit" if de else ", with", options=_curve_options(r, lang),
                      presets=_curve_presets(r, lang, cparts), spread=C.has_peaks(r),
                      name=f"{q}-Verlauf" if de else f"{q} curve")
+        # (die Punkte des Verlaufs sind der Datenteil "messdaten" unten)
         b.add_figure(_layers(lambda ax, show, opt: C.chart2_fit(r, ax, full=True, options=opt), lang, keep), "linear",
                      L["fig_fit"].format(n=n), steps=["linear"], options=_unit_option(r, lang))
+        if data:
+            _fit_data(b, r, lang)
         b.add_figure(_fig(lambda ax: C.chart2_dev(r, ax), lang, keep, (6.4, 2.8)), "abweichung",
                      L["fig_dev" if ep_on else "fig_dev_np"].format(thr=thr, ref=ref_lbl), steps=["linear"])
+        if data:
+            _dev_data(b, r, lang)
         if st and r.strain is not None and r.comparison:
             src = L["src_probe"] if r.config.displacement_source == "probe" else L["src_trav"]
             n_field = len(C.field_members(r))
@@ -627,15 +921,19 @@ def _single(b: Bundle, r: Result, lang: str, inc: dict, keep: set[str]):
             b.add_figure(_fig(lambda ax: C.chart3(r, ax, title=False, key="below"), lang, keep,
                               (6.4, 4.0 + C.key_height_in(n_field))), "feld",
                          L["fig_field"].format(src=src), steps=[], parts=fparts, parts_lead="")
+            if data:
+                _field_data(b, r, lang)
         if st and r.comparison:
             b.add_figure(_fig(lambda ax: C.chart4(r, ax, title=False), lang, keep), "kandidaten",
                          L["fig_cand"].format(g=tex_escape(r.group)), cites=cites.get("cand"),
                          steps=["vergleich", "rangfolge"] + (["referenz"] if r.reference is not None else []))
+            if data:
+                _cand_data(b, r, lang)
         if C.sketch_known(r):                       # free geometry without width or diameter: no placeholder figure
             b.add_figure(_fig(lambda ax: C.specimen_sketch(r, ax), lang, keep, (5.0, 2.0)), "probe",
                          L["fig_sketch"].format(s=tex_escape(specimen_label(r, lang))), width="0.6", steps=[])
         if has_pk:
-            _peak_figures(b, r, lang, keep)
+            _peak_figures(b, r, lang, keep, data)
 
     if inc.get("tables", True):
         R = L["rows"]
@@ -1237,7 +1535,7 @@ def _peak_values(r: Result, lang: str) -> list:
     return vals
 
 
-def _peak_figures(b: Bundle, r: Result, lang: str, keep: set[str]):
+def _peak_figures(b: Bundle, r: Result, lang: str, keep: set[str], data: bool = True):
     pk = r.kv["peaks"]
     n = tex_escape(r.name)
     nd = _nd_sig(None, pk["delta"], sig_v=3)
@@ -1258,6 +1556,8 @@ def _peak_figures(b: Bundle, r: Result, lang: str, keep: set[str]):
                  "lastspitzen", cap, steps=[], parts=parts, parts_lead="mit" if de else ", with",
                  options=_curve_options(r, lang), presets=_curve_presets(r, lang, parts), spread=True,
                  name="Verlauf mit Lastspitzen" if de else "Curve with load peaks")
+    if data:
+        _peaks_data(b, r, lang)
     if best:
         G = {"p": "Punkte" if de else "Points", "f": "Ausgleich" if de else "Fit"}
         fparts = [{"id": "punkte", "label": "Spitzenlasten" if de else "Peak loads", "group": G["p"]},
@@ -1280,6 +1580,8 @@ def _peak_figures(b: Bundle, r: Result, lang: str, keep: set[str]):
                      "lastspitzen-ausgleich", cap, steps=["lastspitzen", "ausgleich"], parts=fparts, parts_lead="",
                      options=[*_unit_option(r, lang, legend=True), *_leave_out(r, lang)], spread=True,
                      name="Spitzenlasten mit Ausgleich" if de else "Peak loads with fit")
+        if data:
+            _pkfit_data(b, r, lang)
     have = C.peak_metrics(r)
     if have:
         mets = [[k, C.PEAK_METRICS[k][0 if de else 1]] for k in have]
@@ -1505,14 +1807,21 @@ def _multi(b: Bundle, results: list[Result], lang: str, inc: dict, keep: set[str
         RV.add_series(b, results, spec_keys, srows, lang)
     steps_all = ["messung"]
     if inc.get("figures", True):
+        data = inc.get("data", True)            # Punkte hinter jeder Abbildung (IN-9), wie "messdaten-*" abschaltbar
         b.add_figure(_layers(lambda ax, show, opt: C.overlay_time(results, ax, opt if all(r.a0 for r in results) else None),
                              lang, keep), "verlauf",
                      L["fig_ov_time"].format(n=names), steps=["messung"], options=_unit_option(results, lang))
+        if data:
+            _overlay_time_data(b, results, lang)
         if st and any(r.strain is not None for r in results):
             b.add_figure(_fig(lambda ax: C.overlay_strain(results, ax), lang, keep), "dehnung", L["fig_ov_strain"].format(n=names),
                          steps=["messung"])
+            if data:
+                _overlay_strain_data(b, results, lang)
         b.add_figure(_fig(lambda ax: C.grouped_kpis(results, ax), lang, keep), "kennwerte", L["fig_kpis"].format(n=names),
                      steps=["messung"])
+        if data:
+            _kpi_data(b, results, lang)
     if inc.get("tables", True):
         R = L["rows"]
         head = [L["col_name"], "$A_0$ [mm$^2$]", ("Fliessbeginn" if lang == "de" else "Yield onset") + f" [{u}]",

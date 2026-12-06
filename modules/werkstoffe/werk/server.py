@@ -288,7 +288,8 @@ def dataset_route(action: str, req: dict) -> dict:
     mode = "pin" if req.get("mode") == "pin" else "live"
     try:
         ds, env, latest = labshare.open_dataset(STATE.envs, "werkstoffe", sid, mode, req.get("version"))
-        cols = [{"key": c.key, "name": c.name, "unit": c.unit, "dtype": c.dtype} for c in ds.columns]
+        cols = [{"key": c["key"], "name": c.get("name") or c["key"], "unit": c.get("unit") or "", "dtype": c.get("dtype") or "number"}
+                for c in ds.columns]                        # Spalten sind dicts (labdataset.Dataset.columns)
         if action == "columns":
             return {"columns": cols, "title": env.get("title"), "version": env["version"], "latest": latest,
                     "rows": ds.rows}

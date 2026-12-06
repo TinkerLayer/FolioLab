@@ -107,6 +107,16 @@ class ReportTest(unittest.TestCase):
         for key in ("bard", "orazem2008", "hsu2001", "kim1995"):
             self.assertIn(key, text)
 
+    def test_every_figure_has_its_points_as_data(self):
+        """IN-4: each figure's points are a data item next to it, so they reach the export and Diagramme."""
+        data = {it["id"]: it for it in self.b["items"] if it.get("kind") == "data"}
+        for tail in ("cv-daten", "rs-daten", "eis-daten", "zyklen-daten", "dqdv-charge", "cottrell-daten",
+                     "polar-daten", "leistung-daten", "levich-daten", "kl-daten"):
+            hit = [d for i, d in data.items() if i.endswith(tail)]
+            self.assertTrue(hit, tail)
+            self.assertGreater(hit[0]["rows"], 1, tail)
+            self.assertTrue(hit[0]["plot"].get("x") and hit[0]["labels"], tail)
+
     def test_figures_in_english(self):
         b = B.build({"sections": SECTIONS[:1], "lang": "en"}, T.Ctx(self.items), {})
         figs = [it for it in b["items"] if it.get("kind") == "figure"]
@@ -201,6 +211,34 @@ class ServerTest(NoSuiteEnv):
         self.assertEqual(values_of(b2)["elektrochemie-Epa"]["num"], values_of(b)["elektrochemie-Epa"]["num"])
         self.assertEqual(b2["lang"], "en")
         code, d = self.post("/api/load?name=leer.txt", raw=b"nichts\n")
+        self.assertEqual(code, 400)
+
+    def test_dataset_becomes_a_data_file(self):
+        """IN-3: a Datenaufbereitung dataset (here in mV and mA) opens as a data file and evaluates like the file."""
+        import labdataset as DSET
+        from labcalc import echem_files as EF
+        from labshare import Sharebox
+        a = EF.arrays(EF.read(synth.items()["e1"]["obj"], "cv.mpt"))
+        ds = DSET.from_columns("CV aufbereitet", [
+            {"key": "u", "name": "Potential", "unit": "mV", "values": a["E"] * 1000},
+            {"key": "i", "name": "Strom", "unit": "mA", "values": a["I"] * 1000},
+            {"key": "note", "name": "Bemerkung", "unit": "", "dtype": "text", "values": ["x"] * len(a["E"])}])
+        e = S.STATE.envs
+        e.ensure()
+        sid = Sharebox(e.suite, e.project).publish_dataset({"module": "datenaufbereitung", "env": "e1", "env_name": "P", "item_name": "CV"},
+                                                          "CV aufbereitet", ds, ["elektrochemie"])["id"]
+        code, info = self.post("/api/dataset/columns", {"id": sid})
+        self.assertEqual((code, [c["key"] for c in info["columns"]]), (200, ["u", "i", "note"]), info)
+        code, err = self.post("/api/dataset/file", {"id": sid, "roles": {"E": "u"}})
+        self.assertEqual(code, 400, err)
+        code, err = self.post("/api/dataset/file", {"id": sid, "roles": {"E": "u", "I": "fehlt"}})
+        self.assertEqual(code, 400, err)
+        code, d = self.post("/api/dataset/file", {"id": sid, "roles": {"E": "u", "I": "i"}})
+        self.assertEqual((code, d["kind"]), (200, "cv"), d)
+        code, r = self.post("/api/tool/elektrochemie", {**synth.CASES[0][1], "item": d["id"]})
+        self.assertEqual(code, 200, r)
+        self.assertAlmostEqual(r["peaks"]["Epa"], 0.20, places=3)               # the same as from the .mpt file
+        code, err = self.post("/api/dataset/columns", {"id": "s-00000000"})
         self.assertEqual(code, 400)
 
 

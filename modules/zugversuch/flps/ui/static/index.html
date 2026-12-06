@@ -2372,6 +2372,9 @@ async function init() {
     const k = cur.res.kv, e = [], prov = { item: cur.id, item_name: cur.name };
     if (k.max && Number.isFinite(k.max.F)) e.push({ key: `${cur.name}: Fmax`, label: "Höchstkraft Fmax", type: "measured", quantity: { value: +k.max.F.toPrecision(6), unit: "N" }, provenance: prov });
     if (Number.isFinite(k.Rm)) e.push({ key: `${cur.name}: Rm`, label: "Zugfestigkeit Rm", type: "measured", quantity: { value: +k.Rm.toPrecision(5), unit: "MPa" }, provenance: prov });
+    // IN-2: Rp0,2 für Hall-Petch und Weibull in den Werkstoffen, nur echt (Wegaufnehmer an der Probe, nicht scheinbar)
+    const rp = k.Rp02 && !k.Rp02.apparent && cur.res.config && cur.res.config.displacement_source === "probe" && Number.isFinite(k.Rm) ? k.Rp02.y : null;
+    if (Number.isFinite(rp)) e.push({ key: `${cur.name}: Rp0,2`, label: "Dehngrenze Rp0,2", type: "measured", quantity: { value: +rp.toPrecision(5), unit: "MPa" }, provenance: prov });
     if (!e.length) return flash(L("Diese Messung hat noch keine Kennwerte.", "This measurement has no values yet."), true);
     LabIndex.addMany(api, fl, e, "Kennwerte in den Projektindex");
   });

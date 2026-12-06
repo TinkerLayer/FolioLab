@@ -41,10 +41,13 @@ class IntegrationProtocol(unittest.TestCase):
         self.assertEqual(sorted(set(rows()) - ids), [])
 
     def test_tickets_have_ids(self):
-        sec = DOC.read_text(encoding="utf-8").split("## 4.", 1)[1]
+        text = DOC.read_text(encoding="utf-8")
+        sec = text.split("## 4.", 1)[1].split("\n## ", 1)[0]          # the ticket list only, not section 5 (done)
         ids = re.findall(r"^\| (IN-\d+) \|", sec, re.M)
         self.assertTrue(ids)
         self.assertEqual(len(ids), len(set(ids)))
+        done = re.findall(r"^\| (IN-\d+) \|", text.split("## 5.", 1)[1], re.M) if "## 5." in text else []
+        self.assertEqual(sorted(set(done) - set(ids)), [])              # every done entry names a ticket of section 4
 
 
 if __name__ == "__main__":

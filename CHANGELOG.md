@@ -8,6 +8,46 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.20] – 2026-12-06
+
+Cross-module integration tickets IN-1 to IN-9 (`docs/INTEGRATION.md`, sections 4 and 5).
+
+- **Data behind every figure** (IN-4, IN-9). New `labsection.Sec.curve`. Elektrochemie writes a data item per figure
+  (CV, Randles–Ševčík, Levich, Koutecký–Levich, impedance for Nyquist and Bode, cycles, dQ/dU per branch, Cottrell,
+  polarisation, power density). TGA adds them for library search, mixture, composition, DTG separation, DSC,
+  kinetics (conversion and E_a) and the overlay; Zugversuch for the linear fit, deviation, comparison field,
+  candidates, load peaks and their fit, the series overlays and the key values. The CSVs reach the export and Diagramme.
+- **Datasets in Elektrochemie** (IN-3): File ▸ "Messreihe aus Datensatz" and the overview import. The columns of a
+  Datenaufbereitung dataset are given the roles E, I, t, cycle, f, Z', Z'', Q, converted with the dataset's units and
+  read like a data file. FTIR, TGA and Rechner already took datasets (the first audit had missed it).
+- **Fix: Werkstoffe dataset import** answered 500 for every real dataset (`/api/dataset/columns` read the columns as
+  attributes); its only test used an unknown id.
+- **One corrosion rate for the suite** (IN-5): `labcalc.corrosion.g102_rate` and `equivalent_weight` (ASTM G102), used
+  by Werkstoffe; it agrees with Rechner's Faraday equation `wk_corr_rate` within 0.2 %. Werkstoffe also indexes E_corr,
+  Elektrochemie the first-cycle discharge capacity.
+- **One set of atomic weights** (IN-6): TGA stoichiometry uses `labcalc.chem.molar_mass` (the same numbers as the
+  Elementrechner) instead of its own table; results are unchanged for every formula it uses.
+- **Values between modules through the project index** (IN-1, IN-2, IN-7, IN-8): Mikroskopie indexes the mean intercept
+  length, G and phase area fractions; Zugversuch also R_p0,2 (only from an extensometer on the specimen). Werkstoffe
+  takes them into Hall-Petch and Weibull cells, and shows an indexed grain size next to the XRD crystallite size with
+  the note that the two measure different things. Elektrochemie takes area, concentration, n, T and scan rate from the
+  index. The Elementrechner value drawer offers titration results as c_a, V_a, c_b, V_b, the symbols of Rechner's
+  `ch_titration`.
+
+| Component | Version |
+|---|---|
+| Elektrochemie | 0.3.0 |
+| Werkstoffe | 0.19.5 |
+| TGA | 0.20.0 |
+| Zugversuch | 1.10.0 |
+| Mikroskopie | 1.8.1 |
+| Elementrechner | 0.20.1 |
+
+Tests: SDK 1399 (+5 `test_corrosion_g102`), Elektrochemie 14 (+2), TGA 173 (+5 `test_figure_data`), Zugversuch 236
+(new `test_figure_data`; golden files gained the new items only), Werkstoffe 379 (+1 `test_dataset_columns_and_table`).
+Open from the same check: IN-10 (raw ° in two TGA data labels), IN-11 (figure data in FTIR, Elementrechner, Mikroskopie
+and the other Werkstoffe tools).
+
 ## [0.9.19] – 2026-12-06
 
 - **Werkstoffe 0.19.4: concrete pore solution with chloride** (ticket EC-12). New window set "Betonporenlösung mit

@@ -19,14 +19,46 @@ import math
 import numpy as np
 
 __all__ = ["CorrosionError", "G1_K", "mass_loss_rate", "cleaning_cycles", "replicates", "CP_CURRENT", "CP_COATING",
-           "CP_ANODES", "CP_UTILISATION", "coating_factors", "cp_design", "cite_sources", "register_calc_functions"]
+           "CP_ANODES", "CP_UTILISATION", "coating_factors", "cp_design", "cite_sources", "register_calc_functions",
+           "G102_K1", "VALENCE", "equivalent_weight", "g102_rate"]
 
 REFS_G1 = ["astmg1"]
 REFS_CP = ["dnvrpb401"]
+REFS_G102 = ["astmg102"]
 
 
 class CorrosionError(ValueError):
     pass
+
+
+# ---------------------------------------------------------------- ASTM G102: rate from the corrosion current density
+# One implementation for Werkstoffe (Tafel), Elektrochemie and Rechner (IN-5). K₁ = 3.27·10⁻³ mm·g/(µA·cm·a) is
+# G102 §3.1 (Faraday's law with the year and unit factors, rounded as printed in the standard).
+G102_K1 = 3.27e-3
+VALENCE = {"Fe": 2, "Al": 3, "Cu": 2, "Zn": 2, "Ni": 2, "Mg": 2, "Ti": 4, "Cr": 3, "Sn": 2, "Pb": 2, "Ag": 1, "Co": 2}
+
+
+def equivalent_weight(el: str) -> dict:
+    """EW = M/n of a pure metal (standard atomic weight, usual valence) and its density from the materials database."""
+    from . import chem
+    from . import materials as Mt
+    if el not in VALENCE:
+        raise CorrosionError(f"Für {el} ist keine Wertigkeit hinterlegt")
+    M = chem.element_weight(el)[0]
+    try:
+        rho = Mt.get(el, "rho") / 1000
+    except Mt.MatError:
+        rho = None
+    return {"el": el, "M": M, "n": VALENCE[el], "EW": M / VALENCE[el], "rho": rho}
+
+
+def g102_rate(icorr_uA_cm2: float, EW: float, rho: float) -> dict:
+    """Penetration rate CR = K₁·i_corr·EW/ρ (ASTM G102) in mm/a, mpy and µm/a; i_corr in µA/cm², ρ in g/cm³."""
+    i, ew, r = float(icorr_uA_cm2), float(EW), float(rho)
+    if r <= 0 or ew <= 0 or i < 0:
+        raise CorrosionError("i_corr nicht negativ, EW und ρ positiv")
+    cr = G102_K1 * i * ew / r
+    return {"mm_a": cr, "mpy": cr / 0.0254, "um_a": cr * 1e3, "refs": REFS_G102}
 
 
 # ASTM G1-90 §8.1.2: unit → (K, K contains the density D)

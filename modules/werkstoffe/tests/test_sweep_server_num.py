@@ -111,6 +111,21 @@ class ServerTest(unittest.TestCase):
         # a body that is not a JSON object is a 400 answer, no crash
         self.assertEqual(self.call("/api/remove", raw=b"[1]")[0], 400)
 
+    def test_dataset_columns_and_table(self):
+        """A real dataset through /api/dataset (the columns are dicts; reading them as attributes was a 500)."""
+        import labdataset as DSET
+        from labshare import Sharebox
+        e = self.S.STATE.envs
+        e.ensure()
+        ds = DSET.from_columns("Weibull", [{"key": "s", "name": "Festigkeit", "unit": "MPa", "values": [310.0, 325.0, 298.0]}])
+        sid = Sharebox(e.suite, e.project).publish_dataset({"module": "datenaufbereitung", "env": "e1", "env_name": "P", "item_name": "T"},
+                                                          "Weibull", ds, ["werkstoffe"])["id"]
+        code, body, _ = self.call("/api/dataset/columns", {"id": sid})
+        self.assertEqual(code, 200, body)
+        self.assertEqual([(c["key"], c["unit"]) for c in json.loads(body)["columns"]], [("s", "MPa")])
+        code, body, _ = self.call("/api/dataset/table", {"id": sid, "keys": ["s"]})
+        self.assertEqual((code, json.loads(body)["values"]["s"]), (200, [310.0, 325.0, 298.0]))
+
     def test_foreign_origin_and_host_are_refused(self):
         code, body, _ = self.call("/api/items", {}, headers={"Origin": "https://example.com"})
         self.assertEqual(code, 403)

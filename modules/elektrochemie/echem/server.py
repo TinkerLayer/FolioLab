@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import math
 import re
 import sys
 import threading
@@ -155,6 +156,61 @@ def reload_env() -> list[dict]:
     return out
 
 
+# ----------------------------------------------------------------------------- Datensatz (IN-3)
+# Rolle -> Spaltenkopf, den labcalc.echem_files erkennt, und die Einheit, in die der Datensatz umgerechnet wird
+DS_HEAD = {"t": "Time/s", "E": "Ewe/V", "I": "I/A", "cycle": "cycle", "f": "Freq/Hz", "Zre": "Zre/Ohm", "Zim": "Zim/Ohm",
+           "Q": "Q/C"}
+DS_UNIT = {"t": "s", "E": "V", "I": "A", "f": "Hz", "Zre": "Ω", "Zim": "Ω", "Q": "C"}
+
+
+def dataset_route(action: str, req: dict) -> dict:
+    """columns = Spalten eines freigegebenen Datensatzes; file = die gewählten Spalten als Messdatei laden (wie eine
+    geöffnete Datei: Technik, Auswertung, Bericht). roles: {Rolle: Spaltenschlüssel}."""
+    import labshare
+    from labdataset import DatasetError
+    sid = str(req.get("id") or "")
+    mode = "pin" if req.get("mode") == "pin" else "live"
+    try:
+        ds, env, latest = labshare.open_dataset(STATE.envs, "elektrochemie", sid, mode, req.get("version"))
+    except DatasetError as e:
+        raise T.ToolError(str(e)) from None
+    cols = {c["key"]: c for c in ds.columns}
+    if action == "columns":
+        return {"columns": [{"key": c["key"], "name": c.get("name") or c["key"], "unit": c.get("unit") or "",
+                             "dtype": c.get("dtype") or "number"} for c in ds.columns],
+                "title": env.get("title"), "version": env["version"], "latest": latest, "rows": ds.rows}
+    if action != "file":
+        raise LookupError("Unbekannte Aktion")
+    roles = {r: str(k) for r, k in (req.get("roles") or {}).items() if r in DS_HEAD and k}
+    bad = [k for k in roles.values() if k not in cols]
+    if bad:
+        raise T.ToolError(f"Spalte {bad[0]} fehlt im Datensatz")
+    if not (("E" in roles and "I" in roles) or {"f", "Zre", "Zim"} <= set(roles) or ("I" in roles and "t" in roles)):
+        raise T.ToolError("Mindestens E und I, t und I oder f, Z' und Z'' zuordnen.")
+    order = [r for r in DS_HEAD if r in roles]
+    data = []
+    for r in order:
+        c = cols[roles[r]]
+        if c.get("dtype") == "text":
+            raise T.ToolError(f"Spalte {c.get('name') or c['key']} ist Text")
+        try:                                                # ohne Einheit: so übernommen (als SI gelesen)
+            data.append(ds.in_unit(c["key"], DS_UNIT[r], True) if DS_UNIT.get(r) and c.get("unit") else ds.values(c["key"], True))
+        except Exception as e:                              # DatasetError, UnitError: Einheit passt nicht zur Rolle
+            raise T.ToolError(f"{c.get('name') or c['key']}: {e}") from None
+    lines = [f"# Datensatz {sid} Version {env['version']} ({mode})", "\t".join(DS_HEAD[r] for r in order)]
+    for row in zip(*data):
+        try:
+            vals = [float(v) for v in row]
+        except (TypeError, ValueError):
+            continue
+        if all(math.isfinite(v) for v in vals):             # leere Zellen (NaN) fallen weg
+            lines.append("\t".join(repr(v) for v in vals))
+    if len(lines) < 4:
+        raise T.ToolError("Zu wenige Zeilen mit Zahlen in den gewählten Spalten.")
+    title = re.sub(r'[\\/:*?"<>|]', "_", str(env.get("title") or sid))[:80]
+    return add_item("\n".join(lines).encode("utf-8"), f"{title} (v{env['version']}).txt")
+
+
 def meta_payload() -> dict:
     from labechem import tool as ET
     from labechem import views as EW
@@ -219,6 +275,8 @@ class Handler(labserve.ModuleHandler):
             out = TK.take(STATE.envs, req.get("id"), str(req.get("name") or ""))
             reload_env()
             return out
+        if p.startswith("/api/dataset/"):                   # IN-3: Messreihe aus einem Datensatz der Datenaufbereitung
+            return dataset_route(p.rsplit("/", 1)[1], self.json())
         if p.startswith("/api/env/"):
             return STATE.envs.route(p.rsplit("/", 1)[1], self.json(), reload_env)
         if p.startswith("/api/index/"):

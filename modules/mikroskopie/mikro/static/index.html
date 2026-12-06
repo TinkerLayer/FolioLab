@@ -553,6 +553,7 @@ const MK_T = {
         "mk.t_korn": "Korngrösse und Phasen", "mk.t_korn_h": "Linienschnitt, Planimetrie, Phasenanteile", "mk.s_korn": "G = {g}", "mk.s_phases": "{n} Phasen",
         "mk.gr_note": "Korngrösse aus einem Binärbild (Korngrenzen oder Körner als Vordergrund) und Phasenanteile aus Grauwertbereichen. Die Ergebnisse gehen mit diesen Einstellungen in den Bericht.",
         "mk.f_grain": "Korngrösse (Linienschnitt, Planimetrie)", "mk.f_phases": "Phasenanteile und Punktzählung",
+        "mk.idx_add": "Korngrösse und Phasen in den Projektindex …", "mk.idx_none": "Zuerst Korngrösse oder Phasenanteile bestimmen.",
         "mk.gr_boundary": "Im Binärbild ist Vordergrund", "mk.gr_b_fg": "die Korngrenzen", "mk.gr_b_bg": "die Körner",
         "mk.gr_method": "Verfahren", "mk.gr_m_both": "Linienschnitt und Planimetrie", "mk.gr_m_intercept": "nur Linienschnitt", "mk.gr_m_planimetric": "nur Planimetrie",
         "mk.gr_pattern": "Prüflinien", "mk.gr_p_grid": "Gitter (waagerecht und senkrecht)", "mk.gr_p_horizontal": "nur waagerecht", "mk.gr_p_vertical": "nur senkrecht", "mk.gr_p_circles": "konzentrische Kreise",
@@ -614,6 +615,7 @@ const MK_T = {
         "mk.t_korn": "Grain size and phases", "mk.t_korn_h": "Line intercept, planimetric, phase fractions", "mk.s_korn": "G = {g}", "mk.s_phases": "{n} phases",
         "mk.gr_note": "Grain size from a binary image (grain boundaries or grains as foreground) and phase fractions from grey-value ranges. The results go into the report with these settings.",
         "mk.f_grain": "Grain size (line intercept, planimetric)", "mk.f_phases": "Phase fractions and point count",
+        "mk.idx_add": "Grain size and phases to the project index …", "mk.idx_none": "Determine grain size or phase fractions first.",
         "mk.gr_boundary": "Foreground of the binary image is", "mk.gr_b_fg": "the grain boundaries", "mk.gr_b_bg": "the grains",
         "mk.gr_method": "Method", "mk.gr_m_both": "Line intercept and planimetric", "mk.gr_m_intercept": "line intercept only", "mk.gr_m_planimetric": "planimetric only",
         "mk.gr_pattern": "Test lines", "mk.gr_p_grid": "Grid (horizontal and vertical)", "mk.gr_p_horizontal": "horizontal only", "mk.gr_p_vertical": "vertical only", "mk.gr_p_circles": "concentric circles",
@@ -1834,6 +1836,7 @@ const MENUS = [
     "-",
     { label: "Umgebungen …", act: () => ENVS.dialog(), always: true },
     { label: "Projektindex …", act: () => LabIndex.browse(api, toast, TK ? TK.take : undefined), always: true },
+    { label: "Korngrösse und Phasen in den Projektindex …", tkey: "mk.idx_add", act: indexGrain, enabled: () => !!(cur() && (cur().grainRes || cur().phasesRes)) },
     "-",
     { label: "Exportieren (PNG, CSV, Protokoll)", act: () => doExport() },
     { label: "Protokoll speichern …", act: saveProtocol },
@@ -2832,6 +2835,24 @@ function partVars(o) {
       const r = o.part.unc && o.part.unc.results && o.part.unc.results[UNC_VAR[name]];   // Messunsicherheit geht mit dem Wert
       return { name, value, unit, label, ...(r && +r.u > 0 ? { u: +r.u } : {}) };
     });
+}
+// IN-1/IN-7: Korngrösse und Phasenanteile für andere Module (Hall-Petch und Hebelgesetz in den Werkstoffe, neben der
+// Kristallitgrösse aus XRD); nur kalibrierte Längen
+function grainEntries(img) {
+  const e = [], g = img && img.grainRes, ph = img && img.phasesRes, prov = { item: img && img.id, item_name: img && img.name };
+  const add = (key, label, value, unit, type = "measured") => { if (value != null && isFinite(value)) e.push({ key: `${img.name}: ${key}`, label, type, quantity: { value: +(+value).toPrecision(5), unit }, provenance: prov }); };
+  if (g && g.intercept) {
+    if (g.unit !== "px") add("l̄ (Linienschnitt)", tr("mk.gr_lbar"), g.intercept.lbar, g.unit);
+    add("G (Linienschnitt)", tr("mk.gr_G_int"), g.intercept.G, "");
+  }
+  if (g && g.planimetric) add("G (Planimetrie)", tr("mk.gr_G_pl"), g.planimetric.G, "");
+  if (ph) for (const r of ph.rows) add(`${r.name} (Flächenanteil)`, `${tr("mk.ph_area")}: ${r.name}`, r.fraction, "%");
+  return e;
+}
+function indexGrain() {
+  const e = grainEntries(cur());
+  if (!e.length) return toast(tr("mk.idx_none"), true);
+  return LabIndex.addMany(api, toast, e, tr("mk.idx_add").replace(/ …$/, ""));
 }
 function valCatalogue() { return window.LabOverview && LabOverview.runsCatalogue ? LabOverview.runsCatalogue(S.imgs.map(o => ({ name: o.name, vars: partVars(o) }))) : []; }
 function shr(name) {

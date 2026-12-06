@@ -9,7 +9,7 @@
   "color": "#d93025",
   "status": "ready",
   "order": 10,
-  "version": "1.9.1",
+  "version": "1.10.0",
   "accepts": [".flps", ".csv", ".tsv", ".txt"],
   "produces": ["figure", "table", "values", "data", "citation", "text"],
   "runtime": {

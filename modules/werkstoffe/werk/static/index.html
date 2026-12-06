@@ -1951,6 +1951,14 @@ const RES = {
         r.ref_refined && [L("Gitterkonstante", "Lattice parameter"), `a = ${dKey("xrd-ref-a", fmt(r.ref_refined.a, 5))} ± ${dEq(String.raw`s_a = \frac{a}{2A}\,s_A,\quad A = \frac{1}{a^2}`, (r.ref_refined.coef && r.ref_refined.s_coef) ? String.raw`s_a = \frac{${texNum(fmt(r.ref_refined.a, 5))}}{2 \cdot ${texNum(sig(r.ref_refined.coef.a, 4))}} \cdot ${texNum(sig(r.ref_refined.s_coef.a, 3))} = ${texNum(sig(r.ref_refined.s_a, 2))}` : `s_a = ${texNum(sig(r.ref_refined.s_a, 2))}`, L("Standardfehler von a (Vergleichsphase)", "Standard error of a (reference phase)"), sig(r.ref_refined.s_a, 2))} Å`]]);
     }
     if (r.wh) h += `<h4 class="sub">Williamson–Hall</h4>` + kv([[L("Kristallitgrösse", "Crystallite size"), `${dKey("xrd-whD", fmt(r.wh.D_nm, 1))} ± ${dKey("xrd-whsD", fmt(r.wh.s_D, 1))} nm`], [L("Mikrodehnung", "Microstrain"), `${dKey("xrd-whStrain", sig(r.wh.strain, 3))} ± ${dKey("xrd-whsEps", sig(r.wh.s_strain, 2))}`], ["R²", dKey("xrd-whR2", fmt(r.wh.r2, 4))]]);
+    const gr = I().grain_ref, Dc = r.wh ? r.wh.D_nm : null;                // IN-7: Korngrösse aus der Mikroskopie daneben
+    if (gr && isFinite(gr.um)) {
+      h += `<h4 class="sub">${esc(L("Korngrösse zum Vergleich", "Grain size for comparison"))}</h4>` + kv([[esc(gr.label || L("Korngrösse", "Grain size")), `${fmt(gr.um, 3)} µm`],
+        Dc && [L("Kristallitgrösse / Korngrösse", "Crystallite size / grain size"), sig(Dc / (gr.um * 1000), 2)]]) +
+        `<p class="small">${esc(L("Aus dem Projektindex. XRD misst kohärent streuende Bereiche (Kristallite, Subkörner), die Mikroskopie Korngrenzen: die Kristallitgrösse ist meist viel kleiner und kein Ersatz für die Korngrösse.",
+          "From the project index. XRD measures coherently scattering domains (crystallites, subgrains), microscopy measures grain boundaries: the crystallite size is usually much smaller and no substitute for the grain size."))}
+          <button type="button" class="lnk" data-grainoff="1">${esc(L("entfernen", "remove"))}</button></p>`;
+    }
     if (r.search && r.search.length) {
       h += `<h4 class="sub">${esc(L("Phasensuche", "Phase search"))}</h4>` + tbl([L("Phase", "Phase"), L("Wert", "Score"), L("Linien", "Lines"), L("erklärt", "explained")],
         r.search.slice(0, 12).map((s, k) => { const q = (f, t, eq, lb) => k < 8 ? dKey(`xrd-s${k + 1}-${f}`, t) : dEq(eq, `${lb} = ${texNum(t)}`, `${s.name}: ${lb}`, t);
@@ -2859,6 +2867,7 @@ function wireRes(el) {
   const t = S.tool, r = S.res[t];
   enhanceTables(el);
   uncRes(el);
+  $$("[data-grainoff]", el).forEach(b => b.addEventListener("click", () => { delete S.inp.xrd.grain_ref; showTool(); saveSoon(); }));
   $$("tr[data-row]", el).forEach(tr => tr.addEventListener("click", () => {
     const k = +tr.dataset.row;
     if (t === "auswahl" && !r.rank.ranked[k].own) selectMat(r.rank.ranked[k]);
@@ -3425,7 +3434,8 @@ function indexEntries() {
   if (R.weibull) { const b = R.weibull[R.weibull.method]; e.push({ key: "Weibull: m", label: L("Weibull-Modul", "Weibull modulus"), type: "measured", quantity: { value: +b.m.toFixed(3), unit: "" }, provenance: prov("weibull") }, { key: "Weibull: σ0", label: L("Charakteristische Festigkeit", "Characteristic strength"), type: "measured", quantity: { value: +b.sigma0.toFixed(2), unit: "MPa" }, provenance: prov("weibull") }); }
   if (R.haerte && R.haerte.stats) e.push({ key: `${L("Härte", "Hardness")}: ${R.haerte.rows.find(x => x.scale) ? R.haerte.rows.find(x => x.scale).scale : R.haerte.method}`, label: L("Mittelwert", "Mean"), type: "measured", quantity: { value: +R.haerte.stats.mean.toFixed(1), unit: "", ...uq(R.haerte, "haerte") }, provenance: prov("haerte") });
   if (R.bruch && R.bruch.kq) e.push({ key: R.bruch.kq.valid_KIc ? "K_Ic" : "K_Q", label: L("Bruchzähigkeit", "Fracture toughness"), type: "measured", quantity: { value: +R.bruch.kq.K.toFixed(2), unit: "MPa·m^0.5", ...uq(R.bruch, "kq") }, provenance: prov("bruch") });
-  if (R.korrosion) e.push({ key: "i_corr (Tafel)", label: L("Korrosionsstromdichte", "Corrosion current density"), type: "measured", quantity: { value: +R.korrosion.icorr.toPrecision(4), unit: "µA/cm²" }, provenance: prov("korrosion") });
+  if (R.korrosion) e.push({ key: "i_corr (Tafel)", label: L("Korrosionsstromdichte", "Corrosion current density"), type: "measured", quantity: { value: +R.korrosion.icorr.toPrecision(4), unit: "µA/cm²" }, provenance: prov("korrosion") },
+                          { key: "E_corr (Tafel)", label: L("Korrosionspotential", "Corrosion potential"), type: "measured", quantity: { value: +R.korrosion.Ecorr.toFixed(4), unit: "V" }, provenance: prov("korrosion") });
   if (R.korrosion && R.korrosion.rate) e.push({ key: L("Korrosionsrate", "Corrosion rate"), label: "ASTM G102", type: "calculated", quantity: { value: +R.korrosion.rate.mm_a.toPrecision(4), unit: "mm/a" }, provenance: prov("korrosion") });
   if (R.korrosion && R.korrosion.ocp) e.push({ key: "E_OCP", label: L("Ruhepotential", "Open-circuit potential"), type: "measured", quantity: { value: +(R.korrosion.ocp.E_end * 1000).toFixed(1), unit: "mV" }, provenance: prov("korrosion") });
   if (R.korrosion && R.korrosion.breakdown) e.push({ key: "E_b", label: L("Durchbruchpotential", "Breakdown potential"), type: "measured", quantity: { value: +R.korrosion.breakdown.E_b.toFixed(3), unit: "V" }, provenance: prov("korrosion") });
@@ -3775,6 +3785,22 @@ function numBind() {
 }
 async function takeIndex(x) {
   const f = LASTNUM[S.tool], q = (x && x.quantity) || {};
+  // IN-7: in der Röntgenbeugung eine Länge als Korngrösse neben die Kristallitgrösse stellen (statt in ein Feld)
+  if (S.tool === "xrd" && /^(nm|µm|um|mm|m)$/.test(String(q.unit || "").trim())) {
+    const ch = await LabDialog.open({ title: L("Länge aus dem Projektindex", "Length from the project index"), dirty: false,
+      body: `<p>${esc(`${x.label || x.key}: ${q.value} ${q.unit}`)}</p>`,
+      buttons: [{ value: "grain", label: L("Als Korngrösse zum Vergleich", "As grain size for comparison"), primary: true }]
+        .concat(f ? [{ value: "field", label: L(`In das Feld „${f.lab}“`, `Into the field “${f.lab}”`) }] : [])
+        .concat([{ value: "cancel", label: L("Abbrechen", "Cancel"), cancel: true }]) });
+    if (ch === "grain") {
+      const j = await api("api/tool/einheit", { value: q.value, from: q.unit, to: "µm" });
+      if (!j || j.error) return toast((j && j.error) || L("Fehler", "error"), true);
+      S.inp.xrd.grain_ref = { um: +j.value, label: String(x.label || x.key || "").slice(0, 80), key: String(x.key || "").slice(0, 120) };
+      showTool(); saveSoon();
+      return toast(L("Korngrösse steht neben der Kristallitgrösse.", "The grain size is shown next to the crystallite size."));
+    }
+    if (ch !== "field") return;
+  }
   if (!f) return toast(L("Zuerst in das Zahlenfeld klicken, das den Wert bekommen soll.", "First click the numeric field that should receive the value."), true);
   const inp = f.g ? $(`[data-g="${CSS.escape(f.g)}"][data-r="${CSS.escape(f.r)}"][data-c="${CSS.escape(f.c)}"]`, $("#pane")) : $(`[data-k="${CSS.escape(f.k)}"]`, $("#pane"));
   if (!inp) return toast(L(`Das Feld „${f.lab}“ ist gerade nicht sichtbar.`, `The field “${f.lab}” is not visible right now.`), true);

@@ -943,6 +943,28 @@ function thermoItems() {
   if (t.heat && t.heat.Q_kJ != null) it.push({ sym: "Q_r", kind: "number", value: String(+t.heat.Q_kJ.toPrecision(6)), unit: "kJ", label: "Wärme für die eingegebene Menge (Q = ξ·ΔrH°)" });   // UI-15
   return it;
 }
+// IN-8: Ergebnisse der Titration mit den Symbolen der Rechner-Gleichung ch_titration (c_a·V_a = c_b·V_b, 1:1):
+// a = Probe (Vorlage V₀), b = Titrant bis zum ersten Äquivalenzpunkt
+function titItems() {
+  const t = S.lastTit, j = t && t.result, out = [], g = LabCore.L("Titration", "Titration");
+  if (!j) return out;
+  const num = (x, d = 6) => String(+(+x).toPrecision(d));
+  const put = (sym, kind, x, unit, label, type, u) => { if (x != null && isFinite(x)) out.push({ sym, kind, value: num(x), unit, label, group: g, type, ...(Number.isFinite(u) && u > 0 ? { u: +u.toPrecision(3) } : {}) }); };
+  put("c_b", "concentration", t.c, "mol/L", `Konzentration Titrant ${j.titrant || t.titrant || ""}`.trim(), "measured");
+  put("V_a", "volume", t.V0, "mL", "Vorlage V₀ (Probe)", "measured");
+  const k = j.known, u = j.unknown, e1 = (j.equivalence || [])[0];
+  if (u && e1) put("V_b", "volume", e1.V, "mL", "Äquivalenzvolumen (Wendepunkt)", "measured");
+  if (u) put("c_a", "concentration", u.c_eq, "mol/L", "Äquivalentkonzentration der Probe c_eq", "calculated");
+  if (k && !k.unknown) {
+    const st = k.runs_stats;
+    if (st && st.mean != null) put("c_a", "concentration", st.mean, "mol/L", `Konzentration ${k.sample || "Probe"} (Mittel der Reihen)`, "calculated", st.ci95);
+    else put("c_a", "concentration", k.c, "mol/L", `Konzentration ${k.sample || "Probe"}`, "calculated", k.u_c);
+    const turn = ((k.runs && k.runs[0]) || k).turns;
+    const v = turn && turn[0] ? turn[0].V : null;
+    if (v != null) put("V_b", "volume", v, "mL", "Äquivalenzvolumen (erster Wendepunkt)", "measured");
+  }
+  return out;
+}
 // UI-02: Werte-Schublade – alle typisierten Ergebnisse dieser Seite, auswählbar, „Verwenden in …“ Rechner oder Projektindex
 function pageValues() {
   const out = [], r = S.last && S.last.equation;
@@ -958,6 +980,7 @@ function pageValues() {
   }
   if (S.lastPH && S.lastPH.pH != null) { const ur = S.lastPH.unc && S.lastPH.unc.result;
     out.push({ sym: "pH_L", kind: "number", value: String(+S.lastPH.pH.toPrecision(5)), unit: "", label: `pH von ${S.phMix}`, group: "pH", type: "calculated", ...(uncOk(ur) ? { u: +ur.u.toPrecision(3), unc: ur.method } : {}) }); }
+  out.push(...titItems());                                       // IN-8: Titration → Rechner ch_titration (c_a·V_a = c_b·V_b)
   out.push(...Object.values(UNC_VALS));                          // Runde U: Ausbeuten und Konzentrationen mit u
   out.push(...chainItems());                                     // UI-12
   for (const v of S.vals || []) if (v.kind !== "range" && Number.isFinite(+v.value))   // UI-13: übernommene Werte

@@ -18,6 +18,14 @@ def _amp(v: float, lang: str) -> tuple[str, float]:
     return u, f
 
 
+def _pts(s: Sec, id: str, cols, columns, de: str, en: str, labels: dict, marks: bool = False):
+    """IN-4: the points a figure draws, as a data item next to it (CSV in the export, re-plottable in Diagramme)."""
+    plot = {"x": cols[0], "y": cols[1]}
+    if marks:
+        plot["style"] = "marks"
+    s.curve(id, cols, columns, s.L(de, en), labels=labels, plot=plot)
+
+
 def w_elektrochemie(s: Sec, res: dict, req: dict):
     """Elektrochemie (EC-10): je Messart Abbildungen, Methodentext und Werte."""
     fc = _file_cite(s, s.ctx.get(req["item"])) if req.get("item") else ""
@@ -46,6 +54,9 @@ def _ec_rde(s: Sec, res: dict, req: dict):
         s.fig(_draw(CH.fig_levich, res, s.lang), "levich", tx(s.L("Grenzströme über der Wurzel der Winkelgeschwindigkeit (Levich)",
                                                                   "Limiting currents against the square root of the angular velocity (Levich)")) + "{parts}.",
               cites=["bard"], width="0.6", **FP.levich(res, s.lang, s.pid))
+        _pts(s, "levich-daten", ("omega_rad_s", "iL_A"), (lv["omega"], lv["iL"]),
+             "Grenzströme je Winkelgeschwindigkeit (Levich)", "Limiting currents per angular velocity (Levich)",
+             {"omega_rad_s": r"$\omega$ [rad/s]", "iL_A": r"$i_L$ [A]"}, marks=True)
         s.m.append(s.L("Gerade der Grenzströme $i_L$ über $\\sqrt{\\omega}$" + (" durch den Ursprung" if not req.get("rde_intercept") else "")
                        + ", $D = (s/(0{,}620\\,nFA\\,\\nu^{-1/6}\\,c))^{3/2}$" + s.c("bard") + ".",
                        "Line of the limiting currents $i_L$ against $\\sqrt{\\omega}$" + (" through the origin" if not req.get("rde_intercept") else "")
@@ -58,6 +69,9 @@ def _ec_rde(s: Sec, res: dict, req: dict):
         at = (s.L(f" bei $E$ = {num(E, 3, s.lang)}\\,V", f" at $E$ = {num(E, 3, s.lang)}\\,V") if E is not None else "")
         s.fig(_draw(CH.fig_kl, res, s.lang), "kl", tx(s.L("Koutecký–Levich-Auftragung", "Koutecký–Levich plot")) + at + "{parts}.",
               cites=["bard"], width="0.6", **FP.kl(res, s.lang, s.pid))
+        _pts(s, "kl-daten", ("omega_rad_s", "i_A"), (kl["omega"], kl["i"]),
+             "Ströme je Winkelgeschwindigkeit (Koutecký–Levich)", "Currents per angular velocity (Koutecký–Levich)",
+             {"omega_rad_s": r"$\omega$ [rad/s]", "i_A": r"$i$ [A]"}, marks=True)
         s.m.append(s.L(f"Koutecký–Levich: Gerade $1/i$ über $\\omega^{{-1/2}}$ für die Ströme{at}, $1/i = 1/i_k + (1/B)\\,\\omega^{{-1/2}}${s.c('bard')}.",
                        f"Koutecký–Levich: line $1/i$ against $\\omega^{{-1/2}}$ for the currents{at}, $1/i = 1/i_k + (1/B)\\,\\omega^{{-1/2}}${s.c('bard')}."))
         u, f = _amp(kl["i_k"], s.lang)
@@ -74,6 +88,10 @@ def _ec_cv(s: Sec, res: dict, req: dict):
     cyc = f", {s.L('Zyklus', 'cycle')} {res['cycle']}" if res.get("cycle") else ""
     s.fig(_draw(CH.fig_cv, res, s.lang), "cv", tx(s.L("Zyklovoltammogramm", "Cyclic voltammogram")) + cyc + "{parts}.",
           cites=["bard"], width="0.65", **FP.cv(res, s.lang, s.pid))
+    cu = res.get("curve") or {}
+    _pts(s, "cv-daten", ("E_V", "I_A"), (cu.get("E") or [], cu.get("I") or []),
+         "Zyklovoltammogramm, Messpunkte", "Cyclic voltammogram, measured points",
+         {"E_V": r"$E$ [V]", "I_A": r"$I$ [A]"})
     s.m.append(s.L(f"Peakströme über einer Geraden durch den Fuss jedes Asts (erste {num(100 * float(req.get('foot') or 0.15), 0, s.lang)}\\,\\%); "
                    f"reversibel heisst $\\Delta E_p \\le 1{{,}}25 \\cdot 2{{,}}218\\,RT/(nF)$ und $0{{,}}8 \\le |i_{{pc}}/i_{{pa}}| \\le 1{{,}}25${s.c('bard')}.",
                    f"Peak currents above a straight line through the foot of each branch (first {num(100 * float(req.get('foot') or 0.15), 0, s.lang)}\\,\\%); "
@@ -117,6 +135,9 @@ def _ec_cv(s: Sec, res: dict, req: dict):
         s.fig(_draw(CH.fig_rs, res, s.lang), "rs", tx(s.L("Peakströme über der Wurzel der Vorschubgeschwindigkeit (Randles–Ševčík)",
                                                           "Peak currents against the square root of the scan rate (Randles–Ševčík)")) + "{parts}.",
               cites=["bard"], width="0.6", **FP.rs(res, s.lang, s.pid))
+        _pts(s, "rs-daten", ("v_V_s", "ip_A"), (rs["v"], rs["ip"]),
+             "Peakströme je Vorschubgeschwindigkeit (Randles–Ševčík)", "Peak currents per scan rate (Randles–Ševčík)",
+             {"v_V_s": r"$v$ [V/s]", "ip_A": r"$i_p$ [A]"}, marks=True)
         s.m.append(s.L(f"Aus {rs['n']} Peakströmen bei verschiedenen Vorschubgeschwindigkeiten: Gerade $i_p$ über $\\sqrt v$"
                        + (" durch den Ursprung" if not req.get("rs_intercept") else "") + f", $D = (s/(0{{,}}4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}.",
                        f"From {rs['n']} peak currents at different scan rates: line $i_p$ against $\\sqrt v$"
@@ -133,6 +154,10 @@ def _ec_eis(s: Sec, res: dict, req: dict):
           cites=cites, width="0.6", **FP.eis(res, s.lang, s.pid))
     s.fig(_draw(CH.fig_bode, res, s.lang), "bode", tx(s.L("Bode-Diagramm (Betrag und Phase)", "Bode plot (modulus and phase)")) + "{parts}.",
           cites=["orazem2008"], width="0.6", **FP.eis(res, s.lang, s.pid, bode=True))
+    d = res.get("data") or {}
+    _pts(s, "eis-daten", ("Zre_Ohm", "Zim_Ohm", "f_Hz"), (d.get("Zre") or [], d.get("Zim") or [], d.get("f") or []),
+         "Impedanzspektrum, Messpunkte (Nyquist und Bode)", "Impedance spectrum, measured points (Nyquist and Bode)",
+         {"Zre_Ohm": r"$Z'$ [$\Omega$]", "Zim_Ohm": r"$Z''$ [$\Omega$]", "f_Hz": r"$f$ [Hz]"}, marks=True)
     s.m.append(s.L(f"Ersatzschaltbild {circ} nach Levenberg–Marquardt angepasst an {res['n_points']} Frequenzen, Residuen relativ zu $|Z|${s.c('orazem2008')}; "
                    "Widerstände und Kapazitäten als Logarithmus, CPE-Exponent $\\alpha$ zwischen 0 und 1.",
                    f"Equivalent circuit {circ} fitted by Levenberg–Marquardt to {res['n_points']} frequencies, residuals relative to $|Z|${s.c('orazem2008')}; "
@@ -175,6 +200,12 @@ def _ec_zyklen(s: Sec, res: dict, req: dict):
     key, unit = ("q", "mAh/g") if spec else ("Q", "mAh")
     s.fig(_draw(CH.fig_zyklen, res, s.lang), "zyklen", tx(s.L("Kapazität und Effizienz je Zyklus", "Capacity and efficiency per cycle")) + "{parts}.",
           width="0.65", **FP.zyklen(res, s.lang, s.pid))
+    s.data("zyklen-daten", ["cycle", f"{key}_ch", f"{key}_dis", "CE", "EE"],
+           [[r["cycle"], r.get(key + "_ch"), r.get(key + "_dis"), r.get("CE"), r.get("EE")] for r in rows],
+           tx(s.L("Kapazität und Effizienz je Zyklus, alle Zyklen", "Capacity and efficiency per cycle, all cycles")),
+           labels={"cycle": s.L("Zyklus", "Cycle"), f"{key}_ch": f"${key}_{{ch}}$ [{unit}]", f"{key}_dis": f"${key}_{{dis}}$ [{unit}]",
+                   "CE": "CE", "EE": "EE"},
+           plot={"x": "cycle", "y": f"{key}_dis", "style": "marks"})
     s.m.append(s.L("Kapazität je Halbzyklus als Integral $Q = \\int |I|\\,dt$ (Trapez), Energie $\\int |UI|\\,dt$; Laden und Entladen nach dem Vorzeichen "
                    "des Stroms" + (", Zyklen nach der Zyklusspalte der Datei" if not req.get("own_cycles") else ", ein neuer Zyklus mit jedem Laden nach einem Entladen")
                    + ". Coulomb-Effizienz $CE = Q_{dis}/Q_{ch}$, Energieeffizienz $EE = E_{dis}/E_{ch}$"
@@ -212,6 +243,10 @@ def _ec_zyklen(s: Sec, res: dict, req: dict):
         s.fig(_draw(CH.fig_dqdv, res, s.lang), "dqdv", tx(s.L(f"Inkrementelle Kapazität dQ/dU im Zyklus {res['dq_cycle']}",
                                                               f"Incremental capacity dQ/dU in cycle {res['dq_cycle']}")) + "{parts}.",
               width="0.6", **FP.dqdv(res, s.lang, s.pid))
+        for kind, de, en in (("charge", "Laden", "charge"), ("discharge", "Entladen", "discharge")):
+            b = dq.get(kind) or {}
+            _pts(s, f"dqdv-{kind}", ("U_V", "dQdU"), (b.get("U") or [], b.get("dQdV") or []),
+                 f"dQ/dU beim {de}", f"dQ/dU on {en}", {"U_V": r"$U$ [V]", "dQdU": r"d$Q$/d$U$"})
         s.m.append(s.L(f"dQ/dU: Ladung auf ein Spannungsraster von {num(res['dU'] * 1000, 1, s.lang)}\\,mV interpoliert, zentrale Differenzen, "
                        f"gleitendes Mittel über {res['smooth']} Punkte; Peaks über 10\\,\\% des Höchstwerts, die innerhalb ±50\\,mV um 5\\,\\% abfallen.",
                        f"dQ/dU: charge interpolated onto a voltage grid of {num(res['dU'] * 1000, 1, s.lang)}\\,mV, central differences, "
@@ -226,6 +261,10 @@ def _ec_zyklen(s: Sec, res: dict, req: dict):
 def _ec_ca(s: Sec, res: dict, req: dict):
     s.fig(_draw(CH.fig_cottrell, res, s.lang), "cottrell", tx(s.L("Strom über ", "Current against ")) + "$t^{-1/2}$ (Cottrell){parts}.",
           cites=["bard"], width="0.6", **FP.cottrell(res, s.lang, s.pid))
+    fp = res.get("fitpts") or {}
+    _pts(s, "cottrell-daten", ("t_inv_sqrt_s", "I_A"), (fp.get("x") or [], fp.get("y") or []),
+         "Strom über t^-1/2 im Zeitfenster (Cottrell)", "Current against t^-1/2 in the time window (Cottrell)",
+         {"t_inv_sqrt_s": r"$t^{-1/2}$ [s$^{-1/2}$]", "I_A": r"$|I|$ [A]"}, marks=True)
     w0, w1 = res["window"]
     s.m.append(s.L(f"Zeitfenster {num(w0, 3, s.lang)} bis {num(w1, 2, s.lang)}\\,s ({res['n_fit']} Punkte), Zeit ab Beginn der Technik in der Datei.",
                    f"Time window {num(w0, 3, s.lang)} to {num(w1, 2, s.lang)}\\,s ({res['n_fit']} points), time from the start of the technique in the file."))
@@ -250,6 +289,10 @@ def _ec_polar(s: Sec, res: dict, req: dict):
     dev = s.L("Brennstoffzelle", "fuel cell") if fc else s.L("Elektrolyseur", "electrolyser")
     s.fig(_draw(CH.fig_polar, res, s.lang), "polar", tx(s.L(f"Polarisationskurve ({dev})", f"Polarisation curve ({dev})")) + "{parts}.",
           cites=["kim1995"] if fc else ["larminie2003"], width="0.65", **FP.polar(res, s.lang, s.pid))
+    cu = res.get("curve") or {}
+    _pts(s, "polar-daten", ("i_A_cm2", "U_V", "U_fit_V"), (cu.get("i") or [], cu.get("U") or [], cu.get("U_fit") or []),
+         "Polarisationskurve, Messpunkte und Anpassung", "Polarisation curve, measured points and fit",
+         {"i_A_cm2": r"$i$ [A/cm$^2$]", "U_V": r"$U$ [V]", "U_fit_V": r"$U_{fit}$ [V]"})
     tC = num(res["T"] - 273.15, 1, s.lang)
     s.m.append(s.L(f"Spalte E als Zellspannung, Betrag des Stroms durch die Fläche A = {num(res['area'], 3, s.lang)}\\,cm$^2$ als Stromdichte; "
                    f"{res['n_fit']} Punkte mit $i > 0$ von {num(res['i_range'][0], 4, s.lang)} bis {num(res['i_range'][1], 3, s.lang)}\\,A/cm$^2$. "
@@ -289,6 +332,9 @@ def _ec_polar(s: Sec, res: dict, req: dict):
     if pw:
         s.fig(_draw(CH.fig_power, res, s.lang), "leistung", tx(s.L("Leistungsdichte", "Power density")) + "{parts}.",
               cites=["larminie2003"], width="0.6", **FP.power(res, s.lang, s.pid))
+        _pts(s, "leistung-daten", ("i_A_cm2", "P_W_cm2"), (cu.get("i") or [], cu.get("P") or []),
+             "Leistungsdichte je Stromdichte", "Power density per current density",
+             {"i_A_cm2": r"$i$ [A/cm$^2$]", "P_W_cm2": r"$P$ [W/cm$^2$]"})
         vp = s.val("polPmax", s.L("Grösste Leistungsdichte", "Maximum power density"), pw["P_max"], 3, "W/cm²")
         tail = s.L(" (am Ende der Messung: das Maximum liegt vielleicht höher)", " (at the end of the measurement: the maximum may lie higher)") if pw["at_end"] else ""
         s.r.append(s.L(f"Grösste Leistungsdichte {vp} bei {num(pw['i_Pmax'], 3, s.lang)}\\,A/cm$^2$ und {num(pw['U_Pmax'], 3, s.lang)}\\,V{tail}.",

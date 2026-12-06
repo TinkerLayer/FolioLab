@@ -17,49 +17,14 @@ import numpy as np
 from .lang import pick as _pick
 from .readers import Run
 
-# Gekürzte Standard-Atomgewichte (Prohaska u. a. 2022, IUPAC CIAAW 2021; Zr nach CIAAW-Änderung 2024)
-ATOMIC_WEIGHT = {
-    "H": 1.0080, "Li": 6.94, "B": 10.81, "C": 12.011, "N": 14.007, "O": 15.999, "F": 18.998, "Na": 22.990,
-    "Mg": 24.305, "Al": 26.982, "Si": 28.085, "P": 30.974, "S": 32.06, "Cl": 35.45, "K": 39.098, "Ca": 40.078,
-    "Ti": 47.867, "Cr": 51.996, "Mn": 54.938, "Fe": 55.845, "Co": 58.933, "Ni": 58.693, "Cu": 63.546, "Zn": 65.38,
-    "Br": 79.904, "Sr": 87.62, "Zr": 91.222, "Ag": 107.87, "Sb": 121.76, "Ba": 137.33, "Ce": 140.12, "Pb": 207.2,
-}
-
-
 def formula_mass(f: str) -> float:
-    """Molare Masse aus einer Summenformel: Klammern, Hydrate (· oder *), Koeffizienten vor Teilformeln."""
-    total = 0.0
-    for part in re.split(r"[·*•]", f.replace(" ", "")):
-        m = re.match(r"^(\d+(?:\.\d+)?)(.*)$", part)
-        k = float(m.group(1)) if m else 1.0
-        total += k * _mass(m.group(2) if m else part)
-    return total
-
-
-def _mass(f: str) -> float:
-    stack = [0.0]
-    i = 0
-    while i < len(f):
-        c = f[i]
-        if c == "(":
-            stack.append(0.0)
-            i += 1
-        elif c == ")":
-            i += 1
-            m = re.match(r"\d+(?:\.\d+)?", f[i:])
-            n = float(m.group()) if m else 1.0
-            i += len(m.group()) if m else 0
-            v = stack.pop() * n
-            stack[-1] += v
-        else:
-            m = re.match(r"([A-Z][a-z]?)(\d+(?:\.\d+)?)?", f[i:])
-            if not m or m.group(1) not in ATOMIC_WEIGHT:
-                raise ValueError(f"Formel „{f}“: unbekanntes Element bei „{f[i:]}“")
-            stack[-1] += ATOMIC_WEIGHT[m.group(1)] * (float(m.group(2)) if m.group(2) else 1.0)
-            i += len(m.group())
-    if len(stack) != 1:
-        raise ValueError(f"Formel „{f}“: Klammern passen nicht")
-    return stack[0]
+    """Molare Masse aus einer Summenformel (Klammern, Hydrate mit · oder *, Koeffizienten vor Teilformeln), aus den
+    Standard-Atomgewichten der Suite (labcalc.chem, IUPAC CIAAW): dieselben Zahlen wie im Elementrechner."""
+    from labcalc import chem as _chem
+    try:
+        return float(_chem.molar_mass(f.replace("*", "·").replace("•", "·"))["M"])
+    except _chem.ChemError as e:
+        raise ValueError(str(e)) from e                   # the SDK message names the formula and the problem
 
 
 # Zersetzungen: (Schlüssel, Bezeichnung, Ausgangsstoff, abgegebene Gase [(Koeff., Formel)], fester Rest, Bezugsstoff

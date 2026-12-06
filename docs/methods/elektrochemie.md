@@ -165,7 +165,7 @@ fuel cell only). Report: paragraph with model, fit quality (RMSE, R²), water vo
 reference point. Every value comes with its equation (group `ec-polar`), and the report cites Kim et al. or
 Larminie & Dicks and Cox et al.
 
-## 7 The module `elektrochemie` (0.1.0, suite 0.9.15)
+## 7 The module `elektrochemie` (0.1.0, suite 0.9.15; datasets and figure data since 0.3.0)
 
 **Code.** `modules/elektrochemie/echem`: `server.py` (local page and API, port 8781 when started alone), `tools.py`
 (runs `labechem.tool`), `bundle.py` (report through `labsection.build_bundle` with the writers of `labechem.report`
@@ -186,6 +186,20 @@ that hold electrochemistry: the file named in the tool's inputs, or files ending
 creates a new environment of this module with copies of those raw files (same entry IDs, so the inputs still point
 at them), the tool's inputs and view, and a note of where they came from. The Werkstoffe folders are only read:
 nothing is moved, renamed, repaired or deleted there.
+
+**Datasets** (0.3.0, suite 0.9.20, ticket IN-3). `/api/dataset/columns` lists the columns of a Datenaufbereitung
+dataset; `/api/dataset/file` takes `roles` {E, I, t, cycle, f, Zre, Zim, Q: column}, converts each column with the
+dataset's own unit to V, A, s, Hz, Ω or C (`labdataset.in_unit`; a column without unit is taken as it is), drops rows
+with an empty cell, and writes a tab-separated table with the headers of section 4 (`Ewe/V`, `I/A`, `Time/s`,
+`Freq/Hz`, `Zre/Ohm`, `Zim/Ohm`, `Q/C`, `cycle`) plus a comment line naming the dataset and version. That table is
+loaded like a file, so the technique, the evaluation and the report are those of a file. At least E and I, t and I, or
+f, Z' and Z'' must be given. Z'' keeps the sign of the dataset.
+
+**Values in and out** (0.3.0). Each figure has a data item with its points (`labsection.Sec.curve`; IN-4): `cv-daten`,
+`rs-daten`, `levich-daten`, `kl-daten`, `eis-daten` (Nyquist and Bode), `zyklen-daten`, `dqdv-charge` and
+`dqdv-discharge`, `cottrell-daten`, `polar-daten`, `leistung-daten`. The project index gives area, concentration, n, T
+and scan rate (the unit decides which fields are offered, the user picks one); results go to the index as before, now
+with the first-cycle discharge capacity.
 
 ## Tests
 
