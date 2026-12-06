@@ -19,6 +19,7 @@ class TexEscapeTest(unittest.TestCase):
 
     def test_specials(self):
         self.assertEqual(tex_escape("50 % & #1_a"), r"50 \% \& \#1\_a")
+        self.assertEqual(tex_escape("E vs. Ag|AgCl"), r"E vs. Ag\textbar{}AgCl")       # a raw | is a dash in OT1
         self.assertEqual(tex_escape("a < b ⇌ c"), r"a $<$ b $\rightleftharpoons$ c")
         self.assertEqual(tex_escape("δν̃ in cm⁻¹"), r"$\delta\tilde{\nu}$ in cm$^{-1}$")   # combining tilde
         self.assertEqual(tex_escape("x̂"), r"$\hat{x}$")

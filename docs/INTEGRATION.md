@@ -17,7 +17,7 @@ Last full check: 2026-12-06 (suite 0.9.19); IN-1 to IN-9 done in 0.9.20.
 | datenaufbereitung | Large tables made usable: ranges, units, cleaning, shared datasets | `.xlsx .xlsm .xls .ods .csv .txt .tsv .dat .asc .prn .json .parquet` | figure, table, data, values, citation, text; shared datasets (`labdataset`/`labshare`) | other environments (`labprov`) | diagramme, elementrechner, mikroskopie, werkstoffe, zugversuch (`labdataset`) |
 | diagramme | Any table into any scientific figure, fits, export | `.csv .txt .tsv .dat .xlsx .xlsm .json` | figure, table, data, values, text | datasets, other environments | – |
 | elektrochemie | CV, EIS, cycling, chronoamperometry, rotating disk from potentiostat files | `.mpt .dta .txt .csv .tsv .dat` | figure, table, values, data (the points behind every figure), citation, text; index entries (E½, D, R_ct, Q_dis, …) | werkstoffe (takes over old environments), datasets (`/api/dataset`, column roles E, I, t, cycle, f, Z', Z'', Q), project index (A, c, n, T, v) | werkstoffe (old reports refresh through `labechem`), diagramme (data items), rechner (index) |
-| elementrechner | Reactions, thermochemistry, equilibria, titration, nuclear | `.json` | table, values, text, citation (also figures and data); titration c_a, V_a, c_b, V_b to Rechner and the index | datasets (`pickData`), tga, ftir, rechner | rechner (`ch_titration`), elektrochemie (c through the index) |
+| elementrechner | Reactions, thermochemistry, equilibria, titration, nuclear | `.json` | figure, table, values, data (behind every figure, IN-11), text, citation; titration c_a, V_a, c_b, V_b to Rechner and the index | datasets (`pickData`), tga, ftir, rechner | rechner (`ch_titration`), elektrochemie (c through the index) |
 | ftir | IR spectra: baseline, bands, assignments, library search | `.jdx .dx .jcamp .jcm .spa .spc .fir .csv .txt .dpt .0–.9` | figure, table, values, data, citation, text | bibliothek (IR bands) | elementrechner, tga |
 | mikroskopie | Micrographs: threshold, particles, grain size, phase fractions | `.tif .tiff .png .jpg .jpeg .bmp .gif` | figure, table, values, data, citation, text; index entries l̄, G, phase area fractions | datasets | werkstoffe (Hall-Petch d, XRD comparison, through the index) |
 | rechner | Calculator with units, 365 equations, plots | `.json` | figure, table, values, data, text | other environments' values (`labprov`) | elementrechner |
@@ -43,7 +43,7 @@ attributes and answered 500 for every real dataset (its test used only an unknow
 | tga ↔ elementrechner | molar masses and stoichiometry | one implementation, `labcalc.chem` (IN-6) |
 | werkstoffe XRD ↔ mikroskopie | crystallite size (Scherrer) vs grain size | shown side by side on the XRD page (IN-7) |
 | elementrechner titration → rechner | V_eq and c from titration results fill Rechner's equation `ch_titration` | offered in the value drawer under the equation's symbols (IN-8) |
-| every module with `data` in `produces` | the points behind each figure as a data item (export, Diagramme) | werkstoffe korrosion, elektrochemie, tga, zugversuch (IN-9); ftir, mikroskopie, rechner, diagramme not yet counted (IN-11) |
+| every module with `data` in `produces` | the points behind each figure as a data item (export, Diagramme) | every module: elektrochemie, tga, zugversuch, werkstoffe korrosion (IN-9); ftir, mikroskopie, elementrechner, all other werkstoffe tools (IN-11); rechner and diagramme already wrote theirs. Drawings without plotted points (micrographs, unit cells, sketches) have none, each listed in its module's `test_figure_data.py` |
 
 ## 3. The check (every change, addition and update)
 
@@ -57,7 +57,7 @@ attributes and answered 500 for every real dataset (its test used only an unknow
 
 ## 4. Tickets
 
-State 2026-12-06: IN-1 to IN-9 done as described under "Done" (section 5). New findings go below as IN-10 and up.
+State 2026-12-06: IN-1 to IN-12 done as described under "Done" (section 5); IN-13 open. New findings go below as IN-14 and up.
 
 | ID | Ticket | Modules |
 |---|---|---|
@@ -72,6 +72,8 @@ State 2026-12-06: IN-1 to IN-9 done as described under "Done" (section 5). New f
 | IN-9 | Every module whose `produces` lists `data` writes the points behind each of its figures as data items, with a test per module. Found: TGA 1 data item for 10 figures, Zugversuch 1 for 12 (some figures may share data; list which do). The gap was found in Werkstoffe korrosion by the NOVA export. | all |
 | IN-10 | The TGA `tg` data item labels hold a raw ° (`T [°C]`, `DTG [\%/°C]`), against the LaTeX rule; the labels are pinned in `tests/golden/tga_*.json`, so the fix changes them to `\textdegree{}` and regenerates the golden files (`FOLIO_GOLDEN_UPDATE=1`). Found while doing IN-9. | tga |
 | IN-11 | IN-9 for the remaining modules. Static count of figure calls against data-item calls (2026-12-06; some figures may share data): FTIR 5 / 2, Elementrechner 10 / 4, Mikroskopie 4 / 3, Werkstoffe tools other than korrosion 33 / 16. Check figure by figure, add the missing items and a test like `modules/tga/tests/test_figure_data.py`. | ftir, elementrechner, mikroskopie, werkstoffe |
+| IN-12 | `labbundle.tex_escape` left `\|` raw, which pdfLaTeX sets as a dash in OT1: the reference electrode in the Werkstoffe korrosion axis labels (`E vs. Ag\|AgCl`) reached the LaTeX like that. Found while doing IN-11. | sdk, werkstoffe, elektrochemie |
+| IN-13 | The Elementrechner golden files (`tests/golden/elementrechner_*.json`) lack the IN-11 data items `dg-t-daten` and `titration-daten`: `test_golden` is skipped without the optional data (pKa, SRD 46, ASD, Burcat), and regenerating without it would write wrong numbers. With the data installed, regenerate (`FOLIO_GOLDEN_UPDATE=1`) and check that only these two items are added. | elementrechner |
 
 ## 5. Done (2026-12-06)
 
@@ -86,3 +88,6 @@ State 2026-12-06: IN-1 to IN-9 done as described under "Done" (section 5). New f
 | IN-7 | Werkstoffe XRD: a length taken from the index can be shown as "grain size for comparison" next to the Williamson–Hall crystallite size, with the ratio and the note that they measure different things. | page code only, syntax-checked |
 | IN-8 | Elementrechner value drawer offers c_b (titrant), V_a (V₀), V_b (first turning point) and c_a (sample, mean of the series with CI) under the symbols of Rechner's `ch_titration`; to Rechner or the index. | browser: a synthetic acetic acid curve (75 mL, NaOH 0.1 mol/L) gives c_a·V_a = 0.3746 and c_b·V_b = 0.3750 mmol |
 | IN-9 | TGA: data behind suche, mischung, zusammensetzung, trennung, dsc, kinetik (conversion and E_a), vergleich. Zugversuch: linear, abweichung, feld (long format, one `kurve` column), kandidaten, lastspitzen (also the values panel), lastspitzen-ausgleich, verlauf and dehnung of a series (long format), kennwerte; the single-run curve keeps `messdaten`, the specimen sketch has none (a drawing). Golden files regenerated: only the added items differ. | `modules/tga/tests/test_figure_data.py`, `modules/zugversuch/tests/test_figure_data.py` |
+| IN-10 | TGA writes `\textdegree{}` instead of a raw ° everywhere in its LaTeX: `tg` data labels, table headers and cells, values and texts. Golden files regenerated: only these characters differ. | `test_latex_files_have_no_raw_unicode` (every `.tex` of the bundle) |
+| IN-11 | FTIR: suche, anpassung, mischung, vergleich. Mikroskopie: histogramm, groessen, vergleichsverteilung, vergleich (the micrographs and outlines have none; `form` shares `partikel`). Elementrechner: ΔG(T), titration (long format, every curve and point drawn), deviation, decay chain, speciation, Arrhenius/Eyring, reaction order, simulation; a "Daten" switch in the report dialog; `module.json` now lists figure and data. Werkstoffe: kristall-linien, xrd reflexe/wh/nr/reference lines, phase diagram lines and cooling, laminate stresses, Haigh, rainflow, damage, crack length, Hall-Petch, LMP, Norton, structure path, info board charts. Older items whose id equals their figure (`spektrum`, `profil{i}`, `ermuedung-woehler`) keep it, reports refer to them. | `test_figure_data.py` in ftir, mikroskopie, elementrechner, werkstoffe (a new figure fails until it is mapped to data or listed as a drawing); FTIR and Mikroskopie golden files: additions only |
+| IN-12 | `tex_escape` writes `\textbar{}` for `\|`. No golden file changed. | `test_labbundle.test_specials`; Werkstoffe `test_labels_are_latex` now also checks korrosion and elektrochemie |

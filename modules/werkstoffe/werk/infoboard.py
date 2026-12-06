@@ -796,11 +796,29 @@ def _write_frame(o: _Out, frame: dict, cards: list[dict], pid: str, leave: set, 
                        if fig.get("check") in FLAG_CHECK else o.L("Hat keine nachvollziehbare Quelle.", "Has no traceable source."))
                 cap = cap.rstrip(".") + DAG + ". " + DAG + " " + why
             b.add_figure((lambda fg=fig: _draw_figure(fg, lang)), f"r{n}-abb{k}", cap, width="0.8", dpi=150, cites=o.keys(fig.get("keys"), c.get("sources") or {}), steps=[pid])
+    if inc.get("data", True):                      # die Punkte eines Kennwertdiagramms (IN-11); Skizzen haben keine
+        for k, (c, fig, flag) in enumerate(figs, 1):
+            if fig.get("fig") == "chart":
+                _chart_data(o, fig, f"r{n}-abb{k}-daten")
     if inc.get("tables", True):
         for k, (tid, thead, rows, align, cap, keys) in enumerate(tables, 1):
             nt = _table_note(o, rows)
             b.add_table(f"r{n}-{tid}{k}", booktabs([B.tx(h) for h in thead], rows, align, small=True, escape_header=False), cap, notes=nt, cites=keys, steps=[pid])
     return any_kp
+
+
+def _chart_data(o: _Out, fig: dict, id_: str) -> None:
+    """Die Werkstoffe, die ein angeheftetes Kennwertdiagramm zeigt, als Daten (wie werk/bundle.py w_auswahl)."""
+    d = _unpack(fig["draw"])
+    res = d["res"]
+    pts = _chart_shown(res, d.get("view") or {}, d.get("limits"))
+    x, y = res["x"], res["y"]
+    o.b.add_data_csv(id_, ["x", "y", "name", "klasse"],
+                     [[p["x"], p["y"], str(p.get("name") or "").replace(",", " "), str(p.get("klasse") or "")] for p in pts],
+                     B.tx(o.L("Punkte des Kennwertdiagramms im gezeigten Bereich (Werte aus der Werkstoffdatenbank).",
+                              "Points of the property chart in the range shown (values from the materials database).")),
+                     labels={"x": B.tx(f"{x['label']} [{x['unit']}]"), "y": B.tx(f"{y['label']} [{y['unit']}]")},
+                     plot={"x": "x", "y": "y", "style": "marks"})
 
 
 def _merged_sources(cards: list[dict]) -> dict:

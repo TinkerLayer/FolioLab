@@ -23,6 +23,13 @@
    "rows": 3527,
    "type": "csv"
   },
+  "data/suche-daten.csv": {
+   "first": "400,,0.000268162,0.000230071,0.00010227",
+   "header": "wn_cm1,sample_norm,hit1_norm,hit2_norm,hit3_norm",
+   "last": "4000,,2.2828e-05,0.000785056,1.33392e-05",
+   "rows": 1801,
+   "type": "csv"
+  },
   "fig/spektrum.pdf": {
    "size": 40632,
    "type": "pdf"
@@ -886,6 +893,32 @@
    ],
    "preview": "fig/suche.png",
    "width": "0.9"
+  },
+  {
+   "columns": [
+    "wn_cm1",
+    "sample_norm",
+    "hit1_norm",
+    "hit2_norm",
+    "hit3_norm"
+   ],
+   "description": "Library search Probe\\_Folie\\_ATR: normalised absorbance of the sample and of the drawn hits; hit1\\_norm = Polyethylenterephthalat (PET); hit2\\_norm = Polyester-Melamin (Einbrennlack); hit3\\_norm = Ethylacetat.",
+   "file": "data/suche-daten.csv",
+   "id": "suche-daten",
+   "kind": "data",
+   "labels": {
+    "hit1_norm": "Absorbance, normalised",
+    "hit2_norm": "Absorbance, normalised",
+    "hit3_norm": "Absorbance, normalised",
+    "sample_norm": "Absorbance, normalised",
+    "wn_cm1": "$\\tilde\\nu$ [cm$^{-1}$]"
+   },
+   "plot": {
+    "x": "wn_cm1",
+    "xdir": "reverse",
+    "y": "sample_norm"
+   },
+   "rows": 1801
   },
   {
    "caption": "Bands of Probe\\_Folie\\_ATR with possible assignments.",

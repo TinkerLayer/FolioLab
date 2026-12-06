@@ -112,6 +112,25 @@ _sortkey, _file_cite = LS.sortkey, LS.file_cite
 _unchecked = LS.unchecked
 
 
+# ----------------------------------------------------------------------------- Punkte hinter den Abbildungen (IN-11)
+_T_LAB = r"$T$ [\textdegree{}C]"
+_TTH_LAB = r"$2\theta$ [\textdegree{}]"
+
+
+def _numeric_rows(rows, n: int) -> list:
+    """Zeilen, deren erste ``n`` Zellen endliche Zahlen sind (als float); die Textzellen dahinter bleiben, wie sie sind.
+    Für Daten in langer Form (mehrere Kurven verschiedener Länge, eine Textspalte nennt die Kurve)."""
+    out = []
+    for r in rows:
+        try:
+            v = [float(x) for x in r[:n]]
+        except (TypeError, ValueError):
+            continue
+        if all(math.isfinite(x) for x in v):
+            out.append(v + list(r[n:]))
+    return out
+
+
 # ----------------------------------------------------------------------------- Auswahl
 def _as_entered(v: float, lang: str) -> str:
     """Eigene Werte so, wie sie eingegeben wurden (bis 6 Stellen, ohne angehängte Nullen)."""
@@ -277,6 +296,16 @@ def w_kristall(s: Sec, res: dict, req: dict):
                  f"Computed powder pattern of {name} (λ = {lam:.5f} Å, lines"))
           + _only(tx(s.L(" und Profil, Pseudo-Voigt", " and profile, pseudo-Voigt")), "profil") + ").",
           cites=["cullity", "itc_c"] + pc, **FP.lines(res, s.lang, s.pid))
+    pr = res.get("profile") or {}
+    py = [float(v) for v in pr.get("y") or []]
+    top = (max(py) if py else 0) or 1                                        # wie gezeichnet: Profil auf 100 % skaliert
+    s.data("linien-daten", ["tth", "I_rel", "kurve", "hkl"],
+           _numeric_rows([[x["tth"], x["Irel"], s.L("Linie", "line"), x["hkl"]] for x in res["lines"]]
+                         + [[a, 100 * b / top, s.L("Profil", "profile"), ""] for a, b in zip(pr.get("x") or [], py)], 2),
+           tx(s.L(f"Berechnete Linien und Profil von {name} (Intensität relativ, %).",
+                  f"Computed lines and profile of {name} (relative intensity, %).")),
+           labels={"tth": _TTH_LAB, "I_rel": s.L(r"Intensität, relativ [\%]", r"Relative intensity [\%]")},
+           plot={"x": "tth", "y": "I_rel", "style": "marks"})
     s.try_fig(lambda: CH.fig_cell(res, s.lang), "zelle", tx(s.L(f"Elementarzelle von {name}.", f"Unit cell of {name}.")), cites=pc, width="0.5")
     L = res["lines"][:30]
     s.table("linien", ["hkl", "d [Å]", "2θ [°]", "m", "I_rel [%]"],
@@ -381,7 +410,14 @@ def w_struktur(s: Sec, res: dict, req: dict):
               + _only(tx(s.L(" mit den Zeitpunkten der Bilder", " with the times of the frames")), "bilder")
               + tx(s.L(" (Heiz- und Abkühlzeiten angenommen).", " (heating and cooling times assumed).")),
               cites=_vk("struktur", "weg"), width="0.8", **FP.temper(res, lang, s.pid))
-        view = str(req.get("show") or "")
+        s.data("weg-daten", ["t_h", "T_C", "kurve", "name"],
+               _numeric_rows([[a, b, s.L("Verlauf", "path"), ""] for a, b in res.get("profile") or []]
+                             + [[f["t"], f["T"], s.L("Zwischenbild", "intermediate frame") if f.get("inter") else s.L("Bild", "frame"),
+                                 f.get("label") or ""] for f in res["frames"]], 2),
+               tx(s.L(f"Temperaturverlauf der Wärmebehandlung von {name} und Zeitpunkte der Bilder (Heiz- und Abkühlzeiten angenommen).",
+                      f"Temperature path of the heat treatment of {name} and times of the frames (heating and cooling times assumed).")),
+               labels={"t_h": "$t$ [h]", "T_C": _T_LAB}, plot={"x": "t_h", "y": "T_C", "style": "marks"})
+        view =str(req.get("show") or "")
         s.fig(_plain(CH.fig_temper_frames, res, lang, view), "bilder",
               tx(s.L(f"{name} entlang der Wärmebehandlung, je Bild dieselbe Ansicht (Modell bzw. Skizze, schematisch).",
                      f"{name} along the heat treatment, the same view in each frame (model or sketch, schematic).")),
@@ -621,6 +657,25 @@ def w_xrd(s: Sec, res: dict, req: dict):
         cap += _only(tx(s.L(" sowie berechneten Linien der Vergleichsphasen", " and computed lines of the reference phases")), "linien")
     s.fig(_draw(CH.fig_xrd, res, s.lang), "diagramm", cap + "." + fc,
           cites=[] if sticks else _vk("xrd", "pattern"), **spec)
+    if pk:                                     # die Reflexmarken des Diagramms und die Kennwerte des zweiten Bilds
+        import numpy as np
+        cx = res["curve"]
+        bgx = np.interp([p["tth"] for p in pk], cx["x"], cx["bg"])           # wie fig_xrd
+        s.data("reflexe-daten", ["tth", "I_counts", "I_rel", "fwhm", "d_A", "D_nm"],
+               _numeric_rows([[p["tth"], p["height"] + float(b), p.get("Irel"), p.get("fwhm"), p.get("d"), p.get("D_nm")]
+                              for p, b in zip(pk, bgx)], 2),
+               tx(s.L(f"Gefundene Reflexe in {name}: Lage, Höhe über null wie markiert, Kennwerte (leer: nicht bestimmt).",
+                      f"Peaks detected in {name}: position, height above zero as marked, values (empty: not determined).")),
+               labels={"tth": _TTH_LAB, "I_counts": s.L("Intensität [Zählungen]", "Intensity [counts]"), "I_rel": r"$I_\mathrm{rel}$ [\%]",
+                       "fwhm": r"FWHM [\textdegree{}]", "d_A": r"$d$ [\AA{}]", "D_nm": "$D$ [nm]"},
+               plot={"x": "tth", "y": "I_counts", "style": "marks"})
+    if sticks:
+        s.data("diagramm-linien", ["tth", "I_rel", "phase"],
+               _numeric_rows([[L["tth"], L["I"], st.get("name") or st["id"]] for st in sticks for L in st["lines"]], 2),
+               tx(s.L("Aus der Struktur berechnete Linien der Vergleichsphasen (Intensität relativ, %).",
+                      "Lines of the reference phases computed from the structure (relative intensity, %).")),
+               labels={"tth": _TTH_LAB, "I_rel": s.L(r"Intensität, relativ [\%]", r"Relative intensity [\%]")},
+               plot={"x": "tth", "y": "I_rel", "style": "marks"})
     if CH.peak_values(res):
         s.panel(_draw(CH.fig_peak_values, res, s.lang), "reflexwerte", s.L("Kennwert je Reflex", "Value per peak"),
                 tx(s.L(f"Reflexe in {name}: ", f"Peaks in {name}: ")) + "{opt:wert}" + s.L(" je Reflex.", " per peak."),
@@ -667,7 +722,15 @@ def w_xrd(s: Sec, res: dict, req: dict):
         spec = FP.wh(wh, s.lang, s.pid)
         s.fig(_draw(CH.fig_wh, wh, s.lang), "wh", tx(s.L("Williamson-Hall-Auftragung", "Williamson-Hall plot")) + FP.out_words(spec) + ".",
               cites=["williamson1953"], width="0.55", **spec)
-        vd = s.val("whD", s.L("Kristallitgrösse (Williamson-Hall)", "Crystallite size (Williamson-Hall)"), wh.get("D_nm"), 1, "nm")
+        tth = list(wh["tth"]) if wh.get("tth") is not None else []
+        both = len(tth) == len(wh["x"])
+        s.curve("wh-daten", ["x_4sin", "betacos_mrad"] + (["tth"] if both else []),
+                [wh["x"], [1e3 * v for v in wh["y"]]] + ([tth] if both else []),
+                s.L("Punkte der Williamson-Hall-Auftragung (alle Reflexe der Anpassung).",
+                    "Points of the Williamson-Hall plot (all peaks of the fit)."),
+                labels={"x_4sin": r"$4\sin\theta$", "betacos_mrad": r"$\beta\cos\theta$ [mrad]", **({"tth": _TTH_LAB} if both else {})},
+                plot={"x": "x_4sin", "y": "betacos_mrad", "style": "marks"})
+        vd =s.val("whD", s.L("Kristallitgrösse (Williamson-Hall)", "Crystallite size (Williamson-Hall)"), wh.get("D_nm"), 1, "nm")
         ve = s.val("whStrain", s.L("Mikrodehnung (Williamson-Hall)", "Microstrain (Williamson-Hall)"), wh["strain"] * 100, 4, "%")
         m.append(s.L(f"Williamson-Hall-Gerade{s.c('williamson1953')}: $\\beta\\cos\\theta = K\\lambda/D + 4\\varepsilon\\sin\\theta$.",
                      f"Williamson-Hall line{s.c('williamson1953')}: $\\beta\\cos\\theta = K\\lambda/D + 4\\varepsilon\\sin\\theta$."))
@@ -686,7 +749,14 @@ def w_xrd(s: Sec, res: dict, req: dict):
             s.fig(_draw(CH.fig_nr, cr["nr"], s.lang), "nr",
                   tx(s.L("Extrapolation nach Nelson und Riley", "Nelson-Riley extrapolation")) + FP.out_words(spec) + ".",
                   cites=["nelson1945"], width="0.55", **spec)
-            va0 = s.val("aNR", s.L("Gitterparameter (Nelson-Riley)", "Lattice parameter (Nelson-Riley)"), cr["nr"]["a0"], 5, "Å")
+            nr = cr["nr"]
+            s.data("nr-daten", ["f_theta", "a_A", "reflex"],
+                   _numeric_rows([[a, b, n_] for a, b, n_ in zip(nr["x"], nr["y"], CH.nr_names(nr))], 2),
+                   tx(s.L("Gitterparameter je Reflex über der Nelson-Riley-Funktion.",
+                          "Lattice parameter per peak versus the Nelson-Riley function.")),
+                   labels={"f_theta": r"$\cos^2\theta\,(1/\sin\theta + 1/\theta)/2$", "a_A": r"$a$ [\AA{}]"},
+                   plot={"x": "f_theta", "y": "a_A", "style": "marks"})
+            va0 =s.val("aNR", s.L("Gitterparameter (Nelson-Riley)", "Lattice parameter (Nelson-Riley)"), cr["nr"]["a0"], 5, "Å")
             s.r.append(s.L(f"Extrapoliert nach Nelson und Riley{s.c('nelson1945')}: a₀ = {va0}.",
                            f"Extrapolated after Nelson and Riley{s.c('nelson1945')}: a₀ = {va0}.").replace("a₀", "$a_0$"))
     rm = res.get("ref_match")
@@ -796,7 +866,14 @@ def w_phasen(s: Sec, res: dict, req: dict):
               tx(s.L(f"Berechnetes Zustandsdiagramm {p['A']}–{p['B']} (Modell, kein gemessenes Diagramm).",
                      f"Computed phase diagram {p['A']}–{p['B']} (model, not a measured diagram).")), cites=["porter"] + q,
               **FP.computed(res, s.lang, s.pid))
-        ideal = not (p.get("omega_L") or p.get("omega_S"))
+        cp = res["computed"]
+        unit = s.L("Ma.-\\%", "wt\\%") if cp.get("unit", "wt") == "wt" else s.L("At.-\\%", "at\\%")
+        s.data("diagramm-daten", ["x", "T_C", "linie"],
+               _numeric_rows([[q[0], q[1], ln.capitalize()] for ln in ("liquidus", "solidus", "solvus")
+                              for q in sorted(cp["points"].get(ln) or [], key=lambda q: q[0])], 2),
+               tx(s.L(f"Berechnete Phasengrenzen {p['A']}–{p['B']} (Modell).", f"Computed phase boundaries {p['A']}–{p['B']} (model).")),
+               labels={"x": f"{tx(p['B'])} [{unit}]", "T_C": _T_LAB}, plot={"x": "x", "y": "T_C", "style": "marks"})
+        ideal =not (p.get("omega_L") or p.get("omega_S"))
         s.m.append(s.L(f"Das Diagramm ist aus einem Lösungsmodell berechnet{s.c('porter')}: "
                        + ("ideale Lösung" if ideal else f"reguläre Lösung mit Ω_L = {num(p['omega_L'], 1, s.lang)} und Ω_S = {num(p['omega_S'], 1, s.lang)} kJ/mol")
                        + " in Schmelze und Mischkristall, Schmelzenthalpien und -temperaturen der reinen Stoffe"
@@ -825,6 +902,12 @@ def w_phasen(s: Sec, res: dict, req: dict):
                 tx(s.L("Phasenanteile beim langsamen Abkühlen (Gleichgewicht, schematisches Diagramm).",
                        "Phase fractions on slow cooling (equilibrium, schematic diagram).")),
                 **FP.cooling_panel(res["cooling"], s.lang, s.pid))
+        s.data("abkuehlung-daten", ["T_C", "anteil", "phase"],
+               _numeric_rows([[a, 100 * f, sr["name"]] for sr in res["cooling"]["series"] for a, f in zip(sr["T"], sr["frac"])], 2),
+               tx(s.L("Phasenanteile beim langsamen Abkühlen (Gleichgewicht, schematisches Diagramm).",
+                      "Phase fractions on slow cooling (equilibrium, schematic diagram).")),
+               labels={"T_C": _T_LAB, "anteil": s.L(r"Anteil [\%]", r"Fraction [\%]")},
+               plot={"x": "T_C", "y": "anteil", "style": "marks"})
     s.m.append(s.L(f"Das Zustandsdiagramm {tx(d['name'])} ist schematisch: Die invarianten Punkte (Temperatur und Zusammensetzung) "
                    f"stammen aus der Literatur{s.c(q)}, die Linien dazwischen sind nachgezeichnet und geglättet (Catmull-Rom-Spline). Phasenanteile nach dem Hebelgesetz "
                    f"auf der Konode{s.c('callister')}; Gefügebestandteile aus dem Hebelgesetz knapp oberhalb der invarianten Reaktion.",
@@ -970,6 +1053,15 @@ def w_laminat(s: Sec, res: dict, req: dict):
     s.fig(_draw(CH.fig_laminate, res, s.lang), "spannungen",
           tx(s.L(f"Spannungen in Lagenkoordinaten über die Dicke, Laminat {layup}.", f"Stresses in ply coordinates through the thickness, laminate {layup}.")),
           cites=["daniel2006"], width="0.85", **FP.laminate(s.lang, s.pid))
+    s.data("spannungen-daten", ["z_mm", "sigma1_MPa", "sigma2_MPa", "tau12_MPa", "lage", "winkel"],
+           _numeric_rows([[pt["z"], pt["sig_12"][0], pt["sig_12"][1], pt["sig_12"][2], p["k"], p["angle"]]
+                          for p in res["plies"] for pt in p["points"]], 6),
+           tx(s.L(f"Spannungen in Lagenkoordinaten an Ober- und Unterseite jeder Lage, Laminat {layup}.",
+                  f"Stresses in ply coordinates at the top and bottom of each ply, laminate {layup}.")),
+           labels={"z_mm": "$z$ [mm]", "sigma1_MPa": r"$\sigma_1$ [MPa]", "sigma2_MPa": r"$\sigma_2$ [MPa]",
+                   "tau12_MPa": r"$\tau_{12}$ [MPa]", "lage": s.L("Lage", "Ply"),
+                   "winkel": s.L(r"Winkel [\textdegree{}]", r"Angle [\textdegree{}]")},
+           plot={"x": "sigma1_MPa", "y": "z_mm", "style": "marks"})
     s.m.append(s.L(f"Klassische Laminattheorie{s.c(['daniel2006', 'jones1999'])}: reduzierte Steifigkeiten je Lage, Transformation in "
                    "Laminatkoordinaten, ABD-Matrix, Verzerrungen und Krümmungen aus den Schnittgrössen. Versagenskriterien: "
                    f"Maximalspannung, Tsai-Hill{s.c('azzi1965')}, Tsai-Wu{s.c('tsai1971')} (F₁₂* = {num(float(req.get('F12') if req.get('F12') not in (None, '') else -0.5), 2, s.lang)}) "
@@ -1047,15 +1139,34 @@ def w_ermuedung(s: Sec, res: dict, req: dict):
         s.fig(_draw(CH.fig_haigh, res, s.lang), "haigh", tx(s.L(f"Haigh-Diagramm mit S_e = {res['haigh_Se']:.0f} MPa.",
                                                                f"Haigh diagram with S_e = {res['haigh_Se']:.0f} MPa.")), cites=["dowling"], width="0.65",
               **FP.haigh(res, s.lang, s.pid))
+        s.data("haigh-daten", ["sm_MPa", "sa_MPa", "kurve"],
+               _numeric_rows([[a, b, m.capitalize()] for m, d in res["haigh"].items() for a, b in zip(d["sm"], d["sa"])]
+                             + [[p["sm"], p["sa"], s.L("Versuch", "test")] for p in res.get("points") or [] if p.get("sm")], 2),
+               tx(s.L("Grenzlinien des Haigh-Diagramms je Mittelspannungsmodell und Versuche mit Mittelspannung.",
+                      "Limit lines of the Haigh diagram per mean-stress model and tests with mean stress.")),
+               labels={"sm_MPa": r"$\sigma_m$ [MPa]", "sa_MPa": r"$\sigma_a$ [MPa]"},
+               plot={"x": "sm_MPa", "y": "sa_MPa", "style": "marks"})
     rf = res.get("rainflow")
     if rf:
         s.fig(_draw(CH.fig_rainflow, rf, s.lang, miner=res.get("miner")), "rainflow",
               tx(s.L(f"Rainflow-Zählung ({rf['n_cycles']:g} Zyklen).", f"Rainflow count ({rf['n_cycles']:g} cycles).")),
               cites=["astme1049"], width="0.6", **FP.rainflow(rf, res.get("miner"), s.lang, s.pid))
+        rng_lab = s.L("Schwingbreite", "Range")
+        cyc = rf["cycles"]
+        s.curve("rainflow-daten", ["range", "mean", "count"], [[c["range"] for c in cyc], [c["mean"] for c in cyc], [c["count"] for c in cyc]],
+                s.L("Gezählte Zyklen: Schwingbreite, Mittelwert und Anzahl (halbe Zyklen 0,5); das Bild ist ihr Histogramm.",
+                    "Counted cycles: range, mean and count (half cycles 0.5); the figure is their histogram."),
+                labels={"range": rng_lab, "mean": s.L("Mittelwert", "Mean"), "count": s.L("Zyklen", "Cycles")},
+                plot={"x": "range", "y": "count", "style": "marks"})
         if any(c.get("d") and math.isfinite(c["d"]) for c in (res.get("miner") or {}).get("rows") or []):
             s.panel(_draw(CH.fig_miner, res["miner"], s.lang), "schaedigung", s.L("Schädigung je Zyklus", "Damage per cycle"),
                     tx(s.L("Schädigung je Zyklus über der Schwingbreite (lineare Schadensakkumulation).",
                            "Damage per cycle versus range (linear damage accumulation).")), **FP.miner_panel(s.lang, s.pid))
+            dm = [c for c in res["miner"]["rows"] if c.get("d") and math.isfinite(c["d"])]
+            s.curve("schaedigung-daten", ["range", "d"], [[c["range"] for c in dm], [c["d"] for c in dm]],
+                    s.L("Schädigung je Zyklus über der Schwingbreite.", "Damage per cycle versus range."),
+                    labels={"range": rng_lab, "d": s.L("Schädigung je Zyklus", "Damage per cycle")},
+                    plot={"x": "range", "y": "d", "style": "marks"})
         s.m.append(s.L(f"Lastfolge mit dem Rainflow-Verfahren nach ASTM E1049{s.c('astme1049')} gezählt.",
                        f"Load history counted by the rainflow method after ASTM E1049{s.c('astme1049')}."))
         mi = res.get("miner")
@@ -1133,6 +1244,11 @@ def w_bruch(s: Sec, res: dict, req: dict):
     if cr:
         s.fig(_draw(CH.fig_crack, cr, s.lang), "risslaenge", tx(s.L("Kritische Risslänge über der Spannung.", "Critical crack length versus stress.")),
               cites=["anderson"], width="0.6", **FP.crack(s.lang, s.pid))
+        s.curve("risslaenge-daten", ["sigma_MPa", "a_c_mm"], [cr["curve"]["sigma"], cr["curve"]["a_mm"]],
+                s.L(f"Kritische Risslänge über der Spannung (Bruchzähigkeit {cr['KIc']:g} MPa√m, Geometriefaktor Y = {cr['Y']:g}).",
+                    f"Critical crack length versus stress (fracture toughness {cr['KIc']:g} MPa√m, geometry factor Y = {cr['Y']:g})."),
+                labels={"sigma_MPa": r"$\sigma$ [MPa]", "a_c_mm": s.L(r"Kritische Risslänge $a_c$ [mm]", r"Critical crack length $a_c$ [mm]")},
+                plot={"x": "sigma_MPa", "y": "a_c_mm"})
         va = s.val("ac", s.L("kritische Risslänge", "critical crack length"), cr["a_c_mm"], 2, "mm")
         s.m.append(s.L(f"Kritische Risslänge $a_c = (1/\\pi)(K_{{Ic}}/(Y\\sigma))^2${s.c('anderson')}.",
                        f"Critical crack length $a_c = (1/\\pi)(K_{{Ic}}/(Y\\sigma))^2${s.c('anderson')}."))
@@ -1199,6 +1315,14 @@ def w_haerte(s: Sec, res: dict, req: dict):
         spec = FP.hp(hp, s.lang, s.pid)
         s.fig(_draw(CH.fig_hp, hp, s.lang), "hallpetch", tx(s.L("Hall-Petch-Auftragung", "Hall-Petch plot")) + FP.out_words(spec) + ".",
               cites=["hall1951", "petch1953"], width="0.55", **spec)
+        du = list(hp["d_um"]) if hp.get("d_um") is not None else []
+        both = len(du) == len(hp["x"])
+        s.curve("hallpetch-daten", ["d_inv_sqrt", "sigma_MPa"] + (["d_um"] if both else []), [hp["x"], hp["y"]] + ([du] if both else []),
+                s.L("Punkte der Hall-Petch-Auftragung (Streckgrenze über der Korngrösse hoch minus ein halb).",
+                    "Points of the Hall-Petch plot (yield strength versus grain size to the power minus one half)."),
+                labels={"d_inv_sqrt": r"$d^{-1/2}$ [m$^{-1/2}$]", "sigma_MPa": s.L("Streckgrenze [MPa]", "Yield strength [MPa]"),
+                        **({"d_um": r"$d$ [$\mu$m]"} if both else {})},
+                plot={"x": "d_inv_sqrt", "y": "sigma_MPa", "style": "marks"})
         v0 = s.val("hpSigma0", "σ₀", hp["sigma0"], 0, "MPa")
         vk = s.val("hpK", "k_y", hp["k"], 3, "MPa√m")
         s.m.append(s.L(f"Hall-Petch-Gerade{s.c(['hall1951', 'petch1953'])} $\\sigma_y = \\sigma_0 + k_y d^{{-1/2}}$.",
@@ -1761,6 +1885,14 @@ def w_kriechen(s: Sec, res: dict, req: dict):
         s.fig(_draw(CH.fig_lmp, lmp, s.lang, predict=marker), "lmp",
               tx(s.L("Larson-Miller-Auftragung", "Larson-Miller plot")) + "{parts}" + FP.out_words(spec) + ".",
               cites=["larsonmiller1952"], width="0.6", **spec)
+        lc = lmp.get("curve") or {}
+        s.data("lmp-daten", ["P", "sigma_MPa", "kurve"],
+               _numeric_rows([[a, 10 ** float(b), s.L("Versuch", "test")] for a, b in zip(lmp["P"], lmp["lg_sigma"])]
+                             + [[a, b, s.L("Ausgleich", "fit")] for a, b in zip(lc.get("P") or [], lc.get("sigma") or [])], 2),
+               tx(s.L(f"Versuche und Ausgleichskurve der Larson-Miller-Auftragung (C = {lmp['C']:.4g}, T in K, t in h).",
+                      f"Tests and fitted curve of the Larson-Miller plot (C = {lmp['C']:.4g}, T in K, t in h).")),
+               labels={"P": r"$P = T\,(C + \lg t_r)$", "sigma_MPa": r"$\sigma$ [MPa]"},
+               plot={"x": "P", "y": "sigma_MPa", "style": "marks"})
         vc = s.val("C", "C", lmp["C"], 1)
         s.m.append(s.L(f"Larson-Miller-Parameter{s.c('larsonmiller1952')} $P = T\\,(C + \\lg t_r)$ (T in K, $t_r$ in h), "
                        + ("C angepasst (kleinste Streuung)" if lmp["C_fitted"] else f"C = {num(lmp['C'], 0, s.lang)}")
@@ -1783,6 +1915,12 @@ def w_kriechen(s: Sec, res: dict, req: dict):
         s.fig(_draw(CH.fig_norton, nt, s.lang), "norton",
               tx(s.L("Kriechraten", "Creep rates")) + _only(tx(s.L(" nach Norton", " after Norton")), "gerade") + FP.out_words(spec) + ".",
               cites=["norton1929"], width="0.6", **spec)
+        pts = nt["points"]
+        s.curve("norton-daten", ["sigma_MPa", "rate_1_h", "T_C"], [[p["s"] for p in pts], [p["rate"] for p in pts], [p["T"] for p in pts]],
+                s.L("Stationäre Kriechraten über der Spannung, je Temperatur.", "Steady-state creep rates versus stress, per temperature."),
+                labels={"sigma_MPa": r"$\sigma$ [MPa]", "rate_1_h": s.L(r"Kriechrate $\dot\varepsilon$ [1/h]", r"Creep rate $\dot\varepsilon$ [1/h]"),
+                        "T_C": _T_LAB},
+                plot={"x": "sigma_MPa", "y": "rate_1_h", "style": "marks"})
         vn = s.val("n", s.L("Spannungsexponent", "Stress exponent"), nt["n"], 2)
         vq = s.val("Q", s.L("Aktivierungsenergie", "Activation energy"), nt.get("Q_kJ"), 0, "kJ/mol")
         s.m.append(s.L(f"Stationäres Kriechen nach Norton{s.c(['norton1929', 'dowling'])}: $\\dot\\varepsilon = A\\sigma^n\\exp(-Q/(RT))$, "

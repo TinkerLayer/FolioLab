@@ -2401,7 +2401,8 @@ function sendToReport() {
   if (bad.length) note.push(L("Nicht berechnet (wird im Bericht vermerkt): ", "Not calculated (noted in the report): ") + bad.join("; "));
   window.Lab.sendToReport({
     module: "elementrechner", title: "Elementrechner", note,
-    include: [{ id: "steps", label: L("Rechenweg", "Worked steps") }, { id: "tables", label: L("Tabellen", "Tables") }],
+    include: [{ id: "steps", label: L("Rechenweg", "Worked steps") }, { id: "tables", label: L("Tabellen", "Tables") },
+      { id: "data", label: L("Daten (Punkte der Abbildungen als CSV, für pgfplots und Diagramme)", "Data (points behind the figures as CSV, for pgfplots and Diagramme)") }],
     build: ({ lang, include, title, view }) => {
       const state = view ? quietly(reportState) : reportState();
       // A5: gebundene geteilte Eingabe als gepinnte Version in den Bericht (Umschlag im Request → Aktualisieren bleibt gleich)

@@ -9,6 +9,20 @@
   "title": "Bildanalyse Beispiel_Partikel.tif"
  },
  "files": {
+  "data/groessen-daten.csv": {
+   "first": "1.9948,5.14369,0.482499,1.73895,2.25065,1.73895,1.74641,0.056158",
+   "header": "d_mid,count,vol_pct,d_lo,d_hi,d_sorted,Q0_pct,Q3_pct",
+   "last": ",,,,,8.90276,100,100",
+   "rows": 55,
+   "type": "csv"
+  },
+  "data/histogramm-daten.csv": {
+   "first": "128.428,101,118,138.855",
+   "header": "grey,pixels,grey_lo,grey_hi",
+   "last": "5446.57,1,5436.14,5457",
+   "rows": 256,
+   "type": "csv"
+  },
   "data/partikel.csv": {
    "first": "1,19.8125,17.2782,0.833976,5.02255,6.32456,71.5651,4.25,6.1359,4.11122,77.4936,1.49248,0.670027,0.939259,31.1408,3.98778,29,1,4.25,6,317,1.07046,2681.49,646.292,1308,3330,53126.9",
    "header": "id,Area,Perim,Circ,ECD,Feret,FeretAngle,MinFeret,Major,Minor,Angle,AR,Round,Solidity,X,Y,BX,BY,Width,Height,Pixels,Weight,Mean,StdDev,Min,Max,IntDen",
@@ -1446,6 +1460,29 @@
    "width": "0.75"
   },
   {
+   "columns": [
+    "grey",
+    "pixels",
+    "grey_lo",
+    "grey_hi"
+   ],
+   "description": "Grauwerthistogramm von Beispiel\\_Partikel.tif: Pixel je Klasse (256 Klassen; Mitte, Unter- und Obergrenze).",
+   "file": "data/histogramm-daten.csv",
+   "id": "histogramm-daten",
+   "kind": "data",
+   "labels": {
+    "grey": "Grauwert",
+    "grey_hi": "Klassenobergrenze",
+    "grey_lo": "Klassenuntergrenze",
+    "pixels": "Pixel"
+   },
+   "plot": {
+    "x": "grey",
+    "y": "pixels"
+   },
+   "rows": 256
+  },
+  {
    "caption": "Anzahlverteilung (Q0) des flächengleichen Kreisdurchmessers der Partikel in Beispiel\\_Partikel.tif, randkorrigiert nach Miles und Lantuéjoul.",
    "cites": [],
    "file": "fig/groessen.pdf",
@@ -1531,6 +1568,38 @@
    ],
    "preview": "fig/groessen.png",
    "width": "0.75"
+  },
+  {
+   "columns": [
+    "d_mid",
+    "count",
+    "vol_pct",
+    "d_lo",
+    "d_hi",
+    "d_sorted",
+    "Q0_pct",
+    "Q3_pct"
+   ],
+   "description": "Grössenverteilung von Beispiel\\_Partikel.tif: Klassenmitte und Anzahl je Klasse, Volumenanteil (Q3); dazu die Summenkurven Q0 und Q3 je Partikel (d\\_sorted aufsteigend).",
+   "file": "data/groessen-daten.csv",
+   "id": "groessen-daten",
+   "kind": "data",
+   "labels": {
+    "Q0_pct": "Summenhäufigkeit Q0 [\\%]",
+    "Q3_pct": "Summenhäufigkeit Q3 [\\%]",
+    "count": "Anzahl (randkorrigiert)",
+    "d_hi": "Klassenobergrenze [$\\mu$m]",
+    "d_lo": "Klassenuntergrenze [$\\mu$m]",
+    "d_mid": "Äquivalentdurchmesser [$\\mu$m]",
+    "d_sorted": "Äquivalentdurchmesser [$\\mu$m]",
+    "vol_pct": "Volumenanteil [\\%]"
+   },
+   "plot": {
+    "style": "marks",
+    "x": "d_mid",
+    "y": "count"
+   },
+   "rows": 55
   },
   {
    "caption": "Zirkularität gegen Äquivalentdurchmesser der Partikel in Beispiel\\_Partikel.tif.",

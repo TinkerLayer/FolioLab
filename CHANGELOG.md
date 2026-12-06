@@ -8,6 +8,34 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.21] – 2026-12-06
+
+Integration tickets IN-10 to IN-12 (`docs/INTEGRATION.md`); IN-13 stays open.
+
+- **Data behind every figure in every module** (IN-11). FTIR: library search, band fit (data, fit, each band,
+  baseline, residual), mixture, comparison. Mikroskopie: grey histogram, size distribution with Q0/Q3, comparison
+  distribution, image comparison. Elementrechner: ΔG(T), titration (every curve and point drawn), deviation, decay chain,
+  speciation, Arrhenius/Eyring, reaction order, simulation, and a "Daten" switch in the report dialog. Werkstoffe:
+  crystal lines, XRD peaks, Williamson–Hall, Nelson–Riley and reference lines, phase diagram lines and cooling, laminate
+  stresses, Haigh, rainflow, damage, critical crack length, Hall-Petch, Larson–Miller, Norton, structure path and the
+  info board charts. Drawings without plotted points (micrographs, unit cells, sketches) have none; each module's
+  `test_figure_data.py` fails on a new figure until it is given data or listed as a drawing.
+- **LaTeX characters** (IN-10, IN-12). TGA writes `\textdegree{}` instead of a raw ° in its tables, values, texts and data
+  labels. `tex_escape` writes `\textbar{}` for `|`, which pdfLaTeX otherwise sets as a dash (`E vs. Ag|AgCl` in the
+  korrosion axis labels).
+- Elementrechner `module.json` lists the figures and data it has written for a while.
+- Open (IN-13): the Elementrechner golden files lack the two new data items, because the optional reference data
+  needed to regenerate them is not installed on the build machine.
+
+| Component | Version |
+|---|---|
+| TGA | 0.20.1 |
+| FTIR | 1.11.0 |
+| Mikroskopie | 1.9.0 |
+| Elementrechner | 0.21.0 |
+| Werkstoffe | 0.20.0 |
+| Elektrochemie | 0.3.1 |
+
 ## [0.9.20] – 2026-12-06
 
 Cross-module integration tickets IN-1 to IN-9 (`docs/INTEGRATION.md`, sections 4 and 5).

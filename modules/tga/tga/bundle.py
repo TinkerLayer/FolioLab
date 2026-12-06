@@ -39,11 +39,11 @@ T = {
            "tab_cal": "Kalibrierprüfung mit Calciumoxalat-Monohydrat ({n}).", "tab_hits": "Bibliothekssuche für {n}; 100 = deckungsgleich.",
            "tab_mix": "Mischungsanalyse für {n} (Anpassung {h}); Gewichte = Massenanteile.", "tab_dc": "Fraser-Suzuki-Spitzen der DTG von {n}.",
            "tab_cmp": "TGA-Läufe im Vergleich.", "tab_kin": "Aktivierungsenergie Eₐ [kJ/mol] je Umsatz α (± 95-\\%-Vertrauensbereich).",
-           "h_steps": ["Nr.", r"$T_\mathrm{on}$ [°C]", r"$T_\mathrm{p}$ [°C]", r"$T_\mathrm{end}$ [°C]", r"Verlust [\%]", "Verlust [mg]"],
+           "h_steps": ["Nr.", r"$T_\mathrm{on}$ [\textdegree{}C]", r"$T_\mathrm{p}$ [\textdegree{}C]", r"$T_\mathrm{end}$ [\textdegree{}C]", r"Verlust [\%]", "Verlust [mg]"],
            "h_char": ["Kennwert", "Wert"], "h_comp": ["Anteil", "Bereich", r"[\%]"], "h_rx": ["Zersetzung", "Stufe", r"theor. Verlust [\%]", r"Gehalt [\%]"],
            "h_cal": ["Abgabe", r"theoretisch [\%]", r"gemessen [\%]", "Abweichung"], "h_hits": ["Rang", "Referenz", "Herkunft", "Wert", "Verschiebung [K]"],
-           "h_mix": ["Komponente", "Herkunft", r"Anteil [\%]"], "h_dc": ["Spitze", r"$T_\mathrm{p}$ [°C]", r"Fläche [\%]"],
-           "h_cmp": ["Probe", r"$T_{5\%}$ [°C]", r"Stufe 1 [\%]", r"$T_\mathrm{p,1}$ [°C]", r"Rückstand [\%]"],
+           "h_mix": ["Komponente", "Herkunft", r"Anteil [\%]"], "h_dc": ["Spitze", r"$T_\mathrm{p}$ [\textdegree{}C]", r"Fläche [\%]"],
+           "h_cmp": ["Probe", r"$T_{5\%}$ [\textdegree{}C]", r"Stufe 1 [\%]", r"$T_\mathrm{p,1}$ [\textdegree{}C]", r"Rückstand [\%]"],
            "res": "Rückstand", "mean": "Mittelwert ± s"},
     "en": {"module": "TGA", "title1": "TGA {n}", "titleN": "TGA comparison", "methods": "Methods", "results": "Results",
            "fig_tg": "Thermogravimetry of {n}: mass (TG){{parts}}.", "fig_tg_dtg": "rate of mass loss (DTG)", "fig_tg_st": "steps with extrapolated onsets",
@@ -57,11 +57,11 @@ T = {
            "tab_cal": "Calibration check with calcium oxalate monohydrate ({n}).", "tab_hits": "Library search for {n}; 100 = identical.",
            "tab_mix": "Mixture analysis for {n} (fit {h}); weights = mass fractions.", "tab_dc": "Fraser-Suzuki peaks of the DTG of {n}.",
            "tab_cmp": "TGA runs compared.", "tab_kin": "Activation energy Eₐ [kJ/mol] per conversion α (± 95~\\% confidence interval).",
-           "h_steps": ["No.", r"$T_\mathrm{on}$ [°C]", r"$T_\mathrm{p}$ [°C]", r"$T_\mathrm{end}$ [°C]", r"Loss [\%]", "Loss [mg]"],
+           "h_steps": ["No.", r"$T_\mathrm{on}$ [\textdegree{}C]", r"$T_\mathrm{p}$ [\textdegree{}C]", r"$T_\mathrm{end}$ [\textdegree{}C]", r"Loss [\%]", "Loss [mg]"],
            "h_char": ["Quantity", "Value"], "h_comp": ["Fraction", "Range", r"[\%]"], "h_rx": ["Decomposition", "Step", r"theor. loss [\%]", r"Content [\%]"],
            "h_cal": ["Released", r"theory [\%]", r"measured [\%]", "Deviation"], "h_hits": ["Rank", "Reference", "Origin", "Score", "Shift [K]"],
-           "h_mix": ["Component", "Origin", r"Fraction [\%]"], "h_dc": ["Peak", r"$T_\mathrm{p}$ [°C]", r"Area [\%]"],
-           "h_cmp": ["Sample", r"$T_{5\%}$ [°C]", r"Step 1 [\%]", r"$T_\mathrm{p,1}$ [°C]", r"Residue [\%]"],
+           "h_mix": ["Component", "Origin", r"Fraction [\%]"], "h_dc": ["Peak", r"$T_\mathrm{p}$ [\textdegree{}C]", r"Area [\%]"],
+           "h_cmp": ["Sample", r"$T_{5\%}$ [\textdegree{}C]", r"Step 1 [\%]", r"$T_\mathrm{p,1}$ [\textdegree{}C]", r"Residue [\%]"],
            "res": "Residue", "mean": "Mean ± s"},
 }
 MODEL_KEY = "folio-tga-modell"
@@ -378,7 +378,7 @@ def _tg_parts(b: Bundle, a: Analysis, L: dict, ovs: list, lang: str, cit: bool) 
         if at.get("T") is not None:
             tx_T = num(at["T"], 0, lang)
             out.append(_opt_part("rueckstand.bei", f"Rückstand bei {tx_T} °C" if de else f"Residue at {tx_T} °C", G["r"],
-                                 f"Rückstand bei {tx_T}~°C" if de else f"residue at {tx_T}~°C", parent="rueckstand"))
+                                 f"Rückstand bei {tx_T}~\\textdegree{{}}C" if de else f"residue at {tx_T}~\\textdegree{{}}C", parent="rueckstand"))
     if C.iso_segments(a):
         out.append(_opt_part("abschnitte.iso", "Isotherme Abschnitte" if de else "Isothermal segments", G["a"],
                              "isothermen Abschnitten" if de else "isothermal segments"))
@@ -631,10 +631,10 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         rows = []
         for lv, x in (a.st.get("loss_T") or {}).items():
             if x and x.get("T") is not None:
-                rows.append([f"$T_{{{lv}\\%}}$", _n(x["T"], 1, lang) + " °C"])
+                rows.append([f"$T_{{{lv}\\%}}$", _n(x["T"], 1, lang) + r"~\textdegree{}C"])
         res = a.st.get("residue") or {}
         if res.get("end") is not None:
-            rows.append([L["res"] + (f" ({_n(res.get('T_end'), 0, lang)} °C)" if res.get("T_end") is not None else ""),
+            rows.append([L["res"] + (f" ({_n(res.get('T_end'), 0, lang)}~\\textdegree{{}}C)" if res.get("T_end") is not None else ""),
                          _n(res["end"], 2, lang) + r"~\%"])
         if rows:
             b.add_table(f"kennwerte{pid}", booktabs(L["h_char"], rows, align="lr", small=True), L["tab_char"].format(n=n), steps=[])
@@ -683,8 +683,8 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
                      _n(p["T_peak"], 1, lang), _n(p.get("T_endset"), 1, lang),
                      _n(p["dH"], 2, lang) if p.get("dH") is not None else _n(p["area"], 2, lang) + " " + tx(p["area_unit"])]
                     for i, p in enumerate(pk, 1)]
-            hdr = (["Nr.", "Art", r"Bereich [°C]", r"$T_\mathrm{on}$ [°C]", r"$T_\mathrm{p}$ [°C]", r"$T_\mathrm{end}$ [°C]", r"$\Delta h$ [J/g]"]
-                   if de else ["No.", "Type", r"Range [°C]", r"$T_\mathrm{on}$ [°C]", r"$T_\mathrm{p}$ [°C]", r"$T_\mathrm{end}$ [°C]", r"$\Delta h$ [J/g]"])
+            hdr = (["Nr.", "Art", r"Bereich [\textdegree{}C]", r"$T_\mathrm{on}$ [\textdegree{}C]", r"$T_\mathrm{p}$ [\textdegree{}C]", r"$T_\mathrm{end}$ [\textdegree{}C]", r"$\Delta h$ [J/g]"]
+                   if de else ["No.", "Type", r"Range [\textdegree{}C]", r"$T_\mathrm{on}$ [\textdegree{}C]", r"$T_\mathrm{p}$ [\textdegree{}C]", r"$T_\mathrm{end}$ [\textdegree{}C]", r"$\Delta h$ [J/g]"])
             b.add_table(f"dsc-peaks{pid}", booktabs(hdr, rows, align="llrrrrr", small=True, escape_header=False),
                         (f"DSC-Peaks von {n} (lineare Basislinie, Enthalpie bezogen auf die Einwaage)." if de else
                          f"DSC peaks of {n} (linear baseline, enthalpy per initial mass)."),
@@ -694,7 +694,7 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
             de = lang == "de"
             rows = [[str(i), _n(g.get("T_onset"), 1, lang), _n(g["Tg_mid"], 1, lang), _n(g.get("T_endset"), 1, lang),
                      _n(g.get("dcp"), 3, lang)] for i, g in enumerate(gs, 1)]
-            hdr = (["Nr.", r"$T_\mathrm{g,on}$ [°C]", r"$T_\mathrm{g,mid}$ [°C]", r"$T_\mathrm{g,end}$ [°C]", r"$\Delta c_p$ [J/(g\,K)]"])
+            hdr = (["Nr.", r"$T_\mathrm{g,on}$ [\textdegree{}C]", r"$T_\mathrm{g,mid}$ [\textdegree{}C]", r"$T_\mathrm{g,end}$ [\textdegree{}C]", r"$\Delta c_p$ [J/(g\,K)]"])
             b.add_table(f"dsc-tg{pid}", booktabs(hdr, rows, align="lrrrr", small=True, escape_header=False),
                         (f"Glasübergänge von {n} (Mittelpunkt bei halber Stufenhöhe)." if de else
                          f"Glass transitions of {n} (midpoint at half step height)."),
@@ -722,10 +722,10 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
             vals.append((f"{k}step{i}-loss", f"Verlust Stufe {i}" if lang == "de" else f"Loss step {i}", num(x["loss"], 2, lang) + r"\,\%", f"{x['loss']:.2f} %"))
             for key, lab in (("T_onset", "Onset"), ("T_peak", "DTG-Spitze" if lang == "de" else "DTG peak"), ("T_endset", "Endset")):
                 if x.get(key) is not None:
-                    vals.append((f"{k}step{i}-{key[2:]}", f"{lab} {i}", num(x[key], 1, lang) + r"\,°C", f"{x[key]:.1f} °C"))
+                    vals.append((f"{k}step{i}-{key[2:]}", f"{lab} {i}", num(x[key], 1, lang) + r"\,\textdegree{}C", f"{x[key]:.1f} °C"))
         for lv, x in (a.st.get("loss_T") or {}).items():
             if x and x.get("T") is not None:
-                vals.append((f"{k}t{lv}", f"T {lv} %", num(x["T"], 1, lang) + r"\,°C", f"{x['T']:.1f} °C"))
+                vals.append((f"{k}t{lv}", f"T {lv} %", num(x["T"], 1, lang) + r"\,\textdegree{}C", f"{x['T']:.1f} °C"))
         res = a.st.get("residue") or {}
         if res.get("end") is not None:
             vals.append((f"{k}residue", L["res"], num(res["end"], 2, lang) + r"\,\%", f"{res['end']:.2f} %"))
@@ -735,11 +735,11 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         for i, r in enumerate(a.reactions, 1):
             vals.append((f"{k}content{i}", tx(r["label"]), num(r["content"], 1, lang) + r"\,\%", f"{r['content']:.1f} %"))
         for i, p in enumerate([p for p in (a.dsc or {}).get("peaks") or [] if "error" not in p], 1):
-            vals.append((f"{k}dsc{i}-tp", f"DSC Peak {i}", num(p["T_peak"], 1, lang) + r"\,°C", f"{p['T_peak']:.1f} °C"))
+            vals.append((f"{k}dsc{i}-tp", f"DSC Peak {i}", num(p["T_peak"], 1, lang) + r"\,\textdegree{}C", f"{p['T_peak']:.1f} °C"))
             if p.get("dH") is not None:
                 vals.append((f"{k}dsc{i}-dh", f"Delta h {i}", num(p["dH_signed"], 2, lang) + r"\,J/g", f"{p['dH_signed']:.2f} J/g"))
         for i, g in enumerate([g for g in (a.dsc or {}).get("tg") or [] if "error" not in g], 1):
-            vals.append((f"{k}tg{i}", f"Tg {i}", num(g["Tg_mid"], 1, lang) + r"\,°C", f"{g['Tg_mid']:.1f} °C"))
+            vals.append((f"{k}tg{i}", f"Tg {i}", num(g["Tg_mid"], 1, lang) + r"\,\textdegree{}C", f"{g['Tg_mid']:.1f} °C"))
         if hits:
             vals.append((f"{k}hit1", "Bester Treffer" if lang == "de" else "Best hit", tx(hits[0]["name"]), hits[0]["name"]))
             vals.append((f"{k}hqi1", "Trefferwert" if lang == "de" else "Hit score", num(hits[0]["hqi"], 1, lang), f"{hits[0]['hqi']:.1f}"))
@@ -755,7 +755,7 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         b.add_data_csv(f"tg{pid}", ["t_min", "T_C", "m_pct", "dtg_pct_C"],
                        [[float(x), float(y), float(z), float(w)] for x, y, z, w in
                         zip(r.time()[::step], np.nan_to_num(r.T[::step]), r.pct()[::step], dt[::step])],
-                       f"TG/DTG {n}.", labels={"T_C": "T [°C]", "m_pct": r"m [\%]", "dtg_pct_C": r"DTG [\%/°C]"},
+                       f"TG/DTG {n}.", labels={"T_C": r"T [\textdegree{}C]", "m_pct": r"m [\%]", "dtg_pct_C": r"DTG [\%/\textdegree{}C]"},
                        plot={"x": "T_C", "y": "m_pct"})
     return cites, hits, mix, eq
 
@@ -851,11 +851,11 @@ def _hold_text(a: Analysis, lang: str) -> str:
             continue
         T = num(float(p.get(key, 0)), 0, lang)
         if hold.get(key):
-            out += (f" {what_de} wurden am Ende der isothermen Haltestufe bei {T}~°C abgelesen." if de else
-                    f" {what_en[0].upper() + what_en[1:]} were read at the end of the isothermal hold at {T}~°C.")
+            out += (f" {what_de} wurden am Ende der isothermen Haltestufe bei {T}~\\textdegree{{}}C abgelesen." if de else
+                    f" {what_en[0].upper() + what_en[1:]} were read at the end of the isothermal hold at {T}~\\textdegree{{}}C.")
         else:
-            out += (f" {what_de} wurden beim ersten Erreichen von {T}~°C abgelesen (kein isothermer Abschnitt)." if de else
-                    f" {what_en[0].upper() + what_en[1:]} were read on first reaching {T}~°C (no isothermal segment).")
+            out += (f" {what_de} wurden beim ersten Erreichen von {T}~\\textdegree{{}}C abgelesen (kein isothermer Abschnitt)." if de else
+                    f" {what_en[0].upper() + what_en[1:]} were read on first reaching {T}~\\textdegree{{}}C (no isothermal segment).")
     return out
 
 
@@ -1182,7 +1182,7 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
         runs_de = (f"{len(runs)} Läufen bei {n_rate} Heizraten ({betas}~K/min; Wiederholungen derselben Heizrate wurden bei gleichem Umsatz "
                    f"gemittelt, Streuung der Temperatur im Mittel {num(float(np.mean(sds)), 1, lang)}~K)" if rep and sds else
                    f"{len(runs)} Läufen mit {betas}~K/min")
-        t = (f"Die Kinetik der Stufe zwischen {num(req['T_lo'], 0, lang)} und {num(req['T_hi'], 0, lang)}~°C wurde aus {runs_de} "
+        t = (f"Die Kinetik der Stufe zwischen {num(req['T_lo'], 0, lang)} und {num(req['T_hi'], 0, lang)}~\\textdegree{{}}C wurde aus {runs_de} "
              f"nach den Empfehlungen des ICTAC{c('ictac2011', 'ictac2014')} bestimmt: isokonversional nach Friedman{c('friedman')}, "
              f"Ozawa-Flynn-Wall{c('ozawa', 'flynnwall', 'astm-e1641')}, Kissinger-Akahira-Sunose{c('kas')}, Starink{c('starink')} und "
              f"Vyazovkin{c('vyazovkin1997', 'senumyang')}, dazu Kissinger{c('kissinger')} und Coats-Redfern{c('coatsredfern')}. "
@@ -1218,7 +1218,7 @@ def _kinetics(b: Bundle, analyses, req: dict, lang: str, inc: dict) -> str:
         runs_en = (f"{len(runs)} runs at {n_rate} heating rates ({betas}~K/min; replicates at the same heating rate were averaged at "
                    f"equal conversion, mean scatter of the temperature {num(float(np.mean(sds)), 1, lang)}~K)" if rep and sds else
                    f"{len(runs)} runs at {betas}~K/min")
-        t = (f"The kinetics of the step between {num(req['T_lo'], 0, lang)} and {num(req['T_hi'], 0, lang)}~°C were determined from {runs_en} "
+        t = (f"The kinetics of the step between {num(req['T_lo'], 0, lang)} and {num(req['T_hi'], 0, lang)}~\\textdegree{{}}C were determined from {runs_en} "
              f"following the ICTAC recommendations{c('ictac2011', 'ictac2014')}: isoconversional methods of Friedman{c('friedman')}, "
              f"Ozawa-Flynn-Wall{c('ozawa', 'flynnwall', 'astm-e1641')}, Kissinger-Akahira-Sunose{c('kas')}, Starink{c('starink')} and "
              f"Vyazovkin{c('vyazovkin1997', 'senumyang')}, plus Kissinger{c('kissinger')} and Coats-Redfern{c('coatsredfern')}. "

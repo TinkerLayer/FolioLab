@@ -105,10 +105,9 @@ class FigureData(unittest.TestCase):
                     self.assertIn(it["plot"].get("x"), cols)
                     self.assertIn(it["plot"].get("y"), cols)
                     self.assertLessEqual(set(it["labels"]), set(cols))
-                    if it["id"] != "tg" and not re.fullmatch(r"tgp\d+", it["id"]):   # the TG item predates IN-9 (golden)
-                        for k, lab in it["labels"].items():
-                            self.assertIsNone(RAW_TEX.search(lab), f"{k}: {lab}")
-                        self.assertIsNone(RAW_TEX.search(it["description"]), it["description"])
+                    for k, lab in it["labels"].items():
+                        self.assertIsNone(RAW_TEX.search(lab), f"{k}: {lab}")
+                    self.assertIsNone(RAW_TEX.search(it["description"]), it["description"])
                     text = base64.b64decode(b["files"][it["file"]]).decode("utf-8")
                     rows = list(csv.reader(io.StringIO(text)))
                     self.assertEqual(rows[0], cols)
@@ -118,6 +117,19 @@ class FigureData(unittest.TestCase):
                     pts = [(r[x], r[y]) for r in rows[1:] if r[x] and r[y]]
                     self.assertGreater(len(pts), 1)
                     float(pts[0][0]), float(pts[0][1])
+
+    def test_latex_files_have_no_raw_unicode(self):
+        """IN-10: degree, superscripts and micro go into LaTeX as commands, not as raw characters (tables, values,
+        texts; comments are left out, they hold the plain labels)."""
+        raw = re.compile(r"[°²³µ]")
+        for (case, lang), b in self.builds.items():
+            tex = [f for f in b["files"] if f.endswith(".tex")]
+            self.assertIn("values.tex", tex)
+            for f in tex:
+                with self.subTest(case=case, lang=lang, file=f):
+                    lines = base64.b64decode(b["files"][f]).decode("utf-8").splitlines()
+                    bad = [ln for ln in (re.sub(r"(?<!\\)%.*", "", x) for x in lines) if raw.search(ln)]
+                    self.assertEqual(bad, [])
 
     def test_composition_is_one_row_per_bar_with_its_name_last(self):
         b = self.builds[("single", "en")]

@@ -1,6 +1,7 @@
 """Ergebnisse fuer den Berichtseditor (Folio Lab, Format folio-lab-bundle/1)."""
 from __future__ import annotations
 
+import math
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -827,6 +828,144 @@ def _particle_data(b: Bundle, rows: list, lang: str, piece: str, n: str, ue: str
                    plot={"x": "ECD", "y": "Circ", "style": "marks"})
 
 
+# IN-11: die Punkte hinter jeder Abbildung als Datensatz (CSV-Export, Diagramme). Achsentitel sind LaTeX. Aufnahmen und
+# Überlagerungen auf dem Bild (bild, partikel, bild<i>) sind keine Diagramme; „form“ zeichnet die Spalten der Partikeltabelle.
+def _cell(v):
+    """Eine Zahl für die CSV; fehlend oder nicht endlich bleibt die Zelle leer."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) else None
+
+
+def _columns(*cols) -> list:
+    """Zeilen aus Spalten verschiedener Länge; fehlende Werte als leere Zellen."""
+    cols = [[] if c is None else np.asarray(c, float).ravel() for c in cols]
+    n = max((len(c) for c in cols), default=0)
+    return [[_cell(c[i]) if i < len(c) else None for c in cols] for i in range(n)]
+
+
+def _cum_pct(v, w):
+    """Summenkurve wie in charts._cum: Werte aufsteigend, Summe der Gewichte in Prozent."""
+    v, w = np.asarray(v, float), np.asarray(w, float)
+    o = np.argsort(v, kind="stable")
+    return v[o], np.cumsum(w[o]) / w.sum() * 100
+
+
+def _lab_d(ue: str, lang: str) -> str:
+    return ("Äquivalentdurchmesser" if lang == "de" else "Equivalent circle diameter") + f" [{ue}]"
+
+
+def _lab_cum(q: str, lang: str) -> str:
+    return ("Summenhäufigkeit " if lang == "de" else "Cumulative frequency ") + q + r" [\%]"
+
+
+def _hist_data(b: Bundle, hv, n: str, lang: str) -> None:
+    """fig_hist: Pixel je Grauwertklasse (256 Klassen über den Bereich der Werte, wie gezeichnet)."""
+    de = lang == "de"
+    v = np.asarray(hv, float)
+    v = v[np.isfinite(v)].ravel()
+    if v.size < 2:
+        return
+    cnt, edges = np.histogram(v, bins=256)
+    b.add_data_csv("histogramm-daten", ["grey", "pixels", "grey_lo", "grey_hi"],
+                   _columns((edges[:-1] + edges[1:]) / 2, cnt, edges[:-1], edges[1:]),
+                   (f"Grauwerthistogramm von {n}: Pixel je Klasse (256 Klassen; Mitte, Unter- und Obergrenze)." if de else
+                    f"Grey-value histogram of {n}: pixels per class (256 classes; centre, lower and upper limit)."),
+                   labels={"grey": "Grauwert" if de else "Grey value", "pixels": "Pixel" if de else "Pixels",
+                           "grey_lo": "Klassenuntergrenze" if de else "Lower class limit",
+                           "grey_hi": "Klassenobergrenze" if de else "Upper class limit"},
+                   plot={"x": "grey", "y": "pixels"})
+
+
+def _sizes_data(b: Bundle, rows: list, summ: dict, n: str, ue: str, lang: str) -> None:
+    """fig_sizes: die Balken (Anzahl Q0, mit Q3 auch Volumenanteil) und die Summenkurven je Partikel."""
+    de = lang == "de"
+    v = np.array([r["ECD"] for r in rows], dtype=float)
+    w = C._weights(rows)
+    corr = not np.allclose(w, 1.0)
+    bins = max(5, min(40, int(math.sqrt(v.size)) * 2))
+    cnt, edges = np.histogram(v, bins=bins, weights=w)
+    vol = summ.get("Dv50") is not None
+    head, cols = ["d_mid", "count"], [(edges[:-1] + edges[1:]) / 2, cnt]
+    labels = {"d_mid": _lab_d(ue, lang),
+              "count": ("Anzahl" if de else "Count") + ((" (randkorrigiert)" if de else " (edge-corrected)") if corr else "")}
+    if vol:
+        wv = w * v ** 3
+        head.append("vol_pct")
+        cols.append(np.histogram(v, bins=edges, weights=wv * 100.0 / wv.sum())[0])
+        labels["vol_pct"] = r"Volumenanteil [\%]" if de else r"Volume fraction [\%]"
+    xs, q0 = _cum_pct(v, w)
+    head += ["d_lo", "d_hi", "d_sorted", "Q0_pct"]
+    cols += [edges[:-1], edges[1:], xs, q0]
+    labels.update({"d_lo": ("Klassenuntergrenze" if de else "Lower class limit") + f" [{ue}]",
+                   "d_hi": ("Klassenobergrenze" if de else "Upper class limit") + f" [{ue}]",
+                   "d_sorted": _lab_d(ue, lang), "Q0_pct": _lab_cum("Q0", lang)})
+    if vol:
+        head.append("Q3_pct")
+        cols.append(_cum_pct(v, w * v ** 3)[1])
+        labels["Q3_pct"] = _lab_cum("Q3", lang)
+    b.add_data_csv("groessen-daten", head, _columns(*cols),
+                   (f"Grössenverteilung von {n}: Klassenmitte und Anzahl je Klasse"
+                    + (", Volumenanteil (Q3)" if vol else "") + "; dazu die Summenkurve" + ("n Q0 und Q3" if vol else " Q0")
+                    + " je Partikel (d\\_sorted aufsteigend)." if de else
+                    f"Size distribution of {n}: class centre and count per class"
+                    + (", volume fraction (Q3)" if vol else "") + "; with the cumulative curve" + ("s Q0 and Q3" if vol else " Q0")
+                    + " per particle (d\\_sorted ascending)."),
+                   labels=labels, plot={"x": "d_mid", "y": "count", "style": "marks"})
+
+
+def _overlay_data(b: Bundle, ov: dict, n: str, ue: str, lang: str) -> None:
+    """fig_sizes_overlay: relative Häufigkeit beider Verteilungen in den gemeinsamen Klassen und ihre Summenkurven."""
+    de = lang == "de"
+    a, d = np.asarray(ov["ecd"], float), np.asarray(ov["vals"], float)
+    if not a.size or not d.size:
+        return
+    wa = np.ones_like(a) if ov.get("w") is None else np.asarray(ov["w"], float)
+    wd = np.ones_like(d)
+    edges = C.overlay_bins(a, d)
+    pa = np.histogram(a, bins=edges, weights=wa * 100.0 / wa.sum())[0]
+    pd = np.histogram(d, bins=edges, weights=wd * 100.0 / wd.sum())[0]
+    xa, qa = _cum_pct(a, wa)
+    xd, qd = _cum_pct(d, wd)
+    rel = r"Relative Häufigkeit [\%]" if de else r"Relative frequency [\%]"
+    lab_x = ("Äquivalentdurchmesser / Länge" if de else "Equivalent diameter / length") + f" [{ue}]"
+    head = ["d_mid", "particles_pct", "comparison_pct", "d_lo", "d_hi", "d_particles", "Q0_particles_pct",
+            "d_comparison", "Q0_comparison_pct"]
+    c = tex_escape(_ovl_name(ov["cmp"]))
+    b.add_data_csv("vergleichsverteilung-daten", head,
+                   _columns((edges[:-1] + edges[1:]) / 2, pa, pd, edges[:-1], edges[1:], xa, qa, xd, qd),
+                   (f"Partikel von {n} und Vergleichsverteilung {c}: relative Häufigkeit (Anzahl) in gemeinsamen Klassen "
+                    "und die Summenkurven Q0 je Wert." if de else
+                    f"Particles of {n} and comparison distribution {c}: relative frequency (number) in common classes and "
+                    "the cumulative curves Q0 per value."),
+                   labels={"d_mid": lab_x, "particles_pct": rel, "comparison_pct": rel,
+                           "d_lo": ("Klassenuntergrenze" if de else "Lower class limit") + f" [{ue}]",
+                           "d_hi": ("Klassenobergrenze" if de else "Upper class limit") + f" [{ue}]",
+                           "d_particles": lab_x, "Q0_particles_pct": _lab_cum("Q0", lang),
+                           "d_comparison": lab_x, "Q0_comparison_pct": _lab_cum("Q0", lang)},
+                   plot={"x": "d_mid", "y": "particles_pct", "style": "marks"})
+
+
+def _compare_data(b: Bundle, series: list, ue: str, lang: str) -> None:
+    """fig_compare: die Summenkurve Q0 jedes Bilds, je Bild eigene Spalten (in der Einheit des Vergleichs)."""
+    de = lang == "de"
+    head, cols, labels, names = [], [], {}, []
+    for i, s in enumerate(series, 1):
+        v = np.asarray(s[1], float)
+        w = np.ones_like(v) if len(s) < 3 or s[2] is None else np.asarray(s[2], float)
+        x, q = _cum_pct(v, w) if v.size else (v, v)
+        head += [f"d_{i}", f"Q0_pct_{i}"]
+        cols += [x, q]
+        labels.update({f"d_{i}": _lab_d(ue, lang), f"Q0_pct_{i}": _lab_cum("Q0", lang)})
+        names.append(f"{i} = {tex_escape(s[0])}")
+    b.add_data_csv("vergleich-daten", head, _columns(*cols),
+                   ("Summenverteilungen Q0 des Äquivalentdurchmessers im Vergleich, je Bild eigene Spalten; " if de else
+                    "Cumulative distributions Q0 of the equivalent diameter compared, columns per image; ") + "; ".join(names) + ".",
+                   labels=labels, plot={"x": "d_1", "y": "Q0_pct_1"})
+
+
 def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
     L = T[lang]
     n = tex_escape(a.name)
@@ -891,6 +1030,8 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
                 return C.fig_hist(hv, lang, thr, show=show, options=options, phases=hphases, rows=hrows)
             _fig(b, draw_hist, "histogramm", L["fig_hist"].format(n=n, thr="{parts}"), "0.75", steps=[],
                  parts=hparts, options=hopts, name=K["n_hist"])
+            if inc.get("data", True):
+                _hist_data(b, hv, n, lang)
         if len(rows) >= 3:
             ecorr = summ.get("EdgeCorrection") == "miles-lantuejoul"
             sparts, srows, sopts, spresets, scap = _sizes_view(summ, lang, L["fig_sizes"].format(n=n, e=L["fig_sizes_e"] if ecorr else ""))
@@ -899,6 +1040,8 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
                 return C.fig_sizes(rows, u, lang, show=show, options=options, stats=summ, legend_rows=srows)
             _fig(b, draw_sizes, "groessen", scap, "0.75", steps=["partikel", "quantile"], parts=sparts,
                  parts_lead=", mit" if lang == "de" else ", with", options=sopts, presets=spresets, name=K["n_sizes"])
+            if inc.get("data", True):
+                _sizes_data(b, rows, summ, n, ue, lang)
             fparts, frows, fopts, fcap = _shape_view(rows, summ, lang, L["fig_shape"].format(n=n))
 
             def draw_shape(show=None, options=None):
@@ -924,6 +1067,8 @@ def _single(b: Bundle, a: Analysis, raw_len: int, lang: str, inc: dict):
             b.add_figure(draw_overlay, "vergleichsverteilung", L["fig_ovl"].format(n=n), width="0.8", dpi=150,
                          steps=["partikel", "quantile"], parts_lead="und" if lang == "de" else "and",
                          parts=oparts, name=K["n_ovl"])
+            if inc.get("data", True):
+                _overlay_data(b, ov, n, ue, lang)
         lines = [(j, r) for j, r in enumerate(a.state.get("rois") or []) if r.get("type") == "line"][:3]
         for i, (j, r) in enumerate(lines, 1):
             d, v = sample_line(a.intensity, r["x1"], r["y1"], r["x2"], r["y2"], int(r.get("width") or 1))
@@ -1427,6 +1572,8 @@ def _multi(b: Bundle, analyses: list[Analysis], raws: list[int], lang: str, inc:
                          steps=[], parts=cparts, parts_lead=", mit" if lang == "de" else ", with",
                          options=[{"id": "x", "label": K["x"], "default": "lin", "choices": [["lin", K["lin"]], ["log", K["log"]]]}],
                          spread=True, name=K["n_cmp"])
+            if inc.get("data", True):
+                _compare_data(b, series, tex_escape(u), lang)
         for i, a in enumerate(analyses, 1):
             base = a.intensity if a.kind == "binary" else a.img
             kind = ("gray" if base.ndim == 2 else "rgb")

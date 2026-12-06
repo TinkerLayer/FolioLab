@@ -494,6 +494,55 @@ def _key_rows(ax, rows, show) -> bool:
     return drawn
 
 
+# IN-11: die Punkte hinter jeder Abbildung als Datensatz "<Abbildung>-daten" (CSV-Export, Diagramme). Achsentitel und
+# Beschreibung sind LaTeX; Textspalten stehen zuletzt und ohne Achsentitel.
+def _dcell(v):
+    """Eine Zahl für die CSV; fehlend oder nicht endlich bleibt die Zelle leer."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f + 0.0 if math.isfinite(f) else None              # + 0.0: no "-0" in the CSV
+
+
+def _long(curves) -> list:
+    """Kurven verschiedener Länge im Langformat: [(Name, [(x, y), ...])] -> Zeilen [x, y, Name]."""
+    return [[_dcell(p[0]), _dcell(p[1]), str(name)] for name, pts in curves for p in pts or []]
+
+
+def _fig_data(b, fid: str, lang: str, de: str, en: str, header, rows, labels, plot) -> None:
+    b.add_data_csv(f"{fid}-daten", header, rows, en if lang == "en" else de, labels=labels, plot=plot)
+
+
+def _col(s, i: int, used: set) -> str:
+    """Spaltenname aus einem Stoff- oder Kernnamen (nur Buchstaben und Ziffern, eindeutig)."""
+    c = re.sub(r"[^A-Za-z0-9]", "", str(s)) or str(i)
+    if c in used:
+        c = f"{c}_{i}"
+    used.add(c)
+    return c
+
+
+def _dgt_data(b, lang, th) -> None:
+    """Abbildung dg-t: ΔrG(T) mit konstanten ΔrH°, ΔrS° und, wenn gezeichnet, mit Cp(T); gemeinsame Temperaturspalte."""
+    de = lang != "en"
+    const = {round(float(t), 6): g for t, g in th["curve"]}
+    cp = {round(float(t), 6): g for t, g in th.get("curve_cp") or []}
+    head = ["T_K", "dG_kJ_mol"] + (["dG_cp_kJ_mol"] if cp else [])
+    rows = [[t, _dcell(const.get(t))] + ([_dcell(cp.get(t))] if cp else []) for t in sorted(set(const) | set(cp))]
+    labels = {"T_K": "$T$ [K]",
+              "dG_kJ_mol": (r"$\Delta_\mathrm{r}G$, $\Delta_\mathrm{r}H^\circ$ und $\Delta_\mathrm{r}S^\circ$ konstant [kJ/mol]" if de else
+                            r"$\Delta_\mathrm{r}G$, $\Delta_\mathrm{r}H^\circ$ and $\Delta_\mathrm{r}S^\circ$ constant [kJ/mol]")}
+    if cp:
+        labels["dG_cp_kJ_mol"] = r"$\Delta_\mathrm{r}G$ mit $C_p(T)$ [kJ/mol]" if de else r"$\Delta_\mathrm{r}G$ with $C_p(T)$ [kJ/mol]"
+    _fig_data(b, "dg-t", lang,
+              "Freie Reaktionsenthalpie über der Temperatur mit konstanten $\\Delta_\\mathrm{r}H^\\circ$ und $\\Delta_\\mathrm{r}S^\\circ$"
+              + (" und mit $C_p(T)$ (leere Zelle: dort nicht berechnet)." if cp else "."),
+              "Gibbs energy of reaction over temperature with constant $\\Delta_\\mathrm{r}H^\\circ$ and $\\Delta_\\mathrm{r}S^\\circ$"
+              + (" and with $C_p(T)$ (empty cell: not calculated there)." if cp else "."),
+              head, rows, labels, {"x": "T_K", "y": "dG_cp_kJ_mol" if cp else "dG_kJ_mol"})
+
+
 def _dgt_rows(F, lang, th, ct) -> list:
     """Kennzahlen der Abbildung ΔrG(T): nur, was die Thermochemie berechnet hat."""
     rows = [("k.dH", F["l_dH"], _fill(F["k_dH"], v=_num(_fxp(th["dH"], 2, lang)))),
@@ -701,6 +750,7 @@ def _thermo(b, L, lang, eqr, th, steps, tables, cite, vals):
                                  "caption": L["fig_cp_dash"]}, *extra], steps=[])
         else:
             b.add_figure(draw, "dg-t", L["fig"], cites=[cites_of(all_keys)] if all_keys else None, parts=extra, steps=[])
+        _dgt_data(b, lang, th)
 
 
 # ----------------------------------------------------------------------------- Redox, pH, Titration (Phase 5)
@@ -1270,6 +1320,13 @@ def _runs_section(b, L, lang, ti, cite) -> list:
             dev_parts = ([{"id": "sprung", "label": R["jump"], "group": R["g_meas"]}] if m.get("eqV") else []) + \
                 [{"id": f"messung.{i}", "label": r["name"], "group": R["g_meas"]} for i, r in enumerate(m["runs"], 1) if not r.get("error") and r.get("dev")]
             b.add_figure(_deviation_figure(L, lang, ti), "titration-abweichung", R["dev_fig"], parts=dev_parts, steps=[])
+            _fig_data(b, "titration-abweichung", lang,
+                      "Abweichung $\\Delta\\mathrm{pH} = \\mathrm{pH}_\\mathrm{mess} - \\mathrm{pH}_\\mathrm{ber}$ je Messung im Langformat; "
+                      "die Spalte run nennt die Messung.",
+                      "Deviation $\\Delta\\mathrm{pH} = \\mathrm{pH}_\\mathrm{meas} - \\mathrm{pH}_\\mathrm{calc}$ per measurement in long "
+                      "format; the column run names the measurement.",
+                      ["V_mL", "dpH", "run"], _long((r["name"], r["dev"]) for r in m["runs"] if not r.get("error") and r.get("dev")),
+                      {"V_mL": "$V$ [mL]", "dpH": r"$\Delta$pH"}, {"x": "V_mL", "y": "dpH", "style": "marks"})
         for i, r in enumerate(m["runs"], 1):
             if r.get("series"):
                 b.add_data_csv(f"titration-messung{i}", ["V_mL", "pH"], r["series"], _fill(R["data"], n=tex_escape(r["name"])), nd=4,
@@ -1353,6 +1410,45 @@ def _titration_figure(L, F, lang, ti, eqs, bands, rows, main_label=""):
         fig.tight_layout()
         return fig
     return draw
+
+
+def _titration_data(b, lang, ti, eqs, main_label) -> None:
+    """Abbildung titration: jede gezeichnete Kurve und jeder Punkt im Langformat (V, pH, Name der Kurve), in der
+    Reihenfolge der Zeichnung. Die einzelnen Messreihen stehen ausserdem in ihren eigenen Datensätzen."""
+    en = lang == "en"
+    T = TU_TEXT["en" if en else "de"]
+    u, kn = ti.get("unknown"), ti.get("known")
+    rep = (ti.get("replicates") or {}) if u else {}
+    eq_name = "equivalence points" if en else "Äquivalenzpunkte"
+    curves = [(T["fit"] if u or kn else (main_label or ("calculated" if en else "berechnet")), ti.get("points"))]
+    if kn:
+        if kn.get("series"):
+            curves.append((kn.get("series_name") or T["meas"], kn["series"]))
+        if kn.get("ends"):
+            e_ = kn["ends"]
+            curves.append((("end points" if en else "Endpunkte") + f" ({T['meas']})", [(V, e_["pH_end"]) for V in e_["V"]]))
+    curves.append((eq_name, [(e["V"], e["pH"]) for e in eqs]))
+    if u:
+        if u.get("series"):
+            pts = u["series"]
+        else:                                              # the key values drawn as points (see _titration_figure)
+            pts = ([(0.0, u["pH0"])] if u.get("pH0") is not None else []) + \
+                [(e["V"], e["measured"]) for e in eqs if e.get("measured") is not None]
+            if u.get("pHf") is not None and u.get("Vf") is not None and not u.get("Vf_derived"):
+                pts.append((u["Vf"], u["pHf"]))
+        curves.append(((rep.get("runs") or [{}])[0].get("name") or T["meas"] if rep.get("runs") else T["meas"], pts))
+        curves += [(_fill(T["cand"], n=r["name"]), r["curve"]) for r in _tu_shown(u)]
+    curves += [(r["name"], r["series"]) for r in (rep.get("runs") or [])[1:] if not r.get("error") and r.get("series")]
+    for r in ti.get("compare") or []:
+        if not r.get("error") and r.get("points"):
+            curves.append((r["label"], r["points"]))
+            curves.append((f"{r['label']}: {eq_name}", [(e["V"], e["pH"]) for e in r.get("equivalence") or []]))
+    curves += [(r["name"], r["series"]) for r in (ti.get("measured") or {}).get("runs") or [] if not r.get("error") and r.get("series")]
+    _fig_data(b, "titration", lang,
+              "Titrationskurve: alle gezeichneten Kurven und Punkte im Langformat; die Spalte curve nennt die Kurve.",
+              "Titration curve: every curve and point drawn, in long format; the column curve names the curve.",
+              ["V_mL", "pH", "curve"], _long(curves), {"V_mL": "$V$ [mL]", "pH": "pH"},
+              {"x": "V_mL", "y": "pH", "style": "marks"})
 
 
 def _tu_parts(lang, ti) -> list:
@@ -1589,6 +1685,7 @@ def _titration_section(b, L, lang, state, ti, cite, vals):
                  TU_TEXT["en" if lang == "en" else "de"]["fig"] if u else L["ti_fig"],
                  cites=[",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)],
                  parts_lead=L["ti_lead"], parts=fig_parts, presets=presets, spread=True, steps=[])
+    _titration_data(b, lang, ti, eqs, main_label)
     kn = ti.get("known")
     if kn and kn.get("series"):
         b.add_data_csv("titration-messreihe", ["V_mL", "pH"], kn["series"], TU_TEXT["en" if lang == "en" else "de"]["meas"], nd=4,
@@ -2383,6 +2480,15 @@ def _nuclear_section(b, lang, res, tables, cite, vals, used):
             b.add_figure(_chain_figure(P, lang, r, mem, u, fac, rows, half), f"kette-{k}",
                          _fill(P["c_fig"], P=_nuc_tex(mem[0]["key"])),
                          cites=[",".join(cite(x) for x in ("nubase2020", "bateman1910"))], parts=fig_parts, steps=[])
+            used_c: set = set()
+            cols = [f"N_{_col(m['key'], j, used_c)}" for j, m in enumerate(mem, 1)]
+            _fig_data(b, f"kette-{k}", lang,
+                      f"Anzahl der Kerne der Kette ab {_nuc_tex(mem[0]['key'])} über der Zeit (Bateman-Lösung), je Nuklid eine Spalte.",
+                      f"Number of nuclei in the chain from {_nuc_tex(mem[0]['key'])} over time (Bateman solution), one column per nuclide.",
+                      [f"t_{u}"] + cols,
+                      [[_dcell(t / fac)] + [_dcell(row[j]) for j in range(len(mem))] for t, row in zip(r["times_s"], r["N"])],
+                      {f"t_{u}": f"$t$ [{u}]", **{c: f"$N$({_nuc_tex(m['key'])})" for c, m in zip(cols, mem)}},
+                      {"x": f"t_{u}", "y": cols[0]})
         elif kind == "dating":
             m = r["method"]
             if m == "c14":
@@ -2702,6 +2808,16 @@ def _speciation_section(b, lang, r, cite, vals, used):
     cap = (f"Species distribution of {mt} with {lt} versus pH." if en else f"Speziesverteilung von {mt} mit {lt} über dem pH.")
     b.add_figure(_speciation_figure(F, lang, r, rows, pkas), "speziation", cap, cites=[cs] if cs else None,
                  parts=fig_parts, steps=[])
+    ns = [r0["n"] for r0 in r["points"][0]["rows"]]
+    names = ["M" if n == 0 else ("MHL" if n == "MHL" else ("ML" if n == 1 else f"ML{n}")) for n in ns]
+    texs = ["M" if n == 0 else ("MHL" if n == "MHL" else ("ML" if n == 1 else f"ML$_{{{n}}}$")) for n in ns]
+    _fig_data(b, "speziation", lang,
+              f"Speziesverteilung von {mt} mit {lt}: Anteil jeder Spezies am Metall über dem pH.",
+              f"Species distribution of {mt} with {lt}: fraction of the metal in each species versus pH.",
+              ["pH"] + [f"x_{s}" for s in names],
+              [[_dcell(p["pH"])] + [_dcell(p["rows"][i]["frac"]) for i in range(len(ns))] for p in r["points"]],
+              {"pH": "pH", **{f"x_{s}": ("Fraction of metal: " if en else "Anteil am Metall: ") + t for s, t in zip(names, texs)}},
+              {"x": "pH", "y": f"x_{names[0]}"})
 
 
 def _sp_part(n) -> str:
@@ -3095,6 +3211,55 @@ def _sim_figure(P, r, rows, t_half, t_bmax):
     return draw
 
 
+def _arrhenius_data(b, fid, P, lang, r, kind) -> None:
+    """Arrhenius- oder Eyring-Auftragung: je Messpunkt Nummer, 1000/T, ln k bzw. ln(k/T), Ausgleichsgerade, Residuum, T, k
+    (Ausgleich über alle Punkte, wie Tabelle und Werte)."""
+    de = lang != "en"
+    ln = r"$\ln k$" if kind == "arrhenius" else r"$\ln(k/T)$"
+    y = "ln_k" if kind == "arrhenius" else "ln_k_T"
+    unit = _unit_tex(r["unit_k"]) if r.get("unit_k") else ""
+    rows = [[i, _dcell(p["x"] * 1000), _dcell(p["y"]), _dcell(p["y"] - p["res"]), _dcell(p["res"]), _dcell(p["T"]), _dcell(p["k"])]
+            for i, p in enumerate(r["points"], 1)]
+    what = ("Arrhenius" if kind == "arrhenius" else "Eyring")
+    _fig_data(b, fid, lang,
+              f"{what}-Auftragung: je Messpunkt {ln} über $1000/T$, die Ausgleichsgerade an derselben Stelle und das Residuum.",
+              f"{what} plot: {ln} over $1000/T$ per measured point, the fitted line at the same point and the residual.",
+              ["no", "invT_1000_K", y, "fit", "residual", "T_K", "k"], rows,
+              {"no": "Nr." if de else "No.", "invT_1000_K": r"$1000/T$ [K$^{-1}$]", y: ln,
+               "fit": ("Ausgleichsgerade " if de else "Fitted line ") + ln, "residual": P["ax_res"], "T_K": "$T$ [K]",
+               "k": f"$k$ [{unit}]" if unit else "$k$"},
+              {"x": "invT_1000_K", "y": y, "style": "marks"})
+
+
+def _order_data(b, fid, P, lang, r, best, others) -> None:
+    """Reaktionsordnung: Messwerte mit Residuum, die angepasste Kurve und die anderen gültigen Ordnungen (Langformat)."""
+    from labcalc import kinetics as KN
+    de = lang != "en"
+    ts, cs = r["t"], r["c"]
+    tt = [max(ts) * i / 100 for i in range(101)]
+    rows = [[_dcell(t), _dcell(c), _dcell(e), "Messwerte" if de else "measured"] for t, c, e in zip(ts, cs, best["residuals_c"])]
+    for f, name in [(best, ("Ausgleich, Ordnung {o}" if de else "fit, order {o}"))] + [(f, "Ordnung {o}" if de else "order {o}") for f in others]:
+        rows += [[_dcell(t), _dcell(KN._c_pred(f["order"], f["k"], f["c0"], t)), None, name.format(o=f["order"])] for t in tt]
+    _fig_data(b, fid, lang,
+              "Reaktionsordnung: Messwerte mit Residuum der besten Ordnung, die angepasste Kurve und die anderen Ordnungen "
+              "im Langformat; die Spalte curve nennt die Kurve.",
+              "Reaction order: measured values with the residual of the best order, the fitted curve and the other orders in "
+              "long format; the column curve names the curve.",
+              ["t", "c", "residual", "curve"], rows,
+              {"t": P["ax_t"], "c": P["ax_c"], "residual": P["ax_res"]}, {"x": "t", "y": "c", "style": "marks"})
+
+
+def _sim_data(b, fid, P, lang, r, lab) -> None:
+    """Simulierter Konzentrationsverlauf: Zeit und je gezeichnetem Stoff eine Spalte."""
+    names = [s for s in r["rows"][0] if s != "t"][:3]          # _sim_figure zeichnet höchstens drei
+    used: set = set()
+    cols = [f"c_{_col(s, i, used)}" for i, s in enumerate(names, 1)]
+    _fig_data(b, fid, lang, f"Simulierter Konzentrationsverlauf ({lab}), je Stoff eine Spalte.",
+              f"Simulated concentrations ({lab}), one column per species.",
+              ["t"] + cols, [[_dcell(x["t"])] + [_dcell(x[s]) for s in names] for x in r["rows"]],
+              {"t": P["ax_t"], **{c: f"$c$({tex_escape(s)})" for c, s in zip(cols, names)}}, {"x": "t", "y": cols[0]})
+
+
 def _kinetics_section(b, lang, res, tables, cite, vals, used):
     P = KT["en" if lang == "en" else "de"]
     F = CF["en" if lang == "en" else "de"]
@@ -3145,6 +3310,7 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
                          parts=[{"id": "anpassung", "label": P["f_line"], "group": F["g_fit"], "caption": P["f_line"]},
                                 {"id": "residuen", "label": P["ax_res"], "group": F["g_fit"], "caption": res_cap},
                                 *_key_parts(rows, F["g_keys"])], steps=[], options=opts)
+            _arrhenius_data(b, fid, P, lang, r, kind)
         elif kind == "order":
             best = next(f for f in r["fits"] if f.get("valid") and f["order"] == r["best"])
             rms = "/".join(_m(ntex(f["rms_c"], 2, lang)) if f.get("valid") else "--" for f in r["fits"])
@@ -3161,6 +3327,7 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
             b.add_figure(_order_figure(b, fid, P, F, lang, r, best, rows, others, t_mark, bool(opts)), fid,
                          P["f_ord"] + ("{?anpassung|{opt:ohne}}" if opts else ""),
                          cites=[cs] if cs else None, parts=fig_parts, presets=presets, steps=[], options=opts)
+            _order_data(b, fid, P, lang, r, best, others)
             if others:                                  # mindestens zwei Ordnungen zum Vergleichen
                 b.add_panel(_order_rms_panel(P, F, lang, r), f"kinetik-{j}-rms", F["pn_rms"],
                             F["pc_rms"] + ("{opt:ohne}" if opts else ""), parts=[], steps=[],
@@ -3183,6 +3350,7 @@ def _kinetics_section(b, lang, res, tables, cite, vals, used):
             fig_parts, rows, t_half, t_bmax = _sim_parts(F, lang, r)
             b.add_figure(_sim_figure(P, r, rows, t_half, t_bmax), f"kinetik-{j}", _fill(P["f_sim"], lab=lab),
                          cites=[cs] if cs else None, parts=fig_parts, steps=[])
+            _sim_data(b, f"kinetik-{j}", P, lang, r, lab)
     if len(paras) > 1:
         b.add_text("kinetik", "\n\n".join(paras) + "\n", P["sec"], steps=[])
 
@@ -3589,6 +3757,8 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
     b = Bundle(module="elementrechner", module_name=L["module"], title=title, lang=lang, slug=request.get("slug"),
                summary=(eqr or {}).get("text") or L["summary"].format(n=n_species))
     b.use_device(request.get("device"), cite=True)             # the measuring device chosen in the header (shared device button)
+    if not inc.get("data", True):                             # include "data" off: no data items (CSV) at all, also the
+        b.add_data_csv = lambda *a, **k: None                 # ones recorded by _Later and replayed on this bundle
 
     cited: dict[str, str] = {}
 

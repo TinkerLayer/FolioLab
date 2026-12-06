@@ -9,9 +9,9 @@
   "color": "#6d28d9",
   "status": "ready",
   "order": 13,
-  "version": "0.20.1",
+  "version": "0.21.0",
   "accepts": [".json"],
-  "produces": ["table", "values", "text", "citation"],
+  "produces": ["figure", "table", "values", "data", "text", "citation"],
   "runtime": {
     "type": "python",
     "args": ["-m", "elementrechner.server", "--port", "{port}", "--out", "{outputs}", "--no-browser"],

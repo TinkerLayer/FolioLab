@@ -296,6 +296,113 @@ def _draw(fn, *args, **kw):
     return make
 
 
+# IN-11: die Punkte hinter jeder Abbildung als Datensatz (CSV-Export, Diagramme). Achsentitel sind LaTeX.
+LAB_WN = r"$\tilde\nu$ [" + CM + "]"
+YCOL = {"A": "A", "T": "T_pct", "R": "R_pct", "KM": "KM"}
+
+
+def _lab_norm(lang: str) -> str:
+    return "Absorbanz, normiert" if lang == "de" else "Absorbance, normalised"
+
+
+def _cell(v):
+    """Eine Zahl für die CSV; fehlend oder nicht endlich bleibt die Zelle leer."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) else None
+
+
+def _columns(*cols, step: int = 1) -> list:
+    """Zeilen aus Spalten verschiedener Länge (je Spalte jeder step-te Punkt); fehlende Werte als leere Zellen."""
+    cols = [[] if c is None else np.asarray(c, float).ravel()[::step] for c in cols]
+    n = max((len(c) for c in cols), default=0)
+    return [[_cell(c[i]) if i < len(c) else None for c in cols] for i in range(n)]
+
+
+def _search_data(b: Bundle, pid: str, q, drawn: list, n: str, lang: str):
+    """fig_search: normierte Probe und die gezeichneten Treffer über dem Suchraster (ohne den Versatz der Zeichnung)."""
+    de = lang == "de"
+    head, cols, names = ["wn_cm1", "sample_norm"], [GRID, q], []
+    for i, h in enumerate(drawn, 1):
+        head.append(f"hit{i}_norm")
+        cols.append(h["y"])
+        names.append(f"hit{i}\\_norm = {tx(h.get('name') or i)}")
+    b.add_data_csv(f"suche{pid}-daten", head, _columns(*cols),
+                   (f"Bibliothekssuche {n}: normierte Absorbanz der Probe und der gezeichneten Treffer; " if de else
+                    f"Library search {n}: normalised absorbance of the sample and of the drawn hits; ") + "; ".join(names) + ".",
+                   labels={"wn_cm1": LAB_WN, **{h: _lab_norm(lang) for h in head[1:]}},
+                   plot={"x": "wn_cm1", "y": "sample_norm", "xdir": "reverse"})
+
+
+def _mix_data(b: Bundle, pid: str, mix: dict, n: str, lang: str):
+    """fig_mixture: Probe, angepasste Mischung, Beitrag jeder Komponente und Rest über dem Suchraster."""
+    de = lang == "de"
+    q = np.asarray(mix["query"], float)
+    fit = mix.get("fit")
+    head = ["wn_cm1", "sample_norm", "fit_norm"]
+    cols = [GRID, q, None if fit is None else np.where(np.isfinite(q), np.asarray(fit, float), np.nan)]
+    names = []
+    for i, c in enumerate(mix.get("components") or [], 1):
+        head.append(f"comp{i}_norm")
+        cols.append(c.get("y"))
+        names.append(f"comp{i}\\_norm = {tx(c.get('name') or i)} ({num(100 * c['frac'], 0, lang)}~\\%)")
+    head.append("residual")
+    cols.append(mix.get("residual"))
+    b.add_data_csv(f"mischung{pid}-daten", head, _columns(*cols),
+                   (f"Mischungsanalyse {n}: Probe, Anpassung, Beitrag jeder Komponente (Flächenanteil) und Rest; " if de else
+                    f"Mixture analysis {n}: sample, fit, contribution of each component (area share) and residual; ")
+                   + "; ".join(names) + ".",
+                   labels={"wn_cm1": LAB_WN, **{h: _lab_norm(lang) for h in head[1:-1]},
+                           "residual": "Rest" if de else "Residual"},
+                   plot={"x": "wn_cm1", "y": "sample_norm", "xdir": "reverse"})
+
+
+def _fit_data(b: Bundle, i: int, pid: str, fr: dict, n: str, lang: str):
+    """fig_fit: Messung, Summe der Banden, jede Bande (nummeriert wie in der Tabelle) und Rest; die Basislinie, falls linear."""
+    de = lang == "de"
+    x, y, fit = (np.asarray(fr[k], float) for k in ("x", "y", "fit"))
+    bands = sorted(zip(fr.get("bands") or [], fr.get("components") or []), key=lambda t: -t[0]["center"])
+    head = ["wn_cm1", "data", "fit"] + [f"band{j}" for j in range(1, len(bands) + 1)]
+    cols = [x, y, fit] + [cv for _, cv in bands]
+    yl = tx(ylabel(fr.get("basis", "A"), lang))
+    labels = {"wn_cm1": LAB_WN, **{h: yl for h in head[1:]}}
+    if fr.get("baseline") == "linear" and fr.get("baseline_curve") is not None:
+        head.append("baseline")
+        cols.append(fr["baseline_curve"])
+        labels["baseline"] = yl
+    head.append("residual")
+    cols.append(y - fit)
+    labels["residual"] = "Rest" if de else "Residual"
+    names = "; ".join(f"band{j} = {num(bd['center'], 1, lang)}~" + CM for j, (bd, _) in enumerate(bands, 1))
+    rng = f"{num(fr['hi'], 0, lang)}--{num(fr['lo'], 0, lang)}~" + CM
+    b.add_data_csv(f"anpassung{i}{pid}-daten", head, _columns(*cols),
+                   (f"Bandenanpassung {i} von {n} ({rng}, {SHAPE_NAME[fr['shape']][0]}): Messung, Summe der Banden, "
+                    "Einzelbanden und Rest; " if de else
+                    f"Band fit {i} of {n} ({rng}, {SHAPE_NAME[fr['shape']][1]}): data, sum of the bands, single bands and "
+                    "residual; ") + names + ".",
+                   labels=labels, plot={"x": "wn_cm1", "y": "data", "xdir": "reverse"})
+
+
+def _compare_data(b: Bundle, analyses: list, lang: str):
+    """Vergleich der Spektren: je Probe eigene Spalten (ohne den Versatz der gestapelten Zeichnung, höchstens etwa 4000 Punkte)."""
+    de = lang == "de"
+    head, cols, labels, names = [], [], {}, []
+    for i, (a, _, _) in enumerate(analyses, 1):
+        sp = a.sp
+        step = max(1, len(sp.x) // 4000)
+        yc = f"{YCOL.get(sp.yunit, 'y')}_{i}"
+        head += [f"wn_cm1_{i}", yc]
+        cols += [np.asarray(sp.x, float)[::step], np.asarray(sp.y, float)[::step]]
+        labels.update({f"wn_cm1_{i}": LAB_WN, yc: tx(ylabel(sp.yunit, lang))})
+        names.append(f"{i} = {tx(a.name)}")
+    b.add_data_csv("vergleich-daten", head, _columns(*cols),
+                   ("FTIR-Spektren im Vergleich, je Probe eigene Spalten; " if de else "FTIR spectra compared, columns per sample; ")
+                   + "; ".join(names) + ".",
+                   labels=labels, plot={"x": "wn_cm1_1", "y": head[1], "xdir": "reverse"})
+
+
 def _spec_extra(a: Analysis, lang: str) -> dict:
     """What the spectrum figure can show besides the curve, all of it computed already. A missing value has no entry."""
     de = lang == "de"
@@ -550,6 +657,8 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
                          L["fig_search"].format(n=n, a=tex_escape(algo)), width="0.9", dpi=150, steps=["suche", "rauschen"],
                          parts=hparts, parts_lead=", mit" if de else ", with",
                          name=("Bibliothekssuche" if de else "Library search") + who)
+            if inc.get("data", True):
+                _search_data(b, pid, q, drawn, n, lang)
         for i, fr in enumerate(_fits_ok(a), 1):
             cap = ((f"Bandenanpassung von {n} im Bereich {num(fr['hi'], 0, lang)}--{num(fr['lo'], 0, lang)}~" + CM +
                     f" ({SHAPE_NAME[fr['shape']][0]}): Messung{{?summe|, Summe der Banden (gestrichelt)}}{{?banden|, Einzelbanden}} und Rest.")
@@ -560,6 +669,8 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
                          cites=[cites["lm"]] if "lm" in cites else None, parts=_fit_parts(fr, lang),
                          parts_lead=", mit" if de else ", with", options=_fit_options(lang), spread=True,
                          presets=_fit_presets(lang), name=(f"Bandenanpassung {i}" if de else f"Band fit {i}") + who)
+            if inc.get("data", True):
+                _fit_data(b, i, pid, fr, n, lang)
         if mix and mix["query"] is not None:
             mix_x = {"bands": [p["x"] for p in a.peaks]}
             mparts = [{"id": f"komponente{i}", "label": c.get("name") or f"{i}", "cites": ref_keys(b, [c], lang) if rk else [],
@@ -568,6 +679,8 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
             b.add_figure(_draw(C.fig_mixture, GRID, mix["query"], mix, lang, a.name, extra=mix_x), f"mischung{pid}",
                          L["fig_mix"].format(n=n), width="0.9", dpi=150, steps=["mischung"], parts=mparts,
                          parts_lead=", mit" if de else ", with", name=("Mischungsanalyse" if de else "Mixture analysis") + who)
+            if inc.get("data", True):
+                _mix_data(b, pid, mix, n, lang)
             if len(mix["components"]) >= 2:
                 b.add_panel(_draw(C.fig_shares, mix["components"], lang), f"mischung-anteile{pid}",
                             ("Flächenanteile als Balken" if de else "Area shares as bars") + who,
@@ -1173,6 +1286,8 @@ def build(items, request: dict, lang: str = "de", include: dict | None = None, t
             b.add_figure(_draw(C.fig_spectra, series, yu, lang, stacked=True, extra={"rows": rows_cmp}), "vergleich",
                          L["fig_cmp"].format(n="").replace(": .", "{parts}."), width="0.9", dpi=150, steps=[], parts=cparts,
                          parts_lead=":", options=copts, name="Vergleich der Spektren" if de else "Spectra compared")
+            if inc.get("data", True):
+                _compare_data(b, analyses, lang)
         VC.name_runs([a for a, _, _ in analyses])
         for i, (a, fname, rl) in enumerate(analyses, 1):
             cites, s, hits, mix, algo = _single(b, a, fname, rl, lang, inc, prefix=f"p{i}")
