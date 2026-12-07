@@ -64,6 +64,18 @@ CASES = [
 POLAR = ("elektrochemie", {"item": "e5", "mode": "polar", "device": "fuelcell", "area": 5, "T": 80})
 
 
+def ocp_item() -> dict:
+    """``e6``: open-circuit potential over 15 min, as an Autolab NOVA export (time, WE potential; 0.9.24). The potential
+    rises towards −0.250 V with a time constant of 120 s: drift in the last 60 s about 0.06 mV/min, stable."""
+    t = np.arange(0.0, 900.0 + 1e-9, 1.0)
+    E = -0.25 - 0.08 * np.exp(-t / 120.0)
+    txt = "Time (s);WE(1).Potential (V)\n" + "\n".join(f"{a:.1f};{b:.6f}" for a, b in zip(t, E)) + "\n"
+    return {"e6": {"kind": "table", "name": "M1 OCP.txt", "obj": txt}}
+
+
+OCP = ("elektrochemie", {"item": "e6", "ocp_window": 60, "drift_limit": 1})
+
+
 def rde_rows(D=1e-5, C=1e-3, n=1, A=0.196, nu=0.01, i_k=50e-6, rpm=(400, 900, 1600, 2500)) -> list[dict]:
     """Rotating-disk rows (0.9.16) from the Levich equation (i_L) and Koutecký–Levich with a kinetic current i_k (i),
     currents in µA as the page takes them."""

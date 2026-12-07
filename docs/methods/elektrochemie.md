@@ -125,6 +125,13 @@ follows the detected technique and can be set by hand:
   Each rotation rate may occur once.
 - **Chronoamperometry:** i against t^-½ in a settable time window, D from the Cottrell slope.
 - **Polarisation curve** (Werkstoffe 0.16.0, suite 0.9.10): see section 6.
+- **Open-circuit potential** (module 0.4.0, suite 0.9.24): a record with time and potential and no current (kind
+  `ocp`, e.g. a NOVA OCP export) is evaluated with the same function as in the Werkstoffe corrosion tool
+  (`labcalc.polarisation.ocp_summary`, `docs/methods/werkstoffe.md` section 11.1): E_OCP = mean of the last window
+  (default 60 s), drift = slope of a straight line through that window in mV/min, stable when |drift| ≤ the limit
+  (default 1 mV/min, in the spirit of ASTM G59 and ISO 17475), and the shape of the record. The reference electrode
+  can be chosen; the axis, the values and the report then name it. Before 0.9.24 such a file was read correctly but
+  refused by the tool with "Technik nicht erkannt". View `ocp`: record, averaging window, drift line and E_OCP.
 
 Each mode adds its values to the value catalogue (with equation), its figures to the report and its view sources to
 the bibliography. The tool does not judge whether a measurement is good; it reports what the file gives.
@@ -197,7 +204,7 @@ f, Z' and Z'' must be given. Z'' keeps the sign of the dataset.
 
 **Values in and out** (0.3.0). Each figure has a data item with its points (`labsection.Sec.curve`; IN-4): `cv-daten`,
 `rs-daten`, `levich-daten`, `kl-daten`, `eis-daten` (Nyquist and Bode), `zyklen-daten`, `dqdv-charge` and
-`dqdv-discharge`, `cottrell-daten`, `polar-daten`, `leistung-daten`. The project index gives area, concentration, n, T
+`dqdv-discharge`, `cottrell-daten`, `polar-daten`, `leistung-daten`, `ocp-daten` (0.4.0). The project index gives area, concentration, n, T
 and scan rate (the unit decides which fields are offered, the user picks one); results go to the index as before, now
 with the first-cycle discharge capacity.
 
@@ -237,6 +244,11 @@ technique, roles, unit conversion, sign of Z'', h:mm:ss times, and refused files
   - server: meta, page, load, tool, bundle and refresh from the bundle's source;
   - takeover from a synthetic Werkstoffe environment: files and inputs copied, the XRD file left behind, the
     Werkstoffe folder byte-for-byte unchanged, bad IDs and environments without electrochemistry refused.
+- **Open-circuit potential** (`modules/elektrochemie/tests/test_ocp.py`, `labechem.synth.ocp_item`: a NOVA-layout record
+  E = −0.25 − 0.08·e^(−t/120 s) V over 15 min): read as kind `ocp` and evaluated from the file, E_OCP and drift equal
+  to a hand calculation over the last 60 s, stable, shape rising; window, limit and reference electrode used, an
+  unknown electrode dropped; error messages in the page language; report figure with parts, data item, values with
+  kind or equation, sources, the electrode named in the text, no raw characters in the LaTeX in German and English.
 - **Werkstoffe:** `ServerTest.test_old_mixed_report_with_electrochemistry_still_refreshes` (a report with korrosion
   and elektrochemie sections refreshes with the same value keys).
 
@@ -250,3 +262,6 @@ quoted in the fuel-cell literature. The water voltages are computed from the COD
 Bard & Faulkner, *Electrochemical Methods* (2001). Orazem & Tribollet, *Electrochemical Impedance Spectroscopy*
 (2008). Hsu & Mansfeld, Corrosion 57 (2001) 747–748. None of the three was opened for this release; the formulas are
 the standard textbook forms. [SOURCE_CHECKS.md](../SOURCE_CHECKS.md) records this.
+
+Open-circuit potential (section 5): ASTM G59 and ISO 17475, the same records as in the Werkstoffe corrosion tool; the
+stability criterion is a rule of the tool in their spirit, not a figure quoted from them (not opened for this release).

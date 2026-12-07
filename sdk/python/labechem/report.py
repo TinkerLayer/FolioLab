@@ -32,12 +32,39 @@ def w_elektrochemie(s: Sec, res: dict, req: dict):
     fl = res["file"]
     what = {"cv": ("Zyklovoltammetrie", "Cyclic voltammetry"), "eis": ("Impedanzspektrum", "Impedance spectrum"),
             "zyklen": ("Zyklierdaten", "Cycling data"), "ca": ("Chronoamperometrie", "Chronoamperometry"),
-            "polar": ("Polarisationskurve", "Polarisation curve")}[res["mode"]]
+            "polar": ("Polarisationskurve", "Polarisation curve"), "ocp": ("Ruhepotential", "Open-circuit potential")}[res["mode"]]
     s.m.append(s.L(f"Messdatei {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} Zeilen), ausgewertet als {what[0]}.",
                    f"Data file {tex_escape(fl['name'])}{fc} ({tex_escape(fl['format'])}, {fl['n']} rows), evaluated as {what[1].lower()}."))
-    {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca, "polar": _ec_polar}[res["mode"]](s, res, req)
+    {"cv": _ec_cv, "eis": _ec_eis, "zyklen": _ec_zyklen, "ca": _ec_ca, "polar": _ec_polar, "ocp": _ec_ocp}[res["mode"]](s, res, req)
     if res.get("rde"):
         _ec_rde(s, res, req)
+
+
+def _ec_ocp(s: Sec, res: dict, req: dict):
+    """Open-circuit potential over time (0.9.24): figure and data as the Korrosion tool of Werkstoffe draws them."""
+    o = res["ocp"]
+    rn = CH.ref_short(o.get("ref"), s.lang)
+    s.fig(_draw(CH.fig_ocp, o, s.lang), "ocp", tx(s.L("Ruhepotential über der Zeit", "Open-circuit potential over time")) + "{parts}.",
+          cites=["astmg59"], width="0.65", **FP.ocp(o, s.lang, s.pid))
+    c = o.get("curve") or {}
+    _pts(s, "ocp-daten", ("t_s", "E_V"), (c.get("t") or [], c.get("E") or []),
+         "Ruhepotential über der Zeit, Messpunkte (ausgedünnt)", "Open-circuit potential over time, measured points (thinned)",
+         {"t_s": r"$t$ [s]", "E_V": tx(f"E vs. {rn} [V]" if rn else "E [V]")})
+    w = num(o["window_s"], 0, s.lang)
+    s.m.append(s.L(f"Ruhepotential als Mittel über die letzten {w}\\,s der Aufzeichnung, Drift als Steigung einer Geraden über dasselbe "
+                   f"Fenster, stabil bei $|\\dot E| \\le$ {num(o['drift_limit'], 1, s.lang)}\\,mV/min (ASTM G59{s.c('astmg59')}, "
+                   f"ISO 17475{s.c('iso17475')})" + ("; Potentiale gegen " + tx(rn) if rn else "") + ".",
+                   f"Open-circuit potential as the mean over the last {w}\\,s of the record, drift as the slope of a straight line over the "
+                   f"same window, stable at $|\\dot E| \\le$ {num(o['drift_limit'], 1, s.lang)}\\,mV/min (ASTM G59{s.c('astmg59')}, "
+                   f"ISO 17475{s.c('iso17475')})" + ("; potentials against " + tx(rn) if rn else "") + "."))
+    ve = s.val("ocpE", s.L("Ruhepotential", "Open-circuit potential"), o["E_end"] * 1e3, 1, "mV")
+    vd = s.val("ocpDrift", s.L("Drift des Ruhepotentials", "Drift of the open-circuit potential"), o["drift"], 2, "mV/min")
+    shape = CH._SHAPE.get(o.get("shape") or "flat", CH._SHAPE["flat"])
+    stab = s.L("stabil", "stable") if o["stable"] else s.L("nicht stabil", "not stable")
+    s.r.append(s.L(f"Ruhepotential nach {num(o['t_total'], 0, s.lang)}\\,s: {ve}, Drift {vd} ({stab}, {o['n']} Punkte im Fenster); "
+                   f"der Verlauf {shape[0]}.",
+                   f"Open-circuit potential after {num(o['t_total'], 0, s.lang)}\\,s: {ve}, drift {vd} ({stab}, {o['n']} points in the window); "
+                   f"the record {shape[1]}."))
 
 
 def _ec_rde(s: Sec, res: dict, req: dict):
@@ -62,7 +89,8 @@ def _ec_rde(s: Sec, res: dict, req: dict):
                        "Line of the limiting currents $i_L$ against $\\sqrt{\\omega}$" + (" through the origin" if not req.get("rde_intercept") else "")
                        + ", $D = (s/(0.620\\,nFA\\,\\nu^{-1/6}\\,c))^{3/2}$" + s.c("bard") + "."))
         vd = f"{_sci(lv['D'], s.lang)}\\,cm$^2$/s"
-        s.r.append(s.L(f"Levich: $D$ = {vd}, $R^2$ = {num(lv['r2'], 4, s.lang)}.", f"Levich: $D$ = {vd}, $R^2$ = {num(lv['r2'], 4, s.lang)}."))
+        g = _given(s, res, req, T=False, nu=rde.get("nu"))
+        s.r.append(s.L(f"Levich: $D$ = {vd}{g}, $R^2$ = {num(lv['r2'], 4, s.lang)}.", f"Levich: $D$ = {vd}{g}, $R^2$ = {num(lv['r2'], 4, s.lang)}."))
     kl = rde.get("kl")
     if kl:
         E = rde.get("E_kl")
@@ -81,6 +109,25 @@ def _ec_rde(s: Sec, res: dict, req: dict):
                        f"Koutecký–Levich: $i_k$ = {vk}, $R^2$ = {num(kl['r2'], 4, s.lang)}."))
     elif rde.get("kl_error"):
         s.r.append(s.L("Koutecký–Levich nicht ausgewertet: ", "Koutecký–Levich not evaluated: ") + tex_escape(rde["kl_error"]) + ".")
+
+
+def _given(s: Sec, res: dict, req: dict, c: bool = True, T: bool = True, nu=None) -> str:
+    """C-9: the inputs a diffusion coefficient or exchange current rests on, written next to it."""
+    out = []
+    if c and req.get("C") not in (None, ""):
+        try:
+            out.append(f"$c$ = {num(float(req['C']), 4, s.lang)}\\,mol/L")
+        except (TypeError, ValueError):
+            pass
+    if res.get("area") is not None:
+        out.append(f"$A$ = {num(res['area'], 4, s.lang)}\\,cm$^2$")
+    if res.get("n") is not None:
+        out.append(f"$n$ = {num(res['n'], 0, s.lang)}")
+    if T and res.get("T") is not None:
+        out.append(f"$T$ = {num(res['T'], 2, s.lang)}\\,K")
+    if nu is not None:
+        out.append(f"$\\nu$ = {num(nu, 4, s.lang)}\\,cm$^2$/s")
+    return (s.L(" (mit ", " (with ") + ", ".join(out) + ")") if out else ""
 
 
 def _ec_cv(s: Sec, res: dict, req: dict):
@@ -142,8 +189,9 @@ def _ec_cv(s: Sec, res: dict, req: dict):
                        + (" durch den Ursprung" if not req.get("rs_intercept") else "") + f", $D = (s/(0{{,}}4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}.",
                        f"From {rs['n']} peak currents at different scan rates: line $i_p$ against $\\sqrt v$"
                        + (" through the origin" if not req.get("rs_intercept") else "") + f", $D = (s/(0.4463\\,nFAc))^2\\,RT/(nF)${s.c('bard')}."))
-        s.r.append(s.L(f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(rs['r2'], 4, s.lang)}.",
-                       f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s, $R^2$ = {num(rs['r2'], 4, s.lang)}."))
+        g = _given(s, res, req)
+        s.r.append(s.L(f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s{g}, $R^2$ = {num(rs['r2'], 4, s.lang)}.",
+                       f"Randles–Ševčík: $D$ = {_sci(rs['D'], s.lang)}\\,cm$^2$/s{g}, $R^2$ = {num(rs['r2'], 4, s.lang)}."))
 
 
 def _ec_eis(s: Sec, res: dict, req: dict):
@@ -186,12 +234,13 @@ def _ec_eis(s: Sec, res: dict, req: dict):
         s.m.append(s.L(f"Austauschstrom aus {rn} als Durchtrittswiderstand{s.c('bard')}: $i_0 = RT/(nF R_{{ct}})$.",
                        f"Exchange current from {rn} as charge-transfer resistance{s.c('bard')}: $i_0 = RT/(nF R_{{ct}})$."))
         vr = s.val(f"Rct-{d['R']}", f"R_ct ({d['R']})", d["Rct"], 2, "Ω")
-        s.r.append(s.L(f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,µF/cm$^2$), "
+        g = _given(s, res, req, c=False)
+        s.r.append(s.L(f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,$\\mu$F/cm$^2$), "
                        f"Scheitelfrequenz {_sci(d['f_peak'], s.lang)}\\,Hz, $i_0$ = {_sci(d['i0'], s.lang)}\\,A, "
-                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2$.",
-                       f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,µF/cm$^2$), "
+                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2${g}.",
+                       f"{rn}: $R_{{ct}}$ = {vr}, C = {_sci(d['C'], s.lang)}\\,F ({_sci(d['C_area'] * 1e6, s.lang)}\\,$\\mu$F/cm$^2$), "
                        f"apex frequency {_sci(d['f_peak'], s.lang)}\\,Hz, $i_0$ = {_sci(d['i0'], s.lang)}\\,A, "
-                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2$."))
+                       f"$j_0$ = {_sci(d['j0'], s.lang)}\\,A/cm$^2${g}."))
 
 
 def _ec_zyklen(s: Sec, res: dict, req: dict):

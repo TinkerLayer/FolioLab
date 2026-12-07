@@ -614,10 +614,12 @@ function stageMode(m, html = "") {               // "plot" | "html" | "empty"
 const DEF = { item: "", mode: "auto", device: "fuelcell", i_at: "", area: 1, n: 1, T: 25, C: "", v: "", cycle: "", foot: 0.15, rs_rows: [], rs_intercept: false,
               circuit: "R0-p(R1,Q1)", fmin: "", fmax: "", mass: "", limit: 80, dq_cycle: "", dU: 5, smooth: 5, own_cycles: false,
               charge_positive: true, t_min: 0.1, t_max: "", intercept: false,
-              rde_rows: [], rde_intercept: false, nu: 0.01, E_kl: "" };   // rotierende Scheibe (0.2.0)
+              rde_rows: [], rde_intercept: false, nu: 0.01, E_kl: "",       // rotierende Scheibe (0.2.0)
+              ocp_window: 60, drift_limit: 1, ref: "" };      // Ruhepotential (0.9.24)
 const VIEWS = (r) => !r ? [] : r.mode === "eis" ? [["nyquist", "Nyquist", "Nyquist"], ["bode", "Bode", "Bode"]]
   : r.mode === "zyklen" ? [["zyklen", "Kapazität je Zyklus", "Capacity per cycle"]].concat(r.dqdv && Object.keys(r.dqdv).length ? [["dqdv", "dQ/dV", "dQ/dV"]] : [])
   : r.mode === "ca" ? [["cottrell", "Cottrell", "Cottrell"]]
+  : r.mode === "ocp" ? [["ocp", "Ruhepotential", "Open-circuit potential"]]
   : r.mode === "polar" ? [["polar", "Polarisationskurve", "Polarisation curve"]].concat(r.power ? [["leistung", "Leistungsdichte", "Power density"]] : [])
   : [["cv", "Zyklovoltammogramm", "Cyclic voltammogram"]].concat(r.rs ? [["rs", "Randles–Ševčík", "Randles–Ševčík"]] : [])
     .concat(r.rde && r.rde.levich ? [["levich", "Levich", "Levich"]] : []).concat(r.rde && r.rde.kl ? [["kl", "Koutecký–Levich", "Koutecký–Levich"]] : []);
@@ -634,13 +636,18 @@ const REQ = (i) => ({ item: i.item, mode: i.mode || "auto", area: i.area, n: i.n
   own_cycles: !!i.own_cycles, charge_positive: i.charge_positive !== false, t_min: i.t_min, t_max: nz(i.t_max), intercept: !!i.intercept,
   device: i.device || "fuelcell", i_at: nz(i.i_at),
   rde_rows: (i.rde_rows || []).filter(x => nz(x.rpm) !== null && (nz(x.iL) !== null || nz(x.i) !== null)).map(x => ({ rpm: x.rpm, iL: nz(x.iL), i: nz(x.i) })),
-  rde_intercept: !!i.rde_intercept, nu: nz(i.nu), E_kl: nz(i.E_kl) });
+  rde_intercept: !!i.rde_intercept, nu: nz(i.nu), E_kl: nz(i.E_kl),
+  ocp_window: nz(i.ocp_window), drift_limit: nz(i.drift_limit), ref: i.ref || null });
 const reqOf = () => REQ(I());
 const READY = (i) => !!i.item && S.items.some(x => x.id === i.item);
 const EMPTY = () => [L("Elektrochemische Messung auswerten", "Evaluate an electrochemical measurement"),
-  L("Messdatei öffnen: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin oder Neware (CSV), Autolab NOVA oder eine Tabelle. Die Technik (Zyklovoltammetrie, Impedanz, Zyklen, Chronoamperometrie) wird aus der Datei erkannt; Polarisationskurven von Brennstoffzellen und Elektrolyseuren rechts unter „Technik“ wählen.",
-    "Open a data file: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin or Neware (CSV), Autolab NOVA or a table. The technique (cyclic voltammetry, impedance, cycling, chronoamperometry) is recognised from the file; for polarisation curves of fuel cells and electrolysers choose it under “Technique” on the right.")];
-const EC_MODE = () => ({ cv: L("Zyklovoltammetrie (CV, LSV)", "Cyclic voltammetry (CV, LSV)"), eis: L("Impedanz (EIS)", "Impedance (EIS)"), zyklen: L("Zyklen (Batterie)", "Cycling (battery)"), ca: L("Chronoamperometrie", "Chronoamperometry"), polar: L("Polarisationskurve (Brennstoffzelle, Elektrolyse)", "Polarisation curve (fuel cell, electrolysis)") });
+  L("Messdatei öffnen: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin oder Neware (CSV), Autolab NOVA oder eine Tabelle. Die Technik (Zyklovoltammetrie, Impedanz, Zyklen, Chronoamperometrie, Ruhepotential) wird aus der Datei erkannt; Polarisationskurven von Brennstoffzellen und Elektrolyseuren rechts unter „Technik“ wählen.",
+    "Open a data file: BioLogic EC-Lab .mpt, Gamry .DTA, CHI, PalmSens, Arbin or Neware (CSV), Autolab NOVA or a table. The technique (cyclic voltammetry, impedance, cycling, chronoamperometry, open-circuit potential) is recognised from the file; for polarisation curves of fuel cells and electrolysers choose it under “Technique” on the right.")];
+const EC_MODE = () => ({ cv: L("Zyklovoltammetrie (CV, LSV)", "Cyclic voltammetry (CV, LSV)"), eis: L("Impedanz (EIS)", "Impedance (EIS)"), zyklen: L("Zyklen (Batterie)", "Cycling (battery)"), ca: L("Chronoamperometrie", "Chronoamperometry"), polar: L("Polarisationskurve (Brennstoffzelle, Elektrolyse)", "Polarisation curve (fuel cell, electrolysis)"), ocp: L("Ruhepotential (OCP)", "Open-circuit potential (OCP)") });
+// Bezugselektroden wie labcalc.polarisation.references (Schlüssel wie im Korrosion-Werkzeug der Werkstoffe)
+const REFS = () => [["", L("nicht angegeben", "not given")], ["she", "SHE"], ["sce", "SCE"], ["agcl_sat", L("Ag|AgCl (ges.)", "Ag|AgCl (sat.)")], ["agcl_3m", "Ag|AgCl (3 M)"],
+  ["agcl_35m", L("Ag|AgCl (3,5 M)", "Ag|AgCl (3.5 M)")], ["hgo_1m", "Hg|HgO"], ["mse_sat", "MSE"], ["cse", "CSE"]];
+const refName = (k) => ({ she: "SHE", sce: "SCE", agcl_sat: "Ag|AgCl", agcl_3m: "Ag|AgCl (3 M)", agcl_35m: L("Ag|AgCl (3,5 M)", "Ag|AgCl (3.5 M)"), hgo_1m: "Hg|HgO", mse_sat: "MSE", cse: "CSE" })[k] || "";
 const KIND_NAME = () => ({ cv: "CV", lsv: "LSV", eis: "EIS", cycler: L("Zyklen", "Cycling"), ca: "CA", ocp: "OCP", table: L("Tabelle", "Table"), "": L("Tabelle", "Table") });
 const kindName = (k) => KIND_NAME()[k || ""] || k;
 
@@ -670,6 +677,8 @@ function PANE(i) {
     ${fold("ecdq", L("Auswertung", "Evaluation"), `<div class="row2"><div>${fld("dU", L("Spannungsraster", "Voltage grid"), { u: "mV" })}</div><div>${fld("smooth", L("Glättung", "Smoothing"), { u: L("Punkte", "points") })}</div></div>
       ${chk("own_cycles", L("Zyklen selbst zählen (nicht aus der Datei)", "Count cycles here (not from the file)"))}${chk("charge_positive", L("Laden mit positivem Strom", "Charge with positive current"))}`)}`;
   if (m === "ca") h += `<div class="row3"><div>${fld("C", "c", { u: "mol/L", ph: L("für D", "for D") })}</div><div>${fld("t_min", "t min", { u: "s" })}</div><div>${fld("t_max", "t max", { u: "s", ph: L("Ende", "end") })}</div></div>${chk("intercept", L("Achsenabschnitt frei", "Free intercept"))}`;
+  if (m === "ocp") h += `<div class="row3"><div>${fld("ocp_window", L("Mittelungsfenster", "Averaging window"), { u: "s" })}</div><div>${fld("drift_limit", L("Driftgrenze", "Drift limit"), { u: "mV/min" })}</div><div>${sel("ref", L("Bezugselektrode", "Reference electrode"), REFS())}</div></div>
+    <div class="small">${esc(L("Endwert: Mittel über die letzten Sekunden des Fensters; Drift: Steigung einer Geraden über dasselbe Fenster (ASTM G59). Dieselbe Auswertung wie das Ruhepotential im Korrosion-Werkzeug der Werkstoffe.", "Final value: mean over the last seconds of the window; drift: slope of a straight line over the same window (ASTM G59). The same evaluation as the open-circuit potential in the Corrosion tool of Materials."))}</div>`;
   if (m === "polar") h += `<div class="row3"><div>${sel("device", L("Gerät", "Device"), [["fuelcell", L("Brennstoffzelle (H₂/O₂)", "Fuel cell (H₂/O₂)")], ["electrolyser", L("Elektrolyseur (Wasser)", "Electrolyser (water)")]])}</div><div>${fld("area", L("Aktive Fläche", "Active area"), { u: "cm²" })}</div><div>${fld("T", "T", { u: "°C" })}</div></div>
     ${fld("i_at", L("Bezugsstromdichte", "Reference current density"), { u: "A/cm²", ph: i.device === "electrolyser" ? L("1 A/cm²", "1 A/cm²") : L("Leistungsmaximum", "power maximum") })}
     <div class="small">${esc(L("Spalte E ist die Zellspannung, der Betrag des Stroms durch die Fläche die Stromdichte; Punkte mit i = 0 bleiben aus der Anpassung.", "Column E is the cell voltage, the magnitude of the current over the area the current density; points with i = 0 stay out of the fit."))}</div>`;
@@ -723,6 +732,18 @@ function RES(r) {
     h += kv([[L("Zeitfenster", "Time window"), `${dKey(K("t0"), fmt(r.window[0], 3))} … ${dKey(K("t1"), fmt(r.window[1], 2))} s`], ["N", dKey(K("nFit"), r.n_fit)]]);
     if (r.cottrell) h += kv([["D", `${dKey(K("D"), sig(r.cottrell.D, 3))} cm²/s`], ["R²", dKey(K("r2"), fmt(r.cottrell.r2, 4))]]);
     else h += note(esc(L("Für D die Konzentration c angeben.", "Enter the concentration c for D.")));
+  } else if (r.mode === "ocp") {
+    const o = r.ocp, rn = refName(o.ref);
+    const shape = { ennobling: L("steigt (Deckschichtbildung)", "rises (film growth)"), activating: L("fällt (Aktivierung)", "falls (activation)"), peak: L("durchläuft ein Maximum", "passes a maximum"), flat: L("bleibt flach", "stays flat") }[o.shape] || "";
+    h += `<div class="big">E_OCP ${dKey(K("ocpE"), fmt(o.E_end * 1000, 1))} mV${rn ? " vs. " + esc(rn) : ""}</div>`;
+    h += kv([[L("Drift", "Drift"), `${dKey(K("ocpDrift"), fmt(o.drift, 2))} mV/min (${esc(L("Grenze", "limit"))} ${dKey(K("ocpLimit"), fmt(o.drift_limit, 1))})`],
+      [L("Fenster", "Window"), `${dKey(K("ocpWindow"), fmt(o.window_s, 0))} s, N = ${dKey(K("ocpN"), o.n)}`],
+      [L("Dauer", "Length"), `${dKey(K("ocpT"), fmt(o.t_total, 0))} s`],
+      [L("Beginn", "Start"), `${dKey(K("ocpStart"), fmt(o.E_start * 1000, 1))} mV`],
+      ["E_min … E_max", `${dKey(K("ocpMin"), fmt(o.E_min * 1000, 1))} … ${dKey(K("ocpMax"), fmt(o.E_max * 1000, 1))} mV`],
+      [L("Verlauf", "Record"), esc(shape)]]);
+    h += note(esc(o.stable ? L("Stabil: |Drift| unter der Grenze.", "Stable: |drift| below the limit.") : L("Nicht stabil: |Drift| über der Grenze; das Potential ändert sich noch.", "Not stable: |drift| above the limit; the potential is still changing.")), o.stable ? "" : "warn");
+    if (!rn) h += note(esc(L("Bezugselektrode oben angeben, damit die Achse und der Bericht sie nennen.", "Choose the reference electrode above so that the axis and the report name it.")));
   } else if (r.mode === "polar") {
     const f2 = r.fit, w = r.water, fc = r.device === "fuelcell";
     h += `<div class="big">U ${dKey(K("polUat"), fmt(r.U_at, 3))} V · η_HHV ${dKey(K("polEffH"), fmt(100 * r.eff.hhv, 1))} %</div>`;
@@ -816,6 +837,15 @@ function PLOT(r, i, v) {
     const [fa, u] = amp(r.fitpts.y), x = r.fitpts.x, layers = [{ t: "pts", x, y: r.fitpts.y.map(y => y * fa), c: PAL[0], r: 2.5, hollow: true, name: L("|I| im Zeitfenster", "|I| in the time window") }];
     if (r.cottrell) { const xs = [0, Math.max(...x) * 1.05]; layers.push({ t: "line", x: xs, y: xs.map(q => (r.cottrell.intercept + r.cottrell.slope * q) * fa), c: css("--accent2"), w: 2, keys: [[sig(r.cottrell.D, 3), K("D")]], name: `D = ${sig(r.cottrell.D, 3)} cm²/s` }); }
     return { key: "ecca", xlab: "t^(−1/2) [s^(−1/2)]", ylab: `|I| [${u}]`, layers, legendLeft: true, xr: [0, Math.max(...x) * 1.05] };
+  }
+  if (r.mode === "ocp") {                         // wie das Ruhepotential im Korrosion-Werkzeug der Werkstoffe
+    const o = r.ocp, rn = refName(o.ref), t = o.curve.t, E = o.curve.E.map(x => x * 1000), t1 = t[t.length - 1], t0 = o.t0 != null ? o.t0 : t1 - o.window_s;
+    const lo = Math.min(...E), hi = Math.max(...E);
+    const layers = [{ t: "band", x: [t0, t1], lo: [lo, lo], hi: [hi, hi], c: css("--accent2"), op: 0.1, name: L(`Fenster ${fmt(o.window_s, 0)} s`, `window ${fmt(o.window_s, 0)} s`), nofit: true },
+      { t: "line", x: t, y: E, c: PAL[0], name: L("Ruhepotential", "Open-circuit potential") },
+      { t: "line", x: [t0, t1], y: [o.fit.a * 1000, (o.fit.a + o.fit.b * (t1 - t0)) * 1000], c: css("--accent2"), dash: "6 4", keys: [[fmt(o.drift, 2), K("ocpDrift")]], name: L(`Drift ${fmt(o.drift, 2)} mV/min`, `drift ${fmt(o.drift, 2)} mV/min`), nofit: true },
+      { t: "hline", v: o.E_end * 1000, c: css("--ink"), dash: "2 3", keys: [[fmt(o.E_end * 1000, 1), K("ocpE")]], label: `E_OCP = ${fmt(o.E_end * 1000, 1)} mV` }];
+    return { key: "ecocp", xlab: "t [s]", ylab: rn ? `E vs. ${rn} [mV]` : "E [mV]", layers, legendLeft: true, ypad: 0.15 };
   }
   if (r.mode === "polar") {
     const c = r.curve, xr = [0, Math.max(...c.i) * 1.05];
@@ -1212,6 +1242,10 @@ function indexEntries() {
   } else if (r.mode === "polar") {
     add(`U (i = ${sig(r.i_at, 3)} A/cm²)`, L("Zellspannung", "Cell voltage"), r.U_at, "V");
     if (r.power) add("P_max", L("Maximale Leistungsdichte", "Maximum power density"), r.power.P_max, "W/cm²");
+  } else if (r.mode === "ocp") {                   // Ruhepotential (0.4.0): Wert mit Bezugselektrode im Namen
+    const rn = refName(r.ocp.ref);
+    add(rn ? `E_OCP vs. ${rn}` : "E_OCP", L("Ruhepotential", "Open-circuit potential"), r.ocp.E_end * 1000, "mV");
+    add("dE/dt (OCP)", L("Drift des Ruhepotentials", "Open-circuit potential drift"), r.ocp.drift, "mV/min");
   }
   return e;
 }
@@ -1245,8 +1279,8 @@ function helpDialog() {
   return dialog(L("Kurzanleitung", "Quick guide"), [
     p(L("Messdatei öffnen (Datei ▸ Messdatei öffnen, Strg+O, oder auf die Fläche ziehen). Gelesen werden BioLogic EC-Lab .mpt, Gamry .DTA, CH Instruments, PalmSens, Arbin, Neware, Autolab NOVA und Tabellen mit Spaltenköpfen.",
       "Open a data file (File ▸ Open data file, Ctrl+O, or drop it on the plot area). Read are BioLogic EC-Lab .mpt, Gamry .DTA, CH Instruments, PalmSens, Arbin, Neware, Autolab NOVA and tables with column headers.")),
-    p(L("Die Technik kommt aus der Datei; rechts unter „Technik“ lässt sie sich festlegen: Zyklovoltammetrie (Peaks, ΔE_p, E½, Randles–Ševčík mit mehreren Vorschubgeschwindigkeiten), Impedanz (Ersatzschaltbild, R_ct, Doppelschichtkapazität), Zyklen (Kapazität, Effizienz, Verlust, dQ/dU), Chronoamperometrie (Cottrell) und Polarisationskurven von Brennstoffzellen und Elektrolyseuren.",
-      "The technique comes from the file; it can be fixed under “Technique” on the right: cyclic voltammetry (peaks, ΔE_p, E½, Randles–Ševčík over several scan rates), impedance (equivalent circuit, R_ct, double-layer capacitance), cycling (capacity, efficiency, fade, dQ/dU), chronoamperometry (Cottrell) and polarisation curves of fuel cells and electrolysers.")),
+    p(L("Die Technik kommt aus der Datei; rechts unter „Technik“ lässt sie sich festlegen: Zyklovoltammetrie (Peaks, ΔE_p, E½, Randles–Ševčík mit mehreren Vorschubgeschwindigkeiten), Impedanz (Ersatzschaltbild, R_ct, Doppelschichtkapazität), Zyklen (Kapazität, Effizienz, Verlust, dQ/dU), Chronoamperometrie (Cottrell), Polarisationskurven von Brennstoffzellen und Elektrolyseuren und Ruhepotential (Endwert, Drift, Stabilität).",
+      "The technique comes from the file; it can be fixed under “Technique” on the right: cyclic voltammetry (peaks, ΔE_p, E½, Randles–Ševčík over several scan rates), impedance (equivalent circuit, R_ct, double-layer capacitance), cycling (capacity, efficiency, fade, dQ/dU), chronoamperometry (Cottrell), polarisation curves of fuel cells and electrolysers, and open-circuit potential (final value, drift, stability).")),
     p(L("Oben über dem Diagramm wechseln die Ansichten der Technik. Mausrad zoomt (Umschalt: nur x, Alt: nur y), Ziehen verschiebt, Doppelklick zeigt alles.",
       "The views of the technique switch above the plot. The wheel zooms (Shift: x only, Alt: y only), dragging pans, a double-click shows everything.")),
     p(L("„Aus Werkstoffe übernehmen“ kopiert Messdateien und Eingaben des früheren Werkstoffe-Werkzeugs Elektrochemie in eine neue Umgebung hier. Die Werkstoffe bleiben unverändert; die Wertschlüssel (elektrochemie-…) sind dieselben, Berichte laufen weiter.",

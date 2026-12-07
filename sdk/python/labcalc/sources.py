@@ -697,6 +697,15 @@ REFS: dict[str, dict] = {
         "type": "book", "authors": "Vanýsek, P.", "title": "Ionic Conductivity and Diffusion at Infinite Dilution",
         "container": "CRC Handbook of Chemistry and Physics, CRC Press", "year": "2000",
         "note": "Grenzleitfähigkeiten λ° der Ionen bei 25 °C (je Äquivalent); Werte wie verbreitet zitiert, am gedruckten Band nicht geprüft"},
+    # the same records as Werkstoffe (werk/refs.py): the OCP mode of Elektrochemie cites them through labechem (0.9.24)
+    "astmg59": {
+        "type": "standard", "authors": "ASTM International",
+        "title": "ASTM G59-97 (2020) Standard Test Method for Conducting Potentiodynamic Polarization Resistance "
+                 "Measurements", "container": "ASTM International", "year": "2020", "note": "Angaben nicht am Original geprüft"},
+    "iso17475": {
+        "type": "standard", "authors": "ISO", "container": "International Organization for Standardization", "year": "2005",
+        "title": "ISO 17475:2005 Corrosion of metals and alloys – Electrochemical test methods – Guidelines for conducting "
+                 "potentiostatic and potentiodynamic polarization measurements", "note": "Angaben nicht am Original geprüft"},
     "orazem2008": {
         "type": "book", "authors": "Orazem, M. E.; Tribollet, B.", "title": "Electrochemical Impedance Spectroscopy",
         "container": "Wiley", "year": "2008", "note": "Impedanz der Elemente R, C, L, CPE und Warburg; Anpassung mit Gewichtung"},

@@ -679,10 +679,11 @@ class Parts:
         self.out.append({"id": pid, "label": self.t(de, en), "group": self.t(*PART_GROUPS[group]), "off": off, "parent": parent,
                          "hint": hint, "caption": caption, "cites": list(cites or []), "steps": [self.step] if calc else []})
 
-    def key(self, pid: str, de: str, en: str, have=True):
-        """Key figure as a legend row, off until chosen; without a value no part."""
+    def key(self, pid: str, de: str, en: str, have=True, cites=None):
+        """Key figure as a legend row, off until chosen; without a value no part. ``cites``: where a literature value
+        in the row comes from (G-14)."""
         if have:
-            self.add(pid, de, en, "k", off=True, hint=self.t("Steht in der Legende", "Shown in the legend"))
+            self.add(pid, de, en, "k", off=True, hint=self.t("Steht in der Legende", "Shown in the legend"), cites=cites)
 
     def ids(self) -> set:
         return {p["id"] for p in self.out}

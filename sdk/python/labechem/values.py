@@ -24,6 +24,7 @@ GROUPS = {
     "ec-dqdv": ("dQ/dV-Peaks", "dQ/dV peaks"),
     "ec-cottrell": ("Cottrell", "Cottrell"),
     "ec-polar": ("Polarisationskurve", "Polarisation curve"),
+    "ec-ocp": ("Ruhepotential", "Open-circuit potential"),
 }
 
 
@@ -240,6 +241,8 @@ def _elektrochemie(c: Cat, res: dict, req: dict) -> None:
                           kind="measured")
     elif mode == "polar":
         _ec_polar(c, res)
+    elif mode == "ocp":
+        _ec_ocp(c, res)
     elif mode == "ca":
         c.use("ec-cottrell")
         w0, w1 = res["window"]
@@ -257,6 +260,24 @@ def _elektrochemie(c: Cat, res: dict, req: dict) -> None:
             fp = res.get("fitpts") or {}
             c.add("r2", "R² (Cottrell)", ct.get("r2"), 4, sym="R^2", eq=_R2,
                   eqn=_r2n(c, fp.get("x", []), fp.get("y", []), ct["intercept"], ct["slope"], ct.get("r2")))
+
+
+def _ec_ocp(c: Cat, res: dict) -> None:
+    """Open-circuit potential (0.9.24): final value, drift, window, limit (as the OCP of the Korrosion tool)."""
+    o = res["ocp"]
+    c.use("ec-ocp")
+    c.say("ocpE", "E_{OCP}", r"E_{OCP} = \frac{1}{n}\sum_{i} E_i",
+          c.f(r"n = #,\quad E_{OCP} = \frac{1}{n}\sum_i E_i = #", (o["n"], 0), (o["E_end"] * 1e3, 1)), num=o["E_end"] * 1e3, unit="mV")
+    c.say("ocpDrift", r"\dot E", r"E = a + b\,(t - t_0),\quad \dot E = 6\cdot 10^4\,b",
+          c.f(r"E = # + #\,(t - t_0),\quad n = #,\quad \dot E = 6\cdot 10^4 \cdot # = #", _v(o["fit"]["a"]), _v(o["fit"]["b"]), (o["n"], 0),
+              _v(o["fit"]["b"]), (o["drift"], 2)), num=o["drift"], unit="mV/min")
+    c.add("ocpN", c.t("Punkte im Mittelungsfenster", "Points in the averaging window"), o["n"], 0, sym="n", kind="count")
+    c.add("ocpWindow", c.t("Mittelungsfenster", "Averaging window"), o["window_s"], 0, "s", sym="t_w", kind="input")
+    c.add("ocpT", c.t("Dauer der Aufzeichnung", "Length of the record"), o["t_total"], 0, "s", sym="t", kind="measured")
+    c.add("ocpStart", c.t("Ruhepotential zu Beginn", "Open-circuit potential at the start"), o["E_start"] * 1e3, 1, "mV", sym="E_1", kind="measured")
+    c.add("ocpMin", c.t("Kleinstes Potential", "Lowest potential"), o["E_min"] * 1e3, 1, "mV", sym="E_{min}", kind="measured")
+    c.add("ocpMax", c.t("Grösstes Potential", "Highest potential"), o["E_max"] * 1e3, 1, "mV", sym="E_{max}", kind="measured")
+    c.add("ocpLimit", c.t("Driftgrenze", "Drift limit"), o["drift_limit"], 1, "mV/min", sym=r"\dot E_{max}", kind="input")
 
 
 def _ec_polar(c: Cat, res: dict) -> None:

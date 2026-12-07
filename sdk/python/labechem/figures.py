@@ -330,3 +330,94 @@ def fig_power(res: dict, lang: str = "de", show=None, options=None):
     ax.set_ylim(bottom=0)
     _legend(ax, below=True)
     return _done(fig)
+
+# ----------------------------------------------------------------------------- Ruhepotential (OCP), Bezugselektrode
+# moved from werk/charts.py (0.9.24): the OCP mode of Elektrochemie and the Korrosion tool of Werkstoffe draw the same figure
+INK = labstyle.INK
+
+_REF_SHORT = {"she": "SHE", "sce": "SCE", "agcl_sat": "Ag|AgCl", "agcl_3m": "Ag|AgCl (3 M)", "agcl_35m": "Ag|AgCl (3,5 M)",
+              "hgo_1m": "Hg|HgO", "mse_sat": "MSE", "cse": "CSE"}
+
+
+def ref_short(ref: str | None, lang: str = "de") -> str:
+    s = _REF_SHORT.get(ref or "", "")
+    return s if _de(lang) else s.replace("3,5", "3.5")
+
+
+def _pot_scale(ref, options, lang: str):
+    """Verschiebung der Potentiale und Achsenname nach der Option ``skala`` (mess | sce | she); ``{u}`` steht für die Einheit."""
+    from labcalc import polarisation as PZ
+    sk = (options or {}).get("skala") or "mess"
+    r = PZ.references().get(ref or "")
+    if sk == "mess" or r is None:
+        name = ref_short(ref, lang)
+        return 0.0, (f"E vs. {name} [{{u}}]" if name else "E [{u}]")
+    shift = float(r["E_vs_SHE"]) - (PZ.SCE_VS_SHE if sk == "sce" else 0.0)
+    return shift, ("E vs. SCE [{u}]" if sk == "sce" else "E vs. SHE [{u}]")
+
+
+_SHAPE = {"ennobling": ("steigt (Deckschichtbildung)", "rises (film growth)"), "activating": ("fällt (Aktivierung)", "falls (activation)"),
+          "peak": ("durchläuft ein Maximum", "passes a maximum"), "flat": ("bleibt flach", "stays flat")}
+
+
+def fig_ocp(ocp: dict, lang: str = "de", show=None, options=None):
+    """Ruhepotential über der Zeit mit dem Mittelungsfenster und dem Endwert; nach Wahl Driftgerade, Driftgrenze,
+    Gerätewert, Extremwert und das E_corr der Polarisation."""
+    de = _de(lang)
+    opt = options or {}
+    tmin = opt.get("zeit") == "min"
+    tf = 1 / 60 if tmin else 1.0
+    dE, elab = _pot_scale(ocp.get("ref"), opt, lang)
+    fig, ax = plt.subplots(figsize=(5.4, 3.4))
+    t = np.asarray(ocp["curve"]["t"], float) * tf
+    E = (np.asarray(ocp["curve"]["E"], float) + dE) * 1e3
+    ax.plot(t, E, color=COLORS[0], lw=1.0, label=("Messung" if de else "Measured"))
+    t0 = float(ocp.get("t0", t[-1] / tf - ocp["window_s"])) * tf
+    t1 = float(t[-1])
+    Eend = (ocp["E_end"] + dE) * 1e3
+    if _on(show, "fenster"):
+        _put(ax.axvspan(t0, t1, color=COLORS[3], alpha=0.12, lw=0,
+                        label=(f"Fenster {_g(ocp['window_s'], lang)} s" if de else f"window {_g(ocp['window_s'], lang)} s")), "fenster", show)
+    if _on(show, "endwert"):
+        _put(ax.axhline(Eend, color=INK, lw=0.9, ls="--", label=f"E_OCP = {_fmt(Eend, lang, 1)} mV"), "endwert", show)
+        if _extra(show, "endwert.wert"):
+            labstyle.layer(ax.text(0.02, Eend, f"E_OCP = {_fmt(Eend, lang, 1)} mV", transform=ax.get_yaxis_transform(),
+                                   fontsize=6.5, va="bottom", ha="left", color=INK), "endwert.wert")
+    tt = np.array([t0, t1])
+    if _extra(show, "gerade"):
+        labstyle.layer(ax.plot(tt, (ocp["fit"]["a"] + dE + ocp["fit"]["b"] * (tt - t0) / tf) * 1e3, color=COLORS[1], lw=1.0,
+                               label=(f"Drift {_fmt(ocp['drift'], lang, 2)} mV/min" if de else f"drift {_fmt(ocp['drift'], lang, 2)} mV/min")), "gerade")
+    lim = float(ocp.get("drift_limit") or 1.0)
+    if _extra(show, "grenze"):
+        slope = lim / 60.0 / tf                                   # mV je Zeiteinheit der Achse
+        labstyle.layer(ax.fill_between(tt, Eend - slope * (tt - t1), Eend + slope * (tt - t1), color=COLORS[5], alpha=0.15, lw=0,
+                                       label=(f"Driftgrenze ±{_g(lim, lang)} mV/min" if de else f"drift limit ±{_g(lim, lang)} mV/min")), "grenze")
+    if ocp.get("E_device") is not None and _extra(show, "geraet"):
+        labstyle.layer(ax.axhline((ocp["E_device"] + dE) * 1e3, color=COLORS[2], lw=0.9, ls=":",
+                                  label=(f"laut Gerät {_fmt((ocp['E_device'] + dE) * 1e3, lang, 1)} mV" if de
+                                         else f"per instrument {_fmt((ocp['E_device'] + dE) * 1e3, lang, 1)} mV")), "geraet")
+    if ocp.get("Ecorr_pdp") is not None and _extra(show, "ecorr"):
+        labstyle.layer(ax.axhline((ocp["Ecorr_pdp"] + dE) * 1e3, color=COLORS[4], lw=0.9, ls="-.",
+                                  label=(f"E_corr der Polarisation {_fmt((ocp['Ecorr_pdp'] + dE) * 1e3, lang, 1)} mV" if de
+                                         else f"E_corr of the scan {_fmt((ocp['Ecorr_pdp'] + dE) * 1e3, lang, 1)} mV")), "ecorr")
+    if _extra(show, "extrem") and len(E):
+        k = int(np.argmax(E)) if (E.max() - Eend) >= (Eend - E.min()) else int(np.argmin(E))
+        word = ("Maximum" if k == int(np.argmax(E)) else "Minimum")
+        tu = "min" if tmin else "s"
+        labstyle.layer(ax.plot([t[k]], [E[k]], "D", color=COLORS[4], ms=5, zorder=5,
+                               label=f"{word} {_fmt(E[k], lang, 1)} mV " + ("bei" if de else "at") + f" t = {_g(t[k], lang)} {tu}"), "extrem")
+    _ax(ax, "t [min]" if tmin else "t [s]", elab.format(u="mV"))
+    shape = _SHAPE.get(ocp.get("shape") or "flat", _SHAPE["flat"])
+    rows = [("k.drift", (f"Drift = {_fmt(ocp['drift'], lang, 2)} mV/min" if de else f"drift = {_fmt(ocp['drift'], lang, 2)} mV/min")),
+            ("k.n", f"n = {ocp['n']}"),
+            ("k.stabil", ((f"stabil (|Drift| ≤ {_g(lim, lang)} mV/min)" if de else f"stable (|drift| ≤ {_g(lim, lang)} mV/min)") if ocp.get("stable")
+                          else (f"nicht stabil (Grenze {_g(lim, lang)} mV/min)" if de else f"not stable (limit {_g(lim, lang)} mV/min)"))),
+            ("k.form", ("Verlauf " if de else "record ") + (shape[0] if de else shape[1])),
+            ("k.dE", f"E_corr − E_OCP = {_fmt(ocp['dE_corr'] * 1e3, lang, 1)} mV" if ocp.get("dE_corr") is not None else ""),
+            ("k.dauer", (f"Dauer {_g(ocp['t_total'], lang)} s" if de else f"length {_g(ocp['t_total'], lang)} s") if ocp.get("t_total") is not None else ""),
+            ("k.spanne", (f"E = {_fmt((ocp['E_min'] + dE) * 1e3, lang, 1)} … {_fmt((ocp['E_max'] + dE) * 1e3, lang, 1)} mV")
+             if ocp.get("E_min") is not None else "")]
+    _rows(ax, show, rows)
+    _legend(ax)
+    fig.tight_layout()
+    return fig

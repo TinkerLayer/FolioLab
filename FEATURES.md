@@ -21,8 +21,8 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Elementrechner (chemistry) | 0.21.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation; titration results to Rechner's `ch_titration`; the data behind every figure | 435 |
 | Datenaufbereitung (Data Purification) | 0.9.0 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; electrochemistry files and columns; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 197 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.3 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands, specimen shapes and corrosion classes, with import plan and backups; see section 2 | 22 |
-| Werkstoffe (materials) | 0.20.0 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep; the data behind every figure; electrochemistry moved to its own module (old reports still refresh here) | 389 |
-| Elektrochemie (electrochemistry) | 0.3.1 | Instrument files or datasets of CV, impedance, cycling, chronoamperometry and fuel-cell or electrolyser polarisation curves: peaks and Randles–Ševčík, rotating disk (Levich, Koutecký–Levich), circuit fit, capacity and fade, Cottrell, polarisation model, the data behind every figure, inputs from the project index; takes over earlier work from the Werkstoffe tool; see section 12 | 14 |
+| Werkstoffe (materials) | 0.20.1 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep; the data behind every figure; electrochemistry moved to its own module (old reports still refresh here) | 389 |
+| Elektrochemie (electrochemistry) | 0.4.0 | Instrument files or datasets of CV, impedance, cycling, chronoamperometry, open-circuit potential and fuel-cell or electrolyser polarisation curves: peaks and Randles–Ševčík, rotating disk (Levich, Koutecký–Levich), circuit fit, capacity and fade, Cottrell, polarisation model, the data behind every figure, inputs from the project index; takes over earlier work from the Werkstoffe tool; see section 12 | 14 |
 | Diagramme (graphs) | 0.1.0 | Open graphing for data that fits no other module: 39 plot types, four panel kinds, free layout, fits, data from every module, approved Python scripts; see section 11 | 271 |
 
 Every module (except the Elementrechner, which has its own board) opens on the same **overview**: the project index,
@@ -869,7 +869,8 @@ tool used, so a file gives the same numbers in both. Methods in `docs/methods/el
   Levich D from limiting currents, Koutecký–Levich kinetic current i_k and factor B), impedance (circuit fit, Nyquist
   and Bode, R_ct, CPE capacitance, i_0), cycling (capacity, coulombic and energy efficiency, fade, end of life, dQ/dV),
   chronoamperometry (Cottrell, D), fuel-cell and electrolyser polarisation (model fit, power maximum, apparent i_0,
-  water voltages, efficiency).
+  water voltages, efficiency), open-circuit potential since 0.4.0 (E_OCP, drift against a limit, shape of the record,
+  reference electrode; the same evaluation and figure as the Werkstoffe corrosion tool).
 - **Report:** sections with figures, values with equation and group, sources per view; the value keys are the same
   as in the former Werkstoffe tool (`elektrochemie-…`).
 - **Takeover from Werkstoffe:** lists the Werkstoffe environments of the project that hold electrochemistry and copies
@@ -880,6 +881,8 @@ tool used, so a file gives the same numbers in both. Methods in `docs/methods/el
 - Binary formats (`.mpr`, Arbin `.res`, Neware `.nda`) are not read. Only NOVA has been checked against real files.
 - Rotating disk from typed rows only: the limiting currents are not yet read from a series of LSV files. The fade and
   dQ/dV statements in the compendium are open.
+- Corrosion evaluation of a polarisation scan (Tafel, E_corr, i_corr, rate) is still only in the Werkstoffe corrosion
+  tool; a PDP file opens here as a CV. It will be available in both modules (IN-15).
 
 ## 13. Suite-wide plans
 

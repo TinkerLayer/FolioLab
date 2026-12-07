@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from labsection import Parts as _Parts
 
+from .figures import ref_short as _ref_short
+
 
 def cv(res: dict, lang: str, step: str) -> dict:
     p = _Parts(lang, step)
@@ -97,8 +99,8 @@ def polar(res: dict, lang: str, step: str) -> dict:
     p.add("punkte", "Messpunkte", "Measured points", "d", calc=False)
     p.add("modell", "Angepasste Kurve", "Fitted curve", "f")
     p.add("bezug", "Spannung bei der Bezugsstromdichte", "Voltage at the reference current density", "m")
-    p.key("k.rev", "Reversible Zellspannung", "Reversible cell voltage", True)
-    p.key("k.tn", "Thermoneutrale Spannung", "Thermoneutral voltage", True)
+    p.key("k.rev", "Reversible Zellspannung", "Reversible cell voltage", True, cites=["cox1989"])
+    p.key("k.tn", "Thermoneutrale Spannung", "Thermoneutral voltage", True, cites=["cox1989"])
     p.key("k.b", "Tafel-Steigung b", "Tafel slope b", True)
     p.key("k.R", "Flächenwiderstand R", "Area-specific resistance R", True)
     p.key("k.eff", "Spannungswirkungsgrad", "Voltage efficiency", True)
@@ -111,3 +113,48 @@ def power(res: dict, lang: str, step: str) -> dict:
     p.add("pmax", "Maximum", "Maximum", "m")
     p.key("k.u", "Spannung beim Maximum", "Voltage at the maximum", True)
     return p.spec(name=p.t("Leistungsdichte", "Power density"))
+
+# moved from werk/figparts.py (0.9.24), shared with the Korrosion tool of Werkstoffe
+def _preset(pid: str, label: str, on) -> dict:
+    return {"id": pid, "label": label, "on": list(on)}
+
+
+def _scale_option(p: _Parts, ref) -> list:
+    """Potentialskala: wie gemessen, vs. SCE, vs. SHE; nur mit bekannter Bezugselektrode."""
+    from labcalc import polarisation as PZ
+    if not ref or ref not in PZ.references():
+        return []
+    short = _ref_short(ref, "de" if p.de else "en")
+    return [{"id": "skala", "label": p.t("Potentialskala", "Potential scale"), "default": "mess",
+             "choices": [["mess", p.t(f"wie gemessen (vs. {short})", f"as measured (vs. {short})")], ["sce", "vs. SCE"], ["she", "vs. SHE"]]}]
+
+
+def ocp(res: dict, lang: str, step: str) -> dict:
+    p = _Parts(lang, step)
+    p.add("fenster", "Mittelungsfenster", "Averaging window", "m", caption=p.t("dem Mittelungsfenster", "the averaging window"))
+    p.add("endwert", "Endwert", "Final value", "m", caption=p.t("dem Endwert", "the final value"))
+    p.add("endwert.wert", "Wert an der Linie", "Value at the line", "l", off=True, parent="endwert")
+    p.add("gerade", "Driftgerade", "Drift line", "f", off=True, caption=p.t("der Driftgeraden", "the drift line"))
+    p.add("grenze", "Driftgrenze als Keil", "Drift limit as a wedge", "m", off=True, caption=p.t("der Driftgrenze", "the drift limit"),
+          hint=p.t("Band der Steigungen ±Grenze durch den Endwert", "Band of slopes ±limit through the final value"))
+    if res.get("E_device") is not None:
+        p.add("geraet", "Endwert laut Gerät", "Final value per instrument", "m", off=True, caption=p.t("dem Gerätewert", "the instrument's value"))
+    if res.get("Ecorr_pdp") is not None:
+        p.add("ecorr", "E_corr der Polarisation", "E_corr of the scan", "m", off=True, caption=p.t("dem E_corr der Polarisation", "the E_corr of the scan"))
+    p.add("extrem", "Extremwert", "Extreme value", "m", off=True, caption=p.t("dem Extremwert", "the extreme value"),
+          hint=p.t("Maximum oder Minimum, je nachdem, was weiter vom Endwert liegt", "Maximum or minimum, whichever lies further from the final value"))
+    p.key("k.drift", "Drift", "Drift")
+    p.key("k.n", "Punkte im Fenster", "Points in the window")
+    p.key("k.stabil", "Stabilität gegen die Grenze", "Stability against the limit")
+    p.key("k.form", "Form des Verlaufs", "Shape of the record")
+    p.key("k.dE", "Abstand E_corr − E_OCP", "Distance E_corr − E_OCP", res.get("dE_corr") is not None)
+    p.key("k.dauer", "Dauer der Aufzeichnung", "Length of the record", res.get("t_total") is not None)
+    p.key("k.spanne", "Spanne E_min … E_max", "Span E_min … E_max", res.get("E_min") is not None)
+    options = [{"id": "zeit", "label": p.t("Zeitachse", "Time axis"), "default": "s",
+                "choices": [["s", "s"], ["min", "min"]]}] + _scale_option(p, res.get("ref"))
+    ids = p.ids()
+    presets = [_preset("kurve", p.t("Nur die Messkurve", "Measured curve only"), []),
+               _preset("werte", p.t("Mit Drift", "With drift"), ids & {"fenster", "endwert", "gerade", "k.drift", "k.n", "k.stabil"}),
+               _preset("pruefung", p.t("Prüfung vor der Polarisation", "Check before the scan"),
+                       ids & {"fenster", "endwert", "gerade", "grenze", "geraet", "ecorr", "extrem", "k.drift", "k.stabil", "k.form", "k.dE"})]
+    return p.spec(options=options, presets=presets, name=p.t("Ruhepotential", "Open-circuit potential"))

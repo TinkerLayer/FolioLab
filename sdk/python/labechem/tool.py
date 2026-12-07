@@ -14,8 +14,8 @@ import numpy as np
 import labsection as LS
 from labsection import ToolError, field, thin
 
-MODES = ("cv", "eis", "zyklen", "ca", "polar")
-AUTO = {"eis": "eis", "cycler": "zyklen", "cv": "cv", "lsv": "cv", "ca": "ca"}
+MODES = ("cv", "eis", "zyklen", "ca", "polar", "ocp")
+AUTO = {"eis": "eis", "cycler": "zyklen", "cv": "cv", "lsv": "cv", "ca": "ca", "ocp": "ocp"}
 
 
 def _err(e):
@@ -39,16 +39,21 @@ def elektrochemie(req: dict, ctx) -> dict:
     mode = req.get("mode") or "auto"
     if mode == "auto":
         mode = AUTO.get(f["kind"], "")
+    en = req.get("lang") == "en"
     if mode not in MODES:
-        raise ToolError("Technik nicht erkannt: CV, Impedanz, Zyklen, Chronoamperometrie oder Polarisationskurve wählen")
-    need = {"cv": ("E", "I"), "eis": ("f", "Zre", "Zim"), "zyklen": ("t", "I", "E"), "ca": ("t", "I"), "polar": ("E", "I")}[mode]
+        raise ToolError("Technique not recognised: choose cyclic voltammetry, impedance, cycling, chronoamperometry, "
+                        "polarisation curve or open-circuit potential" if en else
+                        "Technik nicht erkannt: CV, Impedanz, Zyklen, Chronoamperometrie, Polarisationskurve oder Ruhepotential wählen")
+    need = {"cv": ("E", "I"), "eis": ("f", "Zre", "Zim"), "zyklen": ("t", "I", "E"), "ca": ("t", "I"), "polar": ("E", "I"),
+            "ocp": ("t", "E")}[mode]
     miss = [r for r in need if a.get(r) is None]
     if miss:
-        raise ToolError(f"{name}: Spalten fehlen für diese Technik: {', '.join(miss)}")
+        raise ToolError(f"{name}: " + ("columns missing for this technique: " if en else "Spalten fehlen für diese Technik: ")
+                        + ", ".join(miss))
     out = {"file": {"name": name, "format": f["format"], "kind": f["kind"], "n": f["n"], "technique": f["meta"].get("technique") or f["meta"].get("TAG") or ""},
            "mode": mode}
     try:
-        keys = {"cv": _cv, "eis": _eis, "zyklen": _zyklen, "ca": _ca, "polar": _polar}[mode](req, a, out)
+        keys = {"cv": _cv, "eis": _eis, "zyklen": _zyklen, "ca": _ca, "polar": _polar, "ocp": _ocp}[mode](req, a, out)
     except (ValueError, ArithmeticError, IndexError, np.linalg.LinAlgError) as e:
         if isinstance(e, ToolError):
             raise
@@ -66,6 +71,32 @@ def _ok(*xs):
     for x in xs:
         m &= np.isfinite(x)
     return m
+
+
+# ----------------------------------------------------------------------------- OCP (0.9.24)
+OCP_REFS = ["astmg59", "iso17475"]
+
+
+def _ocp(req, a, out):
+    """Open-circuit potential over time (an OCP record, e.g. Autolab NOVA): final value as the mean over the last
+    ``ocp_window`` seconds, drift from a line over the same window against ``drift_limit`` (labcalc.polarisation, the
+    same evaluation as the OCP of the Korrosion tool in Werkstoffe). ``ref``: reference electrode, if known."""
+    from labcalc import polarisation as PZ
+    t, E = a["t"], a["E"]
+    m = _ok(t, E)
+    if m.sum() < 5:
+        raise ToolError("OCP: weniger als 5 Punkte mit Zeit und Potential")
+    t, E = t[m], E[m]
+    try:
+        o = PZ.ocp_summary(t, E, field(req.get("ocp_window"), "OCP-Fenster", 1, 36000, 60),
+                           field(req.get("drift_limit"), "Driftgrenze", 0, 1000, 1.0))
+    except PZ.PolarisationError as e:
+        raise ToolError(str(e)) from None
+    ref = req.get("ref") if req.get("ref") in PZ.references() else None
+    x, y = thin(t, E, n=2000)
+    o.update(curve={"t": x, "E": y}, ref=ref, n_all=int(len(t)))
+    out["ocp"] = o
+    return OCP_REFS
 
 
 # ----------------------------------------------------------------------------- CV

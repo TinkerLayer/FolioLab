@@ -231,6 +231,10 @@
    ],
    "leistung": [
     ["leistung", "Die Leistungsdichte P = U·i einer Brennstoffzelle hat ein Maximum; darüber wachsen die Verluste schneller als der Strom. Der Spannungswirkungsgrad gegen den Brennwert ist U/E_tn, beim Elektrolyseur E_tn/U.", "The power density P = U·i of a fuel cell has a maximum; beyond it the losses grow faster than the current. The voltage efficiency against the higher heating value is U/E_tn, for an electrolyser E_tn/U.", ["larminie2003"]]
+   ],
+   "ocp": [
+    ["mittel", "Das Ruhepotential ist das Mittel über die letzten 60 s der Aufzeichnung (einstellbar), die Drift die Steigung einer Geraden über dasselbe Fenster; dieselbe Auswertung wie im Korrosion-Werkzeug.", "The open-circuit potential is the mean over the last 60 s of the record (adjustable), the drift the slope of a straight line over the same window; the same evaluation as in the Corrosion tool.", [], "sw"],
+    ["stabil", "Vor einer Polarisation soll das Ruhepotential stabil sein; ASTM G59 und ISO 17475 sehen dafür eine Wartezeit vor, hier gilt eine Driftgrenze in mV/min.", "Before a polarisation scan the open-circuit potential is to be stable; ASTM G59 and ISO 17475 provide a waiting time, here a drift limit in mV/min applies.", ["astmg59", "iso17475"]]
    ]
   },
   "struktur": {

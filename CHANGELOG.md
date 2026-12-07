@@ -8,6 +8,25 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.24] – 2026-12-07
+
+Elektrochemie 0.4.0, Werkstoffe 0.20.1 (its electrochemistry sections get the same report text changes; the OCP figure
+code moved to the SDK, its output is unchanged).
+
+- **Elektrochemie: open-circuit potential files are evaluated** (fix). A record with time and potential and no current,
+  such as an Autolab NOVA OCP export, was read correctly as an OCP record but then refused with "Technik nicht erkannt"
+  (in German on the English page too), because the tool had no OCP mode. The new mode "Ruhepotential (OCP)" gives
+  E_OCP over a settable averaging window, the drift against a settable limit (ASTM G59, ISO 17475), the shape of the
+  record and a chosen reference electrode, which the axis, the values and the report name. It uses the same
+  evaluation as the Werkstoffe corrosion tool; the OCP figure and its parts moved from Werkstoffe into the SDK package
+  `labechem`, so both modules draw the same figure. Report: figure with parts, data item `ocp-daten`, values with
+  equation or kind (group "Open-circuit potential"), methods text with window, limit, sources and electrode. E_OCP and
+  the drift go to the project index. Error messages of the tool now follow the page language.
+- **Elektrochemie report texts:** the Levich, Randles–Ševčík and exchange-current results name the inputs they were
+  computed with (c, A, n, T, ν); the capacitance unit is written `$\mu$F/cm$^2$` instead of a raw µ. The
+  thermoneutral and reversible voltage marks of the polarisation figure cite Cox et al. (1989).
+- Tests: `modules/elektrochemie/tests/test_ocp.py` (synthetic NOVA-layout record, `labechem.synth.ocp_item`).
+
 ## [0.9.23] – 2026-12-06
 
 Process only, no module output changed (module versions as in 0.9.21).
