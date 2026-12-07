@@ -4,6 +4,10 @@ Stufen (``level``):
 
 * ``values``: alle von dieser Quelle getragenen Werte mit Wert, Einheit und Bedingungen am Original verglichen;
 * ``partial``: ein Teil der Werte verglichen, je Eigenschaft in ``props``;
+* ``accessible``: Katalogangaben beim Herausgeber bestätigt und die übernommenen Werte und Aussagen an frei zugänglichen
+  Wiedergaben verglichen (Anwendungsnotizen, Artikel, Tabellen, die die Quelle nennen), wo das Original nicht frei
+  zugänglich ist. Das Original selbst ist nicht eingesehen; ``against`` nennt die Wiedergaben. Diese Stufe nimmt die
+  Kennzeichnung † weg (Entscheidung vom 2026-12-07), gilt im Kompendium aber nur als teilweise geprüft;
 * ``biblio``: nur die bibliografischen Angaben im Katalog bestätigt. Das sagt nichts darüber, ob die Quelle den Wert
   enthält, und nimmt deshalb keine Kennzeichnung † weg;
 * ``none``: das Original war nicht erreichbar; ``result`` und ``reason`` sagen warum.
@@ -25,7 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "data" / "source_checks.json"
-LEVELS = ("values", "partial", "biblio", "none")
+LEVELS = ("values", "partial", "accessible", "biblio", "none")
 PROP_STATES = ("match", "value", "differs", "absent")
 SEEN_STATES = ("match", "part", "differs", "absent")
 
@@ -68,6 +72,8 @@ def statement_state(key: str | None, statement: str | None) -> str | None:
 
 _LV = {"values": ("Werte am Original verglichen", "Values compared with the original"),
        "partial": ("Teilweise am Original verglichen", "Partly compared with the original"),
+       "accessible": ("Katalogangaben bestätigt, Werte an frei zugänglichen Wiedergaben verglichen, Original nicht eingesehen",
+                      "Catalogue details confirmed, values compared with accessible reproductions, original not read"),
        "biblio": ("Bibliografische Angaben bestätigt, Inhalt nicht verglichen", "Bibliographic details confirmed, content not compared"),
        "none": ("Original nicht erreicht", "Original not reached")}
 

@@ -33,7 +33,7 @@ class CorrosionError(ValueError):
 
 # ---------------------------------------------------------------- ASTM G102: rate from the corrosion current density
 # One implementation for Werkstoffe (Tafel), Elektrochemie and Rechner (IN-5). K₁ = 3.27·10⁻³ mm·g/(µA·cm·a) is
-# G102 §3.1 (Faraday's law with the year and unit factors, rounded as printed in the standard).
+# G102 (Faraday's law with the year and unit factors, rounded as given in the standard; the section was not seen).
 G102_K1 = 3.27e-3
 VALENCE = {"Fe": 2, "Al": 3, "Cu": 2, "Zn": 2, "Ni": 2, "Mg": 2, "Ti": 4, "Cr": 3, "Sn": 2, "Pb": 2, "Ag": 1, "Co": 2}
 

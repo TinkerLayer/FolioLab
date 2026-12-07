@@ -26,6 +26,12 @@ class SeriesTest(unittest.TestCase):
             self.assertIn(k, checks)
         self.assertEqual(G.info()["limits_V"], {"harsh": 0.15, "normal": 0.30, "controlled": 0.50})
 
+    def test_rows_checked_against_the_aca_table(self):
+        """2026-12-07: 316 active had the Ni-Resist range and copper a lower end of -0.57 V (ACA table, V vs SCE)."""
+        by = {r["id"]: r for r in G.series()}
+        self.assertEqual(by["ss316_a"]["E"], [-0.46, -0.33])
+        self.assertEqual(by["cu"]["E"], [-0.37, -0.30])
+
     def test_couple_zinc_steel_and_limits(self):
         c = G.couple("steel", "zn")
         self.assertEqual(c["anode"]["id"], "zn")

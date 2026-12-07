@@ -52,11 +52,11 @@ def _ec_ocp(s: Sec, res: dict, req: dict):
          {"t_s": r"$t$ [s]", "E_V": tx(f"E vs. {rn} [V]" if rn else "E [V]")})
     w = num(o["window_s"], 0, s.lang)
     s.m.append(s.L(f"Ruhepotential als Mittel über die letzten {w}\\,s der Aufzeichnung, Drift als Steigung einer Geraden über dasselbe "
-                   f"Fenster, stabil bei $|\\dot E| \\le$ {num(o['drift_limit'], 1, s.lang)}\\,mV/min (ASTM G59{s.c('astmg59')}, "
-                   f"ISO 17475{s.c('iso17475')})" + ("; Potentiale gegen " + tx(rn) if rn else "") + ".",
+                   f"Fenster, stabil bei $|\\dot E| \\le$ {num(o['drift_limit'], 1, s.lang)}\\,mV/min (Regel dieses Werkzeugs; "
+                   f"ASTM G59{s.c('astmg59')} misst das Ruhepotential nach 5 und 55\\,min)" + ("; Potentiale gegen " + tx(rn) if rn else "") + ".",
                    f"Open-circuit potential as the mean over the last {w}\\,s of the record, drift as the slope of a straight line over the "
-                   f"same window, stable at $|\\dot E| \\le$ {num(o['drift_limit'], 1, s.lang)}\\,mV/min (ASTM G59{s.c('astmg59')}, "
-                   f"ISO 17475{s.c('iso17475')})" + ("; potentials against " + tx(rn) if rn else "") + "."))
+                   f"same window, stable at $|\\dot E| \\le$ {num(o['drift_limit'], 1, s.lang)}\\,mV/min (a rule of this tool; "
+                   f"ASTM G59{s.c('astmg59')} reads the open-circuit potential after 5 and 55\\,min)" + ("; potentials against " + tx(rn) if rn else "") + "."))
     ve = s.val("ocpE", s.L("Ruhepotential", "Open-circuit potential"), o["E_end"] * 1e3, 1, "mV")
     vd = s.val("ocpDrift", s.L("Drift des Ruhepotentials", "Drift of the open-circuit potential"), o["drift"], 2, "mV/min")
     shape = CH._SHAPE.get(o.get("shape") or "flat", CH._SHAPE["flat"])

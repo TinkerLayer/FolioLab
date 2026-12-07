@@ -278,9 +278,10 @@ REFS: dict[str, dict] = {
                  "Lichtbogenschweissen von ferritischen Stählen", "year": "2001",
         "note": "Kohlenstoffäquivalent CE (IIW)"},
     "astmg102": {
-        "type": "standard", "authors": "ASTM", "container": "ASTM International",
-        "title": "ASTM G102 Standard Practice for Calculation of Corrosion Rates and Related Information from "
-                 "Electrochemical Measurements", "year": "2015", "note": "G102-89, bestätigt 2015"},
+        "type": "standard", "authors": "ASTM International", "container": "ASTM International",
+        "title": "ASTM G102-89 (2015)e1 Standard Practice for Calculation of Corrosion Rates and Related Information from "
+                 "Electrochemical Measurements", "year": "2015",
+        "note": "G102-89, bestätigt 2015, e1; Katalog am 2026-12-07 geprüft; gültige Ausgabe G102-23"},
     # ------------------------------------------------------------------ Chemie
     "atkins": {
         "type": "book", "authors": "Atkins, P.; de Paula, J.; Keeler, J.", "title": "Atkins' Physical Chemistry",
@@ -359,7 +360,7 @@ REFS: dict[str, dict] = {
     # ------------------------------------------------------------------ Thermochemie (Bildungsgrössen bei 298,15 K)
     "cox1989": {"short": "CODATA Key Values",
         "type": "book", "authors": "Cox, J. D.; Wagman, D. D.; Medvedev, V. A.",
-        "title": "CODATA Key Values for Thermodynamics", "container": "Hemisphere Publishing Corp.", "year": "1989",
+        "title": "CODATA Key Values for Thermodynamics", "container": "Hemisphere Publishing Corp., New York", "year": "1989",
         "url": "https://www.codata.info/resources/databases/key1.html",
         "note": "ΔfH°, S°, H°(298)−H°(0) bei 298,15 K und 1 bar; Tabellenabruf 2026"},
     "wagman1982": {"short": "NBS-Tabellen 1982",
@@ -667,28 +668,34 @@ REFS: dict[str, dict] = {
         "container": "Journal of Physical and Chemical Reference Data", "year": "1989", "volume": "18", "issue": "1",
         "pages": "1-21", "doi": "10.1063/1.555839", "note": "Tabelle 1, E° und isotherme dE°/dT; am NIST-Nachdruck geprüft"},
     "vanysek_crc": {
-        "type": "book", "authors": "Vanýsek, P.", "title": "Electrochemical Series", "container": "CRC Handbook of Chemistry and Physics, CRC Press",
+        "type": "book", "authors": "Vanýsek, P.", "title": "Electrochemical Series",
+        "container": "CRC Handbook of Chemistry and Physics, 81. Auflage, D. R. Lide (Hrsg.), CRC Press, Boca Raton",
         "year": "2000", "note": "Tabelle 1; nur für Paare ohne Eintrag bei Bratsch; an einer Abschrift geprüft, nicht am gedruckten Band"},
     "kawashima2023": {
-        "type": "article", "authors": "Kawashima, K. et al.", "title": "Accurate potentials of Hg/HgO electrodes: practical parameters "
+        "type": "article", "authors": "Kawashima, K.; Márquez, R. A.; Son, Y. J.; Guo, C.; Vaidyula, R. R.; Smith, L. A.; "
+        "Chukwuneke, C. E.; Mullins, C. B.", "title": "Accurate potentials of Hg/HgO electrodes: practical parameters "
         "for reporting alkaline water electrolysis overpotentials", "container": "ACS Catalysis", "year": "2023", "volume": "13",
-        "pages": "1893-1898", "note": "Tabelle 1 und Gl. 1, 6; Titel und Autorenliste nicht am Katalog bestätigt"},
+        "issue": "3", "pages": "1893-1898", "doi": "10.1021/acscatal.2c05655",
+        "note": "Tabelle 1 und Gl. 1, 6; Angaben an Crossref geprüft"},
     "metrohm_anec002": {
         "type": "misc", "authors": "Metrohm Autolab", "title": "Application Note AN-EC-002: Reference electrodes and their usage",
         "container": "Metrohm AG, Herisau", "year": "2018", "url": "https://www.metrohm.com/content/dam/metrohm/shared/documents/application-notes/an-e/AN-EC-002.pdf"},
     "sawyer1995": {
-        "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L.", "title": "Electrochemistry for Chemists",
-        "container": "Wiley, New York", "year": "1995", "edition": "2. Auflage", "note": "S. 192; Angaben nicht am Original geprüft"},
+        "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L., Jr.", "title": "Electrochemistry for Chemists",
+        "container": "Wiley, New York", "year": "1995", "edition": "2. Auflage", "isbn": "0-471-59468-7",
+        "note": "S. 192; Katalog am 2026-12-07 geprüft (Library of Congress); Potentiale an frei zugänglichen Tabellen verglichen, "
+                "Buch nicht eingesehen"},
     "horiba_ref": {
-        "type": "misc", "authors": "HORIBA", "title": "Electrical potential of reference electrode (Tabelle 10-40 °C)",
+        "type": "misc", "authors": "HORIBA", "title": "Electrical potential of Reference Electrode (Tabelle 10-40 °C)",
         "container": "HORIBA Ltd.", "year": "2024",
         "url": "https://www.horiba.com/aut/water-quality/support/electrochemistry/the-basis-of-ph/electrical-potential-of-reference-electrode/",
         "note": "Temperaturgang der Ag|AgCl- und Kalomelelektroden"},
     "pavlishchuk2000": {
         "type": "article", "authors": "Pavlishchuk, V. V.; Addison, A. W.",
         "title": "Conversion constants for redox potentials measured versus different reference electrodes in acetonitrile "
-                 "solutions at 25 °C", "container": "Inorganica Chimica Acta", "year": "2000", "volume": "298", "pages": "97-102",
-        "doi": "10.1016/S0020-1693(99)00407-7", "note": "nicht eingesehen; Wert über Sekundärquelle"},
+                 "solutions at 25 °C", "container": "Inorganica Chimica Acta", "year": "2000", "volume": "298", "issue": "1",
+        "pages": "97-102", "doi": "10.1016/S0020-1693(99)00407-7",
+        "note": "nicht eingesehen; Wert über Sekundärquelle; Berichtigung Inorg. Chim. Acta 578 (2025) 122468 betrifft nur den Leitelektrolyten"},
     "peukert1897": {
         "type": "article", "authors": "Peukert, W.",
         "title": "Über die Abhängigkeit der Kapazität von der Entladestromstärke bei Bleiakkumulatoren",
@@ -701,11 +708,11 @@ REFS: dict[str, dict] = {
     "astmg59": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G59-97 (2020) Standard Test Method for Conducting Potentiodynamic Polarization Resistance "
-                 "Measurements", "container": "ASTM International", "year": "2020", "note": "Angaben nicht am Original geprüft"},
+                 "Measurements", "container": "ASTM International", "year": "2020", "note": "Katalog am 2026-12-07 geprüft (ASTM-Katalog), gültige Ausgabe G59-23; R_p als Steigung bei i = 0, Abtastung ±30 mV um E_corr mit 0,6 V/h und Ruhepotential nach 5 und 55 min an frei zugänglichen Wiedergaben verglichen"},
     "iso17475": {
         "type": "standard", "authors": "ISO", "container": "International Organization for Standardization", "year": "2005",
         "title": "ISO 17475:2005 Corrosion of metals and alloys – Electrochemical test methods – Guidelines for conducting "
-                 "potentiostatic and potentiodynamic polarization measurements", "note": "Angaben nicht am Original geprüft"},
+                 "potentiostatic and potentiodynamic polarization measurements", "note": "Katalog am 2026-12-07 geprüft (ISO-Katalog, bestätigt 2025, Korrektur 1:2006); Begriff Durchbruchpotential (Abschnitt 3.2) an der Leseprobe gesehen"},
     "orazem2008": {
         "type": "book", "authors": "Orazem, M. E.; Tribollet, B.", "title": "Electrochemical Impedance Spectroscopy",
         "container": "Wiley", "year": "2008", "note": "Impedanz der Elemente R, C, L, CPE und Warburg; Anpassung mit Gewichtung"},
@@ -736,13 +743,14 @@ REFS: dict[str, dict] = {
     "pourbaix1974": {
         "type": "book", "authors": "Pourbaix, M.",
         "title": "Atlas of Electrochemical Equilibria in Aqueous Solutions", "container": "NACE, Houston; CEBELCOR, Brüssel",
-        "year": "1974", "edition": "2. Auflage", "isbn": "0-915567-98-9",
+        "year": "1974", "edition": "2. engl. Auflage, übers. J. A. Franklin", "pages": "644", "isbn": "0-915567-98-9 (Nachdruck)",
         "note": "Verfahren und Spezieswahl der Potential-pH-Diagramme; Konvention 10⁻⁶ mol/L für Korrosion; die Zahlen "
                 "rechnet FolioLab aus ΔfG° (CODATA, NBS 1982) selbst"},
     "astmg1": {
-        "type": "standard", "authors": "ASTM", "container": "ASTM International",
-        "title": "ASTM G1 Standard Practice for Preparing, Cleaning, and Evaluating Corrosion Test Specimens", "year": "1999",
-        "note": "G1-90 (1999)e1, Abschnitte 7.1.2 und 8.1 an einer Abschrift geprüft; neuere Ausgaben nicht eingesehen"},
+        "type": "standard", "authors": "ASTM International", "container": "ASTM International",
+        "title": "ASTM G1-90 (1999)e1 Standard Practice for Preparing, Cleaning, and Evaluating Corrosion Test Specimens",
+        "year": "1999",
+        "note": "Abschnitte 7.1.2 und 8.1 an einer Abschrift geprüft; Katalog am 2026-12-07 geprüft, gültige Ausgabe G1-25 nicht eingesehen"},
     "dnvrpb401": {
         "type": "standard", "authors": "DNV", "container": "Det Norske Veritas, Høvik",
         "title": "DNV-RP-B401 Cathodic Protection Design", "year": "2010",

@@ -549,11 +549,13 @@ A11 = A22, A16 = 0, B = 0 and A11 = (Q11 + Q22)·h/2; `[0]₄` under N_x has R(m
 
 - **Galvanic series (`labcalc.galvanic`, `data/galvanic_series.json`):** 26 materials with their potential range in
   flowing seawater (V vs SCE; LaQue's figure reproduced in ASTM G82, values as transcribed in Calder 1995 and read
-  from a web copy; two rows print without a minus sign there and are read as negative; marked † in the page and
-  report). A couple of two materials: anode = lower centre of range, ΔE = centre to centre, ΔE_max = noble end of the
+  from a web copy; two rows print without a minus sign there and are read as negative). Checked on 2026-12-07
+  against the Australasian Corrosion Association table: AISI 316 active (had the Ni-Resist range) and the lower end
+  of copper corrected, the other rows agree within 0.03 V; the † mark is gone (level "catalogue and accessible
+  reproductions", `docs/SOURCE_CHECKS.md`). A couple of two materials: anode = lower centre of range, ΔE = centre to centre, ΔE_max = noble end of the
   cathode − active end of the anode, ΔE_min ≥ 0 (0 when the ranges overlap), compatible when ΔE ≤ 0.15 / 0.30 /
-  0.50 V for a harsh / normal / controlled environment (rule of thumb after Eun 2020, read via a secondary page;
-  MIL-STD-889 itself was not read). A cathode/anode area ratio > 1 is flagged.
+  0.50 V for a harsh / normal / controlled environment (rule of thumb after Eun 2020, read via a secondary page that
+  quotes it; 0.15 and 0.50 V agree with other guides, which give 0.25 V for normal service after MIL-DTL-14072). A cathode/anode area ratio > 1 is flagged.
 - **Evans coupling (`galvanic.evans`):** the second curve (table, its own area; forward branch if it is cyclic) and the
   sample's forward branch become net current densities with the sign of E − E_corr (E_corr at the minimum of |j|),
   are multiplied by their areas and summed on a common potential grid of 2000 points; E_c is the zero crossing
@@ -797,8 +799,15 @@ references during development (not part of the unit tests).
 
 `werk/refs.py` (module-only sources) and `labcalc/sources.py` (shared). Entries marked *nicht am Original geprüft*
 were written from memory and not compared with the original in this round: the standards (ASTM E739, E1049, E399,
-E112, C1239, G59, ISO 4545), Wyckoff 1963, Massalski 1990, Murray 1984, Subramanian 1993, Ito & Bessyo 1968,
+E112, C1239, ISO 4545), Wyckoff 1963, Massalski 1990, Murray 1984, Subramanian 1993, Ito & Bessyo 1968,
 Shigley, Benard 1953, Quinn 2003, International Tables Vol. C, Bearden 1967.
+
+The sources of the corrosion tool were checked on 2026-12-07 against the publisher's catalogue and, where the original
+is not openly available, against accessible sources that reproduce the values (level `accessible` in
+`labcalc/source_checks.py`; per source in `docs/SOURCE_CHECKS.md`). That removed the † mark from all of them except
+Revie & Uhlig (2008) and ISO 15156-3, whose values were not found (IN-16). Limits the tool sets itself (±10 mV fit
+window, OCP drift limit, passive-range limits, 100 µA/cm² breakdown default, factor-two transient rule, area-weighted
+coupling) are named rules of the tool in the texts, not attributed to a standard.
 
 ## Known limitations
 

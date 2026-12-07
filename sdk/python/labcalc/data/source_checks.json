@@ -1,5 +1,5 @@
 {
- "note": "Levels: values = value, unit and conditions compared with the original; partial = some of them; biblio = bibliographic details only, which does not remove the † mark; none = original not reached. seen = single statements found in the original at a locator: state match removes † for that statement only, part and differs do not. Dated per entry.",
+ "note": "Levels: values = value, unit and conditions compared with the original; partial = some of them; accessible = citation confirmed in the publisher's catalogue and the values compared with accessible reproductions where the original is not openly available (removes the † mark, decision 2026-12-07; counts as partly checked); biblio = bibliographic details only, which does not remove the † mark; none = original not reached. seen = single statements found in the original at a locator: state match removes † for that statement only, part and differs do not. Dated per entry.",
  "checks": {
   "ame2020": {
    "cite": "Wang, The AME 2020 atomic mass evaluation (II). Tables, graphs and references (2021)",
@@ -426,19 +426,42 @@
   "astmg102": {
    "cite": "ASTM, ASTM G102 Standard Practice for Calculation of Corrosion Rates and Related… (2015)",
    "n": 1,
-   "date": "2026-11-21",
-   "level": "none",
-   "result": "not_compared",
-   "withheld": true,
-   "note": "Catalogue status not listed in this edition."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "note": "Gamry's basics page names mole fractions, its own calculator and the G102 citations mass fractions; the tool follows the latter. The section of the equation was not seen.",
+   "against": "ASTM catalogue; weldfabworld calculator, PMC6947466 and PMC8433828 citing G102",
+   "url": "https://store.astm.org/g0102-89r15e01.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "K1 = 3.27e-3",
+    "EW from mass fractions"
+   ],
+   "current": "ASTM G102-23"
   },
   "astmg59": {
    "cite": "ASTM International, ASTM G59-97 (2020) Standard Test Method for Conducting Potentiodynamic Pola… (2020)",
    "n": 0,
-   "date": "2026-11-21",
-   "level": "none",
-   "result": "not_compared",
-   "note": "Paid standard. Catalogue entry not compared."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "note": "The ±10 mV fit window and the OCP drift limit are the tool's own and are labelled so.",
+   "against": "ASTM catalogue; Metrohm AN-COR-003, BioLogic standards guide",
+   "url": "https://store.astm.org/g0059-97r20.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "R_p as slope at i = 0",
+    "-30 to +30 mV",
+    "0.6 V/h",
+    "OCP at 5 and 55 min"
+   ],
+   "current": "ASTM G59-23"
   },
   "atct2004": {
    "cite": "Ruscic, Introduction to Active Thermochemical Tables: Several \"Key\" Enthalpies of F… (2004)",
@@ -6265,20 +6288,18 @@
   "stern1957": {
    "cite": "Stern, Electrochemical polarization I. A theoretical analysis of the shape of pola… (1957)",
    "n": 1,
-   "date": "2026-11-21",
-   "level": "biblio",
+   "date": "2026-12-07",
+   "level": "values",
    "result": "minor",
-   "against": "Crossref",
-   "url": "https://doi.org/10.1149/1.2428496",
+   "against": "J. Electrochem. Soc. PDF (IOP)",
+   "url": "https://iopscience.iop.org/article/10.1149/1.2428496/pdf",
    "compared": [
-    "title",
-    "authors",
-    "year",
-    "volume",
-    "pages",
-    "DOI"
+    "Stern-Geary constant B (eq. XXIV, p. 61)",
+    "Tafel intersection (p. 61)",
+    "issue"
    ],
-   "note": "Crossref has the short title and misspells Geary as Geaby. The record stays. Content check on 2026-11-22 not done: Open copy at the publisher: the server returned a web page, not a PDF. A failed fetch is not a finding about the source; its statements stay as they were."
+   "corrected": "Issue 1 added.",
+   "note": "Crossref has the short title and misspells Geary as Geaby; the record follows the PDF."
   },
   "strobl2007": {
    "cite": "Strobl, The Physics of Polymers (2007)",
@@ -6869,47 +6890,87 @@
   "revie2008": {
    "cite": "Revie & Uhlig, Corrosion and Corrosion Control, 4th ed. (2008)",
    "n": 9,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+   "date": "2026-12-07",
+   "level": "biblio",
+   "result": "match",
+   "against": "Library of Congress catalogue",
+   "note": "CSE 0.316 V (accessible tables give 0.314 to 0.318 V) and the film-growth statement not confirmed; † stays (IN-16).",
+   "url": "https://lx2.loc.gov/sru/voyager?version=1.1&operation=searchRetrieve&recordSchema=marcxml&query=bath.isbn=9780471732792",
+   "compared": [
+    "authors",
+    "title",
+    "edition",
+    "year",
+    "publisher",
+    "ISBN"
+   ]
   },
   "sedriks1996": {
    "cite": "Sedriks, Corrosion of Stainless Steels, 2nd ed. (1996)",
    "n": 4,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "Library of Congress catalogue; class windows compared with accessible papers (see corrosion_signatures.json)",
+   "url": "https://lx2.loc.gov/sru/voyager?version=1.1&operation=searchRetrieve&recordSchema=marcxml&query=bath.isbn=0471007927",
+   "compared": [
+    "authors",
+    "title",
+    "edition",
+    "year",
+    "publisher",
+    "class windows"
+   ]
   },
   "szklarska1986": {
    "cite": "Szklarska-Smialowska, Pitting Corrosion of Metals (1986)",
    "n": 3,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "Library of Congress catalogue; metastable-pit transients in accessible papers",
+   "note": "The factor-two counting rule is the tool's own and is labelled so.",
+   "url": "https://lx2.loc.gov/sru/voyager?version=1.1&operation=searchRetrieve&recordSchema=marcxml&query=bath.isbn=0915567199",
+   "compared": [
+    "authors",
+    "title",
+    "year",
+    "publisher",
+    "current transients of metastable pits"
+   ]
   },
   "schutz2005": {
    "cite": "Schutz, Corrosion of titanium and titanium alloys, ASM Handbook 13B (2005)",
    "n": 1,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "Crossref; titanium class window compared with accessible papers",
+   "url": "https://doi.org/10.31399/asm.hb.v13b.a0003822",
+   "compared": [
+    "authors",
+    "title",
+    "pages",
+    "DOI",
+    "class window"
+   ]
   },
   "song1999": {
    "cite": "Song & Atrens, Corrosion mechanisms of magnesium alloys, Adv. Eng. Mater. 1 (1999) 11",
    "n": 1,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "unreachable",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. Publisher page refused the request."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "Crossref; magnesium class window compared with accessible papers",
+   "compared": [
+    "authors",
+    "title",
+    "volume",
+    "issue",
+    "pages",
+    "class window"
+   ],
+   "url": "https://doi.org/10.1002/(SICI)1527-2648(199909)1:1<11::AID-ADEM11>3.0.CO;2-N"
   },
   "jaworska2021": {
    "cite": "Jaworska et al., The Pressure Compaction of Zr-Nb Powder Mixtures and Selected Properties of Sintered and KOBO-Extruded Zr-xNb Materials, Materials 14 (2021) 3172",
@@ -6919,26 +6980,53 @@
    "result": "match",
    "against": "Open-access full text (Europe PMC, PMC8227923), Section 2 and Table 7",
    "url": "https://doi.org/10.3390/ma14123172",
-   "compared": ["E_corr", "i_corr", "passive current density", "breakdown potential", "reference electrode", "electrolyte", "temperature"],
+   "compared": [
+    "E_corr",
+    "i_corr",
+    "passive current density",
+    "breakdown potential",
+    "reference electrode",
+    "electrolyte",
+    "temperature"
+   ],
    "note": "Row 'Zr reference' (zirconium foil, Alfa-Aesar, 99.5 %): E_corr -572 mV, i_corr 61 nA/cm², i_p 4576 nA/cm², E_br 745 mV vs Ag|AgCl (3 M KCl), 3.5 % NaCl, 22 ± 2 °C. The zirconium window of corrosion_signatures.json is set around these values (converted to SCE) and widened; scan rate and aeration are not stated in the paper."
   },
   "sawyer1995": {
    "cite": "Sawyer, Sobkowiak & Roberts, Electrochemistry for Chemists, 2nd ed. (1995)",
    "n": 5,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The reference-electrode potentials agree with the Metrohm, Gamry, Pine and Horiba tables."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "Library of Congress catalogue; reference potentials in accessible tables",
+   "note": "SCE 0.2412 V is now cited to Bard only; Sawyer gives 0.244 V.",
+   "url": "https://lx2.loc.gov/sru/voyager?version=1.1&operation=searchRetrieve&recordSchema=marcxml&query=bath.isbn=0471594687",
+   "compared": [
+    "authors",
+    "title",
+    "year",
+    "publisher",
+    "Ag|AgCl sat. 0.197 V",
+    "Ag|AgCl 3.5 M 0.205 V",
+    "MSE 0.640 V"
+   ]
   },
   "astmg82": {
    "cite": "ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series",
    "n": 5,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Printed source not reached. The corrosion-signature windows that cite it (labcalc/data/corrosion_signatures.json) were compared instead with accessible sources on 2026-12-05; the sources and the result are recorded per row under check. The LaQue galvanic series in seawater was read from its reproduction in the AWS Welding Handbook (https://www.nrc.gov/docs/ML0101/ML010160204.pdf, p. 347)."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "ASTM catalogue (4.2, 4.3.1)",
+   "note": "G82 gives seawater potentials only; class windows that also cite it for i_pass, E_b and i_corr are ticketed (IN-16).",
+   "url": "https://store.astm.org/g0082-98r14.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "ranking by corrosion potential in seawater"
+   ],
+   "current": "ASTM G82-98 (2021)e1"
   },
   "kawashima2023": {
    "cite": "Kawashima et al., Accurate potentials of Hg/HgO electrodes, ACS Catal. 13 (2023) 1893",
@@ -6979,7 +7067,7 @@
    "compared": [
     "E°"
    ],
-   "note": "Used only for couples Bratsch does not list; printed volume not seen."
+   "note": "Used only for couples Bratsch does not list; printed volume not seen. Ag|AgCl 1 M KCl 0.235 V is not in Table 1 (IN-16)."
   },
   "metrohm_anec002": {
    "cite": "Metrohm Autolab, AN-EC-002 Reference electrodes and their usage",
@@ -7011,11 +7099,20 @@
   "pavlishchuk2000": {
    "cite": "Pavlishchuk & Addison, Inorg. Chim. Acta 298 (2000) 97",
    "n": 1,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "unreachable",
-   "against": "",
-   "note": "Publisher refused the request; Fc+/Fc value via a secondary converter, marked unverified."
+   "date": "2026-12-07",
+   "level": "biblio",
+   "result": "minor",
+   "against": "Crossref",
+   "note": "Corrigendum Inorg. Chim. Acta 578 (2025) 122468 concerns the electrolyte only. 0.624 V vs SHE not seen; 0.380 V vs SCE + 0.2412 V gives 0.621 V (IN-16).",
+   "url": "https://doi.org/10.1016/S0020-1693(99)00407-7",
+   "compared": [
+    "authors",
+    "title",
+    "volume",
+    "issue",
+    "pages",
+    "DOI"
+   ]
   },
   "astmg1": {
    "cite": "ASTM G1 Preparing, Cleaning, and Evaluating Corrosion Test Specimens",
@@ -7030,7 +7127,8 @@
     "equation",
     "cleaning cycles"
    ],
-   "note": "Newer editions (G1-03, G1-25) not read; extrapolation to zero cycles is not in G1-90, point B is used."
+   "note": "Newer editions (G1-03, G1-25) not read; extrapolation to zero cycles is not in G1-90, point B is used.",
+   "current": "ASTM G1-25"
   },
   "dnvrpb401": {
    "cite": "DNV-RP-B401 Cathodic Protection Design (2010)",
@@ -7047,16 +7145,27 @@
     "utilisation factor",
     "equations 1, 2"
    ],
-   "note": "2021 edition not readable (tables renumbered). Table 10-1 gives 7-11 °C, Table 10-2 7-12 °C for temperate."
+   "note": "2021 edition not readable (tables renumbered). Table 10-1 gives 7-11 °C, Table 10-2 7-12 °C for temperate.",
+   "current": "DNV-RP-B401 (2021-05)"
   },
   "astmg150": {
    "cite": "ASTM G150-18 Electrochemical Critical Pitting Temperature Testing",
    "n": 2,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "Metrohm AN-COR-006, BioLogic summary",
-   "note": "Standard not read; 100 µA/cm² for 60 s and 1 °C/min agree in both secondary sources."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "ASTM catalogue; BioLogic standards guide, PMC6025556, Metrohm AN-COR-006",
+   "url": "https://store.astm.org/g0150-18.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "100 µA/cm² for 60 s",
+    "1 °C/min",
+    "+700 mV vs SCE"
+   ],
+   "current": "ASTM G150-18 (2024)"
   },
   "norsokm001": {
    "cite": "NORSOK M-001 Materials selection",
@@ -7069,69 +7178,106 @@
    "compared": [
     "PRE = Cr + 3.3 Mo + 16 N"
    ],
-   "note": "Draft edition only; the current edition was not read."
+   "note": "Draft edition only; the current edition was not read.",
+   "withdrawn": true,
+   "current": "NORSOK M-001:2025"
   },
   "iso15156_3": {
    "cite": "ISO 15156-3:2015 Cracking-resistant CRAs",
    "n": 1,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "front matter preview; supplier page",
-   "note": "Clause 6.3 PREN exists; the W form Cr + 3.3 (Mo + 0.5 W) + 16 N only from a secondary source."
+   "date": "2026-12-07",
+   "level": "biblio",
+   "result": "withdrawn",
+   "against": "ISO catalogue",
+   "note": "The PREW form Cr + 3.3 (Mo + 0.5 W) + 16 N was not found in an accessible copy; † stays (IN-16).",
+   "url": "https://www.iso.org/standard/66642.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status"
+   ],
+   "withdrawn": true,
+   "current": "ISO 15156-3:2020"
   },
   "cramer2005": {
-   "cite": "Cramer & Covino (eds.), ASM Handbook Vol. 13B (2005), p. 58",
+   "cite": "Grubb, DeBold & Fritz, Corrosion of wrought stainless steels, ASM Handbook Vol. 13B (2005)",
    "n": 1,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "Wikipedia citation",
-   "note": "N factor 16 to 30 only via a secondary source."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "minor",
+   "against": "Crossref (chapter in ASM Handbook 13B); Wikipedia citation with page",
+   "url": "https://doi.org/10.31399/asm.hb.v13b.a0003812",
+   "compared": [
+    "authors",
+    "title",
+    "pages",
+    "DOI",
+    "ISBN",
+    "N factor 30"
+   ],
+   "corrected": "Record now names the chapter (Grubb, DeBold, Fritz, pp. 54-77) instead of the handbook editors."
   },
   "en10088_1": {
    "cite": "EN 10088-1:2014 Stainless steels - Part 1: List of stainless steels",
    "n": 5,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Standard not read. PREN windows of the signature classes computed from the Cr, Mo and N limits of 1.4512/1.4016/1.4021/17-4PH, 1.4006, 1.4301/1.4307/1.4541, 1.4401/1.4404/1.4571, 1.4462/1.4410/1.4539/1.4547/1.4438 as quoted in producer data sheets (EC-11: 1.4006 / 410 is a class of its own, 317L joins the high-alloy class); lean duplex 1.4362 lies below the high-alloy window."
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "minor",
+   "against": "Euro Inox tables of the EN 10088-1:2005 compositions",
+   "compared": [
+    "PREN windows from the Cr, Mo, N limits"
+   ],
+   "withdrawn": true,
+   "current": "EN 10088-1:2023",
+   "corrected": "High-alloy window starts at PREN 27 (1.4438 from 27.4) instead of 28; the 1.4016 modulus note no longer quotes the austenitic 193 GPa."
   },
   "calder1995": {
    "cite": "Calder, Corrosion in sea water, Professional BoatBuilder (Dec/Jan 1995), galvanic series table",
    "n": 26,
-   "date": "2026-12-05",
-   "level": "partial",
+   "date": "2026-12-07",
+   "level": "accessible",
    "result": "match",
-   "against": "secondary transcription on a web page (VMA97 ship-log, 'Galvanic series for some metals and alloys in sea water')",
-   "url": "https://vma97.uskudar.biz/ship-log/materials/galvanic-corrosion-and-series-table-in-sea-water.html",
+   "against": "Australasian Corrosion Association galvanic-series table (V vs SCE)",
+   "url": "https://www.corrosion.com.au/?p=9907",
    "compared": [
-    "E range"
+    "seawater potential ranges of all rows"
    ],
-   "note": "Reference electrode not stated on the page; the ranges agree with the LaQue / ASTM G82 figure as commonly quoted (V vs SCE). Two rows print without a minus sign (410 and 304 active) and were read as negative. Titanium agrees with a University of Delaware snippet. Original magazine not seen."
+   "note": "No catalogue record for the magazine issue (probably No. 32). Other rows agree within 0.03 V.",
+   "corrected": "316 active -0.54 to -0.43 V (the Ni-Resist row) changed to -0.46 to -0.33 V; copper -0.57 to -0.30 V changed to -0.37 to -0.30 V."
   },
   "eun2020": {
    "cite": "Eun, Handbook of Engineering Practice of Materials and Corrosion, Springer (2020)",
    "n": 3,
-   "date": "2026-12-05",
-   "level": "partial",
-   "result": "match",
-   "against": "academyofemc.com 'Galvanic Series' chapter quoting it",
-   "url": "https://academyofemc.com/galvanic-series",
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "minor",
+   "against": "Springer catalogue; academyofemc.com chapter quoting it; Carrlane guideline",
+   "url": "https://doi.org/10.1007/978-3-030-36430-4",
    "compared": [
-    "0.15 / 0.30 / 0.50 V limits"
+    "authors",
+    "title",
+    "publisher",
+    "ISBN",
+    "DOI",
+    "anodic-index limits"
    ],
-   "note": "Book not seen; the page attributes the three environment limits to Eun, not to MIL-STD-889."
+   "note": "0.15 and 0.50 V agree everywhere; 0.30 V for normal service is as quoted from Eun, Carrlane and MIL-DTL-14072 give 0.25 V."
   },
   "wagner1938": {
    "cite": "Wagner & Traud, Z. Elektrochem. 44 (1938) 391",
    "n": 0,
-   "date": "2026-12-05",
-   "level": "none",
-   "result": "not_found",
-   "against": "",
-   "note": "Cited for the mixed-potential principle only; no values taken."
+   "date": "2026-12-07",
+   "level": "values",
+   "result": "match",
+   "against": "English translation, Corrosion 62 (2006) 843-855",
+   "note": "The area-weighted two-electrode model is the tool's own and is labelled so.",
+   "url": "https://www.uv.mx/personal/rorozco/files/2011/02/Articulo-de-Wagner-y-Traud.pdf",
+   "compared": [
+    "mixed potential (p. 845)",
+    "DOI",
+    "issue"
+   ]
   },
   "peukert1897": {
    "cite": "Peukert, Elektrotechnische Zeitschrift 18 (1897) 287",
@@ -7231,6 +7377,60 @@
    "result": "not_opened",
    "against": "",
    "note": "Book not opened for 0.9.10. Cited for the loss types of the polarisation curve and the voltage efficiency against the heating value; the water voltages are computed from the CODATA values (cox1989)."
+  },
+  "astmg5": {
+   "cite": "ASTM G5-14 (2021) Potentiostatic and Potentiodynamic Anodic Polarization Measurements",
+   "n": 0,
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "ASTM catalogue, scope and significance (3.2-3.3)",
+   "url": "https://store.astm.org/g0005-14r21.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "reference curve of type 430 in 1.0 N H2SO4",
+    "scatter band"
+   ],
+   "note": "Active edition. The numeric limits of the passive range are the tool's own rules and are labelled so."
+  },
+  "astmg61": {
+   "cite": "ASTM G61-86 (2018) Cyclic Potentiodynamic Polarization Measurements",
+   "n": 0,
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "ASTM catalogue (3.2); Metrohm AN-COR-016, aboutcorrosion.com",
+   "url": "https://store.astm.org/g0061-86r18.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "protection potential from the hysteresis loop",
+    "0.6 V/h"
+   ],
+   "note": "The 100 µA/cm² default and the +1 V limit are the tool's own rules and are labelled so.",
+   "current": "ASTM G61-86 (2024)"
+  },
+  "iso17475": {
+   "cite": "ISO 17475:2005 Guidelines for potentiostatic and potentiodynamic polarization measurements",
+   "n": 0,
+   "date": "2026-12-07",
+   "level": "accessible",
+   "result": "match",
+   "against": "ISO catalogue; publisher's preview (clauses 1 to 4.4)",
+   "url": "https://www.iso.org/standard/31392.html",
+   "compared": [
+    "designation",
+    "title",
+    "edition",
+    "status",
+    "breakdown potential (3.2)"
+   ],
+   "note": "Confirmed 2025, Cor 1:2006. No waiting time or drift limit in any accessible copy, so the OCP texts no longer cite it."
   }
  }
 }

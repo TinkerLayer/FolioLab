@@ -253,7 +253,9 @@ class Search(unittest.TestCase):
         self.assertEqual(sorted(tools), sorted(T.TOOLS))
         for g in KP.data()["groups"]:
             self.assertEqual(len(g["rail"]), 2)
-            self.assertLessEqual(set(g["main"]), set(g["tools"]))
+            self.assertLessEqual(set(g.get("main", g["tools"])), set(g["tools"]))
+        for gid in ("pruefen", "struktur"):                    # 0.20.2: every tool a tab, no "Mehr" menu
+            self.assertNotIn("main", next(g for g in KP.data()["groups"] if g["id"] == gid))
 
 
 class Compendium(unittest.TestCase):

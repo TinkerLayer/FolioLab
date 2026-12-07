@@ -11,7 +11,7 @@
   },
   "references": {
     "she": {"de": "Standard-Wasserstoffelektrode (SHE)", "en": "Standard hydrogen electrode (SHE)", "E_vs_SHE": 0.0, "src": ["bard"]},
-    "sce": {"de": "Kalomelelektrode, gesättigte KCl (SCE)", "en": "Saturated calomel electrode (SCE)", "E_vs_SHE": 0.2412, "src": ["bard", "sawyer1995"],
+    "sce": {"de": "Kalomelelektrode, gesättigte KCl (SCE)", "en": "Saturated calomel electrode (SCE)", "E_vs_SHE": 0.2412, "src": ["bard"],
      "check": {"date": "2026-12-05", "result": "kept", "against": ["Metrohm Application Note AN-EC-002 (reference electrode table)", "Gamry, Reference Electrodes (web table)", "LibreTexts Chemistry, Reference Electrodes"]}},
     "agcl_sat": {"de": "Ag|AgCl, gesättigte KCl", "en": "Ag|AgCl, saturated KCl", "E_vs_SHE": 0.197, "src": ["bard", "sawyer1995"],
      "check": {"date": "2026-12-05", "result": "kept", "against": ["Metrohm Application Note AN-EC-002", "Pine Research, Reference Electrode Potentials (web table)"]}},
@@ -135,7 +135,7 @@
     {"id": "duplex", "short": ["Hochlegiert", "High-alloy"], "de": "Hochlegierter Stahl (Duplex 2205 / 2507, 254 SMO, 904L, 317L)", "en": "High-alloy stainless steel (duplex 2205 / 2507, 254 SMO, 904L, 317L)", "metal": "Fe",
      "chloride": {"Ecorr": [-0.30, 0.10], "passive": "yes", "ipass": [0.05, 10], "Eb": "none", "transients": "rare", "icorr": [0.005, 1]},
      "src": ["sedriks1996"],
-     "pren": {"N16": [28.0, 48.0], "src": ["en10088_1"]},
+     "pren": {"N16": [27.0, 48.0], "src": ["en10088_1"]},
      "check": {"date": "2026-12-05", "result": "adjusted", "was": {"Ecorr": [-0.30, 0.0], "icorr": [0.01, 1], "ipass": [0.05, 5], "pren.N16": [30.0, 48.0]},
       "against": ["Mater. Res. (SciELO): 2205 in 3.5 % NaCl, i_corr 0.0074 µA/cm², breakdown only at ≈ 1.14 V vs SCE (transpassive)",
                   "npj Mater. Degrad. 8 (2024): 2205, transpassive dissolution at room temperature, no pitting below 1 V",
@@ -187,7 +187,7 @@
        "against": ["RSC Adv. 8 (2018), doi 10.1039/c8ra08238c, polarisation table at 298 K, blank: copper in 0.5 M H2SO4, 298 K, SCE, 1 mV/s, E_corr -0.038 V, i_corr 28.87 µA/cm², anodic Tafel slope (active dissolution), https://doi.org/10.1039/c8ra08238c"],
        "note": "One study: windows ±0.1 V and a factor 3 around it. A second study (ACS Omega 2023, i_corr 29.0 µA/cm²) agrees in i_corr; its E_corr sign is not legible in the text layer and is not used."}},
      "src": ["revie2008", "astmg82"],
-     "pren": {"N16": [0, 1.0], "src": ["revie2008", "astmg82"], "note": "no Cr, Mo or N in the alloys of this class"},
+     "pren": {"N16": [0, 1.0], "src": ["revie2008"], "note": "no Cr, Mo or N in the alloys of this class"},
      "check": {"date": "2026-12-05", "result": "adjusted", "was": {"Ecorr": [-0.35, -0.15]},
       "against": ["LaQue galvanic series (AWS Welding Handbook Fig. 6.7): copper -0.30 to -0.37 V vs SCE, https://www.nrc.gov/docs/ML0101/ML010160204.pdf p. 347",
                   "Chon & Kim, J. Korean Electrochem. Soc. 11 (2008): Cu in 0.5 M NaCl, i_corr 0.97 (Ar) / 1.7 (air) / 2.1 (O2) µA/cm², E_corr -0.28 to -0.09 V vs Ag|AgCl, https://koreascience.kr/article/JAKO200805441021531.pdf",
@@ -196,7 +196,7 @@
     {"id": "zinc", "short": ["Zn", "Zn"], "de": "Zink / verzinkter Stahl", "en": "Zinc / galvanised steel", "metal": "Zn",
      "chloride": {"Ecorr": [-1.15, -0.95], "passive": "no", "ipass": null, "Eb": null, "transients": "no", "icorr": [0.3, 400]},
      "src": ["revie2008", "astmg82"],
-     "pren": {"N16": [0, 1.0], "src": ["revie2008", "astmg82"], "note": "no Cr, Mo or N in the alloys of this class"},
+     "pren": {"N16": [0, 1.0], "src": ["revie2008"], "note": "no Cr, Mo or N in the alloys of this class"},
      "check": {"date": "2026-12-05", "result": "adjusted", "was": {"icorr": [5, 60]},
       "against": ["LaQue galvanic series (AWS Welding Handbook Fig. 6.7): zinc -0.98 to -1.03 V vs SCE, https://www.nrc.gov/docs/ML0101/ML010160204.pdf p. 347",
                   "Hurley et al., J. Electrochem. Soc. 161 (2014) C471: Zn in 0.1 M NaCl, i_corr 25 µA/cm², https://doi.org/10.1149/2.0381410jes",
@@ -219,6 +219,6 @@
      "pren": {"N16": [0, 1.0], "src": ["jaworska2021"], "note": "no Cr, Mo or N in the metal of this class"},
      "check": {"date": "2026-12-05", "result": "new",
       "against": ["Jaworska et al., Materials 14 (2021) 3172, Table 7, Zr reference (foil, 99.5 %, annealed): 3.5 % NaCl, 22 ± 2 °C, Ag|AgCl 3 M KCl, 1 h at open circuit; E_corr -572 ± 46 mV (-0.603 V vs SCE), i_corr 61 ± 25 nA/cm², i_p 4576 ± 427 nA/cm², E_br 745 ± 50 mV (+0.714 V vs SCE), https://doi.org/10.3390/ma14123172"],
-      "note": "EC-11: new class. Zirconium is passive like titanium but breaks down at about +0.7 V vs SCE in 3.5 % NaCl, where titanium shows no breakdown below 1 V. One study (pure Zr foil; extruded and Nb-alloyed samples of the same study break down at +0.28 to +0.34 V and are not covered): E_corr and E_b about ±0.1 V, currents about a factor 3 around it. Scan rate and aeration are not stated; transients are not scored."}}
+      "note": "EC-11: new class. Zirconium is passive like titanium but breaks down at about +0.7 V vs SCE in 3.5 % NaCl, where titanium shows no breakdown below 1 V. One study (pure Zr foil; extruded and Nb-alloyed samples of the same study break down at +0.25 to +0.31 V vs SCE (+0.28 to +0.34 V vs Ag|AgCl) and are not covered): E_corr and E_b about ±0.1 V, currents about a factor 3 around it. Scan rate and aeration are not stated; transients are not scored."}}
   ]
 }

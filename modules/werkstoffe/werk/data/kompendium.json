@@ -2,8 +2,8 @@
  "about": "Kompendium des Werkstoffe-Moduls: Werkzeugnamen und Aufgabengruppen, Ansichtstitel und Beispieldaten. Der Text steht Aussage für Aussage in kompendium_text.json, Mechanismen und Gefügeatlas in werk/gefuege.py.",
  "groups": [
   {"id": "auswahl", "de": "Auswahl & Kennwerte", "en": "Selection & properties", "rail": ["Auswahl", "Selection"], "tools": ["auswahl", "karten", "laminat"], "main": ["auswahl", "karten", "laminat"]},
-  {"id": "struktur", "de": "Struktur & Gefüge", "en": "Structure & microstructure", "rail": ["Struktur", "Structure"], "tools": ["struktur", "phasen", "gitter", "kristall", "stahl"], "main": ["struktur", "phasen", "gitter", "kristall"]},
-  {"id": "pruefen", "de": "Prüfen & Auswerten", "en": "Testing & evaluation", "rail": ["Prüfen", "Testing"], "tools": ["xrd", "haerte", "ermuedung", "weibull", "bruch", "korrosion", "kriechen", "elektrochemie"], "main": ["xrd", "haerte", "ermuedung", "weibull"]}
+  {"id": "struktur", "de": "Struktur & Gefüge", "en": "Structure & microstructure", "rail": ["Struktur", "Structure"], "tools": ["struktur", "phasen", "gitter", "kristall", "stahl"]},
+  {"id": "pruefen", "de": "Prüfen & Auswerten", "en": "Testing & evaluation", "rail": ["Prüfen", "Testing"], "tools": ["xrd", "haerte", "ermuedung", "weibull", "bruch", "korrosion", "kriechen", "elektrochemie"]}
  ],
  "tools": {
   "auswahl": ["Auswahl", "Selection", "Ashby-Diagramm, Kennzahl, Rangliste", "Ashby chart, index, ranking"],

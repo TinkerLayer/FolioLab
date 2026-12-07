@@ -112,7 +112,7 @@ def status_of(rec: dict | None, key: str | None = None) -> str:
     lv = SC.level(key)
     if lv == "values":
         return "checked"
-    if lv == "partial":
+    if lv in ("partial", "accessible"):                   # an Wiedergaben verglichen: nicht „geprüft“
         return "partial"
     rest = re.sub(r"nicht[^;.]*geprüft", "", note)
     return "partial" if "geprüft" in rest else "no_record"
@@ -631,7 +631,7 @@ def _ref_item(key: str, rec: dict, lang: str) -> dict:
     import labcite
     st = status_of(rec, key)
     return {"key": key, "short": labcite.short(rec, lang), "text": ref_text(rec, lang), "status": st, "unchecked": st == "unchecked",
-            "ref_confirmed": SC.level(key) in ("values", "partial", "biblio"), "check_note": SC.summary(key, lang)}
+            "ref_confirmed": SC.level(key) in ("values", "partial", "accessible", "biblio"), "check_note": SC.summary(key, lang)}
 
 
 def _listing(keys, local: dict, lang: str) -> list[dict]:
@@ -731,7 +731,7 @@ def balance(lang: str = "de") -> dict:
             out["entry_level"] += s["basis"] == "entry"
         for q in e["refs"]:
             out["sources"][q["key"]] = q["status"]
-            if SC.level(q["key"]) in ("values", "partial", "biblio"):
+            if SC.level(q["key"]) in ("values", "partial", "accessible", "biblio"):
                 biblio.add(q["key"])
     src = out.pop("sources")
     out["sources"] = len(src)

@@ -6,7 +6,7 @@ from __future__ import annotations
 V = {"cv": (["bard"],), "rs": (["bard"],), "nyquist": (["orazem2008", "hsu2001"],),
      "bode": (["orazem2008", "bard"],), "zyklen": ([],), "dqdv": ([],), "cottrell": (["bard"],),
      "polar": (["kim1995", "larminie2003", "cox1989"],), "leistung": (["larminie2003"],),
-     "levich": (["bard"],), "kl": (["bard"],), "ocp": (["astmg59", "iso17475"],)}
+     "levich": (["bard"],), "kl": (["bard"],), "ocp": (["astmg59"],)}
 # Views per mode (only these appear in the result)
 EC_VIEWS = {"cv": ("cv", "rs", "levich", "kl"), "eis": ("nyquist", "bode"), "zyklen": ("zyklen", "dqdv"), "ca": ("cottrell",),
             "polar": ("polar", "leistung"), "ocp": ("ocp",)}

@@ -107,6 +107,19 @@ class Statements(unittest.TestCase):
                 if SC.level(q["key"]) in ("biblio", "none"):
                     self.assertNotEqual(q["status"], "checked", q["key"])
 
+    def test_catalogue_and_accessible_reproductions_level(self):
+        """2026-12-07: a source checked in the catalogue and against accessible reproductions loses the † mark but is
+        not „geprüft“; the corrosion sources that could not be confirmed keep it."""
+        self.assertIn("accessible", SC.LEVELS)
+        for k in ("astmg59", "astmg150", "astmg61", "iso17475"):
+            self.assertEqual(SC.level(k), "accessible", k)
+            self.assertNotIn(RF.NG, str(RF.rec(k).get("note") or ""), k)
+            self.assertEqual(KP.status_of(RF.rec(k), k), "partial", k)
+            self.assertIn("Wiedergaben", SC.summary(k, "de"), k)
+        for k in ("revie2008", "iso15156_3"):
+            self.assertIn(RF.NG, RF.rec(k)["note"], k)
+            self.assertEqual(KP.status_of(RF.rec(k), k), "unchecked", k)
+
     def test_a_value_differing_from_its_original_is_flagged(self):
         seen = 0
         for e, s in stmts("de"):

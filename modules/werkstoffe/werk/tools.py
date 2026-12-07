@@ -1157,6 +1157,7 @@ def korrosion(req: dict, ctx: Ctx) -> dict:
     Ef, jf = np.asarray(out.pop("E")), np.asarray(out.pop("j"))          # µA/cm², sortiert, ohne die Ausreisser
     x, y = thin(Ef, jf)
     out["curve"] = {"E": x, "j": y}
+    out["area"] = area                                                   # C-9: shown with the result
     jall = CC._units_i(i, iunit, area)
     okp = np.isfinite(E) & np.isfinite(jall)
     if bad.any():

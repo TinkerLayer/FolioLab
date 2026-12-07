@@ -9,7 +9,7 @@
   "color": "#0e7490",
   "status": "ready",
   "order": 32,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "accepts": [".mpt", ".dta", ".txt", ".csv", ".tsv", ".dat"],
   "produces": ["figure", "table", "values", "data", "citation", "text"],
   "runtime": {

@@ -1376,11 +1376,11 @@ def _ocp_text(s: Sec, o: dict, req: dict):
     vd = s.val("ocpDrift", s.L("Drift des Ruhepotentials", "Drift of the open-circuit potential"), o["drift"], 2, "mV/min")
     w = num(o["window_s"], 0, s.lang)
     s.m.append(s.L(f"Ruhepotential: Mittel über die letzten {w}\\,s der Aufzeichnung, Drift als Steigung einer Geraden über dasselbe Fenster; "
-                   f"vor der Polarisation soll das Potential stabil sein (ASTM G59{s.c('astmg59')}, ISO 17475{s.c('iso17475')}), "
-                   f"Grenze hier {num(o['drift_limit'], 1, s.lang)}\\,mV/min.",
+                   f"vor der Polarisation soll das Potential stabil sein (ASTM G59{s.c('astmg59')} misst es nach 5 und 55\\,min), "
+                   f"hier gilt als Regel dieses Werkzeugs eine Driftgrenze von {num(o['drift_limit'], 1, s.lang)}\\,mV/min.",
                    f"Open-circuit potential: mean over the last {w}\\,s of the record, drift as the slope of a straight line over the same window; "
-                   f"the potential is to be stable before the scan (ASTM G59{s.c('astmg59')}, ISO 17475{s.c('iso17475')}), "
-                   f"limit here {num(o['drift_limit'], 1, s.lang)}\\,mV/min."))
+                   f"the potential is to be stable before the scan (ASTM G59{s.c('astmg59')} reads it after 5 and 55\\,min), "
+                   f"here a drift limit of {num(o['drift_limit'], 1, s.lang)}\\,mV/min applies as a rule of this tool."))
     shape = {"ennobling": ("steigt (Deckschichtbildung)", "rises (film growth)"), "activating": ("fällt (Aktivierung)", "falls (activation)"),
              "peak": ("durchläuft ein Maximum", "passes a maximum"), "flat": ("bleibt flach", "stays flat")}[o["shape"]]
     stab = s.L("stabil", "stable") if o["stable"] else s.L("noch nicht stabil: $E_{corr}$ und $i_{corr}$ gelten als vorläufig",
@@ -1528,13 +1528,30 @@ def w_korrosion(s: Sec, res: dict, req: dict):
                    f"Tafel evaluation{s.c(['stern1957', 'bard'])}: one line $E$ versus $\\lg|i|$ per branch in the range η = "
                    f"{num(1e3 * float(req.get('eta_min') or 0.05), 0, s.lang)} to {num(1e3 * float(req.get('eta_max') or 0.15), 0, s.lang)}\\,mV; "
                    "their intersection gives $E_{corr}$ and $i_{corr}$.").replace("η", "$\\eta$"))
+    # C-9: what the numbers are referred to (area of the current density, reference of the potentials)
+    rn = CH.ref_short(req.get("ref"), s.lang)
+    ar = res.get("area") if res.get("area") is not None else req.get("area")
+    given = []
+    try:
+        given.append(s.L(f"Stromdichte auf $A$ = {num(float(ar), 4, s.lang)}\\,cm$^2$ bezogen",
+                         f"current density per $A$ = {num(float(ar), 4, s.lang)}\\,cm$^2$") if ar not in (None, "") else "")
+    except (TypeError, ValueError):
+        pass
+    if rn:
+        given.append(s.L("Potentiale gegen ", "potentials against ") + tx(rn))
+    given = [g for g in given if g]
+    if given:
+        t = "; ".join(given)
+        s.m.append(t[0].upper() + t[1:] + ".")
     s.r.append(s.L(f"$E_{{corr}}$ = {ve}, $i_{{corr}}$ = {vi}, $\\beta_a$ = {va}, $\\beta_c$ = {vc}.",
                    f"$E_{{corr}}$ = {ve}, $i_{{corr}}$ = {vi}, $\\beta_a$ = {va}, $\\beta_c$ = {vc}."))
     if res.get("Rp"):
         vr = s.val("Rp", "R_p", res["Rp"], 1, "Ω·cm²")
-        s.m.append(s.L(f"Polarisationswiderstand aus der Steigung in ±10\\,mV um $E_{{corr}}$ (ASTM G59{s.c('astmg59')}), Stern-Geary-Konstante "
+        s.m.append(s.L(f"Polarisationswiderstand als Steigung bei $i = 0$ (ASTM G59{s.c('astmg59')}), hier als Gerade in ±10\\,mV um $E_{{corr}}$ angepasst; "
+                       f"Stern-Geary-Konstante{s.c('stern1957')} "
                        "$B = \\beta_a\\beta_c/(2{,}303(\\beta_a + \\beta_c))$.",
-                       f"Polarisation resistance from the slope within ±10\\,mV of $E_{{corr}}$ (ASTM G59{s.c('astmg59')}), Stern-Geary constant "
+                       f"Polarisation resistance as the slope at $i = 0$ (ASTM G59{s.c('astmg59')}), fitted here as a line within ±10\\,mV of $E_{{corr}}$; "
+                       f"Stern-Geary constant{s.c('stern1957')} "
                        "$B = \\beta_a\\beta_c/(2.303(\\beta_a + \\beta_c))$.").replace("±", "$\\pm$"))
         s.r.append(s.L(f"$R_p$ = {vr}.", f"$R_p$ = {vr}."))
     if res.get("bv") and not res["bv"].get("error"):

@@ -28,7 +28,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+/* eine Spalte, nie breiter als das Fenster: viele Dateichips oben dürfen die Seitenleiste nicht hinausschieben (0.20.2) */
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; overflow: hidden; }
+body > * { min-width: 0; }
 button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -147,6 +149,12 @@ table.res th, table.res td { padding: 3px 6px; border-bottom: 1px solid var(--li
 table.res th { position: sticky; top: 0; background: var(--soft); font-weight: 600; z-index: 1; }
 table.res td.l, table.res th.l { text-align: left; }
 table.res td.wrap { white-space: normal; text-align: left; min-width: 120px; }
+/* schmale Tabellen mit vielen Zeichenspalten (Einordnung des Metalls): Namen und Köpfe umbrechen, damit nichts seitlich verschwindet */
+table.res.narrow { font-size: 11.5px; }
+table.res.narrow th, table.res.narrow td { padding: 3px 4px; }
+table.res.narrow th { white-space: normal; line-height: 1.15; vertical-align: bottom; }
+table.res.narrow td.l, table.res.narrow th.l { white-space: normal; overflow-wrap: anywhere; }
+table.res.narrow.sym td:not(.l):not(:last-child), table.res.narrow.sym th:not(.l):not(:last-child) { text-align: center; }
 table.res tbody tr.click { cursor: pointer; }
 table.res tbody tr.click:hover td { background: var(--soft); }
 table.res tr.hl td { background: var(--accent-soft) !important; }
@@ -454,7 +462,7 @@ function refsHtml(refs) {
     (un ? `<div class="small">† ${esc(L("nicht gegen das Original geprüft (aus dem Gedächtnis nach der genannten Quelle)", "not checked against the original (from memory after the cited source)"))}</div>` : ""), `(${refs.length})`);
 }
 function tbl(head, rows, o = {}) {
-  return `<div class="tw"${o.h ? ` style="max-height:${o.h}px"` : ""}><table class="res"><thead><tr>${head.map((h, i) => `<th${i === 0 || (o.left || []).includes(i) ? ' class="l"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r, ri) =>
+  return `<div class="tw"${o.h ? ` style="max-height:${o.h}px"` : ""}><table class="res${o.cls ? " " + o.cls : ""}"><thead><tr>${head.map((h, i) => `<th${i === 0 || (o.left || []).includes(i) ? ' class="l"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r, ri) =>
     `<tr${o.click ? ` class="click${o.hl && o.hl(ri) ? " hl" : ""}" data-row="${ri}"` : ""}>${r.map((c, i) => `<td${i === 0 || (o.left || []).includes(i) ? ' class="l"' : ""}${(o.names || []).includes(i) ? " data-lab-plain" : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 const kv = (pairs) => `<div class="kv">${pairs.filter(Boolean).map(([a, b]) => `<span data-lab-plain>${a}</span><b>${b}</b>`).join("")}</div>`;
@@ -2160,7 +2168,7 @@ const RES = {
     if (r.overlay) {                                                         // mehrere Proben (EC-5)
       const ov = r.overlay, st = ov.stats, e = st.Ecorr, lg = st.lg_icorr, eb = st.Eb;
       h += `<h4 class="sub">${esc(L("Mehrere Proben", "Several samples"))} (n = ${dKey("korrosion-ovN", ov.samples.length)})</h4>`;
-      h += tbl([esc(L("Kurve", "Curve")), "A [cm²]", "E_corr [V]", "i_corr [µA/cm²]", "β_a / β_c", "E_b [V]"], ov.samples.map(s => [esc(s.label || s.name || "") + (s.own ? " (" + esc(L("Probe", "sample")) + ")" : ""), fmt(s.area, 3), fmt(s.Ecorr, 3), sig(s.icorr, 3), `${s.ba != null ? fmt(s.ba, 0) : "–"} / ${s.bc != null ? fmt(s.bc, 0) : "–"}`, s.Eb != null ? fmt(s.Eb, 3) : "–"]));
+      h += tbl([esc(L("Kurve", "Curve")), "A [cm²]", "E_corr [V]", "i_corr [µA/cm²]", "β_a / β_c", "E_b [V]"], ov.samples.map(s => [esc(s.label || s.name || "") + (s.own ? " (" + esc(L("Probe", "sample")) + ")" : ""), fmt(s.area, 3), fmt(s.Ecorr, 3), sig(s.icorr, 3), `${s.ba != null ? fmt(s.ba, 0) : "–"} / ${s.bc != null ? fmt(s.bc, 0) : "–"}`, s.Eb != null ? fmt(s.Eb, 3) : "–"]), { names: [0], cls: "narrow" });
       const rows = [["E_corr", `${dKey("korrosion-ovEm", fmt(e.mean, 3))} V${e.s != null ? ` ± ${dKey("korrosion-ovEs", fmt(e.s * 1000, 0))} mV (s)` : ""}`]];
       rows.push([L("i_corr geom. Mittel", "i_corr geom. mean"), `${dKey("korrosion-ovIgm", sig(st.icorr_gm, 3))} µA/cm²${st.icorr_factor != null ? `, ${L("Streufaktor", "scatter factor")} ${dKey("korrosion-ovF", fmt(st.icorr_factor, 2))}` : ""}`]);
       if (eb.s != null) rows.push(["E_b", `${dKey("korrosion-ovEbm", fmt(eb.mean, 3))} V ± ${dKey("korrosion-ovEbs", fmt(eb.s * 1000, 0))} mV (n = ${eb.n})`]);
@@ -2195,9 +2203,9 @@ const RES = {
       h += tbl([L("Klasse", "Class"), "%"].concat(feats.map(f => fHead[f]), ["CR [mm/a]"]),
         ide.candidates.slice(0, 6).map((c, k) => [esc(EN() ? c.en : c.de) + (c.user ? `<span title="${esc(L("eigene Klasse: ", "own class: ") + (c.source || ""))}"> *</span>` : ""), dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}`, fmt(c.score * 100, 0))]
           .concat(feats.map(f => `<span title="${esc(tip[c.verdicts[f]])}">${sym[c.verdicts[f]]}</span>`))
-          .concat([c.rate ? dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}-CR`, fmt(c.rate.mm_a, 3)) : "–"])), { names: [0] });
+          .concat([c.rate ? dKey(`korrosion-ident-${c.id.replace(/_/g, "-")}-CR`, fmt(c.rate.mm_a, 3)) : "–"])), { names: [0], cls: "narrow sym" });
       const chkTxt = ide.checked === true ? L("am Original geprüft", "checked against the printed source")
-        : ide.checked === "accessible" ? L(`am ${(ide.check || {}).date || ""} mit frei zugänglichen Quellen verglichen (Lehrbücher nicht eingesehen) †`, `compared with accessible sources on ${(ide.check || {}).date || ""} (printed textbooks not reached) †`)
+        : ide.checked === "accessible" ? L(`am ${(ide.check || {}).date || ""} mit frei zugänglichen Quellen verglichen (Lehrbücher nicht eingesehen)`, `compared with accessible sources on ${(ide.check || {}).date || ""} (printed textbooks not reached)`)
         : L("noch nicht am Original geprüft †", "not yet checked against the original †");
       h += `<div class="small" data-lab-plain>${esc(L(`Verträglichkeitsaussage, keine Bestimmung: ✓ im Fenster, (✓) am Rand (±0,1 V bzw. Faktor 3), – ausserhalb, · nicht gewertet. Fenster aus den genannten Quellen (${ide.candidates.length} Klassen), ${chkTxt}. CR: Abtragsrate, falls es dieses Metall wäre.`,
         `Consistency statement, not an identification: ✓ inside the window, (✓) at the edge (±0.1 V or a factor of 3), – outside, · not scored. Windows from the sources named (${ide.candidates.length} classes), ${chkTxt}. CR: corrosion rate if it were this metal.`))}</div>`;

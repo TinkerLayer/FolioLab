@@ -8,6 +8,38 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.25] – 2026-12-07
+
+Werkstoffe 0.20.2 (two galvanic-series rows and one PREN window corrected, so galvanic couples with AISI 316 active or
+copper and the classification of alloys with PREN 27 to 28 can change), Elektrochemie 0.4.1 (OCP methods text).
+
+- **Werkstoffe: no "Mehr" menu.** The Testing group shows all its tools as tabs (XRD, Härte, Ermüdung, Weibull,
+  Bruch, Korrosion, Kriechen), so the corrosion tool is no longer hidden; the Structure group shows Stahl the same way.
+  The corrosion tool stays in Werkstoffe only (decision 2026-12-07, IN-15 closed without a move).
+- **Werkstoffe and Elektrochemie: the right-hand panel is no longer cut off** (fix). The page grid had no column
+  width, so long file names in the header widened the page past the window and pushed the panel off screen; the
+  identification and comparison tables of the corrosion view were also wider than the panel. The page now keeps one
+  column no wider than the window, and those two tables wrap their headers and names.
+- **Corrosion sources checked** against the publisher's catalogue and, where the original is not open, against
+  accessible sources that reproduce it (application notes, papers, tables). New check level `accessible` in
+  `labcalc.source_checks`, shown as "Catalogue and accessible reproductions" in `docs/SOURCE_CHECKS.md`; it removes
+  the † mark and counts as partly checked in the compendium. The † mark is removed from ASTM G59, G150, ISO 17475 and
+  from the identification note; it stays for Revie & Uhlig (2008) and ISO 15156-3 (IN-16).
+  - Corrected values: galvanic series, AISI 316 active −0.46 to −0.33 V vs SCE (was −0.54 to −0.43 V, the Ni-Resist
+    row) and copper −0.37 to −0.30 V (was −0.57 to −0.30 V); PREN window of the high-alloy class from 27 (was 28;
+    1.4438 starts at 27.4); the zirconium E_b note gives SCE and Ag|AgCl values; the 1.4016 modulus note no longer
+    quotes the austenitic 193 GPa.
+  - Corrected records: Eun (2020), Grubb, DeBold & Fritz in ASM Handbook 13B (was cited as the handbook editors),
+    Wagner & Traud (DOI), Stern & Geary (issue), ASTM G1 and G102 (designations), NORSOK M-001 and EN 10088-1
+    (withdrawn, current editions named), Sawyer (1995), Revie & Uhlig (2008), Pourbaix (1974), Vanýsek (CRC 81st ed.),
+    Pavlishchuk & Addison, Kawashima (2023), Jaworska (2021).
+  - Corrected texts: R_p is the slope at i = 0 (ASTM G59), fitted here within ±10 mV; the Stern–Geary constant cites
+    Stern & Geary; the OCP waiting time is cited to ASTM G59 (5 and 55 min) and the drift limit is named a rule of the
+    tool (no accessible copy of ISO 17475 gives a waiting time); the passive-range limits, the 100 µA/cm² breakdown
+    default, the +1 V limit, the factor-two transient rule and the area-weighted coupling are named rules of the tool.
+    SCE 0.2412 V cites Bard only; the copper and zinc PREN rows no longer cite ASTM G82.
+- Tests: `test_galvanic` (corrected rows), `test_kompendium_kb` (new level), `test_ocp` (OCP sources).
+
 ## [0.9.24] – 2026-12-07
 
 Elektrochemie 0.4.0, Werkstoffe 0.20.1 (its electrochemistry sections get the same report text changes; the OCP figure

@@ -4,7 +4,7 @@ Korrosion:
 - Tafel-Geraden: je Ast lineare Regression E gegen lg|i| im Bereich η = E − E_corr von η_min bis η_max (Vorgabe
   50–150 mV); Schnittpunkt der Geraden → E_corr, i_corr; Steigungen β_a, β_c in mV/Dekade
 - Butler–Volmer (wahlweise): i = i_corr [10^(η/β_a) − 10^(−η/β_c)], Ausgleich nach Levenberg–Marquardt in ±η_fit
-- Polarisationswiderstand R_p = dE/di bei η = 0 (Gerade in ±10 mV, ASTM G59); Stern–Geary: i_corr = B/R_p mit
+- Polarisationswiderstand R_p = dE/di bei η = 0 (ASTM G59; hier als Gerade in ±10 mV angepasst); Stern–Geary: i_corr = B/R_p mit
   B = β_a β_c / (2,303 (β_a + β_c))
 - Abtragsrate (ASTM G102): CR = K₁ i_corr EW / ρ, K₁ = 3,27·10⁻³ mm·g/(µA·cm·a); EW = M/n
 
@@ -22,7 +22,7 @@ from .fit import FitError, linreg, lm, mlinreg
 
 R = 8.314462618
 REFS = {"tafel": ["stern1957", "bard"], "rp": ["astmg59", "stern1957"], "rate": ["astmg102"],
-        "ocp": ["astmg59", "iso17475"], "pdp": ["astmg5", "astmg61", "iso17475"], "ident": ["astmg82", "revie2008"],
+        "ocp": ["astmg59"], "pdp": ["astmg5", "astmg61", "iso17475"], "ident": ["astmg82", "revie2008"],
         "cyclic": ["astmg61"], "cpt": ["astmg150"], "pren": ["norsokm001"], "pren_N30": ["cramer2005"], "pren_W": ["iso15156_3"],
         "galvanic": ["calder1995", "astmg82", "eun2020"], "evans": ["wagner1938"],
         "pourbaix": ["pourbaix1974", "cox1989", "wagman1982"], "massloss": ["astmg1"], "cp": ["dnvrpb401"],

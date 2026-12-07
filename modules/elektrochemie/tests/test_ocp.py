@@ -45,7 +45,7 @@ class OcpToolTest(unittest.TestCase):
         self.assertTrue(o["stable"])
         self.assertEqual(o["shape"], "ennobling")
         self.assertEqual(sorted(r["views_info"]), ["ocp"])
-        self.assertEqual({x["key"] for x in r["refs"]}, {"astmg59", "iso17475"})
+        self.assertEqual({x["key"] for x in r["refs"]}, {"astmg59"})
 
     def test_window_limit_and_reference_are_used(self):
         r = T.run("elektrochemie", {"item": "e6", "ocp_window": 300, "drift_limit": 0.01, "ref": "agcl_sat"}, self.ctx)

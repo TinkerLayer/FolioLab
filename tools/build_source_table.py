@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "sdk" / "python" / "labcalc" / "data" / "source_checks.json"
 DOC = ROOT / "docs" / "SOURCE_CHECKS.md"
 
-LEVEL = {"values": "Values compared", "partial": "Partly compared", "biblio": "Catalogue only", "none": "Not reached"}
+LEVEL = {"values": "Values compared", "partial": "Partly compared", "accessible": "Catalogue and accessible reproductions", "biblio": "Catalogue only", "none": "Not reached"}
 RESULT = {"match": "agrees", "minor": "agrees, minor difference", "differs": "differs", "superseded": "edition superseded",
           "withdrawn": "withdrawn", "ambiguous": "edition unknown", "not_opened": "PDF not opened", "unreachable": "refused the request",
           "not_found": "not found", "not_compared": "not compared"}
@@ -45,9 +45,13 @@ def build(checks: dict | None = None) -> str:
     out = ["# Source checks", "",
            f"Status of every cited source on {max(c['date'] for c in checks.values())}. This table is generated from "
            "`sdk/python/labcalc/data/source_checks.json`.", "",
-           "Each source has one of four levels:", "",
+           "Each source has one of five levels:", "",
            "- **Values compared:** value, unit and conditions were compared with the original.",
            "- **Partly compared:** some values were compared. The per-property states are in the data file.",
+           "- **Catalogue and accessible reproductions:** the citation was confirmed in the publisher's catalogue, and the "
+           "values taken from it were compared with accessible sources that reproduce it (application notes, papers, tables), "
+           "because the original itself is not openly available. The original was not read. This removes the † mark "
+           "(decision of 2026-12-07); the compendium counts such a source as partly checked.",
            "- **Catalogue only:** title, authors, edition or status were confirmed in a catalogue. This does not show that the "
            "source contains the value, so the † mark stays.",
            "- **Not reached:** the original could not be opened or was not compared. The note gives the reason.", "",

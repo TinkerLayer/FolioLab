@@ -9,6 +9,7 @@ from __future__ import annotations
 from labcalc import sources as S
 
 NG = "Angaben nicht am Original geprüft"
+CHK = "Katalogangaben am 2026-12-07 geprüft"
 
 REFS: dict[str, dict] = {
     # ------------------------------------------------------------------ Röntgenbeugung
@@ -220,91 +221,104 @@ REFS: dict[str, dict] = {
     "stern1957": {
         "type": "article", "authors": "Stern, M.; Geary, A. L.",
         "title": "Electrochemical polarization I. A theoretical analysis of the shape of polarization curves",
-        "container": "Journal of the Electrochemical Society", "year": "1957", "volume": "104", "pages": "56-63",
+        "container": "Journal of the Electrochemical Society", "year": "1957", "volume": "104", "issue": "1", "pages": "56-63",
         "doi": "10.1149/1.2428496"},
     "astmg59": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G59-97 (2020) Standard Test Method for Conducting Potentiodynamic Polarization Resistance "
-                 "Measurements", "container": "ASTM International", "year": "2020", "note": NG},
+                 "Measurements", "container": "ASTM International", "year": "2020", "note": "Katalog am 2026-12-07 geprüft (ASTM-Katalog), gültige Ausgabe G59-23; R_p als Steigung bei i = 0, Abtastung ±30 mV um E_corr mit 0,6 V/h und Ruhepotential nach 5 und 55 min an frei zugänglichen Wiedergaben verglichen"},
     "astmg5": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G5-14 (2021) Standard Reference Test Method for Making Potentiodynamic Anodic Polarization "
-                 "Measurements", "container": "ASTM International", "year": "2021", "note": NG},
+                 "Measurements", "container": "ASTM International", "year": "2021",
+        "note": f"{CHK} (ASTM-Katalog, gültige Ausgabe); Referenzkurve mit Streuband nach dem Anwendungsbereich"},
     "astmg61": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G61-86 (2018) Standard Test Method for Conducting Cyclic Potentiodynamic Polarization Measurements "
                  "for Localized Corrosion Susceptibility of Iron-, Nickel-, or Cobalt-Based Alloys",
-        "container": "ASTM International", "year": "2018", "note": NG},
+        "container": "ASTM International", "year": "2018",
+        "note": f"{CHK} (ASTM-Katalog); gültige Ausgabe G61-86 (2024); Schutzpotential nach dem Anwendungsbereich"},
     "calder1995": {
         "type": "article", "authors": "Calder, N.", "title": "Corrosion in sea water", "container": "Professional BoatBuilder",
         "year": "1995", "note": "Galvanische Reihe in Meerwasser (Spannen in V, nach LaQue / ASTM G82); an einer Abschrift im Netz gelesen, Heft nicht eingesehen"},
     "eun2020": {
-        "type": "book", "authors": "Eun, J.-C.", "title": "Handbook of Engineering Practice of Materials and Corrosion",
-        "container": "Springer", "year": "2020", "note": "Grenzen 0,15 / 0,30 / 0,50 V je Umgebung, über eine Sekundärquelle gelesen"},
+        "type": "book", "authors": "Eun, J.-C. (T.)", "title": "Handbook of Engineering Practice of Materials and Corrosion",
+        "container": "Springer Nature Switzerland, Cham", "year": "2020", "isbn": "978-3-030-36429-8",
+        "doi": "10.1007/978-3-030-36430-4", "note": "Grenzen 0,15 / 0,30 / 0,50 V je Umgebung, über eine Sekundärquelle gelesen"},
     "wagner1938": {
         "type": "article", "authors": "Wagner, C.; Traud, W.",
         "title": "Über die Deutung von Korrosionsvorgängen durch Überlagerung von elektrochemischen Teilvorgängen und über die Potentialbildung an Mischelektroden",
-        "container": "Zeitschrift für Elektrochemie 44, 391–402", "year": "1938"},
+        "container": "Zeitschrift für Elektrochemie 44, 391–402", "year": "1938", "doi": "10.1002/bbpc.19380440702"},
     "en10088_1": {
         "type": "standard", "authors": "CEN", "container": "Beuth / CEN",
         "title": "EN 10088-1 Nichtrostende Stähle – Teil 1: Verzeichnis der nichtrostenden Stähle", "year": "2014",
-        "note": "PREN-Bereiche der Signaturklassen aus den Analysengrenzen (Cr, Mo, N) der genannten Sorten berechnet; Norm nicht eingesehen, Grenzen aus Werkstoffdatenblättern"},
+        "note": "PREN-Bereiche der Signaturklassen aus den Analysengrenzen (Cr, Mo, N) der genannten Sorten berechnet; Norm nicht eingesehen, Grenzen aus Werkstoffdatenblättern; Ausgabe 2014 zurückgezogen, ersetzt durch EN 10088-1:2023"},
     "astmg150": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G150-18 Standard Test Method for Electrochemical Critical Pitting Temperature Testing of Stainless "
-                 "Steels and Related Alloys", "container": "ASTM International", "year": "2018", "note": NG},
+                 "Steels and Related Alloys", "container": "ASTM International", "year": "2018", "note": "Katalog am 2026-12-07 geprüft (ASTM-Katalog), gültige Ausgabe G150-18 (2024); Kriterium 100 µA/cm² über 60 s und Heizrate 1 °C/min an frei zugänglichen Wiedergaben verglichen"},
     "norsokm001": {
-        "type": "standard", "authors": "Standards Norway", "title": "NORSOK M-001 Materials selection",
+        "type": "standard", "authors": "Standards Norway", "title": "NORSOK M-001 Materials selection, Rev. 4",
         "container": "Standards Norway, Lysaker", "year": "2004",
-        "note": "PRE = Cr + 3,3 Mo + 16 N geprüft an Entwurf 1 zu Rev. 4 (Jan. 2004), Abschnitt 3.1.16; gültige Ausgabe nicht eingesehen"},
+        "note": "PRE = Cr + 3,3 Mo + 16 N geprüft an Entwurf 1 zu Rev. 4 (Jan. 2004), Abschnitt 3.1.16; Rev. 4 zurückgezogen, gültig ist M-001:2025 (nicht eingesehen)"},
     "iso15156_3": {
         "type": "standard", "authors": "ISO", "container": "International Organization for Standardization", "year": "2015",
         "title": "ISO 15156-3:2015 Petroleum and natural gas industries – Materials for use in H2S-containing environments in oil and gas "
                  "production – Part 3: Cracking-resistant CRAs (corrosion-resistant alloys) and other alloys",
-        "note": "Form Cr + 3,3 (Mo + 0,5 W) + 16 N (Abschnitt 6.3) nur aus Sekundärquelle; " + NG},
+        "note": "Form Cr + 3,3 (Mo + 0,5 W) + 16 N (Abschnitt 6.3) nur aus Sekundärquelle; Ausgabe 2015 zurückgezogen, "
+                "ersetzt durch ISO 15156-3:2020; " + NG},
     "cramer2005": {
-        "type": "book", "authors": "Cramer, S. D.; Covino, B. S. (Hrsg.)", "title": "ASM Handbook, Vol. 13B: Corrosion: Materials",
-        "container": "ASM International, Materials Park", "year": "2005", "pages": "58",
-        "note": "N-Faktor 16 bis 30; nur über Sekundärquelle; " + NG},
+        "type": "incollection", "authors": "Grubb, J. F.; DeBold, T.; Fritz, J. D.", "title": "Corrosion of wrought stainless steels",
+        "container": "ASM Handbook, Vol. 13B: Corrosion: Materials, S. D. Cramer, B. S. Covino Jr. (Hrsg.), ASM International, "
+                     "Materials Park", "year": "2005", "pages": "54-77", "doi": "10.31399/asm.hb.v13b.a0003812",
+        "isbn": "0-87170-707-1",
+        "note": f"N-Faktor 16 bis 30 (S. 58), über eine Sekundärquelle mit Seitenangabe gelesen; {CHK} (Crossref)"},
     "astmg82": {
         "type": "standard", "authors": "ASTM International",
         "title": "ASTM G82-98 (2014) Standard Guide for Development and Use of a Galvanic Series for Predicting Galvanic "
-                 "Corrosion Performance", "container": "ASTM International", "year": "2014", "note": NG},
+                 "Corrosion Performance", "container": "ASTM International", "year": "2014",
+        "note": f"{CHK} (ASTM-Katalog); gültige Ausgabe G82-98 (2021)e1; Reihe nach LaQue über ihre Wiedergabe im AWS "
+                "Welding Handbook verglichen"},
     "iso17475": {
         "type": "standard", "authors": "ISO", "container": "International Organization for Standardization", "year": "2005",
         "title": "ISO 17475:2005 Corrosion of metals and alloys – Electrochemical test methods – Guidelines for conducting "
-                 "potentiostatic and potentiodynamic polarization measurements", "note": NG},
+                 "potentiostatic and potentiodynamic polarization measurements", "note": "Katalog am 2026-12-07 geprüft (ISO-Katalog, bestätigt 2025, Korrektur 1:2006); Begriff Durchbruchpotential (Abschnitt 3.2) an der Leseprobe gesehen"},
     "revie2008": {
         "type": "book", "authors": "Revie, R. W.; Uhlig, H. H.", "title": "Corrosion and Corrosion Control: An Introduction "
-        "to Corrosion Science and Engineering", "container": "Wiley, Hoboken, 4th ed.", "year": "2008",
-        "doi": "10.1002/9780470277270", "note": NG},
+        "to Corrosion Science and Engineering", "container": "Wiley-Interscience, Hoboken, 4th ed.", "year": "2008",
+        "doi": "10.1002/9780470277270", "isbn": "978-0-471-73279-2", "note": NG},
     "sedriks1996": {
-        "type": "book", "authors": "Sedriks, A. J.", "title": "Corrosion of Stainless Steels", "container": "Wiley, New York, 2nd ed.",
-        "year": "1996", "note": NG},
+        "type": "book", "authors": "Sedriks, A. J.", "title": "Corrosion of Stainless Steels",
+        "container": "Wiley, New York, 2nd ed. (Corrosion Monograph Series)", "year": "1996", "isbn": "0-471-00792-7",
+        "note": f"{CHK} (Library of Congress); Fenster der Signaturklassen an frei zugänglichen Quellen verglichen, Buch nicht eingesehen"},
     "szklarska1986": {
         "type": "book", "authors": "Szklarska-Smialowska, Z.", "title": "Pitting Corrosion of Metals",
-        "container": "NACE, Houston", "year": "1986", "note": NG},
+        "container": "National Association of Corrosion Engineers (NACE), Houston", "year": "1986", "isbn": "0-915567-19-9",
+        "note": f"{CHK} (Library of Congress); Stromtransienten metastabiler Löcher an frei zugänglichen Quellen bestätigt, Buch nicht eingesehen"},
     "schutz2005": {
         "type": "incollection", "authors": "Schutz, R. W.", "title": "Corrosion of titanium and titanium alloys",
         "container": "ASM Handbook Vol. 13B: Corrosion: Materials, ASM International, Materials Park", "year": "2005",
-        "pages": "252-299", "note": NG},
+        "pages": "252-299", "doi": "10.31399/asm.hb.v13b.a0003822",
+        "note": f"{CHK} (Crossref); Fenster der Titan-Klasse an frei zugänglichen Quellen verglichen, Kapitel nicht eingesehen"},
     "song1999": {
         "type": "article", "authors": "Song, G. L.; Atrens, A.", "title": "Corrosion mechanisms of magnesium alloys",
-        "container": "Advanced Engineering Materials", "year": "1999", "volume": "1", "pages": "11-33",
-        "doi": "10.1002/(SICI)1527-2648(199909)1:1<11::AID-ADEM11>3.0.CO;2-N", "note": NG},
+        "container": "Advanced Engineering Materials", "year": "1999", "volume": "1", "issue": "1", "pages": "11-33",
+        "doi": "10.1002/(SICI)1527-2648(199909)1:1<11::AID-ADEM11>3.0.CO;2-N",
+        "note": f"{CHK} (Crossref); Fenster der Magnesium-Klasse an frei zugänglichen Quellen verglichen, Volltext nicht eingesehen"},
     "jaworska2021": {
         "type": "article", "authors": "Jaworska, L.; Skrzekut, T.; Stępień, M.; Pałka, P.; Boczkal, G.; Zwoliński, A.; Noga, P.; Podsiadło, M.; Wnuk, R.; Ostachowski, P.",
         "title": "The pressure compaction of Zr-Nb powder mixtures and selected properties of sintered and KOBO-extruded Zr-xNb materials",
-        "container": "Materials", "year": "2021", "volume": "14", "pages": "3172", "doi": "10.3390/ma14123172",
+        "container": "Materials", "year": "2021", "volume": "14", "issue": "12", "pages": "3172", "doi": "10.3390/ma14123172",
         "note": "Table 7, Zr reference: E_corr, i_corr, i_p und E_br in 3,5 % NaCl gegen Ag|AgCl (3 M KCl), aus dem Volltext (PMC8227923) übernommen"},
     "sawyer1995": {
-        "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L.", "title": "Electrochemistry for Chemists",
-        "container": "Wiley, New York, 2nd ed.", "year": "1995", "note": NG},
+        "type": "book", "authors": "Sawyer, D. T.; Sobkowiak, A.; Roberts, J. L., Jr.", "title": "Electrochemistry for Chemists",
+        "container": "Wiley, New York, 2nd ed.", "year": "1995", "pages": "192", "isbn": "0-471-59468-7",
+        "note": f"{CHK} (Library of Congress); Potentiale der Bezugselektroden an frei zugänglichen Tabellen verglichen, Buch nicht eingesehen"},
     "kawashima2023": {
         "type": "article", "authors": "Kawashima, K.; Márquez, R. A.; Son, Y. J.; Guo, C.; Vaidyula, R. R.; Smith, L. A.; Chukwuneke, C. E.; Mullins, C. B.",
         "title": "Accurate potentials of Hg/HgO electrodes: practical parameters for reporting alkaline water electrolysis overpotentials",
-        "container": "ACS Catalysis", "year": "2023", "volume": "13", "pages": "1893-1898", "doi": "10.1021/acscatal.2c05655",
-        "note": "Wert E(Hg|HgO, 1 M NaOH) = 0,108 V vs SHE aus dem Volltext (NSF PAR 10477916); Titel und Autorenliste nicht am Katalog geprüft"},
+        "container": "ACS Catalysis", "year": "2023", "volume": "13", "issue": "3", "pages": "1893-1898", "doi": "10.1021/acscatal.2c05655",
+        "note": "Wert E(Hg|HgO, 1 M NaOH) = 0,108 V vs SHE aus dem Volltext (NSF PAR 10477916); Angaben an Crossref geprüft"},
     "norton1929": {
         "type": "book", "authors": "Norton, F. H.", "title": "The Creep of Steel at High Temperatures",
         "container": "McGraw-Hill, New York", "year": "1929"},

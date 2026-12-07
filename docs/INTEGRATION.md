@@ -59,8 +59,8 @@ attributes and answered 500 for every real dataset (its test used only an unknow
 
 ## 4. Tickets
 
-State 2026-12-07: IN-1 to IN-13 done as described under "Done" (section 5); IN-14 and IN-15 open. New findings go
-below as IN-16 and up.
+State 2026-12-07: IN-1 to IN-13 done as described under "Done" (section 5); IN-14 and IN-16 open; IN-15 closed by decision
+(2026-12-07). New findings go below as IN-17 and up.
 
 | ID | Ticket | Modules |
 |---|---|---|
@@ -78,7 +78,8 @@ below as IN-16 and up.
 | IN-12 | `labbundle.tex_escape` left `\|` raw, which pdfLaTeX sets as a dash in OT1: the reference electrode in the Werkstoffe korrosion axis labels (`E vs. Ag\|AgCl`) reached the LaTeX like that. Found while doing IN-11. | sdk, werkstoffe, elektrochemie |
 | IN-13 | The Elementrechner golden files (`tests/golden/elementrechner_*.json`) lack the IN-11 data items `dg-t-daten` and `titration-daten`: `test_golden` is skipped without the optional data (pKa, SRD 46, ASD, Burcat), and regenerating without it would write wrong numbers. With the data installed, regenerate (`FOLIO_GOLDEN_UPDATE=1`) and check that only these two items are added. | elementrechner |
 | IN-14 | The open-circuit potential is evaluated by one function (`labcalc.polarisation.ocp_summary`) and drawn by one figure (`labechem.figures.fig_ocp`, 0.9.24), but its report text and values are written twice: Werkstoffe korrosion (`werk/bundle.py`, `werk/valuecat.py`) and `labechem.report._ec_ocp` / `labechem.values._ec_ocp`. The source records `astmg59` and `iso17475` also exist twice (`werk/refs.py`, `labcalc/sources.py`). One writer and one record each in the SDK. Found with the Elektrochemie OCP fix. | werkstoffe, elektrochemie |
-| IN-15 | Corrosion belongs in both modules (decision 2026-12-07): Werkstoffe keeps its corrosion tool unchanged, and Elektrochemie gets the same corrosion evaluation as a mode of its own. Today a potentiodynamic polarisation file (LSV/PDP, e.g. a NOVA PDP export) opens in Elektrochemie as a CV with peaks; the Tafel fit, E_corr, i_corr, R_p, passive range and the corrosion rate are only in Werkstoffe korrosion. As with EC-10, the evaluation, figures, report text and values move into the SDK (`labechem`, `labcalc.polarisation`, `labcalc.corrosion`) and both modules use that one implementation, with the same value keys so old Werkstoffe reports keep refreshing. Found with the Elektrochemie OCP fix (the user's PDP file sat next to the OCP file). | elektrochemie, werkstoffe |
+| IN-15 | A potentiodynamic polarisation file (LSV/PDP, e.g. a NOVA PDP export) opens in Elektrochemie as a CV with peaks; the Tafel fit, E_corr, i_corr, R_p, passive range and the corrosion rate are only in Werkstoffe korrosion. Decided 2026-12-07: the corrosion tool stays in Werkstoffe only (moving its about 2,000 lines into the SDK would cost more than it brings); instead its tab is no longer hidden behind "Mehr" (0.9.25). Closed without a move. Found with the Elektrochemie OCP fix. | elektrochemie, werkstoffe |
+| IN-16 | Corrosion sources left open by the check of 2026-12-07 (`docs/SOURCE_CHECKS.md`): (a) Revie & Uhlig (2008) keeps †: CSE 0.316 V (`corrosion_signatures.json` references; accessible tables give 0.314 to 0.318 V) and the OCP film-growth statement (`kompendium_text.json` korrosion/ocp `form`) were not found; (b) ISO 15156-3 keeps †: the 2015 edition is withdrawn (current 2020) and the PREW form Cr + 3.3 (Mo + 0.5 W) + 16 N was not found in an accessible copy; (c) the class windows that cite ASTM G82 for i_pass, E_b and i_corr (`corrosion_signatures.json`, carbon steel, copper, zinc classes) need a source for those values, G82 gives seawater potentials only; (d) Ag\|AgCl 1 M KCl 0.235 V (`reference_electrodes.json` `agcl_1m`) cites Vanýsek, whose Table 1 does not contain it; (e) Fc⁺\|Fc in MeCN 0.624 V vs SHE (`fc_mecn`, Pavlishchuk & Addison) does not equal 0.380 V vs SCE + 0.2412 V = 0.621 V used elsewhere. Found with the corrosion source check. | sdk, werkstoffe, elektrochemie |
 
 ## 5. Done (2026-12-06)
 
