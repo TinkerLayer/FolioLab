@@ -1273,6 +1273,144 @@ def _legend_pairs(ax, old=None) -> list:
     return [(h, l) for h, l in own if _handle_visible(h)]
 
 
+def _layout_pairs(ax, old) -> list:
+    """The entries of a legend that is only laid out anew (columns, size, place): those of _legend_pairs, plus entries
+    whose handle is no artist of the figure (key-figure rows, proxies), in the legend's order. Layout drops nothing."""
+    pairs = _legend_pairs(ax, old)
+    names = [t.get_text() for t in old.get_texts()]
+    known = set()
+    for a in ax.figure.axes:
+        known.update(a.get_legend_handles_labels()[1])
+    hands = list(getattr(old, "legend_handles", None) or getattr(old, "legendHandles", None) or [])
+    have = {l for _, l in pairs}
+    extra = [(h, n) for h, n in zip(hands, names) if n not in known and n not in have and h is not None]
+    if not extra:
+        return pairs
+    rank = {n: i for i, n in enumerate(names)}
+    return sorted(pairs + extra, key=lambda p: rank.get(p[1], len(rank)))
+
+
+def clear_legends(fig) -> int:
+    """G-3 for every figure: a legend inside a plot that lies over drawn data goes below the x axis (legends_below then
+    sets it in columns and lets the image grow). Legends in an empty corner stay. Returns how many moved."""
+    fig.draw_without_rendering()
+    rend = fig._get_renderer()
+    px = fig.dpi / 72.0
+    moved = 0
+    for ax in fig.axes:
+        lg = ax.get_legend()
+        if lg is None or not lg.get_visible() or not lg.get_texts() or _is_below(lg):
+            continue
+        b = lg.get_window_extent(rend)
+        pts = _drawn_points(ax, rend, px)
+        if not len(pts) or not ((pts[:, 0] > b.x0 + px) & (pts[:, 0] < b.x1 - px)
+                                & (pts[:, 1] > b.y0 + px) & (pts[:, 1] < b.y1 - px)).any():
+            continue
+        new = _rebuild_legend(ax, lg, 1, float(lg.get_texts()[0].get_fontsize()), below=True)
+        new._lab_below = 0
+        new.set_in_layout(False)
+        moved += 1
+    return moved
+
+
+def fit_texts(fig, spread=True, min_scale: float = 0.75) -> int:
+    """G-4 for every figure: a label placed inside a plot that runs over the plot frame is moved back inside (a label
+    wider than the plot first gets a smaller font, down to ``min_scale``); where labels with an offset overlap each other,
+    ``spread_labels`` moves them apart (``spread=False``: not; a list of axes: only on those). Labels placed outside the
+    plot on purpose stay. Returns how many labels changed."""
+    from matplotlib.text import Annotation
+    fig.draw_without_rendering()
+    rend = fig._get_renderer()
+    px = fig.dpi / 72.0
+    pad = 1.5 * px
+    changed = 0
+
+    def shift(t, dx, dy) -> bool:
+        if isinstance(t, Annotation):
+            coords = t.get_anncoords() if isinstance(t.get_anncoords(), str) else ""
+            if coords in ("offset points", "offset pixels"):
+                f = px if coords == "offset points" else 1.0
+                ox, oy = t.xyann
+                t.xyann = (ox + dx / f, oy + dy / f)
+                return True
+            try:                                  # text placed in data or axes coordinates
+                tr = t._get_xy_transform(rend, t.anncoords)
+                x, y = tr.transform(t.xyann)
+                t.xyann = tuple(tr.inverted().transform((x + dx, y + dy)))
+                return True
+            except Exception:
+                return False
+        tr = t.get_transform()
+        x, y = tr.transform(t.get_position())
+        t.set_position(tuple(tr.inverted().transform((x + dx, y + dy))))
+        return True
+
+    for ax in fig.axes:
+        if not ax.get_visible() or not ax.axison:
+            continue
+        fr = ax.get_window_extent(rend)
+        for t in ax.texts:
+            if not t.get_visible() or not t.get_text().strip():
+                continue
+            b = t.get_window_extent(rend)
+            if b.width < 0.5 or not fr.contains(*_home(t, b)):
+                continue
+            room = fr.width - 2 * pad
+            if b.width > room and room > 0:
+                size = float(t.get_fontsize())
+                t.set_fontsize(max(size * min_scale, size * room / b.width))
+                b = t.get_window_extent(rend)
+            dx = (max(0.0, fr.x0 + pad - b.x0) - max(0.0, b.x1 - (fr.x1 - pad))) if b.width <= room else 0.0
+            dy = (max(0.0, fr.y0 + pad - b.y0) - max(0.0, b.y1 - (fr.y1 - pad))) if b.height <= fr.height - 2 * pad else 0.0
+            if (abs(dx) > 0.5 or abs(dy) > 0.5) and shift(t, dx, dy):
+                changed += 1
+        if not spread or (isinstance(spread, (list, tuple, set)) and ax not in spread):
+            continue
+        anns = [t for t in ax.texts if isinstance(t, Annotation) and t.get_visible() and t.get_text().strip()
+                and t.get_anncoords() == "offset points" and getattr(t, "arrow_patch", None) is None]
+        if len(anns) >= 2:
+            fig.draw_without_rendering()
+            bx = [_text_box(t, rend) for t in anns]
+            if any(min(a.x1, c.x1) - max(a.x0, c.x0) > 2 and min(a.y1, c.y1) - max(a.y0, c.y0) > 2
+                   for i, a in enumerate(bx) for c in bx[i + 1:]):
+                changed += spread_labels(fig, [ax])
+        changed += _unstack(ax, rend, px)
+    return changed
+
+
+def _text_box(t, rend):
+    """The box of a text's letters (pixels); for an annotation without its leader line."""
+    from matplotlib.text import Text
+    return Text.get_window_extent(t, rend)
+
+
+def _unstack(ax, rend, px: float) -> int:
+    """Labels with an offset that still lie on each other (also those with a leader line, which spread_labels leaves
+    alone, e.g. curve numbers stacked before the figure was resized): the upper one goes up until they are clear."""
+    from matplotlib.text import Annotation
+    anns = [t for t in ax.texts if isinstance(t, Annotation) and t.get_visible() and t.get_text().strip()
+            and t.get_anncoords() == "offset points"]
+    if len(anns) < 2:
+        return 0
+    moved = set()
+    for _ in range(len(anns) ** 2):                   # one pair per pass; a stack may need every pair
+        bx = sorted(((_text_box(t, rend), t) for t in anns), key=lambda p: (p[0].y0, p[0].x0))
+        hit = False
+        for i, (a, _ta) in enumerate(bx):
+            for c, tc in bx[i + 1:]:
+                if min(a.x1, c.x1) - max(a.x0, c.x0) > 2 and min(a.y1, c.y1) - max(a.y0, c.y0) > 2:
+                    ox, oy = tc.xyann
+                    tc.xyann = (ox, oy + (a.y1 - c.y0 + 1.5 * px) / px)
+                    moved.add(id(tc))
+                    hit = True
+                    break
+            if hit:
+                break
+        if not hit:
+            break
+    return len(moved)
+
+
 def _handle_visible(a) -> bool:
     """A legend entry stays while its artist is drawn (for a container: any of its artists)."""
     if hasattr(a, "get_visible"):
@@ -1444,7 +1582,7 @@ def fit_legends(fig) -> None:
 def _rebuild_legend(ax, old, ncol: int, size: float, below: bool = False):
     """The same legend with another number of columns or font size, or moved below the plot."""
     looks = [(t.get_color(), t.get_fontweight(), t.get_fontfamily()) for t in old.get_texts()]
-    pairs = _legend_pairs(ax, old)
+    pairs = _layout_pairs(ax, old)
     kw = {"loc": old._loc, "frameon": old.get_frame_on(), "fontsize": size, "borderaxespad": old.borderaxespad}
     if below:
         kw.update(loc="upper center", bbox_to_anchor=(0.5, -0.2), borderaxespad=0)
@@ -1565,6 +1703,179 @@ def spread_labels(fig, axes=None) -> int:
                             arrowprops={"arrowstyle": "-", "lw": 0.4, "color": t.get_color(), "shrinkA": 0, "shrinkB": 2},
                             zorder=t.get_zorder() - 0.1)
     return moved
+
+
+def _drawn_points(ax, rend, px: float):
+    """Pixel positions of what an axes draws as data: points along its lines, its markers and scatter points, only
+    those inside the plot (what lies outside is not drawn)."""
+    import numpy as np
+    parts = [_line_samples(ax, px)]
+    for ln in ax.get_lines():
+        if ln.get_visible() and ln.get_marker() not in (None, "None", "none", "", " "):
+            xy = np.asarray(ln.get_xydata(), float)
+            if len(xy):
+                parts.append(ln.get_transform().transform(xy))
+    for c in ax.collections:
+        if not c.get_visible():
+            continue
+        try:
+            off = np.asarray(c.get_offsets(), float)
+        except Exception:
+            continue
+        if off.ndim == 2 and len(off) and off.shape[1] == 2:
+            parts.append(c.get_offset_transform().transform(off))
+    pts = np.concatenate([p for p in parts if len(p)]) if any(len(p) for p in parts) else np.empty((0, 2))
+    pts = pts[np.isfinite(pts).all(axis=1)]
+    b = ax.get_window_extent(rend)
+    return pts[(pts[:, 0] >= b.x0) & (pts[:, 0] <= b.x1) & (pts[:, 1] >= b.y0) & (pts[:, 1] <= b.y1)]
+
+
+def _drawn_ticklabels(axis):
+    """The tick labels an axis draws: visible, with text, at a tick inside the view."""
+    if not axis.get_visible():                       # e.g. the shared x axis of a twin
+        return []
+    lo, hi = sorted(axis.get_view_interval())
+    eps = (hi - lo) * 1e-9
+    out = []
+    for loc, lab in zip(axis.get_majorticklocs(), axis.get_majorticklabels()):
+        if lo - eps <= loc <= hi + eps and lab.get_visible() and lab.get_text().strip():
+            out.append(lab)
+    return out
+
+
+def _home(t, box):
+    """Where a text belongs (pixels): for an annotation of a data point that point, else ``_anchor``. A label whose
+    point lies inside the plot belongs inside it, wherever its offset put the text."""
+    from matplotlib.text import Annotation
+    if isinstance(t, Annotation) and t.xycoords == "data" and t.axes is not None:
+        try:
+            x, y = t.axes.transData.transform(t.xy)
+            if x == x and y == y:
+                return float(x), float(y)
+        except Exception:
+            pass
+    return _anchor(t, box)
+
+
+def _anchor(t, box):
+    """Where a text is placed (pixels): the point its position names; the middle of its box if that fails."""
+    try:
+        x, y = t.get_transform().transform(t.get_unitless_position())
+        if x == x and y == y:
+            return float(x), float(y)
+    except Exception:
+        pass
+    return (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+
+
+def layout_faults(fig, min_px: float = 2.0) -> list:
+    """What breaks G-3 and G-4 of docs/COMPLETENESS.md in a drawn figure, measured, not reviewed:
+
+    - ``legend-over-data``: a legend inside a plot with drawn data points under it;
+    - ``text-over-text``: two texts (annotations, tick labels, axis labels, titles, legends) that overlap;
+    - ``text-over-frame``: a text that sits in a plot but runs over its frame;
+    - ``text-cut``: a text cut off by its clip box.
+
+    Each fault is {"kind", "axes", "text", "other"} (texts shortened); empty when the layout is clean. Overlaps under
+    ``min_px`` pixels in either direction are ignored."""
+    import math
+
+    from matplotlib.legend import Legend
+    from matplotlib.text import Text
+    fig.draw_without_rendering()
+    rend = fig._get_renderer()
+    px = fig.dpi / 72.0
+    out = []
+
+    def short(a):
+        if isinstance(a, Legend):
+            return "legend: " + ", ".join(t.get_text() for t in a.get_texts())[:50]
+        return (a.get_text() if hasattr(a, "get_text") else type(a).__name__).replace("\n", " ")[:50]
+
+    def ext(a):
+        try:
+            e = _text_box(a, rend) if isinstance(a, Text) else a.get_window_extent(rend)
+        except Exception:
+            return None
+        return e if e.width > 0.5 and e.height > 0.5 else None
+
+    def over(a, b):
+        return (min(a.x1, b.x1) - max(a.x0, b.x0) > min_px) and (min(a.y1, b.y1) - max(a.y0, b.y0) > min_px)
+
+    texts = []                                       # (artist, box, axes index, group)
+    for i, ax in enumerate(fig.axes):
+        if not ax.get_visible():
+            continue
+        frame_ = ax.get_window_extent(rend)
+        lg = ax.get_legend()
+        if lg is not None and lg.get_visible() and lg.get_texts():
+            lb = ext(lg)
+            if lb is not None:
+                texts.append((lg, lb, i, "legend"))
+                if not _is_below(lg):
+                    pts = _drawn_points(ax, rend, px)
+                    n = int(((pts[:, 0] > lb.x0 + px) & (pts[:, 0] < lb.x1 - px)
+                             & (pts[:, 1] > lb.y0 + px) & (pts[:, 1] < lb.y1 - px)).sum()) if len(pts) else 0
+                    if n:
+                        out.append({"kind": "legend-over-data", "axes": i, "text": short(lg), "other": f"{n} points"})
+        for t in ax.texts:
+            if not t.get_visible() or not t.get_text().strip():
+                continue
+            b = ext(t)
+            if b is None:
+                continue
+            texts.append((t, b, i, "text"))
+            cb = t.get_clip_box() if t.get_clip_on() else None
+            if cb is not None and (b.x0 < cb.x0 - min_px or b.x1 > cb.x1 + min_px
+                                   or b.y0 < cb.y0 - min_px or b.y1 > cb.y1 + min_px):
+                out.append({"kind": "text-cut", "axes": i, "text": short(t), "other": "clip box"})
+            elif ax.axison and frame_.contains(*_home(t, b)) and (
+                    b.x0 < frame_.x0 - min_px or b.x1 > frame_.x1 + min_px
+                    or b.y0 < frame_.y0 - min_px or b.y1 > frame_.y1 + min_px):
+                out.append({"kind": "text-over-frame", "axes": i, "text": short(t), "other": "frame"})
+        if ax.axison:
+            for axis, g in ((ax.xaxis, "xtick"), (ax.yaxis, "ytick")):
+                for lab in _drawn_ticklabels(axis):
+                    b = ext(lab)
+                    if b is not None:
+                        texts.append((lab, b, i, g))
+                if axis.get_visible() and axis.label.get_visible() and axis.label.get_text().strip():
+                    b = ext(axis.label)
+                    if b is not None:
+                        texts.append((axis.label, b, i, g + "-label"))
+        for ttl in (ax.title, ax._left_title, ax._right_title):
+            if ttl.get_visible() and ttl.get_text().strip():
+                b = ext(ttl)
+                if b is not None:
+                    texts.append((ttl, b, i, "title"))
+    for lg in fig.legends:
+        b = ext(lg) if lg.get_visible() else None
+        if b is not None:
+            texts.append((lg, b, -1, "legend"))
+    for t in fig.texts:
+        b = ext(t) if t.get_visible() and t.get_text().strip() else None
+        if b is not None:
+            texts.append((t, b, -1, "text"))
+    def slanted_clear(a, ba, c, bc):
+        """Two slanted tick labels of one axis: their upright boxes overlap, the text does not when the labels lie
+        further apart across their direction than a line of text is high."""
+        ra, rc = a.get_rotation() % 180, c.get_rotation() % 180
+        if not (ra % 90) or abs(ra - rc) > 1e-6:
+            return False
+        th = math.radians(ra)
+        (xa, ya), (xc, yc) = _anchor(a, ba), _anchor(c, bc)
+        gap = abs(-(xa - xc) * math.sin(th) + (ya - yc) * math.cos(th))
+        return gap >= 0.9 * max(float(a.get_fontsize()), float(c.get_fontsize())) * px
+
+    for j in range(len(texts)):
+        a, ba, ia, ga = texts[j]
+        for k in range(j + 1, len(texts)):
+            c, bc, ic, gc = texts[k]
+            if ga == gc and ia == ic and ga in ("xtick", "ytick") and slanted_clear(a, ba, c, bc):
+                continue
+            if over(ba, bc):
+                out.append({"kind": "text-over-text", "axes": ia, "text": short(a), "other": short(c)})
+    return out
 
 
 def frame(fig, crop=None):

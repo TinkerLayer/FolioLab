@@ -333,10 +333,10 @@ def _curve_numbers(ax, ends, n_group: int | None = None):
     placed = []
     for nr, xd, yd in pts:
         y = yd
-        for _ in range(6):                     # höchstens 6 Stufen versetzen, sonst lieber knapp daneben
-            if not any(abs(xd - px) < 13 * s and abs(y - py) < 8 * s for px, py in placed):
+        for _ in range(len(pts)):              # so viele Stufen wie Nummern: keine Nummer liegt auf einer anderen (G-4)
+            if not any(abs(xd - px) < 13 * s and abs(y - py) < 9 * s for px, py in placed):
                 break
-            y += 8 * s
+            y += 9 * s
         placed.append((xd, y))
         dy = (y - yd) / s
         t = ax.annotate(str(nr), by[nr], xytext=(2.5, dy), textcoords="offset points", fontsize=6, color="#3c4043",
@@ -1227,10 +1227,31 @@ def build_figures(r: Result) -> list[tuple[int, str, object]]:
     return figs
 
 
+def tidy(fig, page: bool = False) -> None:
+    """Before an export is saved (G-3, G-4; CP-1): a legend over the data goes below the axis, value labels stay inside
+    the plot and apart. ``page``: a fixed report page, where a legend below could run into the next plot, so a legend
+    over data only looks for the best free spot. Without the SDK (labstyle) the figure stays as drawn."""
+    try:
+        import labstyle
+    except ImportError:
+        return
+    if page:
+        hit = {f["axes"] for f in labstyle.layout_faults(fig) if f["kind"] == "legend-over-data"}
+        for i in hit:
+            lg = fig.axes[i].get_legend()
+            if lg is not None:
+                lg.set_loc("best")
+    else:
+        labstyle.clear_legends(fig)
+        labstyle.legends_below(fig)
+    labstyle.fit_texts(fig)
+
+
 def write_pngs(r: Result, folder: Path, dpi: int = 160) -> list[Path]:
     out = []
     for nr, title, fig in build_figures(r):
         p = folder / f"{r.name}_Diagramm_{nr}.png"
+        tidy(fig)
         fig.savefig(p, dpi=dpi, bbox_inches="tight", pad_inches=0.15)  # Werkstoffschlüssel neben dem Diagramm
         plt.close(fig)
         out.append(p)

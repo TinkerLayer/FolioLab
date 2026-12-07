@@ -501,6 +501,7 @@ def write_report(r: Result, folder: Path) -> Path:
     pages = build_report(r)
     with PdfPages(path, metadata={"Title": f"Grafischer Bericht {r.name}", "Creator": "FLPS Auswerte-App"}) as pdf:
         for fig in pages:
+            C.tidy(fig, page=True)
             pdf.savefig(fig)
             plt.close(fig)
     return path
@@ -513,6 +514,7 @@ def write_comparison_report(results: list[Result], path: Path) -> Path:
     names = ", ".join(r.name for r in results)
     path = Path(path)
     with PdfPages(path, metadata={"Title": f"Vergleich {names}", "Creator": "FLPS Auswerte-App"}) as pdf:
+        C.tidy(fig, page=True)
         pdf.savefig(fig)
         plt.close(fig)
     return path

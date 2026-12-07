@@ -315,10 +315,20 @@ def _methods(b: Bundle, doc: dict, tabs: dict, fits: dict, lang: str, script_sta
         wt = _w(lang, "gewichtet mit den Unsicherheiten der Messwerte", "weighted by the uncertainties of the data") if res.sigma is not None \
             else _w(lang, "ungewichtet", "unweighted")
         level = spec["band"]["level"] * 100
-        paras.append(_w(lang, f"Anpassung {tx(spec['label'] or spec['id'])}: ${res.model.tex}$, {how}, {wt}, n = {res.stats['n']}. "
-                              f"Unsicherheiten sind Standardunsicherheiten aus der Kovarianzmatrix; Bänder mit {level:g} % und dem t-Quantil.",
-                        f"Fit {tx(spec['label'] or spec['id'])}: ${res.model.tex}$, {how}, {wt}, n = {res.stats['n']}. "
-                        f"Uncertainties are standard uncertainties from the covariance matrix; bands at {level:g} % with the t quantile."))
+        # C-9: the points the fit used (x range, rows left out)
+        lo, hi = (spec.get("range") or [None, None])[:2]
+        dec = (lambda v: f"{v:g}".replace(".", "{,}")) if lang != "en" else (lambda v: f"{v:g}")
+        rng = ""
+        if lo is not None or hi is not None:
+            rng = _w(lang, f", nur $x$ von {dec(lo) if lo is not None else '--'} bis {dec(hi) if hi is not None else '--'}",
+                     f", only $x$ from {dec(lo) if lo is not None else '--'} to {dec(hi) if hi is not None else '--'}")
+        om = len(spec.get("omit") or [])
+        if om:
+            rng += _w(lang, f", {om} Zeile{'n' if om > 1 else ''} ausgelassen", f", {om} row{'s' if om > 1 else ''} left out")
+        paras.append(_w(lang, f"Anpassung {tx(spec['label'] or spec['id'])}: ${res.model.tex}$, {how}, {wt}, n = {res.stats['n']}{rng}. "
+                              f"Unsicherheiten sind Standardunsicherheiten aus der Kovarianzmatrix; Bänder mit {level:g}\\,\\% und dem t-Quantil.",
+                        f"Fit {tx(spec['label'] or spec['id'])}: ${res.model.tex}$, {how}, {wt}, n = {res.stats['n']}{rng}. "
+                        f"Uncertainties are standard uncertainties from the covariance matrix; bands at {level:g}\\,\\% with the t quantile."))
     if script_state == "run":
         paras.append(_w(lang, "Die Abbildung wurde zusätzlich mit einem vom Benutzer freigegebenen Python-Skript bearbeitet.",
                         "The figure was additionally processed by a Python script approved by the user."))

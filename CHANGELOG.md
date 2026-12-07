@@ -8,6 +8,36 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.26] – 2026-12-07
+
+Every analysis module gets a patch version, because legends and labels in its report figures can move: Datenaufbereitung
+0.9.1, Diagramme 0.1.1, Elektrochemie 0.4.2, Elementrechner 0.21.1, FTIR 1.11.1, Mikroskopie 1.9.1, Rechner 1.17.1,
+TGA 0.20.2, Werkstoffe 0.20.3, Zugversuch 1.10.1. No calculated value changes.
+
+- **CP-1, the first full completeness run** (`docs/completeness/CP-1.md`): every report figure of every module checked
+  against G-1 to G-7, G-12 and G-15, every calculation against C-9. Misses not fixed here are tickets CP-4 to CP-11 in
+  `docs/COMPLETENESS.md`.
+- **Legends never cover data** (G-3). A legend inside a plot that lies over drawn data now goes below the x axis in
+  every report figure (`labstyle.clear_legends`), unless the user placed it. Before, only legends drawn with
+  `labstyle.legend(below=…)` moved, so most modules kept their legends over the curves.
+- **No label runs over the plot or over another label** (G-4). In every report figure a label inside the plot that runs
+  over its frame comes back inside (a label wider than the plot gets a smaller font first), and value labels that lie
+  on each other are moved apart or stacked (`labstyle.fit_texts`), unless the user switched spreading off or the module
+  declared the figure with `spread=False` (`add_figure`/`add_panel` now default to `spread=None`: only overlapping
+  labels move; `True` still spreads every label). Zugversuch's
+  own exports (PNG files, image appendix, graphic PDF report) do the same; TGA's composition bar legend goes below the
+  axis instead of over the tick labels.
+- **Measured, not reviewed.** `labstyle.layout_faults` finds these faults in a drawn figure, and `tools/layout_check.py`
+  runs it over every figure a module's test suite saves. Result after this change: 119 of 121 figure kinds clean; the
+  rest are listed in CP-11.
+- **Inputs named with the result** (C-9): Elementrechner titration text gives the start volume of the result (it took
+  the page's value), the temperature and pK_w; Diagramme fit text gives the x range and the left-out rows; Rechner
+  fit text says "unweighted".
+- The Elementrechner golden files are regenerated: the titration sentence above, and the publisher of Cox et al. (1989),
+  "Hemisphere Publishing Corp., New York", changed in 0.9.25 without regenerating them (Elementrechner's golden test
+  failed on 0.9.25).
+- Tests: `sdk/python/tests/test_layout_faults.py`.
+
 ## [0.9.25] – 2026-12-07
 
 Werkstoffe 0.20.2 (two galvanic-series rows and one PREN window corrected, so galvanic couples with AISI 316 active or

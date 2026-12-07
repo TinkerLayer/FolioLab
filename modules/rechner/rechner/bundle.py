@@ -52,7 +52,7 @@ T = {
            "ds_live": "folgt der neuesten Version", "ds_pin": "fest auf diese Version",
            "gfit": "Anpassung {name} ({how}) an {y} über {x}{src}: {params}; $R^2 = {r2}$, $n = {n}${rng}. "
                    "Angegeben ist der Wert $\\pm$ Standardunsicherheit; Vertrauensbereich 95 \\% mit $t = {t}$.",
-           "gfit_lin": "linearisiert, Ausgleichsgerade durch die umgerechneten Punkte", "gfit_dir": "direkt, kleinste Quadrate in y",
+           "gfit_lin": "linearisiert, ungewichtete Ausgleichsgerade durch die umgerechneten Punkte", "gfit_dir": "direkt, ungewichtete kleinste Quadrate in y",
            "gfit_rng": ", nur {lo} $\\le x \\le$ {hi}", "gfit_ds": " (Datensatz \\emph{{{t}}})",
            "ds_plot": "Datensatz \\emph{{{title}}} (Freigabe {share}, Version {version}): {n} Zeilen; im Bild auf die Auflösung verdichtet.",
            "unc_intro": "Messunsicherheiten wurden an den Eingaben angegeben ($\\pm u$ als Standardunsicherheit, "
@@ -83,7 +83,7 @@ T = {
            "ds_live": "follows the newest version", "ds_pin": "pinned to this version",
            "gfit": "Fit {name} ({how}) of {y} versus {x}{src}: {params}; $R^2 = {r2}$, $n = {n}${rng}. "
                    "Values are given $\\pm$ standard uncertainty; 95 \\% confidence with $t = {t}$.",
-           "gfit_lin": "linearised, straight line through the transformed points", "gfit_dir": "direct, least squares in y",
+           "gfit_lin": "linearised, unweighted straight line through the transformed points", "gfit_dir": "direct, unweighted least squares in y",
            "gfit_rng": ", only {lo} $\\le x \\le$ {hi}", "gfit_ds": " (dataset \\emph{{{t}}})",
            "ds_plot": "Dataset \\emph{{{title}}} (share {share}, version {version}): {n} rows; thinned to the resolution in the figure.",
            "unc_intro": "Measurement uncertainties were stated with the inputs ($\\pm u$ as standard uncertainty, "

@@ -106,7 +106,7 @@
     "@book{er-cox1989,",
     "  author = {Cox, J. D. and Wagman, D. D. and Medvedev, V. A.},",
     "  title = {CODATA Key Values for Thermodynamics},",
-    "  publisher = {Hemisphere Publishing Corp.},",
+    "  publisher = {Hemisphere Publishing Corp., New York},",
     "  year = {1989},",
     "  url = {https://www.codata.info/resources/databases/key1.html},",
     "  note = {$\\Delta$fH\\textdegree{}, S\\textdegree{}, H\\textdegree{}(298)$-$H\\textdegree{}(0) bei 298,15 K und 1 bar; Tabellenabruf 2026}",
@@ -349,7 +349,7 @@
   },
   "text-titration.tex": {
    "lines": [
-    "Titration of 25.0\\,mL of the solution 0,1 M CH3COOH with NaOH ($c = 0.100$\\,mol/L); dilution included, ideal dilute solution~\\cite{er-harris,er-atkins,er-bandura2006}.",
+    "Titration of 25.0\\,mL of the solution 0,1 M CH3COOH with NaOH ($c = 0.100$\\,mol/L) at 25\\,\\textdegree C ($\\mathrm{p}K_\\mathrm{w} = 13.995$); dilution included, ideal dilute solution~\\cite{er-harris,er-atkins,er-bandura2006}.",
     "",
     "Equivalence point (steepest slope): $V = 25.00$\\,mL (pH $8.73$).",
     "",

@@ -783,7 +783,8 @@ T["de"].update({
     "$\\mathrm{pH} = {neu}$",
     "ph_cap": "Speziesverteilung; A = vollständig deprotonierte Form; p$K_\\mathrm{a}$ bei 25\\,\\textdegree C.",
     "h_form": "Form", "h_alpha": "Anteil", "h_c": "$c$ in mol/L", "h_sys": "System", "v_pH": "pH der Lösung",
-    "ti": "Titration", "ti_text": "Titration von {V0}\\,mL der Lösung {mix} mit {t} ($c = {c}$\\,mol/L); Verdünnung "
+    "ti": "Titration", "ti_text": "Titration von {V0}\\,mL der Lösung {mix} mit {t} ($c = {c}$\\,mol/L) bei {tc}\\,\\textdegree C "
+    "($\\mathrm{p}K_\\mathrm{w} = {pkw}$); Verdünnung "
     "berücksichtigt, ideal verdünnt.", "ti_eq": "Äquivalenzpunkt{pl} (grösste Steigung): {pts}.",
     "rx_half": "{kind}: {chg}; $n = {n}$ Elektronen.",
     "ti_fig": "Berechnete Titrationskurve{parts}.", "ti_lead": "; gestrichelt", "ti_eq_part": "die Äquivalenzpunkte", "ax_V": "$V$({t}) in mL",
@@ -822,7 +823,8 @@ T["en"].update({
     "would be $\\mathrm{pH} = {neu}$",
     "ph_cap": "Species distribution; A = fully deprotonated form; p$K_\\mathrm{a}$ at 25\\,\\textdegree C.",
     "h_form": "Form", "h_alpha": "Fraction", "h_c": "$c$ in mol/L", "h_sys": "System", "v_pH": "pH of the solution",
-    "ti": "Titration", "ti_text": "Titration of {V0}\\,mL of the solution {mix} with {t} ($c = {c}$\\,mol/L); dilution "
+    "ti": "Titration", "ti_text": "Titration of {V0}\\,mL of the solution {mix} with {t} ($c = {c}$\\,mol/L) at {tc}\\,\\textdegree C "
+    "($\\mathrm{p}K_\\mathrm{w} = {pkw}$); dilution "
     "included, ideal dilute solution.", "ti_eq": "Equivalence point{pl} (steepest slope): {pts}.",
     "rx_half": "{kind}: {chg}; $n = {n}$ electrons.",
     "ti_fig": "Calculated titration curve{parts}.", "ti_lead": "; dashed:", "ti_eq_part": "equivalence points", "ax_V": "$V$({t}) in mL",
@@ -1668,10 +1670,18 @@ def _titration_section(b, L, lang, state, ti, cite, vals):
         parts = [_cite_end(_tu_text(lang, ti, cite), ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS and k not in ("srd46", "iupac_pka", "hsdb"))).replace("}~\\cite{", ",")]
     else:
         pts = "; ".join(f"$V = {_fx(e['V'], 2, lang)}$\\,mL (pH ${_fx(e['pH'], 2, lang)}$)" for e in eqs) or "--"
-        txt = _fill(L["ti_text"], V0=_fx(float(st.get("V0") or 25), 1, lang), mix=tex_escape(st.get("analyte") or ""),
-                                  t=tex_escape(ti.get("titrant") or ""), c=_fx(float(ti.get("c_t") or 0.1), 3, lang))
+        v0 = ti.get("V0") if ti.get("V0") is not None else st.get("V0")     # the start volume the curve was computed with
+        txt = _fill(L["ti_text"], V0=_fx(float(v0 or 25), 1, lang), mix=tex_escape(st.get("analyte") or ""),
+                    t=tex_escape(ti.get("titrant") or ""), c=_fx(float(ti.get("c_t") or 0.1), 3, lang),
+                    tc=f"{float(ti.get('T_C') or 25):g}".replace(".", "{,}" if lang == "de" else "."),
+                    pkw=_fx(float(ti.get("pKw") or 14.0), 3, lang))
         parts = [_cite_end(txt, ",".join(cite(k) for k in ti.get("refs") or [] if k in REFS)),
                  _fill(L["ti_eq"], pl="e" if len(eqs) > 1 and lang == "de" else "s" if len(eqs) > 1 else "", pts=pts)]
+    if (ti.get("known") or u) and ti.get("pKw") is not None:         # C-9: the conditions the fit was computed at
+        tc = f"{float(ti.get('T_C') or 25):g}".replace(".", "{,}" if lang == "de" else ".")
+        parts.append((f"Gerechnet bei {tc}\\,\\textdegree C mit $\\mathrm{{p}}K_\\mathrm{{w}} = {_fx(float(ti['pKw']), 3, lang)}$."
+                      if lang == "de" else
+                      f"Computed at {tc}\\,\\textdegree C with $\\mathrm{{p}}K_\\mathrm{{w}} = {_fx(float(ti['pKw']), 3, lang)}$."))
     ind_txt = _indicator_text(L, lang, eqs)
     if ind_txt:
         parts.append(_cite_end(ind_txt, cite("harris")))

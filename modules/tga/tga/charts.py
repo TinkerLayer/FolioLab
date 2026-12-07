@@ -672,8 +672,9 @@ def fig_composition(comp, lang="de", show=None, options=None):
             return r["name"]
         return f"{r['name']} ({r['from']} – {r['to']})" if r.get("to") else f"{r['name']} ({r['from']})"
     kept = [i for i, v in enumerate(vals) if v is not None]
-    ax.legend([Patch(color=COLORS[i % len(COLORS)]) for i in kept], [name(rows[i]) for i in kept],
-              fontsize=7, frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.55))
+    # below the axis, laid out by labstyle.legends_below (a fixed anchor ran over the tick labels: G-3, CP-1)
+    labstyle.legend(ax, handles=[Patch(color=COLORS[i % len(COLORS)]) for i in kept], labels=[name(rows[i]) for i in kept],
+                    below=True)
     _fit_panel(fig)
     fig.tight_layout()
     return fig

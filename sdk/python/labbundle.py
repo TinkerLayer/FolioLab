@@ -607,7 +607,7 @@ class Bundle:
     # ---- pieces
     def add_figure(self, fig, id: str, caption: str, width: str = "0.9", dpi: int = 130, close: bool = True,
                    cites=None, parts=None, steps=None, parts_lead: str | None = None, options=None, presets=None,
-                   name: str | None = None, spread: bool = False):
+                   name: str | None = None, spread: bool | None = None):
         """Matplotlib figure -> vector PDF (used by LaTeX) plus PNG preview (shown in the editor).
 
         The files are written in to_dict (CS-01): a preview for the editing window (source.request.preview) then
@@ -629,7 +629,8 @@ class Bundle:
         Composing (labcompose, docs/MODULES.md "Composed figures"): a part with "off": True is offered but drawn only
         when switched on ("group", "parent" and "hint" place it in the window); the figure function then takes the
         keywords ``show`` and ``options``. options: choices that change the drawing, presets: named sets of parts,
-        name: short name in the list of figures, spread: move overlapping number labels apart."""
+        name: short name in the list of figures, spread: True moves the number labels apart always, False keeps them as
+        drawn, None (default) moves apart only labels that overlap (labstyle.fit_texts)."""
         import labcompose
         cites = cite_keys(cites)
         if id in self._figs or any(it.get("kind") == "figure" and it.get("id") == id for it in self.items):
@@ -640,7 +641,7 @@ class Bundle:
                             "steps": [str(s) for s in (steps or []) if s], "declared": steps is not None or declared_parts,
                             "options": labcompose.clean_options(options),
                             "presets": labcompose.clean_presets(presets, [p["id"] for p in parts]),
-                            "name": name, "spread": bool(spread)}
+                            "name": name, "spread": spread}
         caption, all_cites = _option_caption(caption, self._capdef[id]["options"], None, cites, parts,
                                              {p["id"]: False for p in parts if p.get("off")}, self.lang, parts_lead)
         import matplotlib
@@ -656,7 +657,12 @@ class Bundle:
         if fig is None:
             self._pending.add(id)
         elif not close:
-            # the module may keep drawing on this figure: write it now, as it is
+            # the module may keep drawing on this figure: write it now, as it is (legends laid out as in _render)
+            labstyle.clear_legends(fig)
+            labstyle.legends_below(fig)
+            if spread:
+                labstyle.spread_labels(fig)
+            labstyle.fit_texts(fig, spread=spread is not False)     # G-4: labels inside, overlapping ones apart
             pdf, png = io.BytesIO(), io.BytesIO()
             fig.savefig(pdf, format="pdf", bbox_inches="tight")
             fig.savefig(png, format="png", dpi=dpi, bbox_inches="tight")
@@ -672,7 +678,7 @@ class Bundle:
         self.items.append(_declare(it, steps, parts if declared_parts else None))
 
     def add_panel(self, make, id: str, name: str, caption: str, cites=None, parts=None, steps=None,
-                  parts_lead: str | None = None, options=None, presets=None, spread: bool = False):
+                  parts_lead: str | None = None, options=None, presets=None, spread: bool | None = None):
         """A drawing that is no piece of the report by itself but can be chosen as the second panel of a combined
         figure (labcompose). ``make`` is a function as for add_figure; the arguments mean the same."""
         import labcompose
@@ -684,7 +690,7 @@ class Bundle:
                             "steps": [str(s) for s in (steps or []) if s], "declared": declared,
                             "options": labcompose.clean_options(options),
                             "presets": labcompose.clean_presets(presets, [p["id"] for p in parts]),
-                            "name": name, "spread": bool(spread)}
+                            "name": name, "spread": spread}
         self._lazy[id] = make
         self._panels.append(id)
 
@@ -1156,10 +1162,13 @@ class Bundle:
                 plt.close(fig)
             if not (spec or want_desc or pv):
                 if fid in self._pending:    # as the module drew it
-                    # a legend under the axis is left out of the layout; without this the tight box cuts it off
+                    # a legend over the data goes below (G-3); a legend under the axis is left out of the layout,
+                    # without legends_below the tight box cuts it off
+                    labstyle.clear_legends(fig)
                     labstyle.legends_below(fig)
                     if cdef.get("spread"):
                         labstyle.spread_labels(fig)
+                    labstyle.fit_texts(fig, spread=cdef.get("spread") is not False)   # G-4
                     pdf, png = io.BytesIO(), io.BytesIO()
                     fig.savefig(pdf, format="pdf", bbox_inches="tight")
                     fig.savefig(png, format="png", dpi=dpi, bbox_inches="tight")
@@ -1176,6 +1185,9 @@ class Bundle:
             overlays = used.pop("overlays_drawn", [])
             if combo:
                 labstyle.fit_legends(fig)
+            placed = chosen.get("legend") or {}
+            if not (placed.get("loc") or placed.get("at")):
+                labstyle.clear_legends(fig)  # G-3, unless the user placed the legend
             labstyle.legends_below(fig)     # the plot keeps its place, the image grows by the legend
             if "spread" in chosen:          # the user's choice holds for the whole figure
                 spread_on = list(fig.axes) if chosen["spread"] else []
@@ -1187,6 +1199,14 @@ class Bundle:
                 spread_on = list(fig.axes) if cdef.get("spread") else []
             if spread_on:
                 labstyle.spread_labels(fig, spread_on)
+            if "spread" in chosen:
+                fit_on = bool(chosen["spread"])
+            elif combo:                     # a panel declared spread=False keeps its labels as drawn
+                fit_on = [*(fig.subfigs[0].axes if cdef.get("spread") is not False else []),
+                          *(fig.subfigs[1].axes if other.get("spread") is not False else [])]
+            else:
+                fit_on = cdef.get("spread") is not False
+            labstyle.fit_texts(fig, spread=fit_on)   # G-4: labels inside the plot, overlapping ones apart
             if gids is not None:
                 gids.update(labstyle.tag_legends(fig))
             if cdef.get("parts"):

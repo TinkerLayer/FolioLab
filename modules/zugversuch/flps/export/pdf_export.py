@@ -215,6 +215,7 @@ def write_image_appendix(r: Result, folder: Path) -> Path:
     margin = 12 * mm
     for page, (nr, title, fig) in enumerate(figs, 1):
         buf = io.BytesIO()
+        charts.tidy(fig)
         fig.savefig(buf, format="png", dpi=200, bbox_inches="tight", pad_inches=0.15)
         plt.close(fig)
         buf.seek(0)
