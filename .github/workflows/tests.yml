@@ -42,6 +42,70 @@ jobs:
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
 
+  # The Linux steps of README.md ("Linux and macOS") word for word, on a fresh Ubuntu 24.04 with its own packages
+  # (Node.js 18 and Python 3.12 from apt, TeX Live), then the module start check, every template compiled, all tests.
+  linux:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: What a Linux user installs first (README "You need")
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates nodejs npm python3 python3-pip python3-venv \
+            texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-science texlive-pictures \
+            texlive-lang-german texlive-bibtex-extra biber
+      - uses: actions/checkout@v4
+      - name: Versions
+        run: |
+          node --version; npm --version; python3 --version; pdflatex --version | head -n 1
+      - name: "README step 1: npm install"
+        run: npm install
+      - name: "README step 2: python3 -m pip install -r requirements.txt"
+        id: pip
+        continue-on-error: true
+        run: python3 -m pip install -r requirements.txt
+      - name: "Step 2 refused: the same in a virtual environment"
+        if: steps.pip.outcome == 'failure'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Test-only packages
+        run: python3 -m pip install scipy xlrd pyarrow || python3 -m pip install --break-system-packages scipy xlrd pyarrow
+      - name: "README step 3: python3 tools/install_data.py (pushes: dry run, nothing downloaded)"
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        run: python3 tools/install_data.py --dry-run
+      - name: "README step 3: python3 tools/install_data.py (weekly and on demand: the real download)"
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: python3 tools/install_data.py --yes
+      - name: "README step 4: node server/index.js --open; every module starts, every template compiles"
+        run: |
+          nohup node server/index.js --open > hub.log 2>&1 &
+          for i in $(seq 1 60); do
+            node -e "fetch('http://localhost:4330/api/modules',{headers:{'X-Folio':'1'}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && break
+            sleep 1
+          done
+          a=0; node scripts/module-check.js || a=$?
+          b=0; node scripts/smoke-test.js || b=$?
+          echo "---- hub output"; cat hub.log
+          [ "$a" = 0 ] && [ "$b" = 0 ]
+      - name: Tests on Linux (SDK, modules, hub)
+        run: |
+          failed=""
+          (cd sdk/python && PYTHONPATH=. python3 -m unittest discover -s tests) || failed="$failed sdk"
+          for m in modules/*/; do
+            [ -d "$m/tests" ] || continue
+            echo "== $m"
+            (cd "$m" && PYTHONPATH="../../sdk/python:." python3 -m unittest discover -s tests) || failed="$failed $(basename "$m")"
+          done
+          for t in tools/test_*.js; do
+            node "$t" > /tmp/hubtest.log 2>&1 || { cat /tmp/hubtest.log; failed="$failed $t"; }
+          done
+          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
+
   # The same tests with the optional data, downloaded from the original publishers on the runner (never stored).
   # Weekly and on demand only, so pushes do not download from NIST, Zenodo and OSF every time. A source that is
   # down makes this job fail without blocking the main job.

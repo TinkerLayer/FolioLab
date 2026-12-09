@@ -372,8 +372,8 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
   The data file or code records this. For ionic radii and colligative constants, the result in the Elementrechner also
   shows it. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - **What the source check covered.** [SOURCE_CHECKS.md](SOURCE_CHECKS.md) lists all 440 source records. Values, units
-  and conditions were compared with the original for 19 sources and in part for 12. For 251 sources only the catalogue
-  details were confirmed, which leaves the † mark in place. The other 158 were not reached, mostly paid standards and
+  and conditions were compared with the original for 19 sources and in part for 12. For 253 sources only the catalogue
+  details were confirmed, which leaves the † mark in place. The other 156 were not reached, mostly paid standards and
   books, or PDF data sheets that were not opened. The catalogue status of ASTM standards is not listed in this edition. Compared in full: CODATA 2022 constants, CODATA key values for
   thermodynamics, CIAAW atomic weights and isotopic compositions, NIST ionisation energies, and 40 PubChem element
   values. All 12 Antoine sets match the NIST WebBook.

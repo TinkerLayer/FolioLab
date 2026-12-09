@@ -8,6 +8,21 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.27] – 2026-12-09
+
+No module version changes; no result changes.
+
+- **Linux checked in CI.** A new job runs the README's Linux steps word for word on a fresh Ubuntu 24.04 (Node.js and
+  Python from apt, TeX Live), then starts every module through the hub, compiles every template and runs all test
+  suites. Until it has passed, the README keeps "not tested yet".
+- **`scripts/module-check.js`**: starts every analysis module through the running hub and checks that each answers
+  (`node scripts/module-check.js`, exit code 1 when one does not).
+- **Hub start on Linux and macOS**: `--open` on a system without `xdg-open` now says to open the address by hand
+  instead of printing an error trace; when TeX is missing, the start message names TeX Live / MacTeX and
+  `FOLIO_TEX_BIN` instead of `setup.ps1`.
+- `docs/VALIDATION.md`: the counts of sources with confirmed catalogue details (253) and of sources not reached (156)
+  are now computed from the public source records; 0.9.25 had written 251 and 158.
+
 ## [0.9.26] – 2026-12-07
 
 Every analysis module gets a patch version, because legends and labels in its report figures can move: Datenaufbereitung

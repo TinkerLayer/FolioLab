@@ -499,7 +499,9 @@ server.listen(PORT, HOST, () => {
   console.log('  Folio Lab - data analysis and report writing');
   console.log(`  Open:      http://localhost:${PORT}`);
   console.log(`  Projects:  ${P.PROJECTS_DIR}`);
-  console.log(`  TeX:       ${t.found ? `${t.distribution} (${t.binDir})` : 'NOT FOUND - run setup.ps1'}`);
+  const noTex = process.platform === 'win32' ? 'NOT FOUND - run setup.ps1'
+    : 'NOT FOUND - install TeX Live (MacTeX on macOS) or set FOLIO_TEX_BIN to the folder with pdflatex';
+  console.log(`  TeX:       ${t.found ? `${t.distribution} (${t.binDir})` : noTex}`);
   P.housekeeping(); // purge old trash, leftover temp files of a crashed write
   modules.reclaimStale(); // end module processes an earlier, crashed hub left behind
   modules.list().then((ms) => console.log(`  Modules:   ${ms.map((m) => m.name + (m.status === 'ready' ? '' : ' (' + m.status + ')')).join(', ') || 'none'}`));
@@ -509,6 +511,9 @@ server.listen(PORT, HOST, () => {
     const url = `http://localhost:${PORT}`;
     const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
     const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
-    require('child_process').spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    // no xdg-open (a server, a minimal Linux, WSL): say so instead of an "Unexpected error" trace
+    const opener = require('child_process').spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    opener.on('error', () => console.log(`  Could not open a browser (${cmd} not available). Open ${url} yourself.`));
+    opener.unref();
   }
 });
