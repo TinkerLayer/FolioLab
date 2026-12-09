@@ -8,6 +8,22 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.28] – 2026-12-09
+
+No module version changes; no result changes.
+
+- **Linux setup in the README, as tested.** The CI job ran the README's Linux steps on a fresh Ubuntu 24.04. All
+  modules started and all templates compiled, but `python3 -m pip install -r requirements.txt` was refused
+  ("externally-managed-environment", as on Debian 12 and Ubuntu 23.04 or newer). The README now installs the Python
+  packages into a virtual environment and gives the `apt install` line for Node.js, Python and the TeX Live packages
+  the templates need (including `lmodern`, which is a separate package). It also explains the `pdfjs-dist` engine
+  warning with Node.js 18, which is harmless. The CI job follows the README word for word.
+- **No font warnings on Linux.** Report figures asked for DejaVu with Arial or Times New Roman behind it. DejaVu ships
+  with matplotlib and is always used, but matplotlib logged "Font family … not found" for every missing font on
+  every drawing. The unused names are gone, and the figures are unchanged.
+- CI: the Linux test log shows each suite's last lines and every failing test in full, and the job summary names
+  the failing suites.
+
 ## [0.9.27] – 2026-12-09
 
 No module version changes; no result changes.

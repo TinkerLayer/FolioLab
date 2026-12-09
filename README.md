@@ -48,21 +48,37 @@ switch to English with **DE | EN** in the header.
    are not in the repository (see [Optional reference data](#optional-reference-data) below for what they are and
    a step-by-step guide).
 
-### Linux and macOS (not tested yet)
+### Linux (tested: Ubuntu 24.04) and macOS (not tested yet)
 
-The server and modules are written to run on other systems, but this has not been tested. You need Node.js 18 or
-newer, Python 3.10 or newer, and a TeX distribution (TeX Live or MacTeX; `pdflatex`, `bibtex` or `biber`). Folio Lab
-looks for TeX on the PATH, in `/Library/TeX/texbin`, `/usr/local/bin` and `/usr/bin`:
+You need Node.js 18 or newer, Python 3.10 or newer, and a TeX distribution (TeX Live or MacTeX; `pdflatex`, `bibtex`
+or `biber`). Folio Lab looks for TeX on the PATH, in `/Library/TeX/texbin`, `/usr/local/bin` and `/usr/bin`.
+
+On Debian or Ubuntu, install them with:
+
+```bash
+sudo apt install nodejs npm python3 python3-venv texlive-latex-recommended texlive-latex-extra \
+  texlive-fonts-recommended texlive-science texlive-pictures texlive-lang-german texlive-bibtex-extra biber lmodern
+```
+
+Then, in the Folio Lab folder:
 
 ```bash
 npm install
+python3 -m venv .venv                # Debian 12, Ubuntu 23.04 and newer refuse pip outside a virtual environment
+. .venv/bin/activate
 python3 -m pip install -r requirements.txt
 python3 tools/install_data.py        # optional reference data, see below
 node server/index.js --open
 ```
 
-If TeX is not found, set `FOLIO_TEX_BIN` to the folder that holds `pdflatex`. Please report what works and what
-doesn't in an issue.
+Start Folio Lab from a terminal where the virtual environment is active (`. .venv/bin/activate`), or set
+`LAB_PYTHON` to `.venv/bin/python`; Folio Lab runs the modules with that Python. With the Node.js 18 of Ubuntu 24.04,
+`npm install` warns that `pdfjs-dist` wants Node.js 20. The warning is harmless, because only the browser runs
+pdf.js. Without `xdg-open` (a server, WSL), open <http://localhost:4330> yourself.
+
+Every push runs these steps in CI on a fresh Ubuntu 24.04 (`.github/workflows/tests.yml`, job `linux`): all modules
+start and all templates compile. If TeX is not found, set `FOLIO_TEX_BIN` to the folder that holds `pdflatex`. On
+macOS, or anything that does not work, please report it in an issue.
 
 ### Optional reference data
 

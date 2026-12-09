@@ -390,7 +390,9 @@ agree. EN 485-2 and the Aluminum Association tables themselves were not read.
   keep †, because each has a second source that is unchecked. No value is left that differs from its cited original
   without a decision. The tests check that each statement carries its citation
   and status, not that the cited work says what the statement says.
-- **Behaviour on other operating systems.** Linux and macOS are expected to work but are not tested.
+- **Behaviour on other operating systems.** Linux is checked on every push by the CI job `linux` on a fresh Ubuntu
+  24.04: the README's Linux steps, every module started through the hub, every template compiled, and all test
+  suites. Other distributions and macOS are not tested.
 
 ## Citing a result
 

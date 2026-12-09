@@ -42,7 +42,7 @@ jobs:
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
 
-  # The Linux steps of README.md ("Linux and macOS") word for word, on a fresh Ubuntu 24.04 with its own packages
+  # The Linux steps of README.md ("Linux") word for word, on a fresh Ubuntu 24.04 with its own packages
   # (Node.js 18 and Python 3.12 from apt, TeX Live), then the module start check, every template compiled, all tests.
   linux:
     runs-on: ubuntu-latest
@@ -57,35 +57,33 @@ jobs:
             apt-get -o Acquire::Retries=3 update && break
             echo "apt-get update failed (mirror sync?), try $i of 5"; sleep 60
           done
-          apt-get install -y -o Acquire::Retries=3 --no-install-recommends git ca-certificates nodejs npm python3 python3-pip python3-venv \
-            texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-science texlive-pictures \
-            texlive-lang-german texlive-bibtex-extra biber lmodern
+          # README line word for word, plus git and ca-certificates for the checkout
+          apt-get install -y -o Acquire::Retries=3 --no-install-recommends git ca-certificates \
+            nodejs npm python3 python3-venv texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended texlive-science texlive-pictures texlive-lang-german texlive-bibtex-extra biber lmodern
       - uses: actions/checkout@v4
       - name: Versions
         run: |
           node --version; npm --version; python3 --version; pdflatex --version | head -n 1
-      - name: "README step 1: npm install"
+      - name: "README: npm install"
         run: npm install
-      - name: "README step 2: python3 -m pip install -r requirements.txt"
+      - name: "README: python3 -m venv .venv; . .venv/bin/activate; python3 -m pip install -r requirements.txt"
         id: pip
-        continue-on-error: true
-        run: python3 -m pip install -r requirements.txt
-      - name: "Step 2 refused: the same in a virtual environment"
-        if: steps.pip.outcome == 'failure'
         run: |
           python3 -m venv .venv
-          .venv/bin/python -m pip install -r requirements.txt
-          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          . .venv/bin/activate
+          python3 -m pip install -r requirements.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"      # later steps run with the environment active
       - name: Test-only packages
-        run: python3 -m pip install scipy xlrd pyarrow || python3 -m pip install --break-system-packages scipy xlrd pyarrow
-      - name: "README step 3: python3 tools/install_data.py (pushes: dry run, nothing downloaded)"
+        run: python3 -m pip install scipy xlrd pyarrow
+      - name: "README: python3 tools/install_data.py (pushes: dry run, nothing downloaded)"
         if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         run: python3 tools/install_data.py --dry-run
-      - name: "README step 3: python3 tools/install_data.py (weekly and on demand: the real download)"
+      - name: "README: python3 tools/install_data.py (weekly and on demand: the real download)"
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         run: python3 tools/install_data.py --yes
-      - name: "README step 4: node server/index.js --open; every module starts, every template compiles"
+      - name: "README: node server/index.js --open; every module starts, every template compiles"
         id: hub
         run: |
           nohup node server/index.js --open > hub.log 2>&1 &
@@ -101,24 +99,36 @@ jobs:
         id: tests
         if: ${{ !cancelled() }}
         run: |
-          failed=""
-          (cd sdk/python && PYTHONPATH=. python3 -m unittest discover -s tests) || failed="$failed sdk"
+          # each suite's output goes to a file; the log shows its last lines, and for a failing suite every FAIL/ERROR
+          : > /tmp/failed.txt
+          suite() {
+            name="$1"; shift
+            echo "== $name"
+            if "$@" > "/tmp/t-$name.log" 2>&1; then
+              tail -n 3 "/tmp/t-$name.log"
+            else
+              echo "$name" >> /tmp/failed.txt
+              grep -E -A 30 '^(FAIL|ERROR):' "/tmp/t-$name.log" | head -n 400
+              tail -n 6 "/tmp/t-$name.log"
+            fi
+          }
+          suite sdk sh -c 'cd sdk/python && PYTHONPATH=. python3 -m unittest discover -s tests'
           for m in modules/*/; do
             [ -d "$m/tests" ] || continue
-            echo "== $m"
-            (cd "$m" && PYTHONPATH="../../sdk/python:." python3 -m unittest discover -s tests) || failed="$failed $(basename "$m")"
+            suite "$(basename "$m")" sh -c "cd '$m' && PYTHONPATH=../../sdk/python:. python3 -m unittest discover -s tests"
           done
-          for t in tools/test_*.js; do
-            node "$t" > /tmp/hubtest.log 2>&1 || { cat /tmp/hubtest.log; failed="$failed $t"; }
+          for f in tools/test_*.js; do
+            suite "hub-$(basename "$f" .js)" node "$f"
           done
-          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
+          [ ! -s /tmp/failed.txt ]
       - name: Summary of the README steps
         if: ${{ always() }}
         run: |
           {
-            echo "README step 2 (python3 -m pip install -r requirements.txt): ${{ steps.pip.outcome }}"
-            echo "README step 4 (hub, every module, every template): ${{ steps.hub.outcome }}"
+            echo "README Python packages (virtual environment): ${{ steps.pip.outcome }}"
+            echo "README start (hub, every module, every template): ${{ steps.hub.outcome }}"
             echo "Tests on Linux: ${{ steps.tests.outcome }}"
+            echo "Failed suites: $(tr '\n' ' ' < /tmp/failed.txt 2>/dev/null)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The same tests with the optional data, downloaded from the original publishers on the runner (never stored).

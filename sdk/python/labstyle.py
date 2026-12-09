@@ -126,10 +126,12 @@ def font_names() -> list:
 
 def _family(name):
     """Font family list for a spec font, plus a note when it had to fall back."""
+    # DejaVu ships with matplotlib, so it is always found first. No named fallbacks after it: matplotlib logs
+    # "findfont: Font family … not found" for every listed font that is missing (Arial, Times New Roman on Linux).
     if name == "serif":
-        return ["DejaVu Serif", "Times New Roman", "serif"], None
+        return ["DejaVu Serif", "serif"], None
     if name == "sans":
-        return ["DejaVu Sans", "Arial", "sans-serif"], None
+        return ["DejaVu Sans", "sans-serif"], None
     if name == "cm":
         return ["cmr10", "DejaVu Serif"], None      # glyphs cmr10 lacks (minus, °) come from DejaVu
     if name in font_names():
