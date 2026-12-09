@@ -2,7 +2,9 @@
 // Starts every analysis module through the running hub and checks that each one answers (its health URL).
 // Usage: node scripts/module-check.js [--only=id,id]   (server must be running; FOLIO_PORT, default 4330)
 // Exit code 0: every module started and answered; 1: at least one did not; 2: the hub could not be reached.
-const BASE = `http://localhost:${process.env.FOLIO_PORT || 4330}`;
+// 127.0.0.1, not localhost: the hub listens on IPv4 only, and where localhost resolves to ::1 first (Ubuntu,
+// Node 18) a fetch to localhost is refused.
+const BASE = `http://${process.env.FOLIO_HOST || '127.0.0.1'}:${process.env.FOLIO_PORT || 4330}`;
 const H = { 'X-Folio': '1', 'Content-Type': 'application/json' };
 
 async function api(method, url) {

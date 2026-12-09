@@ -1,7 +1,9 @@
 'use strict';
 // Creates a project from every template, compiles it, and reports the result.
 // Usage: node scripts/smoke-test.js [--keep]   (server must be running)
-const BASE = `http://localhost:${process.env.FOLIO_PORT || 4330}`;
+// 127.0.0.1, not localhost: the hub listens on IPv4 only, and where localhost resolves to ::1 first (Ubuntu,
+// Node 18) a fetch to localhost is refused.
+const BASE = `http://${process.env.FOLIO_HOST || '127.0.0.1'}:${process.env.FOLIO_PORT || 4330}`;
 const H = { 'X-Folio': '1', 'Content-Type': 'application/json' };
 
 async function api(method, url, body) {
