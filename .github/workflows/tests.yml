@@ -59,7 +59,7 @@ jobs:
           done
           apt-get install -y -o Acquire::Retries=3 --no-install-recommends git ca-certificates nodejs npm python3 python3-pip python3-venv \
             texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-science texlive-pictures \
-            texlive-lang-german texlive-bibtex-extra biber
+            texlive-lang-german texlive-bibtex-extra biber lmodern
       - uses: actions/checkout@v4
       - name: Versions
         run: |
@@ -86,6 +86,7 @@ jobs:
         continue-on-error: true
         run: python3 tools/install_data.py --yes
       - name: "README step 4: node server/index.js --open; every module starts, every template compiles"
+        id: hub
         run: |
           nohup node server/index.js --open > hub.log 2>&1 &
           for i in $(seq 1 60); do
@@ -97,6 +98,8 @@ jobs:
           echo "---- hub output"; cat hub.log
           [ "$a" = 0 ] && [ "$b" = 0 ]
       - name: Tests on Linux (SDK, modules, hub)
+        id: tests
+        if: ${{ !cancelled() }}
         run: |
           failed=""
           (cd sdk/python && PYTHONPATH=. python3 -m unittest discover -s tests) || failed="$failed sdk"
@@ -109,6 +112,14 @@ jobs:
             node "$t" > /tmp/hubtest.log 2>&1 || { cat /tmp/hubtest.log; failed="$failed $t"; }
           done
           [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
+      - name: Summary of the README steps
+        if: ${{ always() }}
+        run: |
+          {
+            echo "README step 2 (python3 -m pip install -r requirements.txt): ${{ steps.pip.outcome }}"
+            echo "README step 4 (hub, every module, every template): ${{ steps.hub.outcome }}"
+            echo "Tests on Linux: ${{ steps.tests.outcome }}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The same tests with the optional data, downloaded from the original publishers on the runner (never stored).
   # Weekly and on demand only, so pushes do not download from NIST, Zenodo and OSF every time. A source that is
