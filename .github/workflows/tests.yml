@@ -52,8 +52,12 @@ jobs:
     steps:
       - name: What a Linux user installs first (README "You need")
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates nodejs npm python3 python3-pip python3-venv \
+          # an Ubuntu mirror in the middle of a sync serves index files of the wrong size: wait and try again
+          for i in 1 2 3 4 5; do
+            apt-get -o Acquire::Retries=3 update && break
+            echo "apt-get update failed (mirror sync?), try $i of 5"; sleep 60
+          done
+          apt-get install -y -o Acquire::Retries=3 --no-install-recommends git ca-certificates nodejs npm python3 python3-pip python3-venv \
             texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-science texlive-pictures \
             texlive-lang-german texlive-bibtex-extra biber
       - uses: actions/checkout@v4
