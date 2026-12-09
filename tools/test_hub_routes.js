@@ -151,7 +151,8 @@ async function run() {
     if (hub) console.error(hub.log.slice(-1500));
     process.exitCode = 1;
   } finally {
-    if (hub) spawnSync('taskkill', ['/pid', String(hub.pid), '/T', '/F'], { windowsHide: true });
+    if (hub && process.platform === 'win32') spawnSync('taskkill', ['/pid', String(hub.pid), '/T', '/F'], { windowsHide: true });
+    else if (hub) hub.kill('SIGTERM');
     setTimeout(() => process.exit(process.exitCode || 0), 500);
   }
 })();

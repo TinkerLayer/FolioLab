@@ -301,6 +301,10 @@ class LineFit:
 def line_fit(t: np.ndarray, y: np.ndarray, lo: int, hi: int) -> LineFit:
     x, v = t[lo:hi + 1], y[lo:hi + 1]
     k, q = np.polyfit(x, v, 1)
+    # Konstante Werte: polyfit liefert je nach BLAS eine Steigung von ±1e-17 statt 0, und t0 = −q/k wird ±1e17 s.
+    # Ein Anstieg über das Fenster unter 1e-9 der Werte ist Rundungsrauschen: die Gerade ist flach.
+    if abs(k) * float(x[-1] - x[0]) <= 1e-9 * float(np.max(np.abs(v))):
+        k, q = 0.0, float(v.mean())
     r = v - (k * x + q)
     ss = float(np.sum((v - v.mean()) ** 2))
     r2 = 1.0 - float(np.sum(r ** 2)) / ss if ss > 0 else 1.0

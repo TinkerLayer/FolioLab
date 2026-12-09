@@ -127,9 +127,10 @@ async function startHub(extraEnv = {}) {
     ...extraEnv,
   };
   hub = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js'), `--port=${PORT}`], { cwd: ROOT, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  hub.log = '';
-  hub.stdout.on('data', (d) => (hub.log += d));
-  hub.stderr.on('data', (d) => (hub.log += d));
+  const h = hub;                       // output that arrives after stopHub() goes to this process, not to null
+  h.log = '';
+  h.stdout.on('data', (d) => (h.log += d));
+  h.stderr.on('data', (d) => (h.log += d));
   for (let i = 0; i < 100; i++) {
     try {
       if ((await get('/api/status')).status === 200) return;
@@ -141,7 +142,10 @@ async function startHub(extraEnv = {}) {
   throw new Error('hub did not start: ' + hub.log);
 }
 function stopHub() {
-  if (hub) spawnSync('taskkill', ['/pid', String(hub.pid), '/T', '/F'], { windowsHide: true });
+  if (hub) {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(hub.pid), '/T', '/F'], { windowsHide: true });
+    else hub.kill('SIGTERM');          // the hub ends its module processes on SIGTERM
+  }
   hub = null;
 }
 

@@ -8,6 +8,20 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.29] – 2026-12-09
+
+Zugversuch 1.10.2.
+
+- **Zugversuch: a flat fit line is flat on every system.** For constant load values the straight-line fit returned
+  a slope of about 1e-17 instead of 0 on Linux. Rounding decides the sign, depending on the maths library. The
+  analysis then took it as a rising line and put the foot point at t0 = −q/k ≈ 10¹⁷ s, where Windows gave the first
+  measured point and note 4.3. A slope whose rise over the fit window is below 10⁻⁹ of the values is now zero.
+  Results of real curves do not change.
+- Hub tests: the spell and routes tests stop their test hub with SIGTERM outside Windows, where `taskkill` does not
+  exist. The spell test had crashed on Linux on hub output arriving after the stop.
+- The Linux CI job passed every other suite on Ubuntu 24.04: the SDK and 10 of 11 module suites, plus 22 of 23 hub
+  tests. These two fixes cover the rest.
+
 ## [0.9.28] – 2026-12-09
 
 No module version changes; no result changes.
