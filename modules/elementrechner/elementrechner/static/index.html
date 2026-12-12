@@ -380,6 +380,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
       <span class="tgrp" data-i18n="er.g_sol">Lösungen</span>
       <button data-tab="ph" role="tab">pH</button>
       <button data-tab="ansetzen" role="tab" data-i18n="er.t_ansetzen">Ansetzen</button>
+      <button data-tab="gehalt" role="tab" data-i18n="er.t_gehalt">Gehalt</button>
       <span class="tgrp" data-i18n="er.g_rx">Reaktion und Kern</span>
       <button data-tab="kinetik" role="tab" data-i18n="er.t_kinetik">Kinetik</button>
       <button data-tab="kern" role="tab" data-i18n="er.t_kern">Kern</button>
@@ -562,6 +563,12 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
           <tr><td class="l">3</td><td class="l"><input data-pp="m.c2" style="width:60px" placeholder="optional"></td><td class="l"><input data-pp="m.V2" style="width:60px" placeholder="optional"></td></tr>
           <tr><td class="l"><b>Mischung</b></td><td class="l"><input data-pp="m.cf" style="width:60px"></td><td class="l"><input data-pp="m.Vf" style="width:60px"></td></tr></table></div>
         <div id="prmOut"></div></div></details>
+    </div>
+    <div class="pane" data-pane="gehalt" hidden>
+      <div class="small" data-i18n="er.ay_intro">Vom Verbrauch oder von der Auswaage zum Gehalt: Die Gleichungen geben das Stoffmengenverhältnis, daraus folgen Masse, Massenanteil oder Konzentration des Analyten mit Streuung, Ausreissertest und Messunsicherheit.</div>
+      <div id="ayList"></div>
+      <div class="row"><button type="button" id="ayAdd" data-i18n="er.ay_add">+ Weitere Bestimmung</button></div>
+      <div id="ayTotal"></div>
     </div>
     <div class="pane" data-pane="kern" hidden>
       <div class="small">Kerndaten: Massen AME2020, Halbwertszeiten, Zerfallsarten und Häufigkeiten NUBASE2020; Konstanten CODATA 2022. Nuklide als <code>U-238</code>, <code>238U</code> oder <code>²³⁸U</code>.</div>
@@ -995,6 +1002,7 @@ function pageValues() {
   if (S.lastPH && S.lastPH.pH != null) { const ur = S.lastPH.unc && S.lastPH.unc.result;
     out.push({ sym: "pH_L", kind: "number", value: String(+S.lastPH.pH.toPrecision(5)), unit: "", label: `pH von ${S.phMix}`, group: "pH", type: "calculated", ...(uncOk(ur) ? { u: +ur.u.toPrecision(3), unc: ur.method } : {}) }); }
   out.push(...titItems());                                       // IN-8: Titration → Rechner ch_titration (c_a·V_a = c_b·V_b)
+  if (toolOn("gehalt")) out.push(...ayItems());
   out.push(...Object.values(UNC_VALS));                          // Runde U: Ausbeuten und Konzentrationen mit u
   out.push(...chainItems());                                     // UI-12
   for (const v of S.vals || []) if (v.kind !== "range" && Number.isFinite(+v.value))   // UI-13: übernommene Werte
@@ -2456,11 +2464,12 @@ function reportState() {
   const kr = kinReportState(); if (kr.length) state.kinetics = kr;
   if (SPZ_LAST) state.speciation = SPZ_LAST;
   if (SAT_LAST) state.saturation = SAT_LAST;
+  const ay = ayReq(); if (ay.list.length) state.assay = ay.list;
   if (Array.isArray(S.tools)) state.tools = [...S.tools];        // the server drops sections of tools that are not on the board
   if (VAP_LAST) state.vapor = VAP_LAST;
   if (typeof DES !== "undefined" && DES.res && DES.res.smiles) state.design = { smiles: DES.res.smiles, molfile: DES.res.molfile || "", names: DES.names || {}, ocl: DES.res.ocl || {}, pub: DES.pub && DES.pub.found ? { cid: DES.pub.cid, iupac: DES.pub.iupac, title: DES.pub.title } : null };
   if ((S.plans || []).length > 1) state.plans = S.plans.map(p => ({ label: p.label, req: p.req }));
-  for (const [tool, keys] of Object.entries({ ansetzen: ["prep", "plans"], kern: ["nuclear"], echem: ["echem"], kinetik: ["kinetics"], ph: ["titration", "speciation", "saturation"], thermo: ["equilibrium"] }))
+  for (const [tool, keys] of Object.entries({ ansetzen: ["prep", "plans"], kern: ["nuclear"], echem: ["echem"], kinetik: ["kinetics"], ph: ["titration", "speciation", "saturation"], thermo: ["equilibrium"], gehalt: ["assay"] }))
     if (!toolOn(tool)) for (const k of keys) { delete state[k]; delete stale[k]; }
   if ((S.steps || []).length > 1) {                          // UI-12: Reaktionskette
     syncStep();
@@ -2468,7 +2477,7 @@ function reportState() {
       feeds: S.chain.mode === "target" ? {} : S.chain.feeds, target: S.chain.mode === "target" && S.chain.target && S.chain.target.step ? S.chain.target : null };
   }
   if ((S.vals || []).length) state.values = S.vals.map(v => ({ sym: v.sym, label: v.label, value: +v.u > 0 ? `${v.value} ± ${v.u}` : v.value, unit: v.unit, source: v.source, dataset: v.dataset, copied: v.copied, used: v.used || [] }));
-  const ur = uncReq(["st.", "ph."]); if (ur) { delete ur.lang; state.unc = ur; }   // Runde U: Verfahren und ±-Angaben (Aktualisieren rechnet gleich)
+  const ur = uncReq(["st.", "ph.", ...(state.assay ? ["a."] : [])], ayKey(ay.ids)); if (ur) { delete ur.lang; state.unc = ur; }   // Runde U: Verfahren und ±-Angaben (Aktualisieren rechnet gleich)
   const failed = [...Object.values(FAILED), ...Object.entries(stale).map(([where, error]) => ({ where, label: "", error }))];
   if (failed.length) state.failed = failed;
   return state;
@@ -2483,7 +2492,7 @@ function reportContents(state) {
   const add = (k, de, en) => { if (state[k] && (!Array.isArray(state[k]) || state[k].length)) out.push(L(de, en)); };
   add("titration", "Titration", "titration"); add("equilibrium", "Gleichgewichtslage", "equilibrium composition");
   add("prep", "Ansetzen", "preparation"); add("nuclear", "Kernchemie", "nuclear chemistry"); add("echem", "Elektrochemie", "electrochemistry"); add("kinetics", "Kinetik", "kinetics");
-  add("speciation", "Speziation", "speciation"); add("saturation", "Sättigungsindex", "saturation index"); add("vapor", "Dampfdruck", "vapour pressure");
+  add("speciation", "Speziation", "speciation"); add("saturation", "Sättigungsindex", "saturation index"); add("assay", "Gehaltsbestimmung", "content determination"); add("vapor", "Dampfdruck", "vapour pressure");
   add("design", "gezeichnetes Molekül", "drawn molecule"); add("plans", "Reaktionspläne", "reaction plans"); add("chain", "Reaktionskette", "reaction chain");
   add("values", "übernommene Werte", "adopted values");
   return out;
@@ -2670,7 +2679,7 @@ function tiRepHtml(rep) {
     for (const [lab, f, suf, dd] of [[L("Mittelwert", "Mean"), "mean", "mittel", 0], ["s", "s", "s", 1], ["s_r [%]", "rsd", "rsd", -1], [L("VB 95 % (±)", "CI 95 % (±)"), "ci", "ki", 1]])
       h += `<tr${f === "mean" ? ' style="border-top:2px solid var(--line)"' : ""}><td class="l"><i>${esc(lab)}</i></td>${cols.map(([x, key, d]) => x && x[f] != null ? `<td data-lab-key="${key}-${suf}">${fx(x[f], dd < 0 ? 2 : d + dd)}</td>` : "<td>–</td>").join("")}</tr>`;
   }
-  h += `</table></div>`;
+  h += `</table></div>${outlierHtml(st.outliers, "ti-r-c")}`;
   for (const n of rep.notes || []) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
   return h;
 }
@@ -2700,6 +2709,12 @@ async function runTitU() {
   S.lastTit = { ...body, analyte: L("Unbekannte Probe", "Unknown sample"), titrant: j.titrant, result: j };
   titShow(j);
   $("#tiOut").innerHTML = titUnknownHtml(j);
+}
+// Grubbs' and Dixon's test of a series of replicate values (labcalc.stats.outliers); key: base of the value keys
+function outlierHtml(ot, key) {
+  const L = LabCore.L, g = (ot || {}).grubbs, d = (ot || {}).dixon; if (!g) return "";
+  const one = (nm, sy, v, o, s) => `${nm} ${sy} = ${labKey(`${key}-${s}`, fmt(v, 3))} (${esc(L("kritisch", "critical"))} ${labKey(`${key}-${s}-krit`, fmt(o.crit, s === "dixon" ? 3 : 4))}) – ${esc(o.flag ? L("Ausreisser", "outlier") : L("kein Ausreisser", "no outlier"))}`;
+  return `<div class="small">${esc(L("Ausreissertest (95 %)", "Outlier test (95 %)"))}: ${one("Grubbs", "G", g.G, g, "grubbs")}${d ? " · " + one("Dixon", "Q", d.Q, d, "dixon") : ""}</div>`;
 }
 // ---- known substance, unknown concentration: a measured pH curve, or end volumes of indicator titrations
 const TK_FIELDS = [["tkS", "#tkS"], ["tkPk", "#tkPk"], ["tkT", "#tkT"], ["tkC", "#tkC"], ["tkV0", "#tkV0"], ["tkVa", "#tkVa"], ["tkEnds", "#tkEnds"], ["tkPe", "#tkPe"]];
@@ -2780,6 +2795,7 @@ function titKnownHtml(j) {
     if (st && st.s != null) h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>${esc(L("Mittelwert", "Mean"))}</i></td><td data-lab-key="ti-probe-reihen-mittel"><b>${cf(st.mean)}</b></td><td colspan="5" class="l">s = <span data-lab-key="ti-probe-reihen-s">${cf(st.s)}</span> · s<sub>r</sub> = ${fx(st.s_r * 100, 2)} % · ${esc(L("VB 95 %", "CI 95 %"))} ± <span data-lab-key="ti-probe-reihen-ki95">${cf(st.ci95)}</span></td></tr>`;
     h += `</table></div><div class="small">${esc(L("Ganze Kurve: gewichtete Anpassung von V(pH) mit Lesefehlern 0,03 mL und 0,03 pH. Jeder Wendepunkt wird dem Äquivalenzpunkt mit dem nächsten berechneten pH zugeordnet und gibt c für sich. Weicht die Anpassung um mehr als 0,15 pH ab, gilt der erste Wendepunkt: das Äquivalenzvolumen hängt nicht von Kalibrierung und Ansprechen der Elektrode ab. u(c) dann aus der Schrittweite am Wendepunkt.",
       "Whole curve: weighted fit of V(pH) with reading errors of 0.03 mL and 0.03 pH. Each turning point is assigned to the equivalence point with the nearest calculated pH and gives c on its own. If the fit deviates by more than 0.15 pH, the first turning point counts: the equivalence volume does not depend on the electrode's calibration and response. u(c) is then from the step at the turning point."))}</div>`;
+    if (st) h += outlierHtml(st.outliers, "ti-probe-reihen");
     h += tkPkaHtml(k, runs);
   }
   if (k.ends) {
@@ -2789,7 +2805,7 @@ function titKnownHtml(j) {
     e.V.forEach((V, i) => { h += `<tr><td class="l">${i + 1}</td><td>${labKind("measured", fx(V, 2))}</td><td>${cf(e.c[i])}</td>${e.c_naive.length ? `<td>${cf(e.c_naive[i])}</td>` : ""}</tr>`; });
     h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>${esc(L("Mittelwert", "Mean"))}</i></td><td>${fx(e.V.reduce((a, b) => a + b, 0) / e.V.length, 3)}</td><td${st.s != null ? ' data-lab-key="ti-probe-endpunkte-mittel"' : ""}>${cf(st.mean)}</td>${e.c_naive.length ? `<td>${cf(e.c_naive_mean)}</td>` : ""}</tr>`;
     if (st.s != null) h += `<tr><td class="l"><i>s</i></td><td></td><td data-lab-key="ti-probe-endpunkte-s">${cf(st.s)}</td></tr><tr><td class="l"><i>s<sub>r</sub></i></td><td></td><td>${fx(st.s_r * 100, 2)} %</td></tr><tr><td class="l"><i>${esc(L("VB 95 % (±)", "CI 95 % (±)"))}</i></td><td></td><td data-lab-key="ti-probe-endpunkte-ki95">${cf(st.ci95)}</td></tr>`;
-    h += `</table></div><div class="small">${esc(L(`Jedes Endvolumen gibt c direkt beim End-pH (Titrierfehler des Indikators damit korrigiert). Läge der End-pH 0,2 höher oder tiefer, wäre c ${cf(e.c_pm02[1])} bzw. ${cf(e.c_pm02[0])} mol/L.`,
+    h += `</table></div>${outlierHtml(st.outliers, "ti-probe-endpunkte")}<div class="small">${esc(L(`Jedes Endvolumen gibt c direkt beim End-pH (Titrierfehler des Indikators damit korrigiert). Läge der End-pH 0,2 höher oder tiefer, wäre c ${cf(e.c_pm02[1])} bzw. ${cf(e.c_pm02[0])} mol/L.`,
       `Each end volume gives c directly at the end pH (so the indicator's titration error is corrected). With the end pH 0.2 higher or lower, c would be ${cf(e.c_pm02[1])} or ${cf(e.c_pm02[0])} mol/L.`))}</div>`;
   }
   for (const n of [...new Set([...(k.notes || []), ...(j.notes || [])])]) h += `<div class="small" data-lab-plain>${esc(n)}</div>`;
@@ -2821,7 +2837,7 @@ function titEpUnkHtml(j) {
   h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">#</th><th>V [mL]</th><th>n = c·V [mmol]</th><th>c<sub>eq</sub> [mol/L]</th></tr>`;
   e.V.forEach((V, i) => { h += `<tr><td class="l">${i + 1}</td><td>${labKind("measured", fx(V, 2))}</td><td data-lab-key="ti-ep${i + 1}-n">${um(e.n[i])}</td><td>${fx(e.c[i], 5)}</td></tr>`; });
   if (sn.s != null) h += `<tr style="border-top:2px solid var(--line)"><td class="l"><i>s</i></td><td></td><td data-lab-key="ti-ep-n-s">${um(sn.s)}</td><td></td></tr><tr><td class="l"><i>s<sub>r</sub></i></td><td></td><td>${fx(sn.s_r * 100, 2)} %</td><td></td></tr><tr><td class="l"><i>${esc(L("VB 95 % (±)", "CI 95 % (±)"))}</i></td><td></td><td data-lab-key="ti-ep-n-ki">${um(sn.ci95)}</td><td></td></tr>`;
-  h += `</table></div>`;
+  h += `</table></div>${outlierHtml(sn.outliers, "ti-ep-n")}`;
   const rows = k.candidates || [];
   const pkb = rows.some(r => r.pKb);
   if (rows.length) {
@@ -3949,6 +3965,209 @@ function bindSpz() {
   runSpz();
 }
 
+// ------------------------------------------------------------------ Gehaltsbestimmung (labcalc.assay)
+// S.ay = { n, list: [{ id, kind, method, …, runs: [{ V | tare, gross, m, off }], reagents: [{ species, value, unit, c }] }] }.
+// The ± entries are keyed by the fixed id of a determination (a.<id>.<quantity>); a request names its place in the list instead.
+const AY = () => { const a = (S.ay = S.ay || {}); if (!Array.isArray(a.list)) a.list = []; return a; };
+let ayT = null, AY_RUN = 0, AY_LAST = null;
+const AY_FIELDS = {
+  titration: ["analyte", "titrant", "equations", "ratio", "c", "titer", "blank", "V_stock", "V_aliquot", "m_sample", "V_sample", "reference"],
+  back: ["excess", "c_excess", "V_excess", "equations_back", "ratio_back"],
+  gravimetry: ["analyte", "form", "equations", "ratio", "blank_mg", "tol_mg", "V_stock", "V_aliquot", "m_sample", "V_sample", "reference"],
+  standard: ["analyte", "titrant", "equations", "ratio", "c", "blank", "purity", "V_stock", "V_aliquot", "m_sample", "c_sample", "V_sample"],
+};
+const ayBack = (d) => d.kind === "titration" && d.method === "back";
+const ayFields = (d) => AY_FIELDS[d.kind].concat(ayBack(d) ? AY_FIELDS.back : []);
+const ayTxt = (v) => String(v ?? "").trim();
+// field -> [quantity of the uncertainty budget, unit]
+const ayU = (d) => ({ ...(d.kind === "standard" ? {} : { c: ["c_T", "mol/L"], titer: ["f", ""] }), blank: ["V_b", "mL"], blank_mg: ["m_b", "mg"], V_stock: ["V_s", "mL"], V_aliquot: ["V_a", "mL"], m_sample: ["m_s", "g"],
+  V_sample: [d.kind === "standard" ? "V_S" : "V_P", "mL"], c_sample: ["c_S", "mol/L"], purity: ["P", "%"], c_excess: ["c_R", "mol/L"], V_excess: ["V_R", "mL"], _read: [d.kind === "gravimetry" ? "m_F" : "V", d.kind === "gravimetry" ? "g" : "mL"] });
+function ayAdd(o) { const a = AY(); a.n = (a.n || 0) + 1; a.list.push({ id: a.n, kind: "titration", method: "direct", runs: [{}, {}, {}], ...(o || {}) }); }
+function ayReq() {                                                 // what was filled in; a determination without any entry is left out
+  const list = [], ids = [];
+  for (const d of AY().list) {
+    const q = { kind: d.kind }; if (ayTxt(d.name)) q.name = ayTxt(d.name);
+    if (ayBack(d)) q.method = "back";
+    for (const f of ayFields(d)) if (ayTxt(d[f])) q[f] = ayTxt(d[f]);
+    q.runs = (d.runs || []).filter(r => ["V", "tare", "gross", "m"].some(k => ayTxt(r[k])))
+      .map(r => { const o = {}; for (const k of d.kind === "gravimetry" ? ["tare", "gross", "m"] : ["V", "m"]) if (ayTxt(r[k])) o[k] = ayTxt(r[k]); if (r.off) o.off = true; return o; });
+    const rg = d.kind === "standard" ? [] : (d.reagents || []).filter(r => ayTxt(r.species) && ayTxt(r.value)).map(r => ({ species: ayTxt(r.species), value: ayTxt(r.value), unit: r.unit || "g", ...(ayTxt(r.c) ? { c: ayTxt(r.c) } : {}) }));
+    if (rg.length) q.reagents = rg;
+    if (!ayFields(d).some(f => q[f]) && !q.runs.length) continue;
+    list.push(q); ids.push(d.id);
+  }
+  return { list, ids };
+}
+const ayKey = (ids) => (k) => { const m = k.match(/^a\.(\d+)\.(.+)$/); if (!m) return k; const i = ids.indexOf(+m[1]); return i < 0 ? null : `a.${i}.${m[2]}`; };
+function ayCard(d) {
+  const L = LabCore.L, k = d.kind, back = ayBack(d);
+  const inp = (f, lab, w, ph, unit, tip) => `<label${tip ? ` title="${esc(tip)}"` : ""}>${esc(lab)} <input data-ayf="${f}" value="${esc(d[f] || "")}" style="width:${w}px" placeholder="${esc(ph || "")}">${unit ? " " + esc(unit) : ""}</label>`;
+  const area = (f, ph, lab) => `<textarea data-ayf="${f}" rows="2" spellcheck="false" aria-label="${esc(lab)}" style="width:100%;box-sizing:border-box;font:13px ui-monospace,Consolas,monospace" placeholder="${esc(ph)}">${esc(d[f] || "")}</textarea>`;
+  const opt = (v, t, cur) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
+  const dec = (s) => (EN() ? s.replace(/,/g, ".") : s);
+  let h = `<div class="row"><label>${esc(L("Verfahren", "Procedure"))} <select data-ayk="kind">${opt("titration", L("Titration", "Titration"), k)}${opt("gravimetry", L("Gravimetrie", "Gravimetry"), k)}${opt("standard", L("Titerstellung", "Standardisation of a titrant"), k)}</select></label>`;
+  if (k === "titration") h += `<select data-ayk="method" aria-label="${esc(L("Art der Titration", "Kind of titration"))}">${opt("direct", L("direkt oder indirekt", "direct or indirect"), d.method || "direct")}${opt("back", L("Rücktitration", "back titration"), d.method)}</select>`;
+  h += `${inp("name", L("Bezeichnung", "Name"), 130, L("freiwillig", "optional"))}<span class="grow"></span><button type="button" data-aydel title="${esc(L("Bestimmung entfernen", "Remove this determination"))}" aria-label="${esc(L("Bestimmung entfernen", "Remove this determination"))}">✕</button></div>`;
+  h += `<div class="row">${inp("analyte", k === "standard" ? L("Urtiter", "Primary standard") : L("Analyt", "Analyte"), 90, k === "standard" ? "KIO3" : k === "gravimetry" ? "Cl" : back ? "NH3" : "Fe")}`;
+  if (k === "gravimetry") h += inp("form", L("gewogen als", "weighed as"), 130, "AgCl");
+  else h += (back ? inp("excess", L("Reagenz im Überschuss", "Reagent in excess"), 90, "H2SO4") : "") + inp("titrant", L("Titrant", "Titrant"), 90, back ? "NaOH" : "Na2S2O3")
+    + inp("c", k === "standard" ? L("Nennkonzentration", "Nominal concentration") : "c", 60, dec("0,1"), "mol/L")
+    + (k === "standard" ? inp("purity", L("Reinheit", "Purity"), 50, "100", "%") : inp("titer", L("Titer f", "Titre f"), 60, dec("1,000"), "", L("Faktor der Masslösung: tatsächliche durch angegebene Konzentration", "Factor of the standard solution: actual over stated concentration")));
+  h += `</div>`;
+  const chain = L("Reaktionsgleichungen in der Reihenfolge des Versuchs, eine je Zeile. Sie werden ausgeglichen; gemeinsame Zwischenstoffe (z. B. I₂) verbinden sie.", "Reaction equations in the order of the experiment, one per line. They are balanced; shared intermediates (e.g. I₂) link them.");
+  h += `<div class="small">${esc(k === "gravimetry" ? L("Eine Gleichung ist nur nötig, wenn das Verhältnis nicht aus den Formeln folgt.", "An equation is only needed when the ratio does not follow from the formulas.")
+    : back ? L("Reaktion des Analyten mit dem Reagenz im Überschuss:", "Reaction of the analyte with the reagent in excess:") : chain)}</div>`;
+  h += area("equations", k === "standard" ? "IO3^- + I^- + H^+ -> I2 + H2O\nI2 + S2O3^2- -> I^- + S4O6^2-" : back ? "NH3 + H2SO4 -> (NH4)2SO4" : k === "gravimetry" ? "Ag^+ + Cl^- -> AgCl" : "Fe^3+ + I^- -> Fe^2+ + I2\nI2 + S2O3^2- -> I^- + S4O6^2-", L("Reaktionsgleichungen", "Reaction equations"));
+  const man = L("leer = aus den Gleichungen", "empty = from the equations");
+  h += `<div class="row">${inp("ratio", `n(${k === "standard" ? L("Urtiter", "standard") : L("Analyt", "analyte")}) : n(${back ? L("Reagenz", "reagent") : k === "gravimetry" ? L("Auswaageform", "weighed form") : L("Titrant", "titrant")})`, 60, "–", "", L("Verhältnis von Hand vorgeben, z. B. 1/2; ", "Give the ratio by hand, e.g. 1/2; ") + man)}</div>`;
+  if (back) h += `<div class="small">${esc(L("Rücktitration des Überschusses:", "Back titration of the excess:"))}</div>${area("equations_back", "H2SO4 + NaOH -> Na2SO4 + H2O", L("Gleichung der Rücktitration", "Equation of the back titration"))}<div class="row">${inp("ratio_back", `n(${L("Reagenz", "reagent")}) : n(${L("Titrant", "titrant")})`, 60, "–", "", man)}${inp("c_excess", L("c Reagenz", "c reagent"), 60, "", "mol/L")}${inp("V_excess", L("V Reagenz", "V reagent"), 60, "", "mL")}</div>`;
+  h += `<div class="row">${inp("m_sample", k === "standard" ? L("Einwaage Urtiter", "Mass of standard") : L("Einwaage Probe", "Sample mass"), 70, "", "g", L("Für alle Bestimmungen gleich; sonst je Bestimmung in der Tabelle", "The same for every run; otherwise per run in the table"))}`
+    + (k === "standard" ? `<span class="small">${esc(L("oder Lösung:", "or solution:"))}</span>${inp("c_sample", "c", 60, "", "mol/L")}${inp("V_sample", "V", 60, "", "mL")}` : `<span class="small">${esc(L("oder", "or"))}</span>${inp("V_sample", L("Probevolumen", "Sample volume"), 60, "", "mL")}`) + `</div>`;
+  h += `<div class="row">${inp("V_stock", L("Probe gelöst in", "Dissolved to"), 60, "250", "mL")}${inp("V_aliquot", L("davon je Bestimmung", "taken per run"), 60, "25", "mL")}`
+    + (k === "gravimetry" ? inp("blank_mg", L("Blindwert", "Blank"), 56, "0", "mg") + inp("tol_mg", L("Massenkonstanz", "Constant mass"), 46, dec("0,3"), "mg", L("Grösste Abweichung der letzten beiden Wägungen", "Largest deviation of the last two weighings"))
+      : inp("blank", back ? L("Blindversuch", "Blank run") : L("Blindwert", "Blank"), 56, back ? "" : "0", "mL", back ? L("Verbrauch ohne Probe; ersetzt c und V des Reagenzes", "Volume without a sample; replaces c and V of the reagent") : "")) + `</div>`;
+  // ---- runs
+  const rh = k === "gravimetry" ? [["tare", L("leer (Tara) [g]", "empty (tare) [g]"), 110], ["gross", L("mit Niederschlag [g]", "with precipitate [g]"), 150]] : [["V", L("Verbrauch V [mL]", "Volume V [mL]"), 76]];
+  rh.push(["m", k === "standard" ? L("Einwaage [g]", "Mass [g]") : L("eigene Einwaage [g]", "own sample mass [g]"), 84]);
+  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Nr.", "No."))}</th>${rh.map(x => `<th class="l">${esc(x[1])}</th>`).join("")}<th class="l" title="${esc(L("Nicht mitrechnen; die Bestimmung bleibt in der Tabelle des Berichts", "Leave out of the result; the run stays in the table of the report"))}">${esc(L("ausschliessen", "exclude"))}</th><th></th></tr>`
+    + (d.runs || []).map((r, i) => `<tr><td class="l">${i + 1}</td>${rh.map(x => `<td class="l"><input data-ayr="${i}.${x[0]}" value="${esc(r[x[0]] || "")}" style="width:${x[2]}px" aria-label="${esc(x[1])} ${i + 1}"></td>`).join("")}<td class="l"><input type="checkbox" data-ayr="${i}.off"${r.off ? " checked" : ""} aria-label="${esc(L("ausschliessen", "exclude"))} ${i + 1}" style="width:auto"></td><td><button type="button" data-ayrdel="${i}" aria-label="${esc(L("Zeile entfernen", "Remove row"))} ${i + 1}">✕</button></td></tr>`).join("") + `</table></div>`;
+  h += `<div class="row"><button type="button" data-ayradd>+ ${esc(L("Bestimmung", "Run"))}</button>${k === "gravimetry" ? `<span class="small">${esc(L("Mehrere Wägungen bis zur Massenkonstanz mit Leerzeichen trennen; die letzte zählt.", "Separate repeated weighings to constant mass with spaces; the last one counts."))}</span>`
+    : `<button type="button" data-aytit title="${esc(L("End- oder Äquivalenzvolumen der Auswertung im Werkzeug „pH einer Lösung“ übernehmen", "Take the end or equivalence volumes evaluated in the tool “pH of a solution”"))}">${esc(L("Volumen aus Titration", "Volumes from titration"))}</button><button type="button" data-ayds>${esc(L("aus Datensatz …", "from dataset …"))}</button>`}`
+    + (UNC_OK() ? `<label class="small">± ${esc(k === "gravimetry" ? L("je Wägung", "per weighing") : L("je Ablesung", "per reading"))} <input data-ayf="_read" readonly tabindex="-1" style="width:64px"> ${k === "gravimetry" ? "g" : "mL"}</label>` : "") + `</div>`;
+  if (k !== "standard") {
+    const rg = d.reagents || [];
+    h += `<div class="row">${inp("reference", L("Sollwert", "Reference value"), 64, "", ayTxt(d.m_sample) || !ayTxt(d.V_sample) ? "%" : "mol/L", L("Zertifizierter oder erwarteter Gehalt: gibt Wiederfindung und t-Test", "Certified or expected content: gives recovery and a t test"))}<button type="button" data-aygadd title="${esc(L("Prüfen, ob ein zugegebenes Reagenz für die Reaktion reicht", "Check whether an added reagent is enough for the reaction"))}">+ ${esc(L("Reagenz prüfen", "Check a reagent"))}</button></div>`;
+    h += rg.map((r, i) => `<div class="row"><label>${esc(L("Reagenz", "Reagent"))} <input data-ayg="${i}.species" value="${esc(r.species || "")}" style="width:80px" placeholder="KI"></label><input data-ayg="${i}.value" value="${esc(r.value || "")}" style="width:56px" placeholder="2" aria-label="${esc(L("Menge", "Amount"))}"><select data-ayg="${i}.unit" aria-label="${esc(L("Einheit", "Unit"))}">${["g", "mg", "mmol", "mol", "mL"].map(u => opt(u, u, r.unit || "g")).join("")}</select>${r.unit === "mL" ? `<label>c <input data-ayg="${i}.c" value="${esc(r.c || "")}" style="width:56px"> mol/L</label>` : ""}<span class="small">${esc(L("je Bestimmung", "per run"))}</span><button type="button" data-aygdel="${i}" aria-label="${esc(L("Reagenz entfernen", "Remove reagent"))}">✕</button></div>`).join("");
+  }
+  return `<section data-ay="${d.id}" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0">${h}<div data-ayout></div></section>`;
+}
+function ayRender() {
+  const box = $("#ayList"); if (!box) return;
+  box.innerHTML = AY().list.map(ayCard).join("");
+  for (const d of AY().list) {
+    const c = box.querySelector(`[data-ay="${d.id}"]`), u = ayU(d);
+    for (const f of Object.keys(u)) {
+      const el = c.querySelector(`[data-ayf="${f}"]`); if (!el) continue;
+      const lab = f === "_read" ? (d.kind === "gravimetry" ? LabCore.L("Wägung", "Weighing") : LabCore.L("Verbrauch", "Volume of titrant")) : (el.parentNode.firstChild.nodeValue || "").trim();
+      uncAttach(el, `a.${d.id}.${u[f][0]}`, lab, u[f][1]);
+    }
+  }
+}
+function ayHtml(it) {
+  const L = LabCore.L, K = (s, html) => labKey(`${it.key}-${s}`, html), u = it.unit, st = it.stats, q = { w: "w", c: "c", n: "n", c_T: "c" }[it.quantity], who = esc(it.quantity === "c_T" ? it.titrant : it.analyte);
+  let h = `<div class="phbig" style="font-size:20px;margin-top:6px">${q}(${who}) = ${K("mittel", fmt(st.mean, 5))} ${esc(u)}${st.ci != null ? ` <span class="small">± ${K("ki", fmt(st.ci, 2))} ${esc(u)} (${esc(L("95 %-Vertrauensbereich", "95 % confidence interval"))}, n = ${K("anzahl", st.n)})</span>` : ""}</div>`;
+  if (it.titer) h += `<div>${esc(L("Titer", "Titre"))} f = <b>${K("titer", fmt(it.titer, 5))}</b> <button type="button" data-aytake="${it.titer}" title="${esc(L("In alle Titrationen mit diesem Titranten und dieser Nennkonzentration einsetzen", "Use in every titration with this titrant and nominal concentration"))}">${esc(L("Titer übernehmen", "Use this titre"))}</button></div>`;
+  if (it.mean_beta != null) h += `<div class="small">β = ${K(st.n > 1 ? "beta-mittel" : `${(it.runs.find(r => !r.off) || {}).i}-beta`, fmt(it.mean_beta, 5))} g/L</div>`;
+  h += `<div data-ayunc></div>`;
+  h += it.checks.map(c => `<div class="note${c.level === "warn" ? " warn" : c.level === "err" ? " err" : ""}">${esc(c.text)}</div>`).join("");
+  const rat = (x, s, a, b) => !x ? "" : `<div class="small">${x.steps.map(e => `<div data-lab-plain>${esc(e.text)}</div>`).join("")}n(${esc(a)}) : n(${esc(b)}) = <b>${K(s, esc(x.text))}</b>${x.links && x.links.length ? ` · ${esc(L("verbunden über", "linked through"))} ${esc(x.links.join(", "))}` : ""}${x.how === "formula" ? ` · ${esc(L("aus den Formeln", "from the formulas"))}` : x.how === "manual" ? ` · ${esc(L("vorgegeben", "given"))}` : ""}</div>`;
+  h += rat(it.ratio, "verhaeltnis", it.analyte, it.back ? it.excess : it.form || it.titrant) + rat(it.ratio_back, "verhaeltnis-rueck", it.excess, it.titrant);
+  if (it.F != null) h += `<div class="small">${esc(L("Gravimetrischer Faktor", "Gravimetric factor"))} F = <b>${K("faktor", fmt(it.F, 5))}</b></div>`;
+  const grav = it.kind === "gravimetry", std = it.kind === "standard";
+  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Nr.", "No."))}</th><th>${grav ? "m<sub>F</sub> [g]" : "V [mL]"}</th><th>n(${esc(it.analyte)}) [mmol]</th>${std ? "" : `<th>m(${esc(it.analyte)}) [g]</th>`}${it.quantity === "n" ? "" : `<th>${q}(${who}) [${esc(u)}]</th>`}</tr>`
+    + it.runs.map(r => `<tr${r.off ? ' style="opacity:.55;text-decoration:line-through"' : ""}><td class="l">${esc(r.name)}</td><td>${grav ? K(`${r.i}-auswaage`, fx(r.x, 4)) : K(`${r.i}-v`, fx(r.x, 2))}</td><td>${K(`${r.i}-n`, fmt(std ? r.n_S : r.n, 4))}</td>${std ? "" : `<td>${K(`${r.i}-m`, fmt(r.m, 4))}</td>`}${it.quantity === "n" ? "" : `<td>${K(`${r.i}-${std ? "c" : q}`, fmt(r.y, 5))}</td>`}</tr>`).join("") + `</table></div>`;
+  if (st.s != null) h += `<div class="small">s = ${K("s", fmt(st.s, 3))} ${esc(u)} · s<sub>r</sub> = ${K("rsd", fmt(st.rsd, 3))} %</div>`;
+  const ot = it.outliers || {}, g = ot.grubbs, dx = ot.dixon;
+  h += outlierHtml(ot, it.key);
+  const r = it.reference;
+  if (r) h += `<div>${esc(L("Wiederfindung", "Recovery"))} <b>${K("wiederfindung", fmt(r.recovery, 4))} %</b> · ${esc(L("Abweichung", "Deviation"))} ${K("abweichung", fmt(r.diff, 3))} ${esc(u)}${r.t != null ? ` · t = ${K("t", fmt(r.t, 3))} (${esc(L("kritisch", "critical"))} ${K("t-krit", fmt(r.t_crit, 4))}): ${esc(r.agrees ? L("Unterschied nicht signifikant", "difference not significant") : L("Unterschied signifikant", "difference significant"))}` : ""}</div>`;
+  for (const x of it.reagents || []) { const s = `reagenz-${symFor(x.species).toLowerCase()}`; h += `<div class="small">${esc(x.species)}: ${K(s + "-n", fmt(x.n, 4))} mmol ${esc(L("zugegeben, höchstens", "added, at most"))} ${K(s + "-bedarf", fmt(x.need, 4))} mmol ${esc(L("gebraucht", "needed"))} (× ${K(s + "-faktor", fmt(x.factor, 3))})</div>`; }
+  h += it.notes.map(x => `<div class="small" data-lab-plain>${esc(x)}</div>`).join("");
+  return h + `<div class="src" data-lab-plain>${esc(refsShort([...(it.refs || []), ...(g ? ["grubbs1969"] : []), ...(dx ? ["dean1951", "rorabacher1991"] : [])]))}${dx ? " · " + esc(L("Dixon-Tabelle nicht gegen die Veröffentlichung geprüft", "Dixon table not checked against the publication")) : ""}</div>`;
+}
+async function runAy() {
+  const box = $("#ayList"), tot = $("#ayTotal"); if (!box) return;
+  save();
+  const { list, ids } = ayReq(), L = LabCore.L, run = ++AY_RUN, out = (id) => box.querySelector(`[data-ay="${id}"] [data-ayout]`);
+  for (const d of AY().list) if (!ids.includes(d.id)) { const el = out(d.id); if (el) el.innerHTML = ""; }
+  if (!list.length) { AY_LAST = null; tot.innerHTML = ""; return; }
+  const unc = uncReq(["a."], ayKey(ids)), body = { list, lang: LabUI.lang(), ...(unc ? { unc } : {}) };
+  const j = await api("api/assay", body);
+  if (run !== AY_RUN) return;
+  if (j.error) { AY_LAST = null; tot.innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+  AY_LAST = j;
+  j.items.forEach((it, i) => {
+    const el = out(ids[i]); if (!el) return;
+    el.innerHTML = it.error ? `<div class="note${list[i].runs.length ? " err" : ""}">${esc(it.error)}</div>` : ayHtml(it);
+    const read = box.querySelector(`[data-ay="${ids[i]}"] [data-ayf="_read"]`);
+    if (it.error) { if (read) read.value = ""; return; }
+    const use = it.runs.filter(r => !r.off); if (read) read.value = fx(use.reduce((a, r) => a + r.x, 0) / use.length, it.kind === "gravimetry" ? 4 : 2);
+    it._u = ((j.unc || {}).results || []).find(r => r.name === `assay-${i + 1}`);
+    uncShow(el.querySelector("[data-ayunc]"), it._u, "assay", body);
+  });
+  tot.innerHTML = (j.unc && j.unc.error ? `<div class="note warn">${esc(LabUI.t("er.u_err"))}: ${esc(j.unc.error)}</div>` : "")
+    + (j.total ? `<div><b>${esc(L("Summe der Massenanteile", "Sum of the mass fractions"))}</b> (${esc(j.total.names.join(", "))}): ${labKey("gehalt-summe", fx(j.total.sum, 2))} % · ${esc(L("Rest zu 100 %", "remainder to 100 %"))}: ${labKey("gehalt-rest", fx(j.total.rest, 2))} %</div>` : "");
+}
+// Results for the values drawer (and for linked environments), with u where a ± was given
+function ayItems() {
+  const out = [], g = LabUI.t("er.tt_gehalt"), L = LabCore.L;
+  const free = (x) => { let y = x, k = 2; while (out.some(o => o.sym === y)) y = `${x}_${k++}`; return y; };
+  for (const it of (AY_LAST && AY_LAST.items) || []) {
+    if (it.error) continue;
+    const who = it.quantity === "c_T" ? it.titrant : it.analyte, s = symFor(who), q = { w: "w", c: "c", n: "n", c_T: "c" }[it.quantity], u = uncOk(it._u) ? { u: +it._u.u.toPrecision(3), unc: it._u.method } : {};
+    out.push({ sym: free(`${q}_${s}`), kind: { w: "number", n: "amount" }[it.quantity] || "concentration", value: String(+it.mean.toPrecision(7)), unit: it.unit, label: `${{ w: L("Massenanteil", "Mass fraction"), n: L("Stoffmenge", "Amount") }[it.quantity] || L("Konzentration", "Concentration")} ${who}`, group: g, type: "calculated", ...u });
+    if (it.titer) out.push({ sym: free(`f_${s}`), kind: "number", value: String(+it.titer.toPrecision(6)), unit: "", label: `${L("Titer", "Titre")} ${who}`, group: g, type: "calculated" });
+  }
+  return out;
+}
+// End or equivalence volumes of the evaluated titration (tool "pH einer Lösung")
+function ayTitVols() {
+  const t = S.lastTit, j = t && t.result, k = j && j.known;
+  let v = [];
+  if (k && k.ends) v = k.ends.V;
+  else if (k) v = (k.runs || [k]).filter(r => !r.error).map(r => ((r.turns || [])[0] || {}).V);
+  else if (j && j.unknown) v = (j.equivalence || []).slice(0, 1).map(e => e.V);
+  if (!v.length) v = tiNums((S.ti || {}).tkEnds).split(";").map(numIn);
+  return { V: v.filter(x => x != null), titrant: (t && t.titrant) || (S.ti || {}).tkT || "", c: t && t.c != null ? t.c : numIn((S.ti || {}).tkC) };
+}
+function aySetV(d, vs) { d.runs = vs.map(v => ({ V: String(v).replace(".", DS()) })); ayRender(); runAy(); }
+function bindAy() {
+  const box = $("#ayList"), later = () => { clearTimeout(ayT); ayT = setTimeout(runAy, 450); }, L = LabCore.L;
+  const of = (el) => { const c = el.closest("[data-ay]"); return c && AY().list.find(d => d.id === +c.dataset.ay); };
+  const onIn = (e) => {
+    const el = e.target, d = of(el); if (!d) return;
+    const x = el.dataset;
+    if (x.ayk) { if (e.type === "change") { d[x.ayk] = el.value; ayRender(); runAy(); } return; }
+    if (x.ayf && x.ayf !== "_read") { d[x.ayf] = el.value; later(); }
+    else if (x.ayr) { const [i, f] = x.ayr.split("."); d.runs[+i][f] = el.type === "checkbox" ? el.checked : el.value; later(); }
+    else if (x.ayg) { const [i, f] = x.ayg.split("."); d.reagents[+i][f] = el.value; if (f === "unit" && e.type === "change") ayRender(); later(); }
+  };
+  box.addEventListener("input", onIn); box.addEventListener("change", onIn);
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("button"), d = b && of(b); if (!d) return;
+    const x = b.dataset, again = () => { ayRender(); runAy(); };
+    if ("aydel" in x) {
+      AY().list = AY().list.filter(y => y !== d);
+      if (UNC_OK()) { for (const k of Object.keys(LabUnc.all())) if (k.startsWith(`a.${d.id}.`)) LabUnc.set(k, null, true); S.uncSpecs = LabUnc.all(); }
+      if (!AY().list.length) ayAdd();
+      again();
+    }
+    else if ("ayradd" in x) { d.runs.push({}); again(); }
+    else if (x.ayrdel) { d.runs.splice(+x.ayrdel, 1); again(); }
+    else if ("aygadd" in x) { (d.reagents = d.reagents || []).push({}); again(); }
+    else if (x.aygdel) { d.reagents.splice(+x.aygdel, 1); again(); }
+    else if ("aytit" in x) {
+      const t = ayTitVols(); if (!t.V.length) return toast(L("Im Werkzeug „pH einer Lösung“ ist noch keine Titration ausgewertet.", "No titration has been evaluated in the tool “pH of a solution” yet."));
+      if (!ayTxt(d.titrant)) d.titrant = t.titrant;
+      if (!ayTxt(d.c) && t.c != null) d.c = String(t.c).replace(".", DS());
+      aySetV(d, t.V);
+    }
+    else if ("ayds" in x) {
+      if (!window.Lab || !Lab.pickData) return toast(L("Der Import braucht den Folio-Lab-Hub.", "Importing needs the Folio Lab hub."));
+      tiPick(L("Volumen importieren", "Import volumes"), (pts) => aySetV(d, pts.map(p => p[0])));
+    }
+    else if (x.aytake) {
+      const same = AY().list.filter(y => y.kind === "titration" && ayTxt(y.titrant) === ayTxt(d.titrant) && numIn(y.c) === numIn(d.c));
+      for (const y of same) y.titer = String(+(+x.aytake).toPrecision(6)).replace(".", DS());
+      toast(same.length ? L(`Titer in ${same.length} Titration(en) eingesetzt.`, `Titre used in ${same.length} titration(s).`) : L("Keine Titration mit diesem Titranten und dieser Konzentration.", "No titration with this titrant and concentration."));
+      if (same.length) again();
+    }
+  });
+  $("#ayAdd").addEventListener("click", () => { ayAdd(); ayRender(); save(); runAy(); box.lastElementChild.querySelector('[data-ayf="analyte"]').focus(); });
+  if (!AY().list.length) ayAdd();
+  ayRender(); if (ayReq().list.length) runAy();
+}
+
 // ------------------------------------------------------------------ Quellen
 function renderRefs() {
   $("#refOut").innerHTML = `<h3>Quellen der Daten</h3>${Object.entries(META.refs).map(([k, r]) => `<div style="margin:6px 0"><b>${esc(r.short)}</b><div class="small">${esc(r.text)}</div></div>`).join("")}`;
@@ -4405,7 +4624,7 @@ function chainItems() {
 // Nichts ist von Anfang an eingebunden; jede Umgebung merkt sich ihre Werkzeuge (S.tools) in ihrem Arbeitsstand.
 const TOOLS = [
   { id: "stoff", grp: "sub", pane: "stoff" }, { id: "analyse", grp: "sub", pane: "analyse" },
-  { id: "ph", grp: "sol", pane: "ph" }, { id: "ansetzen", grp: "sol", pane: "ansetzen" },
+  { id: "ph", grp: "sol", pane: "ph" }, { id: "ansetzen", grp: "sol", pane: "ansetzen" }, { id: "gehalt", grp: "sol", pane: "gehalt" },
   { id: "stoich", grp: "rx", el: "#stCard" }, { id: "thermo", grp: "rx", el: "#thCard" },
   { id: "kinetik", grp: "rx", pane: "kinetik" }, { id: "kern", grp: "rx", pane: "kern" },
   { id: "echem", grp: "rx", pane: "echem" },
@@ -4466,6 +4685,7 @@ function rerunLang() {
     if ((S.ti || {}).mode && (TIT_REQ || $('details[data-fold="tit"]').open)) T(runTit);
   }
   if (toolOn("ansetzen")) [runPrepSolid, runPrepStock, runPrepSeries, runPrepMix, runPrepGas, runPrepBuffer, runPrepReaction].forEach(T);
+  if (toolOn("gehalt")) T(() => { ayRender(); return runAy(); });
   T(runVap);
   if (toolOn("kern")) [runNucQ, runNucEq, runNucD, runNucC, runNucT, runNucI].forEach(T);
   if (toolOn("echem")) { T(ecLists); for (const g of Object.keys(ECH_G)) T(() => runEc(g)); }
@@ -4478,7 +4698,7 @@ function rerunLang() {
 const TOOLS_V = 2;
 function migrateTools(st) {
   const has = (o) => o != null && (typeof o === "object" ? Object.values(o).some(has) : String(o).trim() !== "" && o !== false);
-  const used = { stoich: has(st.amounts), ph: has(st.phMix) || has(st.spz) || has(st.sat) || has(st.ti), ansetzen: has(st.prep), kern: has(st.nuc), echem: has(st.ech), kinetik: has(st.kin), thermo: has(st.theq) || has(st.thChoice) };
+  const used = { stoich: has(st.amounts), ph: has(st.phMix) || has(st.spz) || has(st.sat) || has(st.ti), ansetzen: has(st.prep), gehalt: has(((st.ay || {}).list || []).map(d => [d.analyte, d.titrant, d.form, d.equations, d.runs])), kern: has(st.nuc), echem: has(st.ech), kinetik: has(st.kin), thermo: has(st.theq) || has(st.thChoice) };
   if (!Array.isArray(st.tools)) st.tools = [];
   if (st.toolsV !== TOOLS_V) { for (const [id, on] of Object.entries(used)) if (on && !st.tools.includes(id)) st.tools.push(id); st.toolsV = TOOLS_V; }
   return st;
@@ -4488,6 +4708,7 @@ function migrateTools(st) {
 const TOOL_OWNS = {
   ansetzen: () => { for (const k of Object.keys(PREP_LAST)) delete PREP_LAST[k]; S.plans = []; },
   kern: () => { for (const k of Object.keys(NUC_LAST)) delete NUC_LAST[k]; },
+  gehalt: () => { AY_LAST = null; },
   echem: () => { for (const k of Object.keys(ECH_LAST)) delete ECH_LAST[k]; },
   kinetik: () => { for (const k of Object.keys(KIN_LAST)) delete KIN_LAST[k]; kinViews(); },
   ph: () => { SPZ_LAST = null; SAT_LAST = null; TIT_REQ = null; S.lastTit = null; titShow(null); },
@@ -4519,7 +4740,7 @@ function toolMenu(anchor) {
 // übernehmen (S.vals); von dort wird er in Eingabefelder eingesetzt, und die Herkunft geht in den Bericht.
 const RS_SECS = ["elemente", "stoffe", "werte", "lsm", "ind", "konst", "quellen"];
 const RS_ALIAS = { element: "elemente", werte: "werte", quellen: "quellen" };
-const RS_FOR_TOOL = { stoff: "stoffe", analyse: "elemente", ph: "ind", ansetzen: "lsm", stoich: "stoffe", thermo: "werte", kinetik: "konst", kern: "elemente", echem: "konst" };
+const RS_FOR_TOOL = { stoff: "stoffe", analyse: "elemente", ph: "ind", ansetzen: "lsm", gehalt: "stoffe", stoich: "stoffe", thermo: "werte", kinetik: "konst", kern: "elemente", echem: "konst" };
 const RSPOS = "folio.elementrechner.rspos";
 let RS_CUR = "elemente", CONSTS = null;
 const srcRec = (key) => ({ key, short: srcShort(key), text: (META && META.refs[key] && META.refs[key].text) || srcShort(key) });
@@ -5163,13 +5384,13 @@ LabUI.strings({
   de: { "er.more": "Mehr ▾", "er.syn": "Schreibweise der Gleichung", "er.tasks": "Was möchten Sie tun?", "er.tasks_sum": "Einstieg nach Aufgabe", "er.eq": "Reaktionsgleichung",
         "er.g_sub": "Stoffe", "er.g_sol": "Lösungen", "er.g_rx": "Reaktion und Kern",
         "er.t_stoff": "Stoff", "er.t_analyse": "Elementaranalyse", "er.t_element": "Element", "er.t_werte": "Nachschlagen", "er.t_eigene": "Eigene Stoffe",
-        "er.t_ansetzen": "Ansetzen", "er.t_kinetik": "Kinetik", "er.t_kern": "Kern", "er.t_echem": "Elektrochemie", "er.t_quellen": "Quellen",
+        "er.t_ansetzen": "Ansetzen", "er.t_gehalt": "Gehalt", "er.t_kinetik": "Kinetik", "er.t_kern": "Kern", "er.t_echem": "Elektrochemie", "er.t_quellen": "Quellen",
         "er.k_ident": "Stoff bestimmen", "er.k_ident_h": "Name, Formel oder CAS → Stoffkarte",
         "er.k_formula": "Summenformel aus Analyse", "er.k_formula_h": "Massenanteile → empirische Formel",
         "er.k_balance": "Gleichung ausgleichen", "er.k_balance_h": "Koeffizienten, Redox, Ionen",
         "er.k_scale": "Ansatz berechnen", "er.k_scale_h": "Mengen, Äquivalente, skalieren",
         "er.k_solution": "Lösung ansetzen", "er.k_solution_h": "Einwaage, Verdünnung, Puffer",
-        "er.k_ph": "pH berechnen", "er.k_ph_h": "Säuren, Basen, Puffer, Titration",
+        "er.k_ph": "pH berechnen", "er.k_ph_h": "Säuren, Basen, Puffer, Titration", "er.k_assay": "Gehalt bestimmen", "er.k_assay_h": "Titration, Gravimetrie, Titer",
         "er.k_thermo": "Thermodynamik", "er.k_thermo_h": "ΔrH°, ΔrG°, K einer Reaktion",
         "er.k_kin": "Kinetik", "er.k_kin_h": "Arrhenius, Ordnung, Simulation",
         "er.k_nuc": "Kernchemie", "er.k_nuc_h": "Zerfall, Q-Wert, Datierung",
@@ -5195,13 +5416,13 @@ LabUI.strings({
   en: { "er.more": "More ▾", "er.syn": "How to write the equation", "er.tasks": "What would you like to do?", "er.tasks_sum": "Start from a task", "er.eq": "Reaction equation",
         "er.g_sub": "Substances", "er.g_sol": "Solutions", "er.g_rx": "Reaction and nuclear",
         "er.t_stoff": "Substance", "er.t_analyse": "Elemental analysis", "er.t_element": "Element", "er.t_werte": "Look up", "er.t_eigene": "Own substances",
-        "er.t_ansetzen": "Prepare", "er.t_kinetik": "Kinetics", "er.t_kern": "Nuclear", "er.t_echem": "Electrochemistry", "er.t_quellen": "Sources",
+        "er.t_ansetzen": "Prepare", "er.t_gehalt": "Content", "er.t_kinetik": "Kinetics", "er.t_kern": "Nuclear", "er.t_echem": "Electrochemistry", "er.t_quellen": "Sources",
         "er.k_ident": "Identify a substance", "er.k_ident_h": "Name, formula or CAS → substance card",
         "er.k_formula": "Formula from analysis", "er.k_formula_h": "Mass fractions → empirical formula",
         "er.k_balance": "Balance an equation", "er.k_balance_h": "Coefficients, redox, ions",
         "er.k_scale": "Plan a reaction", "er.k_scale_h": "Amounts, equivalents, scale",
         "er.k_solution": "Prepare a solution", "er.k_solution_h": "Weighing, dilution, buffer",
-        "er.k_ph": "Calculate pH", "er.k_ph_h": "Acids, bases, buffers, titration",
+        "er.k_ph": "Calculate pH", "er.k_ph_h": "Acids, bases, buffers, titration", "er.k_assay": "Determine a content", "er.k_assay_h": "Titration, gravimetry, titre",
         "er.k_thermo": "Thermodynamics", "er.k_thermo_h": "ΔrH°, ΔrG°, K of a reaction",
         "er.k_kin": "Kinetics", "er.k_kin_h": "Arrhenius, order, simulation",
         "er.k_nuc": "Nuclear chemistry", "er.k_nuc_h": "Decay, Q value, dating",
@@ -5229,11 +5450,12 @@ LabUI.strings({
 LabUI.strings({
   de: { "er.mod": "Modul ▾", "er.mod_t": "Für das ganze Modul: eigene Stoffe, Quellen, Umgebungen, Projektindex, geteilte Eingaben", "er.mod_h": "Für das ganze Modul",
         "er.tt_stoff": "Stoff: molare Masse und Zusammensetzung", "er.tt_analyse": "Summenformel aus der Elementaranalyse", "er.tt_element": "Element",
-        "er.tt_werte": "Nachschlagewerte", "er.tt_ph": "pH einer Lösung", "er.tt_ansetzen": "Lösung ansetzen", "er.tt_stoich": "Mengen und Stöchiometrie",
+        "er.tt_werte": "Nachschlagewerte", "er.tt_ph": "pH einer Lösung", "er.tt_ansetzen": "Lösung ansetzen", "er.tt_gehalt": "Gehaltsbestimmung", "er.tt_stoich": "Mengen und Stöchiometrie",
         "er.tt_thermo": "Thermochemie", "er.tt_kinetik": "Kinetik", "er.tt_kern": "Kernchemie", "er.tt_echem": "Elektrochemie",
         "er.th_stoff": "Formel, Name oder CAS → molare Masse, Zusammensetzung, Stoffkarte", "er.th_analyse": "Massenanteile → empirische und Molekülformel",
         "er.th_element": "Elementkarte (Umschalt+Klick im Periodensystem)", "er.th_werte": "pKa, Ksp, lg K, Stoffeigenschaften, Dampfdruck",
-        "er.th_ph": "pH, Speziation, Sättigungsindex, Titration, Puffer, Indikatoren", "er.th_ansetzen": "Einwaage, Stammlösung, Ansatz, Puffer, Gase, Verdünnung, Mischen",
+        "er.th_ph": "pH, Speziation, Sättigungsindex, Titration, Puffer, Indikatoren", "er.th_ansetzen": "Einwaage, Stammlösung, Ansatz, Puffer, Gase, Verdünnung, Mischen", "er.th_gehalt": "Titration, Rücktitration, Gravimetrie und Titerstellung: Massenanteil oder Konzentration aus Messwerten",
+        "er.ay_intro": "Vom Verbrauch oder von der Auswaage zum Gehalt: Die Gleichungen geben das Stoffmengenverhältnis, daraus folgen Masse, Massenanteil oder Konzentration des Analyten mit Streuung, Ausreissertest und Messunsicherheit.", "er.ay_add": "+ Weitere Bestimmung",
         "er.th_stoich": "Mengen zur Gleichung: Gramm, Mol, Volumen, limitierendes Edukt, Ausbeute", "er.th_thermo": "ΔrH°, ΔrS°, ΔrG°, K und Gleichgewichtslage der Gleichung",
         "er.th_kinetik": "Arrhenius, Eyring, Reaktionsordnung, Simulation, Flammentemperatur", "er.th_kern": "Q-Wert, Zerfall, Ketten, Datierung, Isotopenmuster", "er.th_echem": "Bezugselektroden, Nernst, Zelldiagramm, Batterie, Galvanik",
         "er.tm_add": "+ Werkzeug", "er.tm_add_t": "Werkzeug in diese Umgebung einbinden", "er.tm_h": "Werkzeug einbinden",
@@ -5259,11 +5481,12 @@ LabUI.strings({
         "er.kind.tga.steps": "TGA-Stufen", "er.kind.ftir.peaks": "FTIR-Banden", "er.kind.chem.values": "Werte", "er.kind.data.table": "Datensatz", "er.kind.lab.envvalues": "Werte einer Umgebung" },
   en: { "er.mod": "Module ▾", "er.mod_t": "For the whole module: own substances, sources, environments, project index, shared input", "er.mod_h": "For the whole module",
         "er.tt_stoff": "Substance: molar mass and composition", "er.tt_analyse": "Formula from elemental analysis", "er.tt_element": "Element",
-        "er.tt_werte": "Reference values", "er.tt_ph": "pH of a solution", "er.tt_ansetzen": "Prepare a solution", "er.tt_stoich": "Amounts and stoichiometry",
+        "er.tt_werte": "Reference values", "er.tt_ph": "pH of a solution", "er.tt_ansetzen": "Prepare a solution", "er.tt_gehalt": "Content determination", "er.tt_stoich": "Amounts and stoichiometry",
         "er.tt_thermo": "Thermochemistry", "er.tt_kinetik": "Kinetics", "er.tt_kern": "Nuclear chemistry", "er.tt_echem": "Electrochemistry",
         "er.th_stoff": "Formula, name or CAS → molar mass, composition, substance card", "er.th_analyse": "Mass fractions → empirical and molecular formula",
         "er.th_element": "Element card (Shift+click in the periodic table)", "er.th_werte": "pKa, Ksp, lg K, properties, vapour pressure",
-        "er.th_ph": "pH, speciation, saturation index, titration, buffer, indicators", "er.th_ansetzen": "Weighing, stock solution, reaction set-up, buffer, gases, dilution, mixing",
+        "er.th_ph": "pH, speciation, saturation index, titration, buffer, indicators", "er.th_ansetzen": "Weighing, stock solution, reaction set-up, buffer, gases, dilution, mixing", "er.th_gehalt": "Titration, back titration, gravimetry and standardisation: mass fraction or concentration from measured values",
+        "er.ay_intro": "From the titrant volume or the weighed precipitate to the content: the equations give the amount ratio; mass, mass fraction or concentration of the analyte follow, with scatter, outlier test and measurement uncertainty.", "er.ay_add": "+ Another determination",
         "er.th_stoich": "Amounts for the equation: grams, moles, volume, limiting reagent, yield", "er.th_thermo": "ΔrH°, ΔrS°, ΔrG°, K and equilibrium of the equation",
         "er.th_kinetik": "Arrhenius, Eyring, reaction order, simulation, flame temperature", "er.th_kern": "Q value, decay, chains, dating, isotope patterns", "er.th_echem": "Reference electrodes, Nernst, cell diagram, battery, electroplating",
         "er.tm_add": "+ Tool", "er.tm_add_t": "Import a tool into this environment", "er.tm_h": "Import a tool",
@@ -5495,6 +5718,7 @@ function uncRerun() {
   if ((S.equation || "").trim()) recompute();
   if ((S.species || "").trim()) runSpecies();
   if ((S.phMix || "").trim()) runPH();
+  if (toolOn("gehalt")) runAy();
   for (const g of ["s", "k", "v", "g", "r"]) if ($(`details[data-fold="${({ s: "prs", k: "prk", v: "prv", g: "prg", r: "prr" })[g]}"]`)?.open) prLater(g);
 }
 function uncMenu(anchor) {
@@ -5513,6 +5737,7 @@ function uncInit() {
     const g = String(key).split(".")[0];
     if (g === "st") recompute();
     else if (g === "ph") runPH();
+    else if (g === "a") { clearTimeout(ayT); ayT = setTimeout(runAy, 200); }
     else if (["s", "k", "v", "g", "r"].includes(g)) prLater(g);
   });
   $("#uncBtn").addEventListener("click", (e) => uncMenu(e.currentTarget));
@@ -5585,7 +5810,7 @@ function goTask(tab, fold, focus) {
 const TASKS = [
   ["ident", () => goTask("stoff", null, "#sp")], ["formula", () => goTask("analyse", null, '#eaTab input[data-ea="v"]')],
   ["balance", () => goTask(null, null, "#eq")], ["scale", () => goTask("ansetzen", "prr", '[data-pp="r.amt"]')],
-  ["solution", () => goTask("ansetzen", "prs", '[data-pp="s.V"]')], ["ph", () => goTask("ph", null, "#phMix")],
+  ["solution", () => goTask("ansetzen", "prs", '[data-pp="s.V"]')], ["ph", () => goTask("ph", null, "#phMix")], ["assay", () => goTask("gehalt", null, '#ayList [data-ayf="analyte"]')],
   ["thermo", () => { addTool("thermo"); if (!S.equation.trim()) { $("#eq").value = S.equation = "CH4(g) + O2(g) -> CO2(g) + H2O(l)"; recompute(); } goTask(null, null, "#eq"); setTimeout(() => !$("#thCard").hidden && $("#thCard").scrollIntoView({ block: "nearest" }), 600); }],
   ["kin", () => goTask("kinetik", "kf")], ["nuc", () => goTask("kern", "nd", '[data-nu="d.nuclide"]')], ["look", () => goTask("werte", null, "#lkQ")],
 ];
@@ -6563,6 +6788,7 @@ async function init() {
   bindKin();
   bindEc();
   bindSpz();
+  bindAy();
   bindVap();
   bindDatasets();                                                 // DP-12: „Aus Datensatz …“; live folgt der neuesten Version
   // UI-11: nichts ist von Anfang an eingebunden; ein älterer Arbeitsstand behält, was er sichtbar benutzt hat

@@ -113,8 +113,10 @@ Open items against these rules. Close them when working in that area, and remove
 - Speciation with several metals: no coupled redox reactions (e.g. Cu²⁺ reduced by iodide), no rate of precipitation, no
   co-precipitation, no complexes with two different ligands. The ionic strength is an input, not calculated from the
   solution, and constants are converted only up to 0.5 mol/L.
-- Titration runs: replicate runs have no outlier test (Grubbs and Dixon live in the Datenaufbereitung, not in the SDK).
-  The turning point of a measurement against a calculated curve is the steepest point of its own curve, without the
+- Content determination: the end-point error, losses by solubility, co-precipitation and incomplete reactions are not
+  calculated; the ± of an instrument counts as common to all runs; the tabulated Dixon values are not checked against the
+  publication.
+- Titration runs: the turning point of a measurement against a calculated curve is the steepest point of its own curve, without the
   refinement the unknown-sample evaluation applies. Calculated comparison curves are drawn in the figure but, like the
   main calculated curve, are not module data tables (the report has them as the data item `titration-daten` since
   0.9.21).

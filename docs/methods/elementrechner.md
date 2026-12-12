@@ -18,7 +18,7 @@ shared core `sdk/python/labcalc/`. The module code is in `modules/elementrechner
 ## How to cite results from this module
 
 State the Folio Lab version and the Elementrechner version. The module version is the `version` field in
-`modules/elementrechner/module.json`, also `elementrechner.__version__`; it is currently 0.15.0. When you send a
+`modules/elementrechner/module.json`, also `elementrechner.__version__`. When you send a
 result to a report, the hub writes a `bundle.json` with a `provenance` block that records the Folio Lab version
 (`suite_version`) and the module version (`module_version`).
 
@@ -1259,6 +1259,61 @@ sentence, and the specs are kept in `source.request`.
 | `test_uncert.py::MolarMass::test_h2o_by_hand` | M(H₂O) and u against a hand calculation from the CIAAW intervals | Possolo et al. 2018 |
 | `test_uncert.py::Series::test_correlation_by_hand` | relative u per step and the correlation matrix against the closed form | hand calculation |
 | `test_uncert.py::GasYieldPH::*` | gas-law u by hand, yields, pH model equal to `acidbase.ph`, u(pH) near the weak-acid approximation | hand calculation |
+
+## 20 Content determination (`assay.py`)
+
+Since version 0.24.0. Code: `sdk/python/labcalc/assay.py`; report and values in `bundle.py` and `catalogue.py`.
+
+**Amount ratio.** The equations are entered in the order of the experiment and balanced (section 2). Each gets an extent ξ;
+a species formed in one step and used in a later one must be used up there, which fixes the extents relative to each other.
+The ratio is r = n(analyte)/n(reagent) = Σ(ν ξ of the analyte)/Σ(ν ξ of the reagent), an exact fraction. A titrant entered
+as a salt (Na₂S₂O₃) is matched with the ion in the equation. Equations that are not connected, or are in the wrong order, are
+refused. Without an equation, gravimetry takes the ratio from the elements that both formulas hold (H and O left out) and refuses it when
+they disagree. A ratio can also be typed in; the report then says that it is given.
+
+**Evaluation** (V in mL, c in mol/L, n in mmol):
+
+| Procedure | Formula |
+|---|---|
+| Direct or indirect titration | n = r·f·c·(V − V_b)·V_s/V_a |
+| Back titration | n = r·(c_R·V_R − r_R·f·c·V)·V_s/V_a; with a blank run without sample n = r·r_R·f·c·(V_b − V)·V_s/V_a |
+| Gravimetry | m = F·(m_F − m_b)·V_s/V_a with F = r·M/M_F |
+| Standardisation | c = n_S/(r·(V − V_b)), n_S = m·P/M (or c_S·V_S), titre f = c/c_nom |
+
+f: titre; V_b, m_b: blank; V_s/V_a: volume of the sample solution and aliquot. Then m = n·M, w = m/m_P for a sample mass,
+c = n/V_P and β = m/V_P for a sample volume. Without either, the amount n is the result. Molar masses are those of section 1.
+
+**Constant mass.** Several weighings of one crucible are entered one after the other; the last one counts. If the last two
+differ by more than the tolerance (default 0.3 mg), the result says so.
+
+**Replicates.** Mean, s (n − 1), s_r and x̄ ± t·s/√n (95 %). Grubbs' and Dixon's test (`labcalc.stats`, the same code as in
+the Datenaufbereitung; α = 0.05, two-sided) mark a run and never remove it. A run excluded by hand stays in the table.
+The tabulated Dixon values were not checked against the publication (see the
+[Datenaufbereitung](datenaufbereitung.md#8-outlier-tests)). The end volumes and replicate runs of the titration tool use the
+same tests since this version.
+
+**Reference value.** Recovery R = x̄/x₀, deviation, and t = |x̄ − x₀|·√n/s against t(95 %, n − 1). The reference value counts
+as exact.
+
+**Reagent excess.** The amount of an added reagent, divided by the amount the equations need for the largest run.
+
+**Uncertainty** (section 19). The same formula is propagated with the stated ± of volumes, weighings (empty and full
+separately), concentrations, titre and purity, and the atomic weights. The scatter of the runs is an input of its own with
+the relative standard uncertainty s_r/√n and n − 1 degrees of freedom. The ± of an instrument counts as common to all runs, so
+it does not shrink with n. If the ± of a reading already contains its scatter, that part counts twice and the result is
+too large rather than too small.
+
+**Not in the model:** the end-point error (see section 9), losses by solubility or co-precipitation, and side reactions that are not
+entered as an equation. The result assumes that every reaction entered is complete.
+
+| Test | Checks | Reference as stated |
+|---|---|---|
+| `sdk/python/tests/test_assay.py::Ratio::*` | Ratios for iodometry, iodate, permanganate, back titration; gravimetric factors | Balanced by hand |
+| `sdk/python/tests/test_assay.py::Evaluation::*` | Every procedure, aliquot, titre, blank, constant mass, excluded runs, refused input | Hand calculation |
+| `sdk/python/tests/test_assay.py::Model::test_relative_sensitivities` | Sensitivities of the uncertainty model | Closed form |
+| `sdk/python/tests/test_assay.py::Statistics::*` | Outlier tests shared with the titration runs | Same functions |
+| `modules/elementrechner/tests/test_assay_report.py::Report::test_values_by_hand` | Values in the report (places 3 to 9) | Hand calculation |
+| `modules/elementrechner/tests/test_assay_report.py::Uncertainty::test_against_a_budget_by_hand` | u(w) of a gravimetric result (within 1 %) | √2·u(m)/m and s_r/√n added in quadrature |
 
 ## Running the tests
 

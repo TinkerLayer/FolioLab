@@ -51,7 +51,10 @@ TX = {
            "pHnote": "u(pH) aus den Unsicherheiten von c und pKa fortgepflanzt; das Modell (Protonenbilanz, ideale Lösung, "
                      "ohne Aktivitäten) hat keine eigene Unsicherheit",
            "nob": "Molalität und Massenanteil als Ziel: keine Unsicherheit für die Stammlösungsrechnung",
-           "series_c0": "Ausgangslösung",
+           "series_c0": "Ausgangslösung", "ay": {"w": "Massenanteil {f}", "c": "Konzentration {f}", "n": "Stoffmenge {f}", "c_T": "Konzentration {f}"},
+           "ay_mid": "Molare Massen aus den Intervallmitten der Standardatomgewichte (Possolo et al. 2018); die Gehaltsrechnung nutzt die "
+           "gekürzten Werte, der Wert kann daher in der 5. Stelle abweichen", "ay_rep": "Streuung der Bestimmungen", "ay_each": "Die Streuung der Bestimmungen geht als eigener Beitrag (relative Standardabweichung, "
+           "s/√n) in das Budget ein; die ±-Angaben eines Messgeräts gelten für alle Bestimmungen gemeinsam.",
            "lim": "begrenzender Stoff je Versuch neu bestimmt (Minimum)"},
     "en": {"aw": "Standard atomic weight {el}", "aw_int": "interval [{a}; {b}], rectangular (Possolo et al. 2018)",
            "aw_one": "single value ± {U}, taken as rectangular", "aw_abr": "abridged value ± {U}, rectangular",
@@ -72,7 +75,10 @@ TX = {
            "pHnote": "u(pH) propagated from the uncertainties of c and pKa; the model (proton balance, ideal solution, "
                      "no activities) carries no uncertainty of its own",
            "nob": "Molality or mass fraction as target: no uncertainty for the stock calculation",
-           "series_c0": "stock",
+           "series_c0": "stock", "ay": {"w": "Mass fraction {f}", "c": "Concentration {f}", "n": "Amount {f}", "c_T": "Concentration {f}"},
+           "ay_mid": "Molar masses from the midpoints of the standard atomic weight intervals (Possolo et al. 2018); the content calculation "
+           "uses the abridged values, so the value may differ in the 5th digit", "ay_rep": "scatter of the runs", "ay_each": "The scatter of the runs enters the budget as a contribution of its own (relative standard "
+           "deviation, s/√n); the ± of a measuring instrument applies to all runs together.",
            "lim": "limiting reagent re-determined for every trial (minimum)"},
 }
 
@@ -676,6 +682,51 @@ def ph(mixture, T_C=25.0, unc: dict | None = None, lang: str = "de") -> dict:
     return {"inputs": listing, "result": res}
 
 
+# ============================================================================== Gehaltsbestimmung
+def assay_jobs(items: list, results: list, unc: dict | None, lang: str = "de") -> list[dict]:
+    """Je Bestimmung ein Modell mit der Formel von labcalc.assay.value. Schlüssel der ±-Angaben: a.<Nummer>.<Grösse>; beide
+    Wägungen einer Auswaage (leer, mit Niederschlag) tragen die Angabe a.<Nummer>.m_F. Ohne Angabe an einer Grösse gibt es
+    kein Ergebnis: die Streuung allein steht schon im Vertrauensbereich."""
+    from labcalc import assay as AY
+    L, specs = _L(lang), _specs(unc)
+    jobs = []
+    for k, (q, r) in enumerate(zip(items, results)):
+        if not isinstance(q, dict) or not r or r.get("error"):
+            continue
+        p = AY.setup(q, lang)
+        ins = []
+        for x in AY.inputs(p, lang):
+            sp = specs.get(f"a.{k}." + ("m_F" if x["name"] in ("m_g", "m_t") else x["name"]))
+            ins.append(_inp(x["name"], x["value"], x["unit"], x["label"], sp))
+        f = p["titrant"] if p["q"] == "c_T" else p["analyte"]
+        name, label = f"assay-{k + 1}", L["ay"][p["q"]].format(f=f)
+        if not any(x["parts"] for x in ins):
+            jobs.append(job(name, label, p["unit"], None, ins))
+            continue
+        cA = counts_of(p["A_text"]) if p["q"] == "w" or p.get("by") == "m" else {}
+        cF = counts_of(p["F_text"]) if p["kind"] == "gravimetry" else {}
+        ins += _aw_inputs(list(cA) + list(cF), lang)
+        notes = [L["ay_mid"]] if cA or cF else []
+        st = r["stats"]
+        if st["s"]:
+            ins.append({"name": "rep", "value": 1.0, "unit": "", "label": L["ay_rep"],
+                        "parts": [{"kind": "sd", "sd": st["s"] / abs(st["mean"]), "n": st["n"]}]})
+            notes.append(L["ay_each"])
+
+        def model(v, p=p, cA=cA, cF=cF):
+            M = {**({"A": m_of(cA, v)} if cA else {}), **({"F": m_of(cF, v)} if cF else {})}
+            return AY.value(p, v, M)
+        jobs.append(job(name, label, p["unit"], model, ins, notes))
+    return jobs
+
+
+def assay(items: list, results: list, unc: dict | None, lang: str = "de", only: str | None = None) -> dict:
+    try:
+        return {"results": run_jobs(assay_jobs(items, results, unc, lang), unc, lang, only)}
+    except (UN.UncError, C.ChemError, KeyError, ValueError, TypeError) as e:
+        return {"results": [], "error": str(e)}
+
+
 # ============================================================================== Einstieg aus Server und Bericht
 PREP_JOBS = {"solid": solid_jobs, "stock": stock_jobs, "series": series_jobs, "gas": gas_jobs, "reaction": plan_jobs}
 
@@ -732,13 +783,15 @@ def report_results(res: dict) -> list[dict]:
     out = [r for r in ((res.get("unc") or {}).get("results") or [])]
     for it in res.get("prep") or []:
         out += ((it.get("result") or {}).get("unc") or {}).get("results") or []
+    out += ((res.get("assay") or {}).get("unc") or {}).get("results") or []
     return [r for r in out if r and not r.get("error") and not r.get("none") and r.get("value") is not None
             and not (not r.get("u") and not r.get("U"))]                  # u = U = 0: nichts zu berichten
 
 
 def compare(where: str, req: dict, name: str, lang: str = "de") -> dict:
     """Alle vier Verfahren für ein Ergebnis (Fold „Verfahren vergleichen“ der Seite).
-    where: "prep:<kind>" (req wie /api/prep/<kind>), "run" (req = state), "species" (req = {formula}), "ph" ({mixture, T})."""
+    where: "prep:<kind>" (req wie /api/prep/<kind>), "run" (req = state), "species" (req = {formula}), "ph" ({mixture, T}),
+    "assay" ({list})."""
     from . import analysis as AN
     unc = dict((req or {}).get("unc") or {}, method="all")
     if where.startswith("prep:"):
@@ -756,6 +809,9 @@ def compare(where: str, req: dict, name: str, lang: str = "de") -> dict:
         res = for_run(dict(st, unc=unc), out, lang, only=name)["results"]
     elif where == "species":
         res = run_jobs([molar_mass_job(str(req.get("formula") or ""), lang)], unc, lang)
+    elif where == "assay":
+        items = req.get("list") or []
+        res = assay(items, AN.assay_call({"list": items, "lang": lang})["items"], unc, lang, only=name)["results"]
     elif where == "ph":
         j, _ = ph_job(str(req.get("mixture") or ""), req.get("T") or 25, unc, lang)
         res = run_jobs([j], unc, lang)

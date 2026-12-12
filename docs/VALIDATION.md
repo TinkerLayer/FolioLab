@@ -146,11 +146,11 @@ Elementrechner and FTIR suites with it.
 
 | Suite | Tests | Skipped in the public repository | Methods page |
 |---|---|---|---|
-| SDK (`sdk/python/tests`) | 1464 | 20: eighteen tests of the stability constants need the optional NIST SRD 46 data, the ionisation-energy unit test the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
+| SDK (`sdk/python/tests`) | 1489 | 20: eighteen tests of the stability constants need the optional NIST SRD 46 data, the ionisation-energy unit test the optional NIST ASD data; the check of the page script needs the local Node in `tools/node` | [provenance](methods/provenance.md), [rechner](methods/rechner.md), [uncertainty](methods/uncertainty.md) |
 | Datenaufbereitung (data preparation) | 197 | 5: four page checks need the local Node in `tools/node`; writing `.xls` needs a writer that is not installed; reading `.xls` is tested via xlrd. Without pyarrow the Parquet tests are skipped too | [datenaufbereitung](methods/datenaufbereitung.md) |
 | Diagramme (graphs) | 271 | 0 | [diagramme](../modules/diagramme/README.md) |
 | Elektrochemie (electrochemistry) | 12 | 0 | [elektrochemie](methods/elektrochemie.md) |
-| Elementrechner | 454 | 54: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
+| Elementrechner | 469 | 54: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
 | FTIR | 153 | 3: need the optional Open Specy spectra | [ftir](methods/ftir.md) |
 | Mikroskopie (microscopy) | 133 | 0 | [mikroskopie](methods/mikroskopie.md) |
 | Rechner (calculator) | 341 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
@@ -158,11 +158,11 @@ Elementrechner and FTIR suites with it.
 | Werkstoffe (materials) | 378 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
 | Zugversuch (tensile test) | 230 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 3738 | 86 | |
+| **Total** | 3778 | 86 | |
 | Hub scripts (`tools/test_*.js`), 23 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 28.11.2026 (suite version 0.8.0): 3479 Python tests, 57 skipped, no failures; the 24 end-to-end checks and all 21
-hub scripts pass. SDK and Elementrechner counts: run of 12.12.2026 (suite version 0.9.31).
+hub scripts pass. SDK and Elementrechner counts: run of 12.12.2026 (suite version 0.9.32).
 
 The counts come from one run of every suite on one machine (Windows 11, Python 3.12, public repository layout); the
 run date and the suite version are stated with them. With the optional data installed

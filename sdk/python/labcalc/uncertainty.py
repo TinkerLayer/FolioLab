@@ -951,7 +951,7 @@ TX = {
                     "Standardunsicherheiten der Eingangsgrössen bestimmt ({c1}); angegeben ist die Standardunsicherheit.",
            "worst": "Für {ys} wurde der Grösstfehler aus den Grenzen der Eingangsgrössen bestimmt ({c1}): das Modell wurde "
                     "an allen Kombinationen der Grenzen ausgewertet.",
-           "dof": "; effektive Freiheitsgrade nach Welch–Satterthwaite ν = {n}"},
+           "dof": "; effektive Freiheitsgrade nach Welch--Satterthwaite $\\nu = {n}$"},
     "en": {"h": ["Quantity", "Value", "Type", "Distribution", "$u(x_i)$", "$\\nu_i$", "$c_i$", "$|c_i|\\,u(x_i)$", "Share"],
            "cap": "Uncertainty budget for {y} ({m}).", "exact": "exact",
            "gum": "The measurement uncertainty of {ys} was evaluated following the Guide to the Expression of Uncertainty "
@@ -963,8 +963,12 @@ TX = {
                     "uncertainties of the inputs ({c1}); the standard uncertainty is given.",
            "worst": "For {ys} the worst-case deviation was evaluated from the limits of the inputs ({c1}): the model was "
                     "evaluated at every combination of the limits.",
-           "dof": "; effective degrees of freedom after Welch–Satterthwaite ν = {n}"},
+           "dof": "; effective degrees of freedom after Welch--Satterthwaite $\\nu = {n}$"},
 }
+
+
+# Nine columns: long names wrap in the first one and the columns move together, so the table fits a 16 cm text width.
+BUDGET_TABLE = "\\setlength{\\tabcolsep}{3.5pt}\n%s"
 
 
 def report_label(text, lang: str = "de") -> str:
@@ -1031,7 +1035,7 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
             vals.append((f"{key}-u", "u", f"${loc(round_pm(r['value'], r['u'])[1])}{unit_tex}$", round_pm(r["value"], r["u"])[1]))
         rows = []
         for row in r.get("budget") or []:
-            nm = f"${RD.sym_tex(row['name'])}$" + (" " + tex_escape(report_label(row["label"], lang)) if row.get("label") and row["label"] != row["name"] else "")
+            nm = r"\raggedright " + f"${RD.sym_tex(row['name'])}$" + (" " + tex_escape(report_label(row["label"], lang)) if row.get("label") and row["label"] != row["name"] else "")
             if row.get("exact"):
                 rows.append([nm, _tnum(row["value"], lang) + (r"\," + f"${RD.unit_tex(row['unit'])}$" if row.get("unit") else ""),
                              L["exact"], "", "", "", "", "", ""])
@@ -1043,14 +1047,14 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
                          _tnum(row["c"], lang), _tnum(row["cu"], lang), _tnum(row.get("share", 0), lang, 3) + r"\,\%"])
         if rows:
             tid = f"{key}-budget"
-            b.add_table(tid, booktabs(L["h"], rows, escape_header=False),
+            b.add_table(tid, BUDGET_TABLE % booktabs(L["h"], rows, "p{3.6cm}" + "r" * 8, small=True, escape_header=False),
                         caption=L["cap"].format(y=tex_escape(rl), m=tex_escape(r.get("method_name") or m)))
             tables.append(tid)
         lab = rl
         ys_txt = f"${RD.sym_tex(lab)}$" if re.fullmatch(r"[A-Za-z]+_[A-Za-z0-9]+", lab) else tex_escape(lab)
         dof_t = ""
         if m == "gum" and r.get("dof") not in (None, "inf") and isinstance(r.get("dof"), (int, float)) and math.isfinite(r["dof"]):
-            dof_t = L["dof"].format(n=_tnum(r["dof"], lang, 3))
+            dof_t = L["dof"].format(n=_tnum(r["dof"], lang, 3).strip("$"))
         args = dict(c1=cite(ck, sep=" ").strip() if ck else "", k=_tnum(r.get("k") or 0, lang, 3),
                     p=round((r.get("p") or 0.95) * 100), dof=dof_t, M=r.get("M", ""))
         if r.get("own_constants"):                   # the methods text names the own constants that contributed

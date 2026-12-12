@@ -21,7 +21,9 @@ import numpy as np
 
 import labdataset as DS
 import labnum as N
+from labcalc import stats as ST
 from labcalc import units as U
+from labcalc.sources import REFS
 
 MAX_FLAGS = 50_000
 MAX_INTERP_FLAGS = 20_000          # "interpolated" flags per joined column; more are reported in the step text
@@ -33,16 +35,7 @@ class CleanError(ValueError):
 
 # ----------------------------------------------------------------------------- sources
 SOURCES = {
-    "grubbs": {"key": "grubbs1969", "type": "article", "authors": "Grubbs, Frank E.", "year": "1969",
-               "title": "Procedures for Detecting Outlying Observations in Samples", "container": "Technometrics",
-               "volume": "11", "pages": "1-21", "doi": "10.1080/00401706.1969.10490657"},
-    "dixon": {"key": "rorabacher1991", "type": "article", "authors": "Rorabacher, David B.", "year": "1991",
-              "title": "Statistical Treatment for Rejection of Deviant Values: Critical Values of Dixon's Q Parameter "
-                       "and Related Subrange Ratios at the 95% Confidence Level",
-              "container": "Analytical Chemistry", "volume": "63", "pages": "139-146", "doi": "10.1021/ac00002a010"},
-    "dixon0": {"key": "dean1951", "type": "article", "authors": "Dean, R. B.; Dixon, W. J.", "year": "1951",
-               "title": "Simplified Statistics for Small Numbers of Observations", "container": "Analytical Chemistry",
-               "volume": "23", "pages": "636-638", "doi": "10.1021/ac60052a025"},
+    **{k: {"key": key, **REFS[key]} for k, key in (("grubbs", "grubbs1969"), ("dixon", "rorabacher1991"), ("dixon0", "dean1951"))},
     "iqr": {"key": "tukey1977", "type": "book", "authors": "Tukey, John W.", "year": "1977",
             "title": "Exploratory Data Analysis", "container": "Addison-Wesley"},
     # the quartiles are numpy's linear interpolation = definition 7 in this paper (not Tukey's hinges)
@@ -531,148 +524,18 @@ def op_smooth(t: Table, op: dict, ctx=None) -> str:
 
 
 # ----------------------------------------------------------------------------- DP-08 statistics
-def _betacf(a, b, x):
-    qab, qap, qam = a + b, a + 1.0, a - 1.0
-    c, d = 1.0, 1.0 - qab * x / qap
-    d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
-    h = d
-    for m in range(1, 300):
-        m2 = 2 * m
-        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
-        d = 1.0 + aa * d
-        d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
-        c = 1.0 + aa / c if abs(c) > 1e-300 else 1e300
-        h *= d * c
-        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
-        d = 1.0 + aa * d
-        d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
-        c = 1.0 + aa / c if abs(c) > 1e-300 else 1e300
-        de = d * c
-        h *= de
-        if abs(de - 1.0) < 1e-15:
-            break
-    return h
-
-
-def betainc(a: float, b: float, x: float) -> float:
-    """Regularised incomplete beta function I_x(a, b) (continued fraction)."""
-    if x <= 0:
-        return 0.0
-    if x >= 1:
-        return 1.0
-    lbt = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
-    if x < (a + 1) / (a + b + 2):
-        return math.exp(lbt) * _betacf(a, b, x) / a
-    return 1.0 - math.exp(lbt) * _betacf(b, a, 1 - x) / b
-
-
-def t_cdf(t: float, df: float) -> float:
-    ib = betainc(df / 2, 0.5, df / (df + t * t))
-    return 1 - 0.5 * ib if t > 0 else 0.5 * ib
-
-
-def t_ppf(p: float, df: float) -> float:
-    """Quantile of Student's t (bisection on the cdf, |error| < 1e-12)."""
-    lo, hi = -1e3, 1e3
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        if t_cdf(mid, df) < p:
-            lo = mid
-        else:
-            hi = mid
-        if hi - lo < 1e-12:
-            break
-    return (lo + hi) / 2
-
-
-def grubbs_crit(n: int, alpha: float, sided: str = "two") -> float:
-    a = alpha / (2 * n) if sided == "two" else alpha / n
-    t = t_ppf(1 - a, n - 2)
-    return (n - 1) / math.sqrt(n) * math.sqrt(t * t / (n - 2 + t * t))
-
-
-def grubbs(x, alpha: float = 0.05, sided: str = "two", iterate: bool = True) -> list[dict]:
-    """Grubbs' test (Grubbs 1969; NIST/SEMATECH e-Handbook, Grubbs' test): G = max |x − mean| / s against the critical
-    value from Student's t. `sided`: two | max | min.
-    `iterate` (default): the sequential procedure – the flagged value is set aside and the rest tested again with
-    the same α in every step (α per step, until a step is not significant). The error rate of the whole procedure is
-    not controlled at α: once a real outlier has been set aside, each further step can flag a good value with
-    probability α, and masking/swamping are not controlled (ASTM E178 discusses repeated application).
-    `iterate=False`: a single test of the most extreme value."""
-    x = np.asarray(x, float)
-    idx = np.where(np.isfinite(x))[0]
-    out = []
-    while idx.size >= 3:
-        v = x[idx]
-        m, s = v.mean(), v.std(ddof=1)
-        if not s > 0:
-            break
-        d = v - m if sided == "max" else m - v if sided == "min" else np.abs(v - m)
-        j = int(np.argmax(d))
-        G, n = float(d[j] / s), idx.size
-        crit = grubbs_crit(n, alpha, sided)
-        if G <= crit:
-            break
-        out.append({"i": int(idx[j]), "G": G, "crit": crit, "n": n})
-        idx = np.delete(idx, j)
-        if not iterate:
-            break
-    return out
-
-
-# Critical values of r10 for n = 3 … 10 as tabulated by Rorabacher (1991) (values as reproduced in the code since
-# DP-08; the publication was not available offline, so the transcription is NOT checked against it). α is the
-# TWO-SIDED level: the larger of the two end ratios is compared, P(max(Q_low, Q_high) > Q_crit) = α. An independent
-# numerical computation for a normal parent (methods page, section Dixon Q; test_dixon_table_matches_null_distribution)
-# reproduces the table within 0.003, except n = 4, α = 0.01 (0.926 here, ≈ 0.921 computed) – kept, not replaced.
-DIXON_Q = {0.10: [0.941, 0.765, 0.642, 0.560, 0.507, 0.468, 0.437, 0.412],
-           0.05: [0.970, 0.829, 0.710, 0.625, 0.568, 0.526, 0.493, 0.466],
-           0.01: [0.994, 0.926, 0.821, 0.740, 0.680, 0.634, 0.598, 0.568]}
-# One-sided test of a named end at level α uses the two-sided column 2α (P of both ends exceeding is 0 for Q > 0.5
-# and below 10⁻⁴ otherwise for these n), so only α = 0.05, 0.025, 0.005 are tabulated one-sided.
-DIXON_ONE = {0.05: 0.10, 0.025: 0.05, 0.005: 0.01}
-
-
-def _alpha_key(alpha: float, table) -> float | None:
-    return next((a for a in table if abs(a - alpha) < 1e-12), None)
+# The t distribution and the outlier tests of Grubbs and Dixon live in labcalc.stats (one implementation for every module).
+t_ppf, t_cdf, betainc = ST.t_ppf, ST.t_cdf, ST.betainc
+grubbs_crit, grubbs = ST.grubbs_crit, ST.grubbs
+DIXON_Q, DIXON_ONE = ST.DIXON_Q, ST.DIXON_ONE
 
 
 def dixon(x, alpha: float = 0.05, sided: str = "two") -> list[dict]:
-    """Dixon's Q test (r10 = gap/range; Dean & Dixon 1951, critical values Rorabacher 1991) for 3 … 10 values.
-    sided="two" (default): the end with the larger ratio is tested at the two-sided α (0.10, 0.05, 0.01);
-    "max" / "min": only the highest / lowest value, one-sided α (0.05, 0.025, 0.005). Other α are refused, never replaced."""
-    x = np.asarray(x, float)
-    idx = np.where(np.isfinite(x))[0]
-    n = idx.size
-    if sided not in ("two", "max", "min"):
-        raise CleanError(f"Dixon: Seite „{sided}“ unbekannt (zweiseitig, nur Maximum, nur Minimum)")
-    if sided == "two":
-        a2 = _alpha_key(alpha, DIXON_Q)
-        if a2 is None:
-            raise CleanError(f"Dixon: α = {_de(float(alpha))} ist für den zweiseitigen Test nicht tabelliert "
-                             f"(nur 0,10, 0,05 oder 0,01) – kein Ersatzwert")
-    else:
-        a1 = _alpha_key(alpha, DIXON_ONE)
-        if a1 is None:
-            raise CleanError(f"Dixon: α = {_de(float(alpha))} ist für den einseitigen Test nicht tabelliert "
-                             f"(nur 0,05, 0,025 oder 0,005) – kein Ersatzwert")
-        a2 = DIXON_ONE[a1]
-    if not 3 <= n <= 10:
-        raise CleanError(f"Dixon-Q-Test nur für 3 bis 10 Werte (hier {n}) – Grubbs verwenden")
-    o = idx[np.argsort(x[idx], kind="stable")]
-    v = x[o]
-    rng = v[-1] - v[0]
-    if rng <= 0:
-        return []
-    crit = DIXON_Q[a2][n - 3]
-    lo, hi = (0, float((v[1] - v[0]) / rng)), (n - 1, float((v[-1] - v[-2]) / rng))
-    if sided == "max":
-        j, q = hi
-    elif sided == "min":
-        j, q = lo
-    else:
-        j, q = hi if hi[1] >= lo[1] else lo
-    return [{"i": int(o[j]), "Q": q, "crit": crit, "n": n}] if q > crit else []
+    """labcalc.stats.dixon; a refused test is a CleanError, like every other refusal of this module."""
+    try:
+        return ST.dixon(x, alpha, sided)
+    except ST.StatsError as e:
+        raise CleanError(str(e)) from None
 
 
 def iqr(x, k: float = 1.5) -> tuple[list[dict], float, float]:

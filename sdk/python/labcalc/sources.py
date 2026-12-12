@@ -286,6 +286,18 @@ REFS: dict[str, dict] = {
     "atkins": {
         "type": "book", "authors": "Atkins, P.; de Paula, J.; Keeler, J.", "title": "Atkins' Physical Chemistry",
         "container": "Oxford University Press", "year": "2018", "edition": "11. Auflage"},
+    # outlier tests (labcalc.stats)
+    "grubbs1969": {
+        "type": "article", "authors": "Grubbs, Frank E.", "year": "1969", "title": "Procedures for Detecting Outlying Observations in Samples",
+        "container": "Technometrics", "volume": "11", "pages": "1-21", "doi": "10.1080/00401706.1969.10490657"},
+    "rorabacher1991": {
+        "type": "article", "authors": "Rorabacher, David B.", "year": "1991",
+        "title": "Statistical Treatment for Rejection of Deviant Values: Critical Values of Dixon's Q Parameter and Related Subrange Ratios "
+                 "at the 95% Confidence Level",
+        "container": "Analytical Chemistry", "volume": "63", "pages": "139-146", "doi": "10.1021/ac00002a010"},
+    "dean1951": {
+        "type": "article", "authors": "Dean, R. B.; Dixon, W. J.", "year": "1951", "title": "Simplified Statistics for Small Numbers of Observations",
+        "container": "Analytical Chemistry", "volume": "23", "pages": "636-638", "doi": "10.1021/ac60052a025"},
     "harris": {
         "type": "book", "authors": "Harris, D. C.", "title": "Quantitative Chemical Analysis",
         "container": "W. H. Freeman", "year": "2016", "edition": "9. Auflage"},

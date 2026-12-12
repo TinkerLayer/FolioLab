@@ -372,6 +372,30 @@ def speciation_call(r: dict) -> dict:
     return out
 
 
+def assay_call(r: dict) -> dict:
+    """Gehaltsbestimmung (labcalc.assay): {"list": [Bestimmungen], "unc", "lang"}. Eine Bestimmung, die sich nicht rechnen lässt,
+    trägt ihre Meldung; die übrigen bleiben stehen."""
+    from labcalc import assay as AY
+    lang = "en" if r.get("lang") == "en" else "de"
+    items = []
+    for q in (r.get("list") or [])[:20]:
+        q = q if isinstance(q, dict) else {}
+        try:
+            items.append(AY.evaluate(q, lang))
+        except _ERR as e:
+            from .bundle import srv_en
+            items.append({"error": srv_en(e, lang), "name": str(q.get("name") or q.get("analyte") or "").strip()[:80]})
+    from .catalogue import assay_names
+    ok = [x for x in items if not x.get("error")]
+    for x, key in zip(ok, assay_names(ok)):
+        x["key"] = key                                          # base of the value keys in the report (gehalt-cu-mittel)
+    out = {"items": items, "total": AY.total(items), "refs": list(AY.REFS)}
+    if isinstance(r.get("unc"), dict):
+        from . import uncert as UC
+        out["unc"] = UC.assay(r.get("list") or [], items, r["unc"], lang)
+    return out
+
+
 def saturation_call(r: dict) -> dict:
     """ER-S03: Sättigungsindex aus Ionenkonzentrationen und Ksp."""
     from labcalc import speciation as SP
@@ -772,6 +796,14 @@ def run(state: dict) -> dict:
             out["speciation"] = speciation_call(sp)
         except _ERR as e:
             out["errors"].append({"where": "speciation", "error": str(e)})
+    ay = [q for q in (state.get("assay") if isinstance(state.get("assay"), list) else []) if isinstance(q, dict)]
+    if ay:
+        r_ = assay_call({"list": ay, "unc": state.get("unc"), "lang": state.get("lang")})
+        for it in r_["items"]:
+            if it.get("error"):
+                out["errors"].append({"where": "assay", "label": it.get("name") or "", "error": it["error"]})
+        if any(not it.get("error") for it in r_["items"]):
+            out["assay"] = r_
     emp = state.get("empirical")
     if emp and emp.get("fractions"):
         try:

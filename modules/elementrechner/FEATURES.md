@@ -317,6 +317,17 @@ Rules from the specification adopted for all new work (most already apply):
   diagnostics shown.
 - Start with documented systems (phosphate, carbonate, Cu²⁺/NH₃) and widen only with reference checks.
 
+### G – Content determination (0.24.0)
+- **Done:** tool "Gehaltsbestimmung". The reaction equations, in the order of the experiment, give the amount ratio of
+  analyte and titrant; shared intermediates (e.g. I₂) link them. Titration (direct or indirect, back titration), gravimetry
+  with the gravimetric factor and constant-mass check, standardisation of a titrant against a primary standard.
+- Sample solution and aliquot, titre, blank, own mass per run, runs excluded by hand, mean, s, confidence interval,
+  Grubbs' and Dixon's test (they only mark), recovery and t test against a reference value, excess of added reagents, sum
+  of the mass fractions.
+- End volumes from the titration tool or a dataset; the titre goes into every titration with the same titrant.
+- Uncertainty budget with the four methods; report section, table of the runs and every number as a value.
+- Rechner functions `gravfactor` and `eqratio`.
+
 ### X – Results from other tools and calculation history (done, see "Overview, environments and sharing")
 - Take a TGA step result (mass loss %) and compare it with the theoretical loss of a decomposition from the equation
   (e.g. CaC₂O₄·H₂O, CaCO₃ → CaO + CO₂), with the deviation and assumptions recorded.

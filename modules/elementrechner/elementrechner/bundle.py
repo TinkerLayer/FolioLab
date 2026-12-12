@@ -1660,6 +1660,24 @@ def _tk_unknown_text(lang, k, f) -> str:
     return " ".join(out)
 
 
+def _outlier_text(ot, lang, what="") -> str:
+    """Grubbs' and Dixon's test of a series (labcalc.stats.outliers) in one or two sentences."""
+    en, n = lang == "en", lambda v, d: ntex(v, d, lang)
+    crit = "critical" if en else "kritisch"
+    s = ("Outlier test" if en else "Ausreissertest") + (f" ({what})" if what else "") + f": Grubbs $G = {n(ot['grubbs']['G'], 3)}$ ({crit} ${n(ot['grubbs']['crit'], 4)}$)"
+    if ot.get("dixon"):
+        s += f", Dixon $Q = {n(ot['dixon']['Q'], 3)}$ ({crit} ${n(ot['dixon']['crit'], 3)}$)"
+    s += f", $\\alpha = {_fx(0.05, 2, lang)}$."
+    if ot.get("dixon"):
+        s += (" The tabulated critical values of the Dixon test are not checked against the publication." if en else
+              " Die tabellierten kritischen Werte des Dixon-Tests sind nicht gegen die Veröffentlichung geprüft.")
+    return s
+
+
+def _outlier_refs(ot) -> list[str]:
+    return ["grubbs1969"] + (["dean1951", "rorabacher1991"] if ot.get("dixon") else [])
+
+
 def _titration_section(b, L, lang, state, ti, cite, vals):
     st = state.get("titration") or {}
     eqs = ti.get("equivalence") or []
@@ -1682,6 +1700,13 @@ def _titration_section(b, L, lang, state, ti, cite, vals):
         parts.append((f"Gerechnet bei {tc}\\,\\textdegree C mit $\\mathrm{{p}}K_\\mathrm{{w}} = {_fx(float(ti['pKw']), 3, lang)}$."
                       if lang == "de" else
                       f"Computed at {tc}\\,\\textdegree C with $\\mathrm{{p}}K_\\mathrm{{w}} = {_fx(float(ti['pKw']), 3, lang)}$."))
+    kn, rep = ti.get("known") or {}, ti.get("replicates") or {}
+    ends = kn.get("ends") or {}
+    for st_, de_, en_ in (((rep.get("stats") or {}) if u else {}, "Äquivalentkonzentration der Läufe", "equivalent concentration of the runs"),
+                          (kn.get("runs_stats") or {}, "$c$ der Messreihen", "$c$ of the runs"),
+                          ((ends.get("n_stats") if kn.get("unknown") else ends.get("stats")) or {}, "Endvolumen", "end volumes")):
+        if (st_.get("outliers") or {}).get("grubbs"):
+            parts.append(_cite_end(_outlier_text(st_["outliers"], lang, en_ if lang == "en" else de_), ",".join(cite(x) for x in _outlier_refs(st_["outliers"]))))
     ind_txt = _indicator_text(L, lang, eqs)
     if ind_txt:
         parts.append(_cite_end(ind_txt, cite("harris")))
@@ -2922,6 +2947,159 @@ def _onset_text(rs, lang, en) -> str:
     return "; ".join((r"$\le$ " if e[2] else "") + f"${_fx(e[0], 2, lang)}$" for e in rs) or "--"
 
 
+# ----------------------------------------------------------------------------- Gehaltsbestimmung (labcalc.assay)
+def assay_formulas(it, lang) -> list[str]:
+    """Die Formeln der Bestimmung, nur mit den Grössen, die eingegeben sind."""
+    f = r"f\,c" if it.get("f", 1) != 1 else "c"
+    dv = r"\left(V - V_{\mathrm{b}}\right)" if it.get("blank") else "V"
+    al = r"\,\frac{V_{\mathrm{s}}}{V_{\mathrm{a}}}" if it.get("V_s") else ""
+    if it["kind"] == "standard":
+        pur = r"\,P" if it.get("P", 100) != 100 else ""
+        nS = (r"\frac{m%s}{M}" % pur if it["by"] == "m" else r"c_{\mathrm{S}}\,V_{\mathrm{S}}%s" % pur) + (r"\,\frac{V_{\mathrm{a}}}{V_{\mathrm{s}}}" if it.get("V_s") else "")
+        return [r"n_{\mathrm{S}} = " + nS, r"c = \frac{n_{\mathrm{S}}}{r\,%s}" % dv] + ([r"f = \frac{c}{c_{\mathrm{nom}}}"] if it.get("titer") else [])
+    if it["kind"] == "gravimetry":
+        dm = r"\left(m_{\mathrm{F}} - m_{\mathrm{b}}\right)" if it.get("blank") else r"m_{\mathrm{F}}"
+        out = [r"m = F\,%s%s" % (dm, al), r"F = r\,\frac{M}{M_{\mathrm{F}}}"]
+        return out + ([r"w = \frac{m}{m_{\mathrm{P}}}"] if it["quantity"] == "w" else [r"c = \frac{m}{M\,V_{\mathrm{P}}}"] if it["quantity"] == "c" else [r"n = \frac{m}{M}"])
+    if it["back"]:
+        n = (r"n = r\,r_{\mathrm{R}}\,%s\left(V_{\mathrm{b}} - V\right)%s" % (f + r"\," if f else "", al)) if it.get("blank_given") else \
+            r"n = r\left(c_{\mathrm{R}}\,V_{\mathrm{R}} - r_{\mathrm{R}}\,%s\,V\right)%s" % (f, al)
+    else:
+        n = r"n = r\,%s\,%s%s" % (f, dv, al)
+    return [n] + ([r"w = \frac{n\,M}{m_{\mathrm{P}}}"] if it["quantity"] == "w" else [r"c = \frac{n}{V_{\mathrm{P}}}"] if it["quantity"] == "c" else [])
+
+
+def _assay_section(b, lang, r, tables, cite):
+    """Je Bestimmung Verfahren, Gleichungen, Formel, Ergebnis mit Statistik und die Tabelle der Einzelwerte; am Schluss die Summe."""
+    en = lang == "en"
+    tr = lambda de, e: e if en else de                                                       # noqa: E731
+    items = [x for x in r["items"] if not x.get("error")]
+    n4 = lambda v, d=4: ntex(v, d, lang)                                                     # noqa: E731
+    for it, key in ((x, x["key"]) for x in items):
+        A, kind = f"${it['analyte_tex']}$", it["kind"]
+        T = f"${it.get('form_tex') or it.get('titrant_tex')}$"
+        u = {"%": r"\,\%", "mol/L": r"\,mol/L", "mmol": r"\,mmol"}[it["unit"]]
+        s = []
+        al = (tr(f" Je Bestimmung ${n4(it['V_a'])}$\\,mL aus ${n4(it['V_s'])}$\\,mL Probelösung.", f" Each run took ${n4(it['V_a'])}$\\,mL of ${n4(it['V_s'])}$\\,mL sample solution.")
+              if it.get("V_s") else "")
+        ms = {x["m_s"] for x in it["runs"] if x.get("m_s") is not None}
+        if len(ms) == 1:                                                    # different masses stand in the table
+            m = f"${'m' if kind == 'standard' else 'm_\\mathrm{P}'} = {n4(ms.pop(), 5)}$\\,g."
+            al = tr(" Einwaage ", " Mass of the standard " if kind == "standard" else " Sample mass ") + m + al
+        if it.get("V_P") is not None:
+            al = tr(" Probevolumen ", " Sample volume ") + f"$V_\\mathrm{{P}} = {n4(it['V_P'])}$\\,mL." + al
+        if it.get("by") == "cV":
+            al = (tr(f" Urtiterlösung: ${n4(it['V_S'])}$\\,mL mit $c_\\mathrm{{S}} = {n4(it['c_S'], 5)}$\\,mol/L.",
+                     f" Standard solution: ${n4(it['V_S'])}$\\,mL with $c_\\mathrm{{S}} = {n4(it['c_S'], 5)}$\\,mol/L.")) + al
+        if kind == "standard":
+            s.append(tr(f"Die Konzentration von {T} wurde gegen den Urtiter {A} bestimmt", f"The concentration of {T} was determined against the primary standard {A}")
+                     + (tr(f" (Reinheit ${n4(it['P'], 5)}$\\,\\%)", f" (purity ${n4(it['P'], 5)}$\\,\\%)") if it["P"] != 100 else "") + "." + al)
+        elif kind == "gravimetry":
+            s.append(tr(f"{A} wurde gravimetrisch als {T} bestimmt.", f"{A} was determined gravimetrically as {T}.") + al)
+        elif it["back"]:
+            R = f"${it['excess_tex']}$"
+            s.append(tr(f"{A} wurde durch Rücktitration bestimmt: {R} im Überschuss", f"{A} was determined by back titration: {R} in excess")
+                     + (f" (${n4(it['V_R'])}$\\,mL, ${n4(it['c_R'])}$\\,mol/L)" if it.get("V_R") and it.get("c_R") else "")
+                     + tr(f", der Rest titriert mit {T} ($c = {n4(it['c_T'])}$\\,mol/L).", f", the rest titrated with {T} ($c = {n4(it['c_T'])}$\\,mol/L).") + al)
+            if it.get("blank_given"):
+                s.append(tr(f"Die Menge des Reagenzes folgt aus dem Blindversuch ohne Probe ($V_\\mathrm{{b}} = {n4(it['blank'])}$\\,mL).",
+                            f"The amount of reagent follows from the blank run without a sample ($V_\\mathrm{{b}} = {n4(it['blank'])}$\\,mL)."))
+        else:
+            s.append(tr(f"{A} wurde mit {T} ($c = {n4(it['c_T'])}$\\,mol/L) titriert.", f"{A} was titrated with {T} ($c = {n4(it['c_T'])}$\\,mol/L).") + al)
+        if it.get("f", 1) != 1 and kind != "standard":
+            s.append(tr(f"Titer $f = {n4(it['f'], 5)}$.", f"Titre $f = {n4(it['f'], 5)}$."))
+        if it.get("blank") and not it["back"]:
+            s.append(tr("Blindwert ", "Blank ") + (f"$m_\\mathrm{{b}} = {n4(1000 * it['blank'])}$\\,mg." if kind == "gravimetry" else f"$V_\\mathrm{{b}} = {n4(it['blank'])}$\\,mL."))
+        body = [" ".join(s)]
+        for q, rt, (x, y) in ((it["ratio"], "r", (A, f"${it['excess_tex']}$" if it["back"] else T)),
+                              (it.get("ratio_back"), r"r_{\mathrm{R}}", (f"${it.get('excess_tex')}$", T))):
+            if not q:
+                continue
+            for st in q["steps"]:
+                body.append(r"\[ %s \]" % st["latex"])
+            lk = ", ".join(q["links"])
+            lk = " " + tr(f"({_uni_text(lk)} verbindet die Gleichungen)", f"({_uni_text(lk)} links the equations)") if lk else ""
+            why = {"equations": tr("Aus den Gleichungen", "From the equations") if len(q["steps"]) > 1 else tr("Aus der Gleichung", "From the equation"),
+                   "formula": tr("Aus den Formeln", "From the formulas"), "manual": tr("Vorgegeben ist", "Given is")}[q["how"]]
+            body.append(f"{why}{lk}" + tr(" folgt " if q["how"] != "manual" else " ", " it follows that " if q["how"] != "manual" else " ")
+                        + f"${rt} = n({x[1:-1]})/n({y[1:-1]}) = {_frac_tex(q['text'])}$.")
+        body.append(tr("Auswertung:", "Evaluation:") + "".join(r"\[ %s \]" % f for f in assay_formulas(it, lang)))
+        st, q = it["stats"], {"w": "w", "c": "c", "n": "n", "c_T": "c"}[it["quantity"]]
+        what = {"w": tr(f"Massenanteil {A}", f"mass fraction of {A}"), "c": tr(f"Konzentration {A}", f"concentration of {A}"),
+                "n": tr(f"Stoffmenge {A}", f"amount of {A}"), "c_T": tr(f"Konzentration {T}", f"concentration of {T}")}[it["quantity"]]
+        line = tr("Ergebnis: ", "Result: ") + what + f" $\\bar{{{q}}} = {n4(st['mean'], 5)}${u}"
+        if st["s"] is not None:
+            line += tr(f" aus $n = {st['n']}$ Bestimmungen, $s = {n4(st['s'], 2)}${u} ($s_\\mathrm{{r}} = {n4(st['rsd'], 2)}$\\,\\%), 95-\\%-Vertrauensbereich $\\pm {n4(st['ci'], 2)}${u}",
+                       f" from $n = {st['n']}$ runs, $s = {n4(st['s'], 2)}${u} ($s_\\mathrm{{r}} = {n4(st['rsd'], 2)}$\\,\\%), 95\\,\\% confidence interval $\\pm {n4(st['ci'], 2)}${u}")
+        end = [line + "."]
+        if it.get("titer"):
+            end.append(tr(f"Titer $f = {n4(it['titer'], 5)}$ gegen die Nennkonzentration ${n4(it['c_T'])}$\\,mol/L.",
+                          f"Titre $f = {n4(it['titer'], 5)}$ against the nominal concentration ${n4(it['c_T'])}$\\,mol/L."))
+        if it.get("beta") is not None or it.get("mean_beta") is not None:
+            end.append(tr("Massenkonzentration ", "Mass concentration ") + f"$\\beta = {n4(it['mean_beta'], 5)}$\\,g/L.")
+        ot, oc = it["outliers"], []
+        if ot.get("grubbs"):
+            end.append(_outlier_text(ot, lang))
+            oc = _outlier_refs(ot)
+        d = it.get("reference")
+        if d:
+            z = f"${n4(d['value'], 5)}${u}"
+            txt = tr(f"Gegen den Sollwert {z}: Wiederfindung ${n4(d['recovery'], 4)}$\\,\\%, Abweichung ${n4(d['diff'], 3)}${u}",
+                     f"Against the reference value {z}: recovery ${n4(d['recovery'], 4)}$\\,\\%, deviation ${n4(d['diff'], 3)}${u}")
+            if d["t"] is not None:
+                txt += f", $t = {n4(d['t'], 3)}$" + tr(" (kritisch ", " (critical ") + f"${n4(d['t_crit'], 4)}$); " + (
+                    tr("der Unterschied ist nicht signifikant", "the difference is not significant") if d["agrees"] else tr("der Unterschied ist signifikant", "the difference is significant"))
+            end.append(txt + ".")
+        for x in it.get("reagents") or []:
+            end.append(tr(f"Zugegeben wurden ${n4(x['n'])}$\\,mmol ${x['tex']}$, gebraucht werden höchstens ${n4(x['need'])}$\\,mmol (Faktor ${n4(x['factor'], 3)}$).",
+                          f"${n4(x['n'])}$\\,mmol ${x['tex']}$ were added, at most ${n4(x['need'])}$\\,mmol are needed (factor ${n4(x['factor'], 3)}$)."))
+        end += [tex_escape(c["text"]) + ("" if c["text"].endswith(".") else ".") for c in it["checks"]]
+        end += [tex_escape(x) for x in it["notes"] if tables is False or not x.startswith(("Von Hand", "Excluded"))]
+        body.append(_cite_end(" ".join(end), ",".join(cite(x) for x in ["harris"] + oc)))
+        name = it["name"] if it["name"] != it["analyte"] else ""
+        b.add_text(key, "\n\n".join(body) + "\n", tr("Gehaltsbestimmung", "Content determination") + ": " + (tex_escape(name) if name else A), steps=[])
+        if tables:
+            many_m = len({x["m_s"] for x in it["runs"]}) > 1
+            off = any(x["off"] for x in it["runs"])
+            head, col = ["Nr." if not en else "No."], [lambda x: tex_escape(x["name"]) + ("$^{*}$" if x["off"] else "")]
+            if kind == "gravimetry":
+                if any(x["tare"] for x in it["runs"]):
+                    head += [tr("leer [g]", "empty [g]"), tr("mit Niederschlag [g]", "with precipitate [g]")]
+                    col += [lambda x: _m(_fx(x["tare"], 4, lang)), lambda x: _m(_fx(x["gross"], 4, lang))]
+                head.append(r"$m_\mathrm{F}$ [g]")
+                col.append(lambda x: _m(_fx(x["x"], 4, lang)))
+            else:
+                head.append("$V$ [mL]")
+                col.append(lambda x: _m(_fx(x["x"], 2, lang)))
+            if many_m or (kind == "standard" and it["by"] == "m"):
+                head.append("$m$ [g]" if kind == "standard" else r"$m_\mathrm{P}$ [g]")
+                col.append(lambda x: _m(_fx(x["m_s"], 4, lang)))
+            if kind == "standard":
+                head.append(r"$n_\mathrm{S}$ [mmol]")
+                col.append(lambda x: _m(n4(x["n_S"])))
+            else:
+                if it["quantity"] != "n":
+                    head.append("$n$ [mmol]")
+                    col.append(lambda x: _m(n4(x["n"])))
+                head.append("$m$ [g]")
+                col.append(lambda x: _m(n4(x["m"])))
+            head.append(f"${q}$ [" + {"%": r"\%", "mol/L": "mol/L", "mmol": "mmol"}[it["unit"]] + "]")
+            col.append(lambda x: _m(n4(x["y"], 5)))
+            b.add_table(key + "-messwerte", booktabs(head, [[c(x) for c in col] for x in it["runs"]], "l" + "r" * (len(head) - 1), escape_header=False),
+                        tr(f"Einzelwerte der Bestimmung von {A}.", f"Single values of the determination of {A}.")
+                        + (tr(" $^{*}$ von Hand ausgeschlossen.", " $^{*}$ excluded by hand.") if off else ""), steps=[])
+    t = r.get("total")
+    if t:
+        b.add_text("gehalt-summe", tr(f"Summe der Massenanteile von {_uni_text(', '.join(t['names']))}: ${_fx(t['sum'], 2, lang)}$\\,\\%, Rest zu 100\\,\\%: ${_fx(t['rest'], 2, lang)}$\\,\\%.",
+                                      f"Sum of the mass fractions of {_uni_text(', '.join(t['names']))}: ${_fx(t['sum'], 2, lang)}$\\,\\%, remainder to 100\\,\\%: ${_fx(t['rest'], 2, lang)}$\\,\\%.") + "\n",
+                   tr("Summe der Gehalte", "Sum of the contents"), steps=[])
+
+
+def _uni_text(s) -> str:
+    """Species names written with Unicode digits, each in math mode."""
+    return ", ".join(f"${_uni_tex(x)}$" for x in str(s).split(", "))
+
+
 def _equilibria_section(b, lang, r, cite, tables):
     """Mehrere Metallionen und Liganden mit Niederschlägen (labcalc.equilibria): Text, Tabellen, je Metall eine Abbildung, Fällung."""
     en = lang == "en"
@@ -3958,7 +4136,7 @@ _WHERE = {
     "speciation": ("Speziation", "speciation"), "empirical": ("Elementaranalyse", "elemental analysis"),
     "chain": ("Reaktionskette", "reaction chain"), "species": ("Einzelstoff", "single species"),
     "prep": ("Ansetzen", "preparation"), "nuclear": ("Kernchemie", "nuclear chemistry"), "kinetics": ("Kinetik", "kinetics"),
-    "echem": ("Elektrochemie", "electrochemistry"),
+    "echem": ("Elektrochemie", "electrochemistry"), "assay": ("Gehaltsbestimmung", "content determination"),
 }
 
 
@@ -3998,7 +4176,7 @@ def _failed_section(b, lang, fails) -> None:
 
 # sections that belong to a tool of the environment; a state that lists its tools and lacks the tool leaves them out
 TOOL_SECTIONS = {"ansetzen": ("prep", "plans"), "kern": ("nuclear",), "kinetik": ("kinetics",), "echem": ("echem",),
-                 "ph": ("titration", "speciation", "saturation"), "thermo": ("equilibrium",)}
+                 "ph": ("titration", "speciation", "saturation"), "thermo": ("equilibrium",), "gehalt": ("assay",)}
 
 
 def tool_filter(state: dict) -> dict:
@@ -4318,6 +4496,11 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
     # ---- Speziation (ER-S02)
     if res.get("speciation"):
         _speciation_section(b, lang, res["speciation"], cite, vals, used, tables)
+        any_content = True
+
+    # ---- Gehaltsbestimmung
+    if res.get("assay"):
+        _assay_section(b, lang, res["assay"], tables, cite)
         any_content = True
 
     # ---- Kinetik

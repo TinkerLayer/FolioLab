@@ -229,6 +229,15 @@ _CALC_EN = [
     (r"Gleichung lässt sich nicht ausgleichen", "Equation cannot be balanced"),
     (r"(.+) nicht berechenbar: Bildungsdaten unvollständig", r"\1 not calculable: formation data incomplete"),
     (r"^kein Wert (\w+) für (.+)", r"no value \1 for \2"),
+    # labcalc.chem.balance
+    (r"(^|[;:] )(?:Ladung|charge) kommt nur links vor", r"\1charge occurs only on the left"),
+    (r"(^|[;:] )(?:Ladung|charge) kommt nur rechts vor", r"\1charge occurs only on the right"),
+    (r"(\w+) kommt nur links vor", r"\1 occurs only on the left"),
+    (r"(\w+) kommt nur rechts vor", r"\1 occurs only on the right"),
+    (r"müssten? auf der anderen Seite stehen", "should be on the other side"),
+    (r"nimmt nicht teil \(Koeffizient 0\)", "takes no part (coefficient 0)"),
+    (r"Kein Satz positiver Koeffizienten erfüllt alle Bilanzen gleichzeitig; prüfen Sie Formeln, Ladungen und ob ein Stoff fehlt \(z\. B\. H₂O, H⁺, OH⁻ oder e⁻\)",
+     "No set of positive coefficients satisfies all balances at once; check the formulas, the charges and whether a substance is missing (e.g. H₂O, H⁺, OH⁻ or e⁻)"),
 ]
 _CALC_RX = [(re.compile(p), t) for p, t in _CALC_EN]
 

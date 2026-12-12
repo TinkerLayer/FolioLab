@@ -1,0 +1,216 @@
+"""Content determination (labcalc.assay) in the module: values, report, uncertainty, errors and the hand-over of the titre."""
+import base64
+import copy
+import json
+import math
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT.parents[1] / "sdk" / "python"), str(ROOT), str(Path(__file__).resolve().parent)]
+
+import matplotlib  # noqa: E402
+
+matplotlib.use("Agg")
+
+import labbundle  # noqa: E402
+
+from elementrechner import analysis as AN  # noqa: E402
+from elementrechner import bundle as B  # noqa: E402
+from elementrechner import uncert as UC  # noqa: E402
+
+RAW_TEX = re.compile(r"[°²³µ₀-₉⁰-⁹⁻⁺]|(?<!\\)%")
+IODOMETRY = "Cu^2+ + I^- -> CuI + I2\nI2 + S2O3^2- -> I^- + S4O6^2-"
+CU = {"analyte": "Cu", "titrant": "Na2S2O3", "equations": IODOMETRY, "c": "0,1", "titer": "0,995", "blank": "0,05", "V_stock": "250", "V_aliquot": "25",
+      "m_sample": "2,5", "reference": "75", "reagents": [{"species": "KI", "value": "2", "unit": "g"}],
+      "runs": [{"V": "29,5"}, {"V": "29,6"}, {"V": "29,55"}, {"V": "31", "off": True}]}
+NI = {"kind": "gravimetry", "analyte": "Ni", "form": "Ni(C4H7N2O2)2", "m_sample": "2,5", "V_stock": "250", "V_aliquot": "25",
+      "runs": [{"tare": "25,0", "gross": "25,3082 25,3081"}, {"tare": "24,0", "gross": "24,3090"}, {"tare": "24,0", "gross": "24,3085"}]}
+KIO3 = {"kind": "standard", "analyte": "KIO3", "titrant": "Na2S2O3", "equations": "IO3^- + I^- + H^+ -> I2 + H2O; I2 + S2O3^2- -> I^- + S4O6^2-", "c": "0,1",
+        "purity": "99,8", "runs": [{"V": "28,1", "m": "0,1"}, {"V": "33,65", "m": "0,12"}]}
+NH3 = {"method": "back", "name": "Ammoniak im Dünger", "analyte": "NH3", "excess": "H2SO4", "titrant": "NaOH", "equations": "NH3 + H2SO4 -> (NH4)2SO4",
+       "equations_back": "H2SO4 + NaOH -> Na2SO4 + H2O", "c_excess": "0,05", "V_excess": "50", "c": "0,1", "V_sample": "20", "runs": [{"V": "20"}]}
+BAD = {"analyte": "Fe", "titrant": "KMnO4", "equations": "MnO4^- + Fe -> Mn", "c": "1", "runs": [{"V": "1"}]}
+SPECS = {"method": "gum", "specs": {"a.0.V": {"parts": [{"kind": "limits", "a": 0.05}]}, "a.1.m_F": {"parts": [{"kind": "u", "u": 0.0001}]}}}
+STATE = {"assay": [CU, NI, KIO3, NH3], "unc": SPECS}
+
+# Every value the page shows with a key of its own (index.html, ayHtml): clicking it opens the equation of the same key.
+PAGE_KEYS = ("mittel ki anzahl verhaeltnis s rsd grubbs grubbs-krit dixon dixon-krit 1-n 1-m 1-w 3-w").split()
+
+
+def build(state, lang="de", **extra):
+    return B.build({"state": copy.deepcopy(state), **extra}, lang)
+
+
+def values(d):
+    return {v["key"]: v for i in d["items"] if i["kind"] == "values" for v in i["values"]}
+
+
+def tex(d):
+    return {k: base64.b64decode(v).decode("utf-8") for k, v in d["files"].items() if k.endswith(".tex")}
+
+
+class Report(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ["FOLIO_STRICT_IDS"] = "1"
+        cls.d = {lang: build(STATE, lang) for lang in ("de", "en")}
+
+    @classmethod
+    def tearDownClass(cls):
+        os.environ.pop("FOLIO_STRICT_IDS", None)
+
+    def test_every_value_says_where_it_comes_from(self):
+        for lang, d in self.d.items():
+            vals = list(next(i["values"] for i in d["items"] if i["kind"] == "values"))
+            gaps = labbundle.disclosure_gaps(vals)
+            with self.subTest(lang=lang):
+                self.assertEqual((gaps["no_values"], gaps["no_equation"]), ([], []))
+                self.assertEqual(len({v["key"] for v in vals}), len(vals))
+
+    def test_values_by_hand(self):
+        """w = 0.995 · 0.1 · (V − 0.05) mL · 10 · 63.546 g/mol / 2.5 g; F = 58.693 / 288.917."""
+        v = values(self.d["de"])
+        for i, V in enumerate((29.5, 29.6, 29.55, 31.0), 1):
+            self.assertAlmostEqual(v[f"gehalt-cu-{i}-w"]["num"], 0.995 * 0.1 * (V - 0.05) * 10 * 63.546 / 1000 / 2.5 * 100, places=6)
+        self.assertAlmostEqual(v["gehalt-cu-mittel"]["num"], 0.995 * 0.1 * 29.5 * 10 * 63.546 / 1000 / 2.5 * 100, places=6)     # ohne Nr. 4
+        self.assertAlmostEqual(v["gehalt-ni-faktor"]["num"], 58.693 / 288.917, places=5)
+        self.assertAlmostEqual(v["gehalt-ni-1-w"]["num"], 0.3081 * 10 * 58.693 / 288.917 / 2.5 * 100, places=3)                # letzte Wägung
+        self.assertAlmostEqual(v["gehalt-kio3-1-c"]["num"], 6 * 100 * 0.998 / 213.995 / 28.1, places=6)
+        self.assertAlmostEqual(v["gehalt-nh3-mittel"]["num"], 0.15, places=9)
+        self.assertAlmostEqual(v["gehalt-cu-wiederfindung"]["num"], v["gehalt-cu-mittel"]["num"] / 75 * 100, places=9)
+        self.assertAlmostEqual(v["gehalt-summe"]["num"] + v["gehalt-rest"]["num"], 100, places=9)
+
+    def test_the_page_names_the_same_values(self):
+        v = values(self.d["en"])
+        for k in PAGE_KEYS:
+            for who in ("cu", "ni"):
+                self.assertIn(f"gehalt-{who}-{k}", v)
+        for k in ("cu-1-v", "cu-t", "cu-t-krit", "cu-abweichung", "cu-reagenz-ki-n", "cu-reagenz-ki-bedarf", "cu-reagenz-ki-faktor", "ni-1-auswaage", "kio3-titer",
+                  "nh3-verhaeltnis-rueck", "nh3-1-beta"):
+            self.assertIn("gehalt-" + k, v)
+
+    def test_text_and_tables(self):
+        want = {"de": ("Ausreissertest", "Wiederfindung"), "en": ("Outlier test", "recovery", "not checked against the publication")}
+        for lang, d in self.d.items():
+            files = {k: t for k, t in tex(d).items() if "gehalt" in k}
+            self.assertGreaterEqual(len(files), 8)
+            every = "\n".join(files.values())
+            with self.subTest(lang=lang):
+                for name, t in files.items():
+                    t.encode("latin-1")
+                    self.assertIsNone(RAW_TEX.search(t), f"{name}: {RAW_TEX.search(t)}")
+                    self.assertEqual(t.count("{"), t.count("}"), name)
+                    self.assertEqual(len(re.findall(r"(?<!\\)\$", t)) % 2, 0, name)
+                    self.assertNotIn("$$", t, name)
+                for w in want[lang]:
+                    self.assertIn(w.lower(), every.lower())
+        self.assertIn(r"2\,\mathrm{CuI} + \mathrm{I_{2}}", tex(self.d["de"])["text-gehalt-cu.tex"])
+        self.assertTrue(any("Ammoniak im Dünger" in str(i.get("title")) for i in self.d["de"]["items"]))
+
+    def test_a_failing_determination_leaves_the_others(self):
+        for lang, word in (("de", "kommt nur links vor"), ("en", "occurs only on the left")):
+            d = build({"assay": [CU, BAD]}, lang)
+            self.assertIn("gehalt-cu-mittel", values(d))
+            self.assertFalse([k for k in values(d) if k.startswith("gehalt-fe")])
+            note = [x for x in d.get("warnings") or [] if x.get("where") in ("not calculated", "nicht berechnet")]
+            self.assertTrue(note and word in note[0]["msg"], (lang, d.get("warnings")))
+
+    def test_switches(self):
+        kinds = {i["kind"] for i in build({"assay": [CU]}, include={"tables": False, "data": False})["items"]}
+        self.assertFalse(kinds & {"table", "data"})
+        self.assertIn("text", kinds)
+
+    def test_tool_filter(self):
+        ids = {i.get("id") for i in build({**STATE, "equation": "Zn + Cu^2+ -> Zn^2+ + Cu", "tools": ["ph"]})["items"]}
+        self.assertFalse([i for i in ids if i and i.startswith("gehalt")])
+        ids = {i.get("id") for i in build({**STATE, "tools": ["gehalt"]})["items"]}
+        self.assertTrue([i for i in ids if i and i.startswith("gehalt")])
+
+    def test_two_determinations_of_one_analyte_keep_their_own_keys(self):
+        v = values(build({"assay": [CU, {**CU, "c": "0,2"}]}))
+        means = [x for k, x in v.items() if k.startswith("gehalt-cu") and k.endswith("-mittel")]
+        self.assertEqual(len(means), 2)
+        self.assertAlmostEqual(means[1]["num"] / means[0]["num"], 2, places=9)
+
+
+class Errors(unittest.TestCase):
+    def test_messages_in_both_languages(self):
+        for item in (BAD, {**CU, "runs": [{"V": "-1"}]}, {**CU, "c": "0"}, {**CU, "V_aliquot": "0"}, {**NI, "runs": [{"tare": "25", "gross": "24"}]}, {**CU, "analyte": "Xx"}, {**CU, "runs": []}):
+            de, en = (AN.assay_call({"list": [copy.deepcopy(item)], "lang": x})["items"][0] for x in ("de", "en"))
+            with self.subTest(item=item):
+                self.assertTrue(de.get("error"))
+                self.assertTrue(en.get("error"))
+                self.assertNotEqual(de["error"], en["error"])
+                self.assertNotRegex(en["error"], r"[äöüß]|\b(nicht|muss|kommt|fehlt|eine?)\b")
+
+    def test_nothing_entered(self):
+        r = AN.run({"assay": []})
+        self.assertFalse((r.get("assay") or {}).get("items"))
+
+
+class Uncertainty(unittest.TestCase):
+    def test_against_a_budget_by_hand(self):
+        """Nickel: u(m) of two weighings and the scatter of three runs; M and the volumes carry no stated uncertainty."""
+        item = {**NI, "runs": [{"tare": "25,0", "gross": "25,3081"}, {"tare": "24,0", "gross": "24,3090"}, {"tare": "24,0", "gross": "24,3085"}]}
+        r = AN.run({"assay": [item], "unc": {"method": "gum", "specs": {"a.0.m_F": {"parts": [{"kind": "u", "u": 0.0001}]}}}})
+        res = r["assay"]["unc"]["results"][0]
+        self.assertIsNone(res.get("error"))
+        it, m = r["assay"]["items"][0], (0.3081 + 0.3090 + 0.3085) / 3
+        rep = it["stats"]["s"] / it["stats"]["mean"] / math.sqrt(3)
+        hand = it["mean"] * math.hypot(math.sqrt(2) * 0.0001 / m, rep)
+        self.assertAlmostEqual(res["u"] / hand, 1, delta=0.01)                                 # Rest: Unsicherheit der molaren Massen
+
+    def test_all_methods_agree(self):
+        c = UC.compare("assay", {"list": [copy.deepcopy(CU)], "unc": {"method": "gum", "specs": {"a.0.V": SPECS["specs"]["a.0.V"]}}}, "assay-1")
+        us = [x["u"] for x in c.values() if isinstance(x, dict) and x.get("u")]
+        self.assertGreaterEqual(len(us), 2)
+        self.assertLess(max(us) / min(us), 1.25)
+
+    def test_no_budget_without_a_stated_uncertainty(self):
+        self.assertFalse(((AN.run({"assay": [copy.deepcopy(CU)]})["assay"].get("unc") or {}).get("results")))
+
+
+class WholeAnalysis(unittest.TestCase):
+    """An alloy from dissolving to the sum of the contents, in one worksheet: redox, masking, titration and gravimetry."""
+
+    def test_one_report(self):
+        one = {**KIO3, "runs": [{"V": "28,1", "m": "0,1"}, {"V": "28,1", "m": "0,1"}]}
+        st = {"equation": "Cu + NO3^- + H^+ -> Cu^2+ + NO2 + H2O",
+              "speciation": {"mode": "multi", "metals": "0,01 M Cu2+; 0,005 M Ni2+", "ligands": "0,1 M tartrate; 0,02 M DMG", "I": "0,1", "pH_at": "8"},
+              "redox": {}, **copy.deepcopy(STATE), "assay": [CU, NI, one]}
+        for lang in ("de", "en"):
+            d = build(st, lang)
+            v = values(d)
+            for k in ("gehalt-cu-mittel", "gehalt-ni-mittel", "gehalt-kio3-titer", "gehalt-summe"):
+                self.assertIn(k, v)
+            gaps = labbundle.disclosure_gaps(list(v.values()))
+            self.assertEqual((gaps["no_values"], gaps["no_equation"]), ([], []), lang)
+            t = tex(d)
+            self.assertIn("m_\\mathrm{P} = 2", t["text-gehalt-cu.tex"])
+            self.assertIn("$m = 0", t["text-gehalt-kio3.tex"])                # gleiche Einwaagen stehen im Text
+            self.assertTrue(any(k.startswith("text-speziation") for k in t) or not any(k.startswith("spm-") for k in v))
+
+
+class TitrationOutliers(unittest.TestCase):
+    """The end volumes of a titration run through the same outlier test as the content determination."""
+    STATE = {"titration": {"mode": "known", "sample": "HCl", "titrant": "NaOH", "c": 0.1, "V0": 25, "Va": 10, "ends": "10; 10.1; 10.05; 14", "indicator": "phenolphthalein"}}
+
+    def test_flagged_and_still_counted(self):
+        for lang, word in (("de", "Ausreissertest"), ("en", "Outlier test")):
+            d = build(self.STATE, lang)
+            v = values(d)
+            self.assertGreater(v["ti-probe-endpunkte-grubbs"]["num"], v["ti-probe-endpunkte-grubbs-krit"]["num"])
+            self.assertGreater(v["ti-probe-endpunkte-dixon"]["num"], v["ti-probe-endpunkte-dixon-krit"]["num"])
+            cs = [v[f"ti-probe-ep{i}-c"]["num"] for i in range(1, 5)]
+            self.assertAlmostEqual(v["ti-probe-endpunkte-mittel"]["num"], sum(cs) / 4, places=12)
+            self.assertIn(word, tex(d)["text-titration.tex"])
+            gaps = labbundle.disclosure_gaps(list(v.values()))
+            self.assertEqual((gaps["no_values"], gaps["no_equation"]), ([], []), lang)
+
+
+if __name__ == "__main__":
+    unittest.main()

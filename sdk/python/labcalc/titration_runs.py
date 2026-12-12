@@ -14,7 +14,7 @@ import math
 
 from . import acidbase as AB
 from . import titration_unknown as TU
-from .stats import t_crit
+from .stats import outlier_note, outliers, summary      # noqa: F401  (summary: also used through this module)
 
 MAX_RUNS = 12          # runs in one plot, the first one included
 MAX_CURVES = 6         # calculated comparison curves beside the main curve
@@ -30,29 +30,6 @@ def _t(lang: str, de: str, en: str) -> str:
 def _c(x: float, lang: str, nd: int = 2) -> str:
     s = f"{x:.{nd}f}"
     return s if lang == "en" else s.replace(".", ",")
-
-
-def summary(values) -> dict | None:
-    """Mean, s (n − 1), relative s in %, half width of the 95 % confidence interval t(0.95, n − 1)·s/√n, min and max of the
-    finite values. None without any value; s, rsd and ci are None below two values."""
-    xs = []
-    for v in values or []:
-        try:
-            f = float(v)
-        except (TypeError, ValueError):
-            continue
-        if math.isfinite(f):
-            xs.append(f)
-    n = len(xs)
-    if not n:
-        return None
-    mean = sum(xs) / n
-    out = {"n": n, "mean": mean, "s": None, "rsd": None, "ci": None, "t": None, "min": min(xs), "max": max(xs)}
-    if n >= 2:
-        s = math.sqrt(sum((x - mean) ** 2 for x in xs) / (n - 1))
-        t = t_crit(0.95, n - 1)
-        out.update(s=s, t=t, ci=t * s / math.sqrt(n), rsd=(100 * s / abs(mean)) if mean else None)
-    return out
 
 
 def _match(ref: list[float], found: list[float]) -> list[float | None]:
@@ -126,6 +103,14 @@ def replicates(main: dict, runs: list, *, known, c, V0, role: str = "titrant", T
         "c_eq": summary(r["c_eq"] for r in whole),
         "pKa": [summary(r["pKa_fit"][i] for r in whole if i < len(r["pKa_fit"])) for i in range(len(u0["pKa_fit"]))],
     }
+    ot = outliers([r["c_eq"] for r in whole]) if all(r["c_eq"] is not None for r in whole) else None
+    stats["outliers"] = ot
+    for k in ("grubbs", "dixon"):
+        if ot and ot[k]:
+            ot[k]["run"] = whole[ot[k]["i"]]["name"]
+    said = outlier_note(ot, [f"{r['name']} ($c$)".replace("$", "") for r in whole], lang)
+    if said:
+        notes.append(said)
     if len(ok) < 2:
         notes.append(_t(lang, "Für Standardabweichung und Vertrauensbereich braucht es mindestens zwei auswertbare Läufe.",
                         "Standard deviation and confidence interval need at least two usable runs."))

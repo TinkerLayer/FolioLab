@@ -190,7 +190,7 @@ class Handler(labserve.ModuleHandler):
                                              r.get("lang") if r.get("lang") in ("de", "en") else "de"))
             except UNC.UncError as e:
                 raise labserve.HttpError(400, str(e)) from None
-        if p == "/api/run" or p.startswith("/api/prep/") or p in ("/api/species", "/api/ph"):
+        if p == "/api/run" or p.startswith("/api/prep/") or p in ("/api/species", "/api/ph", "/api/assay"):
             try:                                        # eigene Messmittel der Suite für ±-Angaben mit Messmittel
                 import labunc
                 labunc.load_own(STATE.envs)
@@ -290,6 +290,8 @@ class Handler(labserve.ModuleHandler):
             return (AN.vapor_call(self.json()))
         if p == "/api/saturation":
             return (AN.saturation_call(self.json()))
+        if p == "/api/assay":                          # Gehaltsbestimmung: Titration, Gravimetrie, Titerstellung
+            return (AN.assay_call(self.json()))
         if p == "/api/speciation":
             return (AN.speciation_call(self.json()))
         if p.startswith("/api/kinetics/") and p[len("/api/kinetics/"):] in AN.KIN_KINDS:

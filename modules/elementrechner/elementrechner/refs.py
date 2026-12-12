@@ -76,7 +76,7 @@ for _k in ("pubchem2025", "pubchem_pt", "wikidata", "iupac_pka", "zheng2026", "p
            "hsdb", "icsc", "niosh", "osha", "doepac", "bandura2006", "purplebook",
            "cox1989", "wagman1982", "reed2020", "burcat2005", "burcat2018", "atct2004", "atkins",
            "favre2014", "joback1987", "joback_wiki", "ertl2000", "sander2015", "clayden2012",
-           "karen2016", "redbook2005", "harris", "bard", "good1966", "kell1975", "sheldon2007", "constable2002", "jimenez2011",
+           "karen2016", "redbook2005", "harris", "grubbs1969", "rorabacher1991", "dean1951", "bard", "good1966", "kell1975", "sheldon2007", "constable2002", "jimenez2011",
            "krane", "bateman1910", "stuiver1977", "godwin1962", "steiger1977", "jaffey1971", "villa2015",
            "domalski1993", "benson1969", "chase1998", "mcbride2002", "arrhenius1889", "eyring1935", "turns2012", "davies1962", "kielland1937", "malmberg1956", "baes1976", "nistasd", "shannon1976", "nistwebbook"):
     REFS[_k] = SRC.REFS[_k]

@@ -1052,6 +1052,7 @@ Calculator's data. Their help texts name these data sources:
 | `pvap` | Antoine, NIST WebBook |
 | `Kb`, `Kf` | Atkins |
 | `AE` | Trost 1991 |
+| `gravfactor("Ni", "Ni(C4H7N2O2)2")`, `eqratio("eq1; eq2", "analyte", "titrant")` | IUPAC/CIAAW atomic weights; method: [elementrechner, section 20](elementrechner.md#20-content-determination-assaypy) |
 
 Since 1.4.0 `IE("Na", n)` is an energy (value in J, 1 eV = 1.602176634·10⁻¹⁹ J exactly), so `IE("Na") -> eV` shows
 eV and `IE("Na")*NA -> kJ/mol` works. The old behaviour, a plain number in eV, is available as `IE_eV("Na", n)`. The

@@ -1780,7 +1780,7 @@ def to_json(v):
 
 # ----------------------------------------------------------------------------- Chemie-Funktionen
 def _register_chem():
-    from . import (acidbase, battery, chem, conductometry, corrosion, ionization, materials, nuclear, potentials,
+    from . import (acidbase, assay, battery, chem, conductometry, corrosion, ionization, materials, nuclear, potentials,
                    potentiometry, prep, redox, substances, thermo, vapor)
     ionization.register_calc_functions()
     vapor.register_calc_functions()
@@ -1797,6 +1797,7 @@ def _register_chem():
     acidbase.register_calc_functions()
     prep.register_calc_functions()
     materials.register_calc_functions()
+    assay.register_calc_functions()
     substances.install()        # Stoffnamen (DE/EN) aus der Sammlung in Formeln: M("Essigsäure")
 
 

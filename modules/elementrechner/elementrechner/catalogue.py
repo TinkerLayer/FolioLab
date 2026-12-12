@@ -42,6 +42,7 @@ GROUPS = {"eq": ("Reaktionsgleichung", "Reaction equation"), "st": ("Stöchiomet
           "sat": ("Sättigungsindex", "Saturation index"), "vap": ("Dampfdruck", "Vapour pressure"),
           "col": ("Kolligative Eigenschaften", "Colligative properties"), "spz": ("Speziation", "Speciation"),
           "spk": ("Speziation: Konstanten", "Speciation: constants"),
+          "as": ("Gehaltsbestimmung", "Content determination"),
           "kin": ("Kinetik", "Kinetics"), "sim": ("Simulation", "Simulation"), "fl": ("Flammentemperatur", "Flame temperature"),
           "mol": ("Molekül", "Molecule"), "pr": ("Ansetzen", "Preparation"), "pl": ("Reaktionsansatz", "Reaction set-up"),
           "ch": ("Reaktionskette", "Reaction chain"), "tga": ("TGA-Vergleich", "TGA comparison"),
@@ -937,26 +938,42 @@ def _titration(cat, ti):
         cat.add("ti-ep-c", cat.tr("Äquivalentkonzentration der Unbekannten", "Equivalent concentration of the unknown"), kn.get("c"), "mol/L", gk,
                 r"c_{\mathrm{eq}}", r"c_{\mathrm{eq}} = \frac{\bar n}{V_0}", E(r"\frac{<n>}{<V>}", n=(e.get("n_stats") or {}).get("mean"), V=ti.get("V0")), digits=4)
         if kn.get("c_orig") is not None:
-            cat.add("ti-ep-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", digits=4)
+            cat.add("ti-ep-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", r"c_0 = c_{\mathrm{eq}}\,\frac{V_0}{V_{\mathrm{P}}}", E(r"<c> \cdot \frac{<V>}{<Va>}", c=(kn.get("c"), 5), V=kn.get("V0"), Va=kn.get("Va")), digits=4)
     elif kn:                                              # known substance, unknown concentration
         gk = cat.g("ti", cat.tr("Probe bekannter Stoff", "sample of known substance"))
-        cat.add("ti-probe-c", cat.tr("Konzentration der Probe", "Sample concentration"), kn.get("c"), "mol/L", gk, "c", digits=4)
+        # the charge balance solved for c at one point (V, pH); g_s, g_t: charge per mole of sample and titrant at that pH
+        bal = r"c = \frac{1}{g_{\mathrm{s}}}\left(D + \frac{V}{V_0}\left(D - c_{\mathrm{t}}\,g_{\mathrm{t}}\right)\right),\quad D = [\mathrm{H^+}] - [\mathrm{OH^-}]"
+        lsq = r"c = \arg\min_c \sum_i w_i\left(V_i - V(\mathrm{pH}_i, c)\right)^2"
+        series = {"reihen": [x.get("c") for x in kn.get("runs") or [] if x.get("c") is not None], "endpunkte": (kn.get("ends") or {}).get("c") or []}
+        src = next((xs for xs in series.values() if len(xs) > 1 and kn.get("c") is not None and abs(sum(xs) / len(xs) - kn["c"]) <= 1e-9 * abs(kn["c"])), None)
+        cat.add("ti-probe-c", cat.tr("Konzentration der Probe", "Sample concentration"), kn.get("c"), "mol/L", gk, "c",
+                r"c = \bar c = \frac{1}{n}\sum_i c_i" if src else lsq if kn.get("method") == "fit" else bal, E(r"\frac{<s>}{<n>}", s=(sum(src), 6), n=len(src)) if src else "", digits=4)
+        for j, (V, c) in enumerate(zip((kn.get("ends") or {}).get("V") or [], series["endpunkte"]), 1):
+            if j <= MAX_ITEMS:
+                cat.add(f"ti-probe-ep{j}-c", cat.tr(f"Konzentration aus Endvolumen {j}", f"Concentration from end volume {j}"), c, "mol/L", gk, f"c_{{{j}}}", bal.replace("c = ", "c_i = ", 1).replace("{V}", "{V_i}"), digits=4)
         if kn.get("u_c") and not kn.get("runs"):
             cat.add("ti-probe-u", cat.tr("Standardunsicherheit", "Standard uncertainty"), kn["u_c"], "mol/L", gk, r"u(c)", digits=2)
         ft = kn.get("fit") or {}
         if ft:
-            cat.add("ti-probe-c-fit", cat.tr("Konzentration aus der Kurve", "Concentration from the curve"), ft.get("c"), "mol/L", gk, r"c_{\mathrm{fit}}", digits=4)
+            cat.add("ti-probe-c-fit", cat.tr("Konzentration aus der Kurve", "Concentration from the curve"), ft.get("c"), "mol/L", gk, r"c_{\mathrm{fit}}", lsq.replace("c =", r"c_{\mathrm{fit}} =", 1), digits=4)
             cat.add("ti-probe-u-fit", cat.tr("Standardunsicherheit (Anpassung)", "Standard uncertainty (fit)"), ft.get("u_c"), "mol/L", gk, r"u(c)", digits=2)
         for j, t in enumerate(kn.get("turns") or [], 1):
             cat.add(f"ti-probe-c-wp{j}", cat.tr(f"Konzentration aus Wendepunkt {j} (ÄP {t['k']})", f"Concentration from turning point {j} (EP {t['k']})"),
-                    t.get("c"), "mol/L", gk, r"c_{\mathrm{WP}}", digits=4)
+                    t.get("c"), "mol/L", gk, r"c_{\mathrm{WP}}", bal.replace("c =", r"c_{\mathrm{WP}} =", 1), digits=4)
         for key, st in (("reihen", kn.get("runs_stats")), ("endpunkte", (kn.get("ends") or {}).get("stats"))):
+            xs = series[key]
             if st and st.get("s") is not None:
-                cat.add(f"ti-probe-{key}-mittel", cat.tr(f"Mittelwert ({key})", f"Mean ({'runs' if key == 'reihen' else 'end points'})"), st["mean"], "mol/L", gk, r"\bar c", digits=4)
-                cat.add(f"ti-probe-{key}-s", cat.tr("Standardabweichung", "Standard deviation"), st["s"], "mol/L", gk, "s", digits=2)
-                cat.add(f"ti-probe-{key}-ki95", cat.tr("95-%-Vertrauensbereich (±)", "95 % confidence interval (±)"), st["ci95"], "mol/L", gk, r"\Delta c", digits=2)
+                n, m_, s_ = len(xs), st["mean"], st["s"]
+                cat.add(f"ti-probe-{key}-mittel", cat.tr(f"Mittelwert ({key})", f"Mean ({'runs' if key == 'reihen' else 'end points'})"), m_, "mol/L", gk, r"\bar c",
+                        r"\bar c = \frac{1}{n}\sum_{i=1}^{n} c_i", E(r"\frac{<s>}{<n>}", s=(sum(xs), 6), n=n), digits=4)
+                cat.add(f"ti-probe-{key}-s", cat.tr("Standardabweichung", "Standard deviation"), s_, "mol/L", gk, "s", r"s = \sqrt{\frac{\sum_i \left(c_i - \bar c\right)^2}{n - 1}}",
+                        E(r"\sqrt{\frac{<q>}{<m>}}", q=(sum((x - m_) ** 2 for x in xs), 4), m=n - 1), digits=2)
+                from labcalc.stats import t_crit
+                cat.add(f"ti-probe-{key}-ki95", cat.tr("95-%-Vertrauensbereich (±)", "95 % confidence interval (±)"), st["ci95"], "mol/L", gk, r"\Delta c",
+                        r"\Delta c = t_{%s;\,n-1}\,\frac{s}{\sqrt{n}}" % ("0{,}95" if cat.de else "0.95"), E(r"<t> \cdot \frac{<s>}{\sqrt{<n>}}", t=(t_crit(0.95, n - 1), 4), s=(s_, 4), n=n), digits=2)
+                outlier_values(cat, f"ti-probe-{key}", "$c$", xs, "c", gk)
         if kn.get("c_orig") is not None:
-            cat.add("ti-probe-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", digits=4)
+            cat.add("ti-probe-c-orig", cat.tr("Konzentration vor der Verdünnung", "Concentration before dilution"), kn["c_orig"], "mol/L", gk, r"c_0", r"c_0 = c\,\frac{V_0}{V_{\mathrm{P}}}", E(r"<c> \cdot \frac{<V>}{<Va>}", c=(kn.get("c"), 5), V=kn.get("V0"), Va=kn.get("Va")), digits=4)
         for p in kn.get("pka_meas") or []:
             if p.get("pKa") is not None:
                 cat.add(f"ti-probe-pka{p['step']}", cat.tr(f"pKa Stufe {p['step']} (Messkurve)", f"pKa step {p['step']} (measured curve)"), p["pKa"], "", gk,
@@ -1021,6 +1038,29 @@ def rep_stats(cat, base, head, xs, unit, sym, group, digits=4):
     cat.add(f"{base}-ki", f"{head}: " + cat.tr("Vertrauensbereich 95 % (±)", "95 % confidence interval (±)"), t * s / math.sqrt(n), unit, group,
             rf"\Delta\bar{{{sym}}}", rf"\Delta\bar{{{sym}}} = t_{{0{{,}}95;\,n-1}}\,\frac{{s_{{{sym}}}}}{{\sqrt{{n}}}}".replace("{,}", "{,}" if cat.de else "."),
             E(r"<t> \cdot \frac{<s>}{\sqrt{<n>}}", t=(t, 4), s=(s, digits), n=n), digits)
+    outlier_values(cat, base, head, X, sym, group)
+
+
+def outlier_values(cat, base, head, xs, sym, group):
+    """Grubbs' and Dixon's test of replicate values (labcalc.stats.outliers): test value and critical value, each with its equation."""
+    from labcalc import stats as ST
+    X = [x for x in (number(v) for v in xs or []) if x is not None]
+    ot = ST.outliers(X)
+    head = head + ": " if head else ""
+    crit = "krit" if cat.de else "crit"
+    if ot["grubbs"]:
+        o, mean = ot["grubbs"], sum(X) / len(X)
+        s = math.sqrt(sum((x - mean) ** 2 for x in X) / (len(X) - 1))
+        cat.add(f"{base}-grubbs", head + cat.tr("Grubbs-Test", "Grubbs' test") + " $G$", o["G"], "", group, "G", rf"G = \frac{{\max_i \left|{sym}_i - \bar{{{sym}}}\right|}}{{s}}",
+                E(r"\frac{\left|<x> - <m>\right|}{<s>}", x=(X[o["i"]], 6), m=(mean, 6), s=(s, 4)), 4)
+        cat.add(f"{base}-grubbs-krit", head + cat.tr("Grubbs-Test, kritischer Wert (95 %)", "Grubbs' test, critical value (95 %)"), o["crit"], "", group, rf"G_{{\mathrm{{{crit}}}}}",
+                rf"G_{{\mathrm{{{crit}}}}} = \frac{{n - 1}}{{\sqrt{{n}}}}\sqrt{{\frac{{t^2}}{{n - 2 + t^2}}}}", digits=4)
+    if ot["dixon"]:
+        o, ys = ot["dixon"], sorted(X)
+        gap = ys[1] - ys[0] if X[o["i"]] == ys[0] else ys[-1] - ys[-2]
+        cat.add(f"{base}-dixon", head + cat.tr("Dixon-Test", "Dixon's test") + " $Q$", o["Q"], "", group, "Q", rf"Q = \frac{{\left|{sym}_1 - {sym}_2\right|}}{{{sym}_{{\max}} - {sym}_{{\min}}}}",
+                E(r"\frac{<a>}{<b>}", a=(gap, 4), b=(ys[-1] - ys[0], 4)), 4)
+        cat.add(f"{base}-dixon-krit", head + cat.tr("Dixon-Test, kritischer Wert (95 %)", "Dixon's test, critical value (95 %)"), o["crit"], "", group, rf"Q_{{\mathrm{{{crit}}}}}", digits=3, kind="literature")
 
 
 def _ti_replicates(cat, rep, u, V0):
@@ -1848,6 +1888,157 @@ def _equilibria(cat, r):
                     r"\alpha_{\max} = \max_{\mathrm{pH}} \alpha(\mathrm{pH})", E(r"\alpha(\mathrm{pH} = <p>)", p=(ph_m, 3)), digits=3)
             cat.add(base + "-phmax", "pH " + tr("beim grössten Anteil ", "at the largest fraction ") + lab, ph_m, "", g,
                     r"\mathrm{pH}_{\max}", r"\mathrm{pH}_{\max} = \arg\max_{\mathrm{pH}} \alpha(\mathrm{pH})", digits=3)
+
+
+_PLAIN = str.maketrans("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789" * 2)
+
+
+def assay_names(items) -> list[str]:
+    """Key of each determination for texts, tables and values: gehalt-cu, gehalt-ni, gehalt-cu-2."""
+    out, seen = [], {}
+    for it in items:
+        s = slug_n(str(it.get("analyte") or "x").translate(_PLAIN)).lower()[:24]
+        seen[s] = seen.get(s, 0) + 1
+        out.append(f"gehalt-{s}" + (f"-{seen[s]}" if seen[s] > 1 else ""))
+    return out
+
+
+def _assay(cat, r):
+    """Content determinations (labcalc.assay): ratio and constants, the steps of every run, statistics, tests, reagents."""
+    items = [x for x in r["items"] if not x.get("error")]
+    tr = cat.tr
+    for it, k in ((x, x["key"]) for x in items):
+        A, kind, q, u = it["analyte_tex"], it["kind"], it["quantity"], it["unit"]
+        T = it.get("form_tex") or it.get("titrant_tex")
+        R = it["excess_tex"] if it["back"] else T
+        g = cat.g("as", it["name"] if it["name"].isascii() else "$" + A + "$")
+        add = lambda s, lab, v, unit="", sym="", eq="", w="", d=4, kind="": cat.add(f"{k}-{s}", lab, v, unit, g, sym, eq, w, d, kind)      # noqa: E731
+        # ---- ratios
+        for s, x, (a_, b_), sy in (("verhaeltnis", it["ratio"], (A, R), "r"), ("verhaeltnis-rueck", it.get("ratio_back"), (it.get("excess_tex"), T), r"r_{\mathrm{R}}")):
+            if not x:
+                continue
+            if x["how"] == "manual":
+                add(s, tr("Stoffmengenverhältnis ", "Amount ratio ") + f"${a_}$ : ${b_}$", x["value"], "", sy, d=6, kind="input")
+            else:
+                num, den = ((x["n_a"], x["n_r"]) if x["how"] == "equations" else (x["text"], "1"))
+                pa, pr = x.get("per_a", "1"), x.get("per_r", "1")
+                w = E(r"\frac{<a>" + (" / <p>" if pa != "1" else "") + "}{<b>" + (" / <q>" if pr != "1" else "") + "}", a=_coef(num), b=_coef(den), p=_coef(pa), q=_coef(pr))
+                add(s, tr("Stoffmengenverhältnis ", "Amount ratio ") + f"${a_}$ : ${b_}$", x["value"], "", sy, rf"{sy} = \frac{{n({a_})}}{{n({b_})}}", w, 6)
+        # ---- constants and inputs
+        need_M = q == "w" or it.get("by") == "m" or it.get("mean_m") is not None
+        if need_M:
+            add("m-analyt", f"$M({A})$", it["M_A"], "g/mol", "M", r"M = \sum_i n_i A_{\mathrm{r},i}", d=6)
+        if kind == "gravimetry":
+            add("m-form", f"$M({T})$", it["M_F"], "g/mol", r"M_{\mathrm{F}}", r"M_{\mathrm{F}} = \sum_i n_i A_{\mathrm{r},i}", d=6)
+            add("faktor", tr("Gravimetrischer Faktor ", "Gravimetric factor ") + f"${A}$ / ${T}$", it["F"], "", "F", r"F = r\,\frac{M}{M_{\mathrm{F}}}",
+                E(r"<r> \cdot \frac{<a>}{<b>}", r=(it["ratio"]["value"], 6), a=(it["M_A"], 6), b=(it["M_F"], 6)), 5)
+        for s, key, unit, sy, de, en in (("c-titrant", "c_T", "mol/L", "c", "Nennkonzentration" if kind == "standard" else "Konzentration", "Nominal concentration" if kind == "standard" else "Concentration"),):
+            if it.get(key) is not None:
+                add(s, tr(de, en) + f" ${T}$", it[key], unit, sy, d=5, kind="input")
+        if it.get("f") not in (None, 1.0) and kind != "standard":
+            add("titer", tr("Titer ", "Titre ") + f"${T}$", it["f"], "", "f", d=5, kind="input")
+        for s, key, unit, sy, de, en in (("v-probeloesung", "V_s", "mL", r"V_{\mathrm{s}}", "Volumen der Probelösung", "Volume of the sample solution"),
+                                         ("v-aliquot", "V_a", "mL", r"V_{\mathrm{a}}", "Aliquot", "Aliquot"), ("v-probe", "V_P", "mL", r"V_{\mathrm{P}}", "Probevolumen", "Sample volume"),
+                                         ("c-reagenz", "c_R", "mol/L", r"c_{\mathrm{R}}", "Konzentration des Reagenzes", "Concentration of the reagent"),
+                                         ("v-reagenz", "V_R", "mL", r"V_{\mathrm{R}}", "Volumen des Reagenzes", "Volume of the reagent"),
+                                         ("c-urtiter", "c_S", "mol/L", r"c_{\mathrm{S}}", "Konzentration der Urtiterlösung", "Concentration of the standard solution"),
+                                         ("v-urtiter", "V_S", "mL", r"V_{\mathrm{S}}", "Volumen der Urtiterlösung", "Volume of the standard solution")):
+            if it.get(key) is not None:
+                add(s, tr(de, en), it[key], unit, sy, d=5, kind="input")
+        if kind == "standard" and it["P"] != 100:
+            add("reinheit", tr("Reinheit des Urtiters", "Purity of the primary standard"), it["P"], "%", "P", d=5, kind="input")
+        if it["blank"]:
+            add("blindwert", tr("Blindwert", "Blank"), it["blank"], "g" if kind == "gravimetry" else "mL", r"m_{\mathrm{b}}" if kind == "gravimetry" else r"V_{\mathrm{b}}", d=4, kind="input")
+        runs, masses = it["runs"][:MAX_ITEMS], {x["m_s"] for x in it["runs"]}
+        if len(masses) == 1 and None not in masses:
+            add("einwaage", tr("Einwaage", "Sample mass"), masses.copy().pop(), "g", r"m_{\mathrm{P}}", d=5, kind="input")
+        # ---- runs
+        c, f, rr, al = it.get("c_T"), it.get("f") or 1.0, it["ratio"]["value"], it["V_s"] / it["V_a"] if it.get("V_s") else 1.0
+        fe, fw = (r"f\,c", "<f> \\cdot <c>") if f != 1 else ("c", "<c>")
+        ale, alw = (r"\,\frac{V_{\mathrm{s}}}{V_{\mathrm{a}}}", r" \cdot \frac{<Vs>}{<Va>}") if it.get("V_s") else ("", "")
+        dve, dvw = (r"\left(V - V_{\mathrm{b}}\right)", r"\left(<V> - <Vb>\right)") if it["blank"] and kind != "gravimetry" else ("V", "<V>")
+        for x in runs:
+            h = tr("Bestimmung ", "Run ") + _txt(x["name"])
+            i = x["i"]
+            common = dict(Vs=(it.get("V_s"), 5), Va=(it.get("V_a"), 5))
+            if len(masses) > 1:
+                add(f"{i}-einwaage", h + tr(": Einwaage", ": sample mass"), x["m_s"], "g", r"m_{\mathrm{P}}", d=5, kind="input")
+            if kind == "gravimetry":
+                if x["tare"]:
+                    add(f"{i}-auswaage", h + tr(": Auswaage", ": weighed form"), x["x"], "g", r"m_{\mathrm{F}}", r"m_{\mathrm{F}} = m_{\mathrm{voll}} - m_{\mathrm{leer}}" if cat.de else
+                        r"m_{\mathrm{F}} = m_{\mathrm{full}} - m_{\mathrm{empty}}", E("<a> - <b>", a=(x["gross"], 7), b=(x["tare"], 7)), 5)
+                else:
+                    add(f"{i}-auswaage", h + tr(": Auswaage", ": weighed form"), x["x"], "g", r"m_{\mathrm{F}}", d=5, kind="input")
+                dm, dmw = (r"\left(m_{\mathrm{F}} - m_{\mathrm{b}}\right)", r"\left(<x> - <mb>\right)") if it["blank"] else (r"m_{\mathrm{F}}", "<x>")
+                add(f"{i}-n", h + f": $n({A})$", x["n"], "mmol", "n", rf"n = 1000\,r\,\frac{{{dm}}}{{M_{{\mathrm{{F}}}}}}" + ale,
+                    E(rf"1000 \cdot <r> \cdot \frac{{{dmw}}}{{<M>}}" + alw, r=(rr, 6), x=(x["x"], 5), mb=it["blank"], M=(it["M_F"], 6), **common), 5)
+            else:
+                add(f"{i}-v", h + tr(": Verbrauch", ": volume of titrant"), x["x"], "mL", "V", d=5, kind="input")
+            if kind == "standard":
+                pe, pw = (r"\,P", r" \cdot <P>") if it["P"] != 100 else ("", "")
+                ia, iw = (r"\,\frac{V_{\mathrm{a}}}{V_{\mathrm{s}}}", r" \cdot \frac{<Va>}{<Vs>}") if it.get("V_s") else ("", "")
+                if it["by"] == "m":
+                    e1, w1 = rf"n_{{\mathrm{{S}}}} = 1000\,\frac{{m{pe}}}{{M}}{ia}", E(rf"1000 \cdot \frac{{<m>{pw}}}{{<M>}}{iw}", m=(x["m_s"], 5), P=(it["P"] / 100, 5), M=(it["M_A"], 6), **common)
+                else:
+                    e1, w1 = rf"n_{{\mathrm{{S}}}} = c_{{\mathrm{{S}}}}\,V_{{\mathrm{{S}}}}{pe}{ia}", E(rf"<c> \cdot <V>{pw}{iw}", c=it["c_S"], V=it["V_S"], P=(it["P"] / 100, 5), **common)
+                add(f"{i}-n", h + f": $n({A})$", x["n_S"], "mmol", r"n_{\mathrm{S}}", e1, w1, 5)
+                add(f"{i}-c", h + f": $c({T})$", x["y"], "mol/L", "c", rf"c = \frac{{n_{{\mathrm{{S}}}}}}{{r\,{dve}}}",
+                    E(rf"\frac{{<n>}}{{<r> \cdot {dvw}}}", n=(x["n_S"], 5), r=(rr, 6), V=(x["x"], 5), Vb=it["blank"]), 5)
+                continue
+            if kind == "titration":
+                vals = dict(c=(c, 5), f=(f, 5), V=(x["x"], 5), Vb=(it["blank"], 5), r=(rr, 6), **common)
+                if it["back"]:
+                    rb = it["ratio_back"]["value"]
+                    add(f"{i}-n-reagenz", h + f": $n({R})$ " + tr("verbraucht", "consumed"), x["n_R"], "mmol", r"n_{\mathrm{R}}",
+                        rf"n_{{\mathrm{{R}}}} = r_{{\mathrm{{R}}}}\,{fe}\left(V_{{\mathrm{{b}}}} - V\right)" if it["blank_given"] else
+                        rf"n_{{\mathrm{{R}}}} = c_{{\mathrm{{R}}}}\,V_{{\mathrm{{R}}}} - r_{{\mathrm{{R}}}}\,{fe}\,V",
+                        E(rf"<q> \cdot {fw} \cdot \left(<Vb> - <V>\right)" if it["blank_given"] else rf"<cR> \cdot <VR> - <q> \cdot {fw} \cdot <V>",
+                          q=(rb, 6), cR=(it.get("c_R"), 5), VR=(it.get("V_R"), 5), **vals), 5)
+                    en, wn = r"n = r\,n_{\mathrm{R}}" + ale, E("<r> \\cdot <n>" + alw, n=(x["n_R"], 5), **vals)
+                else:
+                    en, wn = rf"n = r\,{fe}\,{dve}" + ale, E(rf"<r> \cdot {fw} \cdot {dvw}" + alw, **vals)
+                add(f"{i}-n", h + f": $n({A})$", x["n"], "mmol", "n", en, wn, 5)
+            add(f"{i}-m", h + f": $m({A})$", x["m"], "g", "m", r"m = \frac{n\,M}{1000}", E(r"\frac{<n> \cdot <M>}{1000}", n=(x["n"], 5), M=(it["M_A"], 6)), 5)
+            if q == "w":
+                add(f"{i}-w", h + f": $w({A})$", x["y"], "%", "w", r"w = \frac{m}{m_{\mathrm{P}}} " + PCT, E(r"\frac{<m>}{<s>} " + PCT, m=(x["m"], 5), s=(x["m_s"], 5)), 5)
+            elif q == "c":
+                add(f"{i}-c", h + f": $c({A})$", x["y"], "mol/L", "c", r"c = \frac{n}{V_{\mathrm{P}}}", E(r"\frac{<n>}{<V>}", n=(x["n"], 5), V=(it["V_P"], 5)), 5)
+                add(f"{i}-beta", h + rf": $\beta({A})$", x["beta"], "g/L", r"\beta", r"\beta = \frac{1000\,m}{V_{\mathrm{P}}}", E(r"\frac{1000 \cdot <m>}{<V>}", m=(x["m"], 5), V=(it["V_P"], 5)), 5)
+        # ---- statistics of the runs that count
+        use = [x for x in it["runs"] if not x["off"]]
+        sy = {"w": "w", "c": "c", "n": "n", "c_T": "c"}[q]
+        rep_stats(cat, k, f"${sy}({T if q == 'c_T' else A})$", [x["y"] for x in use], u, sy, g, 5)
+        add("anzahl", tr("Anzahl Bestimmungen", "Number of runs"), len(use), "", "n", kind="input")
+        if it.get("mean_beta") is not None and len(use) > 1:
+            add("beta-mittel", rf"$\beta({A})$: " + tr("Mittelwert", "mean"), it["mean_beta"], "g/L", r"\bar{\beta}", r"\bar{\beta} = \frac{1}{n}\sum_{i=1}^{n} \beta_i",
+                E(r"\frac{<s>}{<n>}", s=(sum(x["beta"] for x in use), 6), n=len(use)), 5)
+        if it.get("titer"):
+            add("titer", tr("Titer ", "Titre ") + f"${T}$", it["titer"], "", "f", r"f = \frac{\bar{c}}{c_{\mathrm{nom}}}", E(r"\frac{<a>}{<b>}", a=(it["mean"], 6), b=(it["c_T"], 5)), 5)
+        st = it["stats"]
+        d = it.get("reference")
+        if d:
+            add("sollwert", tr("Sollwert", "Reference value"), d["value"], u, "x_0", d=5, kind="input")
+            add("wiederfindung", tr("Wiederfindung", "Recovery"), d["recovery"], "%", "R", rf"R = \frac{{\bar{{{sy}}}}}{{x_0}} " + PCT, E(r"\frac{<a>}{<b>} " + PCT, a=(it["mean"], 5), b=(d["value"], 5)), 4)
+            add("abweichung", tr("Abweichung vom Sollwert", "Deviation from the reference value"), d["diff"], u, r"\Delta", rf"\Delta = \bar{{{sy}}} - x_0",
+                E("<a> - <b>", a=(it["mean"], 6), b=(d["value"], 6)), 3)
+            if d["t"] is not None:
+                add("t", tr("t-Test gegen den Sollwert: ", "t test against the reference value: ") + "$t$", d["t"], "", "t", r"t = \frac{\left|\Delta\right|\sqrt{n}}{s}",
+                    E(r"\frac{<d> \cdot \sqrt{<n>}}{<s>}", d=(abs(d["diff"]), 4), n=st["n"], s=(st["s"], 4)), 3)
+                add("t-krit", tr("t-Test: kritischer Wert (95 %)", "t test: critical value (95 %)"), d["t_crit"], "", r"t_{\mathrm{krit}}" if cat.de else r"t_{\mathrm{crit}}",
+                    (r"t_{\mathrm{krit}}" if cat.de else r"t_{\mathrm{crit}}") + " = t_{" + ("0{,}95" if cat.de else "0.95") + r";\,n-1}", d=4)
+        top = max((abs(x["n_aliquot"]) for x in it["runs"] if x.get("n_aliquot") is not None), default=None)
+        for x in it.get("reagents") or []:
+            s, t = "reagenz-" + slug_n(x["species"].translate(_PLAIN)).lower(), "$" + x["tex"] + "$"
+            add(s + "-n", tr("Zugegeben: ", "Added: ") + t, x["n"], "mmol", "n", kind="input")
+            add(s + "-bedarf", tr("Gebraucht: ", "Needed: ") + t, x["need"], "mmol", r"n_{\min}", r"n_{\min} = \nu\,n_{\max}", E(r"<a> \cdot <b>", a=(x["per"], 6), b=(top, 5)))
+            add(s + "-faktor", tr("Überschuss: ", "Excess: ") + t, x["factor"], "", "k", r"k = \frac{n}{n_{\min}}", E(r"\frac{<a>}{<b>}", a=x["n"], b=x["need"]), 3)
+    t = r.get("total")
+    if t:
+        g = cat.g("as")
+        ws = [x["mean"] for x in items if x["quantity"] == "w"]
+        cat.add("gehalt-summe", tr("Summe der Massenanteile", "Sum of the mass fractions"), t["sum"], "%", g, r"\sum w", r"\sum w = \sum_j \bar{w}_j", _plus(cat, ws, 5) and E(_plus(cat, ws, 5)), 5)
+        cat.add("gehalt-rest", tr("Rest zu 100 %", "Remainder to 100 %"), t["rest"], "%", g, r"w_{\mathrm{Rest}}" if cat.de else r"w_{\mathrm{rest}}",
+                (r"w_{\mathrm{Rest}}" if cat.de else r"w_{\mathrm{rest}}") + r" = 100\,\% - \sum w", E(r"100\,\% - <s>\,\%", s=(t["sum"], 5)), 4)
 
 
 def slug_n(n) -> str:
@@ -2832,7 +3023,7 @@ def add_catalogue(b, lang, res, state, used, ntex, nplain, unit_tex):
                      ("titration", lambda: _titration(cat, res["titration"])), ("species", lambda: _species(cat, res, used)),
                      ("empirical", lambda: _empirical(cat, res["empirical"])), ("nuclear", lambda: _nuclear(cat, res, used)),
                      ("saturation", lambda: _saturation(cat, res["saturation"])), ("vapor", lambda: _vapor(cat, res["vapor"])),
-                     ("speciation", lambda: _speciation(cat, res["speciation"])), ("kinetics", lambda: _kinetics(cat, res, used)),
+                     ("speciation", lambda: _speciation(cat, res["speciation"])), ("assay", lambda: _assay(cat, res["assay"])), ("kinetics", lambda: _kinetics(cat, res, used)),
                      ("echem", lambda: _echem(cat, res))):
         if res.get(name):
             steps.append(fn)

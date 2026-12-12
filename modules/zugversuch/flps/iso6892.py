@@ -189,20 +189,11 @@ def n_value(strain: np.ndarray, y: np.ndarray, e_mod: float, stop: int, lo_pct: 
 def grubbs(vals: list[float], alpha: float = 0.05) -> int | None:
     """Grubbs-Test auf einen Ausreisser (zweiseitig): Index des auffälligsten Werts, wenn G über dem kritischen Wert
     liegt, sonst None. Mindestens 3 Werte; bei Streuung 0 kein Ergebnis. Nur Markierung, nie ein Ausschluss."""
-    n = len(vals)
-    if n < 3:
+    from labcalc.stats import grubbs as _grubbs
+    if not all(math.isfinite(v) for v in vals):
         return None
-    a = np.asarray(vals, dtype=float)
-    sd = float(np.std(a, ddof=1))
-    if sd <= 0:
-        return None
-    dev = np.abs(a - a.mean())
-    i = int(np.argmax(dev))
-    g = float(dev[i] / sd)
-    from labcalc.stats import t_ppf
-    t = t_ppf(1.0 - alpha / (2.0 * n), n - 2)
-    gcrit = (n - 1) / math.sqrt(n) * math.sqrt(t * t / (n - 2 + t * t))
-    return i if g > gcrit else None
+    hit = _grubbs(vals, alpha, "two", iterate=False)
+    return hit[0]["i"] if hit else None
 
 
 def stats(vals: list[float], p: float = 0.95) -> dict:

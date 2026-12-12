@@ -145,6 +145,22 @@ You get:
   co-precipitation and complexes with two different ligands are not in the model;
 * the saturation index.
 
+### Content determination
+
+The tool **Gehaltsbestimmung** (task "Gehalt bestimmen") goes from the titrant volume or the weighed precipitate to the content:
+
+1. Choose the procedure: titration (direct, indirect or back titration), gravimetry, or the standardisation of a titrant.
+2. Enter analyte and titrant (or the weighed form) and the reaction equations in the order of the experiment, one per line,
+   e.g. `Cu^2+ + I^- -> CuI + I2` and `I2 + S2O3^2- -> I^- + S4O6^2-`. They are balanced, and the shared I₂ links them.
+   For gravimetry no equation is needed when the ratio follows from the formulas. You can also type the ratio.
+3. Enter sample mass or volume, sample solution and aliquot, titre and blank if you have them, and one row per run.
+   *Volumen aus Titration* takes the volumes from the titration tool, *aus Datensatz* from a dataset.
+4. Read mass fraction or concentration, mean, standard deviation and confidence interval.
+
+Grubbs' and Dixon's test mark a suspicious run but never remove it. Exclude a run only for a reason found in the experiment;
+the table keeps it, marked. With a reference value you get recovery and t test, with an added reagent its excess. The ±
+buttons give the uncertainty budget. *Titer übernehmen* puts a titre into every titration with the same titrant.
+
 ### Preparing solutions and planning reactions
 Use the **Prepare (Ansetzen)** tab.
 

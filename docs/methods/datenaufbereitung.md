@@ -390,7 +390,8 @@ Flags follow their rows through filtering, sorting and trimming.
 
 ## 8. Outlier tests
 
-Code: `daten/clean.py` (`op_outliers` and the test functions).
+Code: `daten/clean.py` (`op_outliers` and the rules); Grubbs' and Dixon's test and the Dixon table are in
+`sdk/python/labcalc/stats.py` since 0.9.2, shared with the Elementrechner and the Zugversuch.
 
 Common rules for all tests:
 
@@ -449,7 +450,7 @@ k must be greater than 0 (refused otherwise).
   Q_low = (x₍₂₎ − x₍₁₎) / (x₍ₙ₎ − x₍₁₎), Q_high = (x₍ₙ₎ − x₍ₙ₋₁₎) / (x₍ₙ₎ − x₍₁₎)
 
 * n outside 3–10 is an error. A range of 0 gives no flags.
-* Critical values (table `DIXON_Q` in `clean.py`, attributed to Rorabacher 1991):
+* Critical values (table `DIXON_Q` in `labcalc/stats.py`, attributed to Rorabacher 1991):
 
   | n | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
   |---|---|---|---|---|---|---|---|---|

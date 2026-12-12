@@ -24,11 +24,10 @@ import re
 
 from . import acidbase as AB
 from . import titration_unknown as TU
+from .stats import outlier_note, outliers, t_crit
 
 SIG_V, SIG_PH = 0.03, 0.03                           # reading error of a volume (mL) and of a pH value
 RMS_FIT = 0.15                                       # mean pH deviation above which the curve fit is not used for c
-_T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
-        2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042]
 
 
 def _t(lang: str, de: str, en: str) -> str:
@@ -36,16 +35,27 @@ def _t(lang: str, de: str, en: str) -> str:
 
 
 def t95(df: int) -> float:
-    """Two-sided 95 % Student t quantile."""
-    return _T95[df - 1] if 1 <= df <= len(_T95) else 1.96
+    """Two-sided 95 % Student t quantile (labcalc.stats, for every number of degrees of freedom)."""
+    return t_crit(0.95, df)
 
 
 def stats(xs: list[float]) -> dict:
+    """Mean, s, relative s, 95 % confidence interval and the outlier tests (marked only, nothing is removed)."""
     n = len(xs)
     mean = sum(xs) / n if n else None
     s = math.sqrt(sum((x - mean) ** 2 for x in xs) / (n - 1)) if n > 1 else None
     return {"n": n, "mean": mean, "s": s, "s_r": (s / mean if s is not None and mean else None),
-            "ci95": (t95(n - 1) * s / math.sqrt(n) if s is not None else None)}
+            "ci95": (t95(n - 1) * s / math.sqrt(n) if s is not None else None), "outliers": outliers(xs)}
+
+
+def _mark(checks: list, st: dict, names: list, lang: str) -> None:
+    said = outlier_note(st.get("outliers"), names, lang)
+    if said:
+        checks.append({"level": "warn", "text": said})
+
+
+def _ends_names(Vs, lang) -> list[str]:
+    return [_t(lang, f"Endvolumen {k} ({TU._c(V, lang, 2)} mL)", f"End volume {k} ({TU._c(V, lang, 2)} mL)") for k, V in enumerate(Vs, 1)]
 
 
 def _g(u: dict, pH: float, kw: float) -> float:
@@ -408,6 +418,7 @@ def endpoints_unknown(titrant: str, c_t, V0, ends, pH_end=None, indicator: str =
         r.pop("_shape", None)
     st, st_n = stats(cs), stats(ns)
     checks, notes = [], []
+    _mark(checks, st, _ends_names(Vs, lang), lang)
     if st["s_r"] is not None and st["s_r"] > 0.05:
         checks.append({"level": "warn", "text": _t(lang, f"Die Endvolumen streuen stark (s_r = {TU._c(st['s_r'] * 100, lang, 1)} %). Prüfe Ausreisser (Umschlag zu spät gesehen, Luftblase in der Bürette).",
                                                    f"The end volumes scatter widely (s_r = {TU._c(st['s_r'] * 100, lang, 1)} %). Check for outliers (colour change seen late, air bubble in the burette).")})
@@ -498,6 +509,7 @@ def analyse_known(sample: str, titrant: str, c_t, V0, points=None, runs=None, en
             known["runs"] = reps
             ok = [r for r in reps if "c" in r]
             known["runs_stats"] = stats([r["c"] for r in ok])
+            _mark(checks, known["runs_stats"], [r["name"] for r in ok], lang)
             known["pka_stats"] = pka_stats(ok)
             c_main = known["runs_stats"]["mean"]
             if len({(r["method"], r.get("k_use")) for r in ok}) > 1:
@@ -523,6 +535,7 @@ def analyse_known(sample: str, titrant: str, c_t, V0, points=None, runs=None, en
             raise AB.AcidBaseError(_t(lang, f"Bei pH {TU._c(pe, lang, 2)} ist mit dieser Probe kein Endpunkt möglich.",
                                       f"No end point is possible at pH {TU._c(pe, lang, 2)} with this sample."))
         st = stats(cs)
+        _mark(checks, st, _ends_names(Vs, lang), lang)
         eps = _ep_table(model, st["mean"], rising)
         near = min(eps, key=lambda x: abs(x["pH"] - pe)) if eps else None
         z_t = TU._equivalents(model.u_t, rising)

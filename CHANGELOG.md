@@ -8,6 +8,40 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.32] – 2026-12-12
+
+Elementrechner 0.24.0, Rechner 1.17.2, Datenaufbereitung 0.9.2, Zugversuch 1.10.3, Mikroskopie 1.9.2, FTIR 1.11.2, TGA 0.20.3,
+Werkstoffe 0.20.4.
+
+**New: content determination.** The tool "Gehaltsbestimmung" in the Elementrechner goes from the titrant volume or the weighed
+precipitate to the mass fraction or concentration.
+
+- The reaction equations give the amount ratio. Several steps are linked through their intermediates, e.g. Cu²⁺ → I₂ →
+  thiosulfate.
+- Direct, indirect and back titration, gravimetry, and the standardisation of a titrant.
+- Sample solution and aliquot, titre, blank, repeated weighings to constant mass.
+- Replicates with mean, standard deviation, confidence interval and the outlier tests of Grubbs and Dixon. The tests only mark a
+  run; you exclude it yourself.
+- Recovery and t test against a reference value, excess of added reagents, sum of the mass fractions.
+- Uncertainty budget, report section with a table of the runs, and every number as a value of its own.
+- Volumes can come from the titration tool or a dataset, and a titre goes into the other titrations with one click.
+- Rechner functions `gravfactor` and `eqratio`.
+
+**New: outlier tests for replicate titrations.** End volumes and replicate runs in the titration tool are now tested with Grubbs
+and Dixon. The critical values of the Dixon table are not checked against the publication, and the result says so.
+
+**Changed results:**
+
+- The 95 % confidence interval of replicate titrations with a known substance uses the exact t quantile instead of a rounded
+  table value. Up to 31 values the interval changes by at most 0.03 %. With 32 or more values it was calculated with 1.96 and was
+  up to 4 % too narrow.
+
+**Fixed:**
+
+- Uncertainty section of the reports: the degrees of freedom were written with a raw "ν", which pdfLaTeX rejects, so the letter
+  was missing in the PDF. The budget table was up to 4 cm too wide for the page; it now fits.
+- Values of a titration with a known substance (concentration, mean, standard deviation, interval) now show their equations.
+
 ## [0.9.31] – 2026-12-12
 
 Elementrechner 0.23.0.
