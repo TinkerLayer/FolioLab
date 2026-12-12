@@ -1312,6 +1312,11 @@ def _nuclear(cat, res, used):
 _F, _R = 96485.33212, 8.314462618                 # CODATA 2022, wie labcalc.potentials
 
 
+def _nu_exp(r) -> tuple[str, str]:
+    """Exponents of a(Red) and a(Ox) in the Nernst equation: nothing for ν = 1, ^{2} for Cl₂ + 2e⁻ → 2Cl⁻."""
+    return tuple("" if int(r.get(k) or 1) == 1 else "^{%d}" % int(r[k]) for k in ("nu_red", "nu_ox"))
+
+
 def _echem(cat, res):
     """Tab „Elektrochemie“ (EC-3, EC-8): Umrechnung zwischen Bezugselektroden, Nernst, Zelle aus dem Zelldiagramm,
     Batterie auf dem Papier, Galvanik nach Faraday."""
@@ -1334,9 +1339,10 @@ def _echem(cat, res):
             cat.add(f"{b}-n", "n " + nm, r["n"], "", g, "n", kind="literature")
             s = r["slope"] * r["n"]                       # ln10·RT/F
             ph = r.get("pH")
-            work = r"<e> - \frac{<R> \cdot <T>}{<n> \cdot <F>} \ln\frac{<ar>}{<ao>}"
+            pr, po = _nu_exp(r)
+            work = r"<e> - \frac{<R> \cdot <T>}{<n> \cdot <F>} \ln\frac{<ar>%s}{<ao>%s}" % (pr, po)
             vals = dict(e=(r["E0"], 4), R=(_R, 6), T=(r["T"], 5), n=r["n"], F=(_F, 2), ar=r["a_red"], ao=r["a_ox"])
-            eq = r"E = E^\circ - \frac{RT}{nF}\ln\frac{a_{\mathrm{Red}}}{a_{\mathrm{Ox}}}"
+            eq = r"E = E^\circ - \frac{RT}{nF}\ln\frac{a_{\mathrm{Red}}%s}{a_{\mathrm{Ox}}%s}" % (pr, po)
             if ph is not None and r.get("H"):
                 work += r" - \frac{<h>}{<n>} \cdot <s> \cdot <p>"
                 eq += r" - \frac{h}{n}\,s\,\mathrm{pH}"
@@ -1349,9 +1355,10 @@ def _echem(cat, res):
         elif kind == "cell":
             for side, de, en in (("left", "links (Anode)", "left (anode)"), ("right", "rechts (Kathode)", "right (cathode)")):
                 h = r[side]
+                pr, po = _nu_exp(h)
                 cat.add(f"{b}-E{side[0]}", f"E {h['couple']} " + cat.tr(de, en), h["E"], "V", g, f"E_{{\\mathrm{{{side[0].upper()}}}}}",
-                        r"E = E^\circ - \frac{RT}{nF}\ln\frac{a_{\mathrm{Red}}}{a_{\mathrm{Ox}}}",
-                        E(r"<e> - \frac{<R> \cdot <T>}{<n> \cdot <F>} \ln\frac{<ar>}{<ao>}", e=(h["E0"], 4), R=(_R, 6), T=(h["T"], 5), n=h["n"],
+                        r"E = E^\circ - \frac{RT}{nF}\ln\frac{a_{\mathrm{Red}}%s}{a_{\mathrm{Ox}}%s}" % (pr, po),
+                        E(r"<e> - \frac{<R> \cdot <T>}{<n> \cdot <F>} \ln\frac{<ar>%s}{<ao>%s}" % (pr, po), e=(h["E0"], 4), R=(_R, 6), T=(h["T"], 5), n=h["n"],
                           F=(_F, 2), ar=h["a_red"], ao=h["a_ox"]))
             cat.add(f"{b}-E", cat.tr("Zellspannung", "Cell voltage"), r["E"], "V", g, r"E_{\mathrm{Zelle}}",
                     r"E_{\mathrm{Zelle}} = E_{\mathrm{R}} - E_{\mathrm{L}}", E("<r> - <l>", r=(r["right"]["E"], 4), l=(r["left"]["E"], 4)))
@@ -1657,6 +1664,21 @@ def _vapor(cat, r):
                     E(r"<a> + <b>", a=(v.get("Tb0"), 6), b=v.get("dTb")), digits=6)
 
 
+def _spz_converted(cat, g, r):
+    """Table value and its ionic strength for every constant that was converted or taken from another ionic strength."""
+    items = [(f"beta{n}", r"\lg\beta_{" + str(n) + "}", s) for n, s in (r.get("src") or {}).items()]
+    items += [(f"pka{n}", r"\mathrm{p}K_{\mathrm{a}," + str(n) + "}", s) for n, s in (r.get("lig_src") or {}).items()]
+    if r.get("src_MHL"):
+        items.append(("kmhl", r"\lg K_{\mathrm{MHL}}", r["src_MHL"]))
+    for key, sym, s in items[:MAX_ITEMS]:
+        if s.get("I_mode") in (None, "measured"):
+            continue
+        how = cat.tr("Tabellenwert", "table value")
+        at = cat.tr("Ionenstärke des Tabellenwerts", "ionic strength of the table value")
+        cat.add(f"spz-{key}-tab", f"${sym}$, {how}", s.get("value_src"), "", g, sym, digits=4, kind="literature")
+        cat.add(f"spz-{key}-I", f"${sym}$, {at}", s.get("I"), "mol/L", g, "I", digits=3, kind="literature")
+
+
 def _speciation(cat, r):
     g = cat.g("spz")
     for n, v in list((r.get("betas") or {}).items())[:MAX_ITEMS]:
@@ -1664,6 +1686,11 @@ def _speciation(cat, r):
     cat.add("spz-kmhl", r"$\lg K_\mathrm{MHL}$", r.get("K_MHL"), "", g, r"\lg K_{\mathrm{MHL}}", digits=4, kind="literature")
     for n, v in list((r.get("lig_steps") or {}).items())[:MAX_ITEMS]:
         cat.add(f"spz-pka{n}", r"p$K_\mathrm{a}$ " + cat.tr("Ligand", "ligand") + f" {n}", v, "", g, r"\mathrm{p}K_{\mathrm{a}}", digits=4, kind="literature")
+    if r.get("I") is not None:
+        cat.add("spz-I", cat.tr("Ionenstärke $I$ der Konstanten", "Ionic strength $I$ of the constants"), r["I"], "mol/L", g, "I", digits=3, kind="input")
+        _spz_converted(cat, g, r)
+    if r.get("pKw") is not None and r.get("I") is not None:
+        cat.add("spz-pkw", r"p$K_\mathrm{w}$", r["pKw"], "", g, r"\mathrm{p}K_{\mathrm{w}}", digits=4, kind="literature")
     cat.add("spz-cM", r"$c_\mathrm{M}$", r.get("c_M"), "mol/L", g, r"c_{\mathrm{M}}", digits=3, kind="input")
     cat.add("spz-cL", r"$c_\mathrm{L}$", r.get("c_L"), "mol/L", g, r"c_{\mathrm{L}}", digits=3, kind="input")
     pts = r.get("points") or []

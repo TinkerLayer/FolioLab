@@ -7043,8 +7043,8 @@
   },
   "bratsch1989": {
    "cite": "Bratsch, Standard electrode potentials and temperature coefficients in water at 298.15 K, J. Phys. Chem. Ref. Data 18 (1989) 1",
-   "n": 40,
-   "date": "2026-12-05",
+   "n": 50,
+   "date": "2026-12-12",
    "level": "values",
    "result": "match",
    "against": "NIST reprint, all pages",

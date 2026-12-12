@@ -776,7 +776,8 @@ def build_srd46(raw: Path) -> dict:
     for lid in used_l:
         lg = ligs[lid]
         lf, lq = _ligand_L(lg[2], lg[5])
-        names = [n.strip() for n in re.split(r"\s*\(([^)]*)\)\s*$", lg[1] or "") if n and n.strip()]
+        # second name in brackets only after a blank or another bracket: "iminodi(2-propanol)" is one name
+        names = [n.strip() for n in re.split(r"(?:\s+|(?<=\)))\(([^)]*)\)\s*$", lg[1] or "") if n and n.strip()]
         key = None
         for n in names + [re.sub(r"\s+ion$", "", names[0]) if names else ""]:
             key = key or idx["name"].get(_norm_name(n))

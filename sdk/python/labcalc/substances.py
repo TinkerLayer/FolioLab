@@ -290,14 +290,67 @@ def _pka_by_cid() -> dict:
     return out
 
 
+@lru_cache(maxsize=1)
+def _ligand_alias() -> tuple[dict, dict, dict]:
+    """Namen und Stoffschlüssel der gebräuchlichen Liganden (data/ligands.json): ({Name: id}, {Schlüssel: id}, {id: Hinweis})."""
+    names, keys, notes = {}, {}, {}
+    for lid, key, nn, *note in (C._json("ligands.json") or {}).get("srd46", []):
+        for n in nn:
+            names[norm(n)] = lid
+        if key:
+            keys[key] = lid
+        if note:
+            notes[lid] = note[0]
+    return names, keys, notes
+
+
+def _bound_name(name: str) -> bool:
+    """„…iminodi(2-propanol)“: die Klammer gehört zum Namen und ist kein zweiter Name – die Verknüpfung mit dem Stoff in
+    der Klammer wäre falsch."""
+    m = re.search(r"(.)\([^()]*\)\s*$", name or "")
+    return bool(m) and m.group(1) not in " )"
+
+
 def _ligands_for(key: str) -> list[str]:
-    return [lid for lid, l in _srd().get("ligands", {}).items() if l.get("key") == key]
+    ligs = _srd().get("ligands", {})
+    lid = _ligand_alias()[1].get(key)
+    if lid in ligs:
+        return [lid]
+    return [lid for lid, l in ligs.items() if l.get("key") == key and not _bound_name(l["name"])]
 
 
 def _srd_ref(lid: str, mid: str) -> str:
     d = _srd()
     lits = d.get("pair_lit", {}).get(f"{lid}:{mid}", [])
     return "; ".join(d["literature"][i] for i in lits[:3] if i in d.get("literature", {}))
+
+
+def _srd_pka(lid: str) -> list[dict]:
+    """Protonierungskonstanten eines SRD-46-Liganden als pKa-Werte."""
+    d, out = _srd(), []
+    lig = d["ligands"][lid]
+    n = _fig_h(lig.get("fig"))
+    hint = _ligand_alias()[2].get(lid, "")
+    for r in _srd_by_ligand().get(lid, []):
+        if r[3] != "K" or d["metals"].get(r[1], {}).get("formula") != "H":
+            continue
+        m = _ACID_RE.match(d["defs"].get(r[2], ""))
+        if not m:
+            continue
+        j = _hcount(m.group(1))
+        if j != _hcount(m.group(2) if m.group(2) is not None else m.group(3)) + 1:
+            continue
+        # Protonierungsschritt j: [HjL]/[H][Hj-1L]; pKa-Index von der protonierten Seite aus gezählt
+        idx = n - j + 1 if n >= j else None
+        acid = (f"H{j if j > 1 else ''}L").translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉"))
+        lab = f"pKa{idx}" if idx else f"pKa ({acid}⁺)"
+        zL = lig.get("Lq")
+        out.append(_val(r[6], kind="pKa", source="srd46", T=_fT(r[4]), I=_fT(r[5]), label=lab,
+                        note=f"lg K für {d['defs'][r[2]]}" + "".join(f"; {x}" for x in (r[9], hint) if x),
+                        ref=_srd_ref(lid, r[1]), quality="kritisch ausgewählt",
+                        extra={"u": r[7], "step": idx, "acid": acid,
+                               "dz2": None if zL is None else (zL + j) ** 2 - (zL + j - 1) ** 2 - 1}))
+    return out
 
 
 def pka_values(query: str) -> dict:
@@ -307,27 +360,8 @@ def pka_values(query: str) -> dict:
     out = []
     if not key:
         return {"key": None, "query": query, "values": []}
-    d = _srd()
     for lid in _ligands_for(key):
-        lig = d["ligands"][lid]
-        n = _fig_h(lig.get("fig"))
-        for r in _srd_by_ligand().get(lid, []):
-            if r[3] != "K" or d["metals"].get(r[1], {}).get("formula") != "H":
-                continue
-            m = _ACID_RE.match(d["defs"].get(r[2], ""))
-            if not m:
-                continue
-            j = _hcount(m.group(1))
-            if j != _hcount(m.group(2) if m.group(2) is not None else m.group(3)) + 1:
-                continue
-            # Protonierungsschritt j: [HjL]/[H][Hj-1L]; pKa-Index von der protonierten Seite aus gezählt
-            idx = n - j + 1 if n >= j else None
-            acid = (f"H{j if j > 1 else ''}L").translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉"))
-            lab = f"pKa{idx}" if idx else f"pKa ({acid}⁺)"
-            out.append(_val(r[6], kind="pKa", source="srd46", T=_fT(r[4]), I=_fT(r[5]), label=lab,
-                            note=f"lg K für {d['defs'][r[2]]}" + (f"; {r[9]}" if r[9] else ""),
-                            ref=_srd_ref(lid, r[1]), quality="kritisch ausgewählt",
-                            extra={"u": r[7], "step": idx, "acid": acid}))
+        out += _srd_pka(lid)
     pk = C._json("pka.json") or {}
     for cid in pk.get("by_key", {}).get(key, []):
         for r in _pka_by_cid().get(cid, []):
@@ -355,11 +389,17 @@ _Q_ORDER = {"eigener Wert": -1, "kritisch ausgewählt": 0, "Reliable": 1, "Appro
             "Uncertain": 4, "Very uncertain": 5}
 
 
-def choose(values: list[dict], T: float = 25.0) -> dict | None:
+def choose(values: list[dict], T: float = 25.0, I: float | None = None) -> dict | None:
     """Vorschlag aus mehreren Werten: nahe der gewünschten Temperatur, Ionenstärke 0 bevorzugt, dann die Bewertung
-    (SRD 46 kritisch ausgewählt vor IUPAC „Reliable“ vor „Approximate“ …), reines Wasser vor Cosolvens."""
+    (SRD 46 kritisch ausgewählt vor IUPAC „Reliable“ vor „Approximate“ …), reines Wasser vor Cosolvens.
+    Mit I: der bei I gemessene Wert, sonst der nächste, bis 0,5 mol/L mit Davies umgerechnet (srd46.at_ionic_strength)."""
     if not values:
         return None
+    if I is not None:
+        from . import srd46
+        hit = srd46.at_ionic_strength([v for v in values if v.get("source") == "srd46"], I, T)
+        if hit:
+            return hit
 
     def rank(v):
         dT = abs((v.get("T_C") if v.get("T_C") is not None else T) - T) + (0.5 if v.get("T_C") is None else 0)
@@ -369,11 +409,11 @@ def choose(values: list[dict], T: float = 25.0) -> dict | None:
     return sorted(values, key=rank)[0]
 
 
-def pka(query: str, step: int = 1, T: float = 25.0) -> dict:
+def pka(query: str, step: int = 1, T: float = 25.0, I: float | None = None) -> dict:
     vals = [v for v in pka_values(query)["values"] if v.get("step") == step and v["kind"] == "pKa"]
     if not vals and step == 1:
         vals = [v for v in pka_values(query)["values"] if v["kind"] == "pKa" and v.get("step") is None]
-    best = choose(vals, T)
+    best = choose(vals, T, I)
     if not best:
         raise C.ChemError(f"kein pKa{step} für „{query}“ in den mitgelieferten Quellen")
     return best
@@ -401,6 +441,7 @@ def pkb(query: str, step: int = 1, T: float = 25.0) -> dict:
 
 def ksp_values(query: str) -> dict:
     """Löslichkeitsprodukte (NIST SRD 46). query: Formel (AgCl, Ca(OH)2, CaC2O4·H2O) oder Name aus der Sammlung."""
+    from . import srd46
     d = _srd()
     f = query
     key = None
@@ -428,16 +469,40 @@ def ksp_values(query: str) -> dict:
     for i, nw, plain in d.get("ksp", {}).get(hill, []):
         r = d["rows"][i]
         lig, met = d["ligands"][r[0]], d["metals"][r[1]]
+        pd, zL = srd46.parse_def(d["defs"].get(r[2], "")), lig.get("Lq")
         out.append(_val(r[6], kind="lgKsp", source="srd46", T=_fT(r[4]), I=_fT(r[5]),
                         label="lg Ksp" if plain else "lg K (s. Definition)",
                         note=f"{d['defs'][r[2]]}; {met['name']} + {lig['name']}" + (f"; {r[9]}" if r[9] else ""),
                         ref=_srd_ref(r[0], r[1]), quality="kritisch ausgewählt",
                         extra={"u": r[7], "water": nw, "plain": plain, "Ksp": 10 ** r[6] if plain else None,
-                               "match_hydrate": nw == water}))
+                               "match_hydrate": nw == water,
+                               "dz2": None if pd is None or zL is None else srd46.dz2(pd, met["charge"], zL)}))
+    out += _acid_solid(key, hill)
     calc = _ksp_calc(query, key, f)
     if calc:
         out.append(calc)
     return {"query": query, "key": key, "hill": hill, "water": water, "values": out}
+
+
+def _acid_solid(key: str | None, hill: str) -> list[dict]:
+    """Schwer lösliche Säuren selbst (H₂DMG, Benzoesäure …): [H]ʲ[L]/[HjL(s)] aus NIST SRD 46."""
+    from . import srd46
+    d, out = _srd(), []
+    for lid in (_ligands_for(key) if key else []):
+        for r in _srd_by_ligand().get(lid, []):
+            df = d["defs"].get(r[2], "")
+            if r[3] != "K" or "(s" not in df or d["metals"].get(r[1], {}).get("formula") != "H":
+                continue
+            p = srd46.parse_def(df)
+            if not p or C._hill({k: int(v) for k, v in C._formula_counts((d["ligands"][lid].get("formula") or "X").split("/")[0]).items()}) != hill:
+                continue
+            zL = d["ligands"][lid].get("Lq")
+            out.append(_val(r[6], kind="lgKsp", source="srd46", T=_fT(r[4]), I=_fT(r[5]), label="lg Ksp",
+                            note=f"{df}; {d['ligands'][lid]['name']}" + (f"; {r[9]}" if r[9] else ""), ref=_srd_ref(lid, r[1]),
+                            quality="kritisch ausgewählt",
+                            extra={"u": r[7], "water": 0, "plain": True, "Ksp": 10 ** r[6], "match_hydrate": True,
+                                   "dz2": None if zL is None else srd46.dz2(p, 1, zL)}))
+    return out
 
 
 INSOLUBLE_MOL_L = 0.01          # Lehrbuchgrenze „schwer löslich“: Löslichkeit unter etwa 0,01 mol/L (Harris 2016)
@@ -500,11 +565,11 @@ def _ksp_calc(query: str, key: str | None, formula: str | None) -> dict | None:
                                             "match_hydrate": True, "calc": True, "sources": [TH.SRC_REF[s] for s in r["sources"]]})
 
 
-def ksp(query: str, T: float = 25.0) -> dict:
+def ksp(query: str, T: float = 25.0, I: float | None = None) -> dict:
     res = ksp_values(query)
     vals = [v for v in res["values"] if v["plain"]]
     exact = [v for v in vals if v["match_hydrate"]]
-    best = choose(exact or vals, T)
+    best = choose(exact or vals, T, I)
     if not best:
         raise C.ChemError(f"kein Löslichkeitsprodukt für „{query}“ in NIST SRD 46")
     return best
@@ -530,6 +595,9 @@ def _metal_ids(metal: str) -> list[str]:
 
 def _ligand_ids(ligand: str) -> list[str]:
     d = _srd()
+    lid = _ligand_alias()[0].get(norm(ligand))
+    if lid in d.get("ligands", {}):
+        return [lid]
     key = resolve(ligand)
     ids = _ligands_for(key) if key else []
     if ids:
@@ -554,8 +622,52 @@ def _ligand_ids(ligand: str) -> list[str]:
     return out
 
 
+def ligand_system(ligand: str, T: float = 25.0, I: float | None = None) -> dict | None:
+    """Ligand aus NIST SRD 46 mit Ladung der deprotonierten Form L und Protonierungsstufen {j: Wert} (HjL ⇌ Hj−1L + H⁺).
+    Reicht die Reihe nicht lückenlos von j = 1 an, endet sie vor der Lücke; ohne Protonierungskonstanten gilt der Ligand
+    als nicht protoniert. Beides steht in „notes“. None, wenn der Ligand nicht gefunden wird."""
+    from . import acidbase as AB
+    ids = _ligand_ids(ligand)
+    if not ids:
+        return None
+    lid = ids[0]
+    lig = _srd()["ligands"][lid]
+    n = _fig_h(lig.get("fig"))
+    has_n = "N" in re.sub(r"N[a-z]", "", lig.get("formula") or "")
+    by_j, notes = {}, []
+    for v in _srd_pka(lid):
+        by_j.setdefault(AB._j_of(v["acid"]), []).append(v)
+    steps = {j: choose(l, T, I) for j, l in by_j.items()}
+    steps = {j: v for j, v in steps.items() if v["value"] >= -1.5 and (j <= n or has_n)}
+    key = lig.get("key") if not _bound_name(lig["name"]) else None
+    if not steps and (key or resolve(ligand)):
+        acid = AB.acid_system(key or resolve(ligand))             # IUPAC-Datensatz, HSDB
+        if acid:
+            steps, n = dict(acid["steps"]), acid["n"]
+    top = 0
+    while top + 1 in steps:
+        top += 1
+    if steps and not top:
+        return {"id": lid, "name": lig["name"], "zL": lig.get("Lq"), "steps": {}, "complete": False, "notes": notes, "n": n}
+    if len(steps) > top:
+        notes.append("Protonierungskonstanten des Liganden nur bis Stufe " + str(top) + " lückenlos; höhere Stufen fehlen im Modell.")
+        steps = {j: v for j, v in steps.items() if j <= top}
+    if not steps and n:
+        notes.append("Keine Protonierungskonstanten für diesen Liganden in NIST SRD 46: er gilt als nicht protoniert. In stark "
+                     "saurer Lösung ist der freie Ligand damit zu hoch.")
+    elif not steps:
+        notes.append("Der Ligand nimmt in Wasser keine Protonen auf (Anion einer starken Säure oder neutraler Ligand ohne Wert).")
+    hint = _ligand_alias()[2].get(lid)
+    if hint:
+        notes.append(hint)
+    zL = lig.get("Lq")
+    return {"id": lid, "name": lig["name"], "zL": -n if zL is None else zL, "n": n, "steps": steps, "complete": True,
+            "notes": notes}
+
+
 def logk_values(metal: str, ligand: str) -> dict:
     """Stabilitätskonstanten (lg K, lg β) Metallion–Ligand aus NIST SRD 46, alle Definitionen."""
+    from . import srd46
     d = _srd()
     mids, lids = set(_metal_ids(metal)), set(_ligand_ids(ligand))
     out = []
@@ -564,17 +676,19 @@ def logk_values(metal: str, ligand: str) -> dict:
             df = d["defs"].get(r[2], "")
             m = re.fullmatch(r"\[ML(?:([₀-₉]+))?\]/\[M\]\[L\](?:([⁰¹²³⁴⁵⁶⁷⁸⁹]+))?", df)
             n = int(m.group(1).translate(_SUBD)) if m and m.group(1) else (1 if m else None)
+            p, zL = srd46.parse_def(df), d["ligands"][r[0]].get("Lq")
             out.append(_val(r[6], kind="lgK", source="srd46", T=_fT(r[4]), I=_fT(r[5]),
                             label=(f"lg β{n}" if n and n > 1 else "lg K1") if m else "lg K", note=df,
                             ref=_srd_ref(r[0], r[1]), quality="kritisch ausgewählt",
                             extra={"u": r[7], "n": n, "def": df, "ligand": d["ligands"][r[0]]["name"],
+                                   "dz2": None if p is None or zL is None else srd46.dz2(p, d["metals"][r[1]]["charge"], zL),
                                    "metal": d["metals"][r[1]]["name"]}))
     return {"metal": metal, "ligand": ligand, "values": out}
 
 
-def logk(metal: str, ligand: str, n: int = 1, T: float = 25.0) -> dict:
+def logk(metal: str, ligand: str, n: int = 1, T: float = 25.0, I: float | None = None) -> dict:
     vals = [v for v in logk_values(metal, ligand)["values"] if v.get("n") == n]
-    best = choose(vals, T)
+    best = choose(vals, T, I)
     if not best:
         raise C.ChemError(f"keine Stabilitätskonstante lg β{n} für {metal} / {ligand} in NIST SRD 46")
     return best
@@ -654,16 +768,18 @@ def register_calc_functions():
     from . import expr as E
     from . import units as U
     D0 = U.D0
-    E.register_string_function("pKa", lambda ctx, q, i=1: pka(_arg(q, "pKa"), int(i))["value"], 1, 2, D0,
-                               'pKa("CH3COOH") – pKa (NIST SRD 46 / IUPAC-Datensatz); pKa("H3PO4", 2) zweite Stufe')
+    lgI = ", I in mol/L (gemessen oder bis 0,5 mol/L mit Davies umgerechnet)"
+    E.register_string_function("pKa", lambda ctx, q, i=1, I=None: pka(_arg(q, "pKa"), int(i), I=I)["value"], 1, 3, D0,
+                               'pKa("CH3COOH") – pKa (NIST SRD 46 / IUPAC-Datensatz); pKa("H3PO4", 2) zweite Stufe; '
+                               'pKa("H3PO4", 2, 0.1) für I = 0,1' + lgI)
     E.register_string_function("pKb", lambda ctx, q, i=1: pkb(_arg(q, "pKb"), int(i))["value"], 1, 2, D0,
                                'pKb("NH3") – pKw − pKa der konjugierten Säure (25 °C)')
-    E.register_string_function("Ksp", lambda ctx, q: 10 ** ksp(_arg(q, "Ksp"))["value"], 1, 1, D0,
-                               'Ksp("AgCl") – Löslichkeitsprodukt (NIST SRD 46, Konzentrationen in mol/L)')
-    E.register_string_function("pKsp", lambda ctx, q: -ksp(_arg(q, "pKsp"))["value"], 1, 1, D0,
-                               'pKsp("AgCl") – −lg Ksp')
-    E.register_string_function("lgK", lambda ctx, m, l, n=1: logk(_arg(m, "lgK"), _arg(l, "lgK"), int(n))["value"],
-                               2, 3, D0, 'lgK("Cu2+", "NH3", 4) – lg β (NIST SRD 46)')
+    E.register_string_function("Ksp", lambda ctx, q, I=None: 10 ** ksp(_arg(q, "Ksp"), I=I)["value"], 1, 2, D0,
+                               'Ksp("AgCl") – Löslichkeitsprodukt (NIST SRD 46, Konzentrationen in mol/L); Ksp("AgCl", 0.1) für I' + lgI)
+    E.register_string_function("pKsp", lambda ctx, q, I=None: -ksp(_arg(q, "pKsp"), I=I)["value"], 1, 2, D0,
+                               'pKsp("AgCl") – −lg Ksp; pKsp("AgCl", 0.1) für I' + lgI)
+    E.register_string_function("lgK", lambda ctx, m, l, n=1, I=None: logk(_arg(m, "lgK"), _arg(l, "lgK"), int(n), I=I)["value"],
+                               2, 4, D0, 'lgK("Cu2+", "NH3", 4) – lg β (NIST SRD 46); lgK("Cu2+", "tartrate", 1, 1.0) für I' + lgI)
     tdim = U.kind_dims("temperature")
     E.register_string_function("Tm", lambda ctx, q: prop(_arg(q, "Tm"), "mp")["v"] + 273.15, 1, 1, tdim,
                                'Tm("Ethanol") – Schmelzpunkt in K (PubChem: HSDB/ICSC)')

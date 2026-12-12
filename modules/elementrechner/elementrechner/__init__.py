@@ -1,2 +1,2 @@
 """Folio Lab: Elementrechner (chemische Reaktionen auf dem Papier)."""
-__version__ = "0.21.1"
+__version__ = "0.22.0"

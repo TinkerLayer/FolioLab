@@ -428,6 +428,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
       <details class="fold lab-fold" data-fold="spz"><summary>Metall–Ligand-Speziation über dem pH</summary><div class="in">
         <div class="row"><label>Metallion <input data-spz="metal" style="width:70px" placeholder="Cu2+"></label><label>Ligand <input data-spz="ligand" style="width:90px" placeholder="NH3, EDTA, OH-"></label>
           <label>c(M) <input data-spz="c_M" style="width:60px" placeholder="0,001"> M</label><label>c(L) <input data-spz="c_L" style="width:60px" placeholder="0,1"> M</label>
+          <label title="Konstanten für diese Ionenstärke: gemessener Wert, sonst der nächste; bis 0,5 mol/L mit der Davies-Gleichung umgerechnet. Leer: tabellierte Werte, I = 0 bevorzugt.">Ionenstärke I <input data-spz="I" style="width:44px" placeholder="–"> M</label>
           <label>pH <input data-spz="pH_from" style="width:36px" placeholder="0"> bis <input data-spz="pH_to" style="width:36px" placeholder="14"></label></div>
         <div class="small" data-lab-plain>Stabilitätskonstanten NIST SRD 46, Protonierung des Liganden aus der Sammlung; pH vorgegeben (gepuffert). Bei OH⁻ entfällt c(L).</div>
         <div id="spzOut"></div></div></details>
@@ -3814,6 +3815,7 @@ async function runSpz() {
   const q = S.spz || {}; save();
   if (!(q.metal || "").trim() || !(q.ligand || "").trim()) { $("#spzOut").innerHTML = ""; SPZ_LAST = null; return; }
   const body = { metal: q.metal, ligand: q.ligand, c_M: q.c_M || "", c_L: q.c_L || "", pH_from: q.pH_from || "", pH_to: q.pH_to || "" };
+  if ((q.I || "").trim()) body.I = q.I;
   SPZ_LAST = body;                                                // kept on error too: the report then says "not calculated"
   const j = await api("api/speciation", body);
   if (j.error) { $("#spzOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
@@ -3821,7 +3823,9 @@ async function runSpz() {
   const lab = (n) => n === 0 ? esc(j.metal) : n === "MHL" ? "MHL" : n === 1 ? "ML" : `ML${n}`;
   const ser = j.points[0].rows.map((r0, i) => ({ pts: j.points.map(p => [p.pH, p.rows[i].frac]), color: cols[i % cols.length], label: lab(r0.n) }));
   const cr = j.points.map(p => p.charge_rest);
-  $("#spzOut").innerHTML = `<div class="small">lg β: ${Object.entries(j.betas).map(([n, v]) => `β${n} = ${fx(v, 2)}`).join(", ")}${j.K_MHL != null ? `; lg K(MHL) = ${fx(j.K_MHL, 2)}` : ""}${j.lig_steps ? `; pKa Ligand: ${Object.values(j.lig_steps).map(v => fx(v, 2)).join(", ")}` : ""}</div>`
+  // Ionenstärke, bei der die Konstante gemessen ist; umgerechnete Werte mit dem Tabellenwert
+  const at = (s) => !s || s.I == null ? "" : ` <span class="small" title="${esc(s.I_mode === "converted" ? "mit der Davies-Gleichung umgerechnet" : s.I_mode === "nearest" ? "nächster gemessener Wert, nicht umgerechnet" : "bei dieser Ionenstärke gemessen")}">(${s.I_mode === "converted" ? `${fx(s.value_src, 2)} bei ` : ""}I = ${fmt(s.I, 2)}${s.I_mode === "converted" ? ", umgerechnet" : s.I_mode === "nearest" ? ", nicht umgerechnet" : ""})</span>`;
+  $("#spzOut").innerHTML = `<div class="small" data-lab-kind="literature">lg β: ${Object.entries(j.betas).map(([n, v]) => `β${n} = ${fx(v, 2)}${at((j.src || {})[n])}`).join(", ")}${j.K_MHL != null ? `; lg K(MHL) = ${fx(j.K_MHL, 2)}${at(j.src_MHL)}` : ""}${Object.keys(j.lig_steps || {}).length ? `; pKa Ligand: ${Object.entries(j.lig_steps).map(([n, v]) => fx(v, 2) + at((j.lig_src || {})[n])).join(", ")}` : ""}${j.pKw != null && j.I != null ? `; pKw = ${fx(j.pKw, 2)}${at((j.lig_src || {})[1])}` : ""}</div>${j.lig_name ? `<div class="small" data-lab-plain>Ligand: ${esc(j.lig_name)}</div>` : ""}`
     + kinPlot(ser, "pH", "Anteil am Metall") +
     `<div class="small">Massenbilanzen: grösster relativer Rest ${fmt(j.max_residual, 2)}. Ladungsrest (von Puffer/Gegenionen auszugleichen) ${fmt(Math.min(...cr), 3)} … ${fmt(Math.max(...cr), 3)} mol/L.</div>` + kinNotes(j);
 }
@@ -6061,6 +6065,19 @@ const EN_GLOSS2 = {
   "bei hohem Druck oder konzentrierten Lösungen weicht die reale Lage ab.": "at high pressure or in concentrated solutions the real position differs.",
   "aus der Formel allein nicht bestimmbar (Struktur nötig)": "cannot be determined from the formula alone (structure needed)",
   "aus der Ladungsbilanz": "from the charge balance",
+  "als Einheit (Ligand bzw. Ion)": "as a unit (ligand or ion)", "Ladungsrest": "Charge rest",
+  "pH vorgegeben (gepuffert): die Ladungsbilanz gleichen Puffer und Gegenionen aus; ihr Rest ist angegeben.": "pH set (buffered): buffer and counter-ions close the charge balance; its rest is given.",
+  "Konstanten bei ihrer Ionenstärke (NIST SRD 46), nicht umgerechnet.": "Constants at their own ionic strength (NIST SRD 46), not converted.",
+  "Keine Konstante für n =": "No constant for n =",
+  "Ionenstärke I": "Ionic strength I", "Konstanten für diese Ionenstärke: gemessener Wert, sonst der nächste; bis 0,5 mol/L mit der Davies-Gleichung umgerechnet. Leer: tabellierte Werte, I = 0 bevorzugt.": "Constants for this ionic strength: the measured value, otherwise the nearest one, converted with the Davies equation up to 0.5 mol/L. Empty: table values, I = 0 preferred.",
+  "mit der Davies-Gleichung umgerechnet": "converted with the Davies equation", "nächster gemessener Wert, nicht umgerechnet": "nearest measured value, not converted", "bei dieser Ionenstärke gemessen": "measured at this ionic strength", ", umgerechnet)": ", converted)", ", nicht umgerechnet)": ", not converted)", "pKa Ligand:": "pKa ligand:",
+  "vom nächsten gemessenen Wert übernommen.": "taken from the nearest measured value.", "Konstanten für I =": "Constants for I =",
+  "Über I = 0,5 mol/L wird nicht umgerechnet: übernommene Werte gelten bei ihrer eigenen Ionenstärke.": "No conversion above I = 0.5 mol/L: values taken over hold at their own ionic strength.",
+  "Ionenstärke zwischen 0 und 20 mol/L angeben": "Give an ionic strength between 0 and 20 mol/L",
+  "Konstanten für D-Weinsäure gemessen; sie gelten ebenso für L-Weinsäure (Enantiomere haben gegenüber achiralen Metallionen gleiche Konstanten). meso-Weinsäure hat eigene Werte.": "Constants measured for D-tartaric acid; they hold for L-tartaric acid as well (enantiomers have equal constants with achiral metal ions). meso-Tartaric acid has its own values.",
+  "Keine Protonierungskonstanten für diesen Liganden in NIST SRD 46: er gilt als nicht protoniert. In stark saurer Lösung ist der freie Ligand damit zu hoch.": "No protonation constants for this ligand in NIST SRD 46: it counts as not protonated. In strongly acidic solution the free ligand is then too high.",
+  "Der Ligand nimmt in Wasser keine Protonen auf (Anion einer starken Säure oder neutraler Ligand ohne Wert).": "The ligand takes up no protons in water (anion of a strong acid or neutral ligand without a value).",
+  "Protonierungskonstanten des Liganden nur bis Stufe": "Protonation constants of the ligand complete only up to step", "lückenlos; höhere Stufen fehlen im Modell.": "; higher steps are missing in the model.",
   "unmöglich; die Struktur wird gebraucht": "impossible; the structure is needed",
   "gebrochene Werte: Mittel über die Grenzstrukturen (aromatische Bindungen)": "fractional values: mean over the resonance structures (aromatic bonds)",
   "Nach dem Kürzen der Zuschauerionen bleibt keine Reaktion übrig.": "After cancelling the spectator ions no reaction is left.",

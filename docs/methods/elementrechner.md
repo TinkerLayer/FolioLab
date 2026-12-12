@@ -76,6 +76,8 @@ them.
 | `thermo.json` | ΔfH°, ΔfG°, S°, Cp° at 298.15 K, 1 bar; NASA-7 polynomials; reference entropies of the elements | "CODATA Key Values (Cox u. a. 1989); NBS-Tabellen (Wagman u. a. 1982, Erratum 1989; digitalisiert NIST 2020); Burcat/Ruscic-Datenbank (Goos, Burcat & Ruscic, Stand 2018; ATcT-Werte)" | 12 263 species entries: 9050 NBS, 3062 Burcat, 151 CODATA. 3062 carry NASA-7 polynomials, 3210 have a calculated ΔfG°, 314 have u(ΔfH°). **The 3062 Burcat entries are optional** (part `burcat`, stored as `optional/thermo_burcat.json` and merged on load); the public file has the CODATA and NBS entries |
 | `benson_groups.json` | Benson group values for the gas phase at 298.15 K | Domalski & Hearing 1993, J. Phys. Chem. Ref. Data 22, 805-1159, doi:10.1063/1.555927, Table 2 (gas-phase columns) | 41 groups, 7 corrections |
 | `stability.json` | Protonation and stability constants (lg K, ΔH, ΔS), solubility products, with T, I, medium and uncertainty | `_source` "srd46"; `_from` "SRD 46 SQL.zip" (data.nist.gov mds2-2154); built 2026-11-17 | 70 385 rows (55 106 lg K values), 4374 ligands, 154 metals; 495 Ksp entries for 331 formulas. **Optional** (part `srd46`) |
+| `ligands.json` | Ions and ligands with charge and name; common names of ligands with their number in NIST SRD 46 | `_source` "redbook2005" (IUPAC Red Book 2005); links: "srd46" | 42 ions and ligands, 49 name entries |
+| `standard_potentials.json` | Standard potentials of couples with dE°/dT, n, H⁺ and the stoichiometric numbers of both forms | Bratsch 1989, CRC table of Vanýsek; page per entry | 57 couples |
 | `pka.json` | pKa values with T, method, rating and literature | `_source` "iupac_pka"; `_from` `iupac_high-confidence_v2_4.csv` (doi 10.5281/zenodo.7236452); licence CC BY-NC 4.0 | 24 017 rows, 11 533 compounds, 441 linked to the collection. **Optional** (part `pka`): see *Optional reference data* in the main README |
 | `physprops.json` | Experimental properties: melting, boiling and flash point, density, vapour pressure, solubility, log Kow, refractive index, viscosity, surface tension, Henry constant, enthalpies of vaporisation and combustion, pKa and others | `_source` "pubchem_view" (PubChem PUG View); only ICSC (CC BY 4.0), HSDB, DOE PAC, OSHA, NIOSH; each value keeps the primary reference given there | 1397 substances, 32 214 values, 22 property kinds |
 | `molecules.json` | Substance collection: structure, names, CAS, formula for equations | `_source` "pubchem" (PUG REST); German names from Wikidata (CC0) | 1822 substances in 36 classes |
@@ -271,7 +273,7 @@ These are internal consistency checks with hand-calculated values.
 
 Header in code: "Lehrbuch-Einteilung, Atkins 2018".
 
-**Net ionic equation** (`redox.py:417-519`):
+**Net ionic equation** (`redox.py`):
 * These are split into ions:
   * dissolved salts;
   * strong acids: HCl, HBr, HI, HNO3 and HClO4 (`acidbase.py:23-24`, "Harris 2016");
@@ -571,7 +573,7 @@ values are taken from the tabular reproduction in the Wikipedia article "Joback 
 2. Otherwise the IUPAC pKa dataset (if installed).
 3. Otherwise single values from the PubChem property records or own values.
 
-Among several values for the same step, `substances.choose` (`substances.py:325-336`) sorts by:
+Among several values for the same step, `substances.choose` (`substances.py`) sorts by:
 1. within 2.5 °C of 25 °C;
 2. water as the medium;
 3. ionic strength 0;
@@ -582,6 +584,22 @@ Among several values for the same step, `substances.choose` (`substances.py:325-
 
 The chosen value and its source are shown, and the choice can be changed.
 
+**With an ionic strength** (`srd46.at_ionic_strength`; speciation and the calculator functions `pKa`, `lgK`, `Ksp`,
+`pKsp`), the SRD 46 values are sorted differently:
+1. the value measured at that I;
+2. otherwise the nearest one, converted with the Davies equation if both ionic strengths are at most 0.5 mol/L:
+   lg K(I₂) = lg K(I₁) + Δz²·(D(I₂) − D(I₁)), with D = A(√I/(1 + √I) − 0.3 I) and Δz² = Σν z² (products − reactants);
+3. otherwise the nearest one, unchanged.
+
+The result names the table value, its ionic strength and which of the three cases applies. Δz² is read from the
+definition of the constant, for example "[M][L]²/[ML₂(s)]" (`srd46.parse_def`; it reads 99 % of the lg K rows, and the
+rest is left out of the conversion).
+
+**Ligand names** (`ligands.json`): "tartrate", "thiosulfate", "DMG" and other common names lead to the ligand in SRD 46.
+SRD 46 lists D-tartaric acid; its constants are used for L-tartaric acid too, because enantiomers have equal constants
+with achiral metal ions, and a note says so. Names such as "…iminodi(2-propanol)" no longer count as the substance in
+the brackets.
+
 ### pKw(T)
 
 * **Formula** (`acidbase.py:39-64`): Bandura & Lvov 2006, with the density of water from Kell 1975 at 1 atm.
@@ -591,7 +609,7 @@ The chosen value and its source are shown, and the choice can be changed.
   `substances.py:23`). The formula itself gives 13.99452 there.
 * **pKa values are not converted to other temperatures.** Only pKw follows T. Every pKa measured more than 2 °C away
   from the chosen T is named in a note (`acidbase.py:331-343`).
-* **pKb:** pKb = 13.995 − pKa(conjugate acid), always at 25 °C (`substances.py:364`).
+* **pKb:** pKb = 13.995 − pKa(conjugate acid), always at 25 °C (`substances.pkb`).
 
 ### Titration curve, equivalence points and indicators
 
@@ -671,26 +689,29 @@ pH, equivalence volumes or buffer compositions.
 
 ## 11 Speciation and saturation index (`speciation.py`)
 
-**Model** (`speciation.py:4-8`):
+**Model** (`speciation.system`):
 * Mononuclear complexes MLₙ with lg βₙ (n = 1…8), optionally MHL.
 * The pH is fixed (buffered).
 * Polynuclear species and precipitates are not included; a note says so.
-* Constants are used at the ionic strength at which they were measured. They are concentration constants and are not
-  converted to another ionic strength.
+* The constants are concentration constants. Without an ionic strength they are used as tabulated, I = 0 preferred.
+  With an ionic strength they are chosen and converted as described in section 9.
+* The charge of the free ligand is the one given in SRD 46 (sulfate −2).
+* A ligand without protonation constants in SRD 46 (thiosulfate) counts as not protonated, with a note. If a step is
+  missing, the steps above the gap are left out, with a note.
 
-**Mass balances** (`speciation.py:78-127`):
+**Mass balances** (`speciation.at_pH`):
 * [M]free = c_M/(1 + Σβₙ[L]ⁿ + K_MHL·β₁[L][H]).
 * The ligand balance [L]/α_L + Σn[MLₙ] + [MHL] − c_L = 0 is solved by bisection in lg[L] (tolerance 10⁻¹³, up to 200
   iterations).
 * α_L, the fraction of fully deprotonated ligand, comes from the ligand pKa values.
 * Relative residuals of both balances are reported.
 * The charge balance is not closed. The remainder is reported, with a note that buffer and counter-ions balance it.
-* For hydroxide as a ligand, [OH⁻] = 10^(pH − 14.0). pKw is fixed at 14.0 and does not follow the temperature
-  (`speciation.py:78, 93`).
+* For hydroxide as a ligand, [OH⁻] = 10^(pH − 14.0). pKw is fixed at 14.0 and does not follow the temperature. With an
+  ionic strength, pKw at that I is taken from SRD 46.
 
 **Conditional constants:** lg β′ₙ = lg βₙ + n·lg α_L. Only the ligand side reaction is included.
 
-**Saturation index** (`speciation.py:130-167`):
+**Saturation index** (`speciation.saturation`):
 * SI = lg(IAP/Ksp). The stoichiometry is taken from the ion charges.
 * I = ½(c₊z₊² + c₋z₋²) + any extra ionic strength entered.
 * Activity coefficients are applied only if the Ksp refers to I = 0 or no I is given.
@@ -710,6 +731,11 @@ pH, equivalence volumes or buffer compositions.
 | `modules/elementrechner/tests/test_speciation.py::Speciation::test_fe_hydrolysis_baes_mesmer` | Fe³⁺/FeOH²⁺ crossing at pH 2.19 (delta 0.03) | "lg *β₁ = −2,19 (Baes & Mesmer 1976)" |
 | `modules/elementrechner/tests/test_speciation.py::Speciation::test_cu_nh3_balances_and_steps` | Residuals < 10⁻⁹; fractions sum to 1 (places 10); lg([ML]/[M]) = lg β₁ + lg[L] (places 8) | Internal consistency |
 | `modules/elementrechner/tests/test_speciation.py::Speciation::test_ca_edta_conditional` | α_L against the closed formula (places 10); conditional constant (places 8) | Analytic |
+| `modules/elementrechner/tests/test_speciation.py::Speciation::test_masking_ligands` | Cu²⁺/tartrate, Ni²⁺/thiosulfate and Cu²⁺/sulfate: ligand charge −2, residuals < 10⁻⁹ | Charges from the formulas |
+| `modules/elementrechner/tests/test_speciation.py::Speciation::test_ionic_strength` | Cu²⁺/tartrate: measured constants at I = 1; at 0.1 one converted and one taken from the nearest; pKw 13.78 at I = 0.1 | NIST SRD 46 |
+| `sdk/python/tests/test_srd46.py::Definitions` | Definitions of complexes, hydroxo complexes, polynuclear species and solids read as M, L and H; unbalanced or damaged ones refused | By hand |
+| `sdk/python/tests/test_srd46.py::IonicStrength::test_davies_shift_by_hand` | lg K 5.0 with Δz² = −8 from I = 0 to 0.1: −0.857 (delta 0.004); there and back exact | By hand |
+| `sdk/python/tests/test_srd46.py::Ligands::test_constants_at_the_ionic_strength` | Ni²⁺ + 2 HDMG⁻ from I = 0 to 0.1 against the measured 17.24 (delta 0.1) | NIST SRD 46 |
 | `modules/elementrechner/tests/test_speciation.py::Saturation::test_ksp_close_to_harris` | lg Ksp CaCO3 −8.47 and BaSO4 −9.96 (delta 0.15) | Harris; the test comment says the values were transferred from memory |
 | `modules/elementrechner/tests/test_speciation.py::Saturation::test_caco3` | SI = −8 − lg Ksp (places 10); the Davies SI is lower than the ideal SI | Analytic |
 | `modules/elementrechner/tests/test_data.py::Collection::test_ksp_and_complexes` | lg Ksp AgCl −9.75 (delta 0.01), Fe(OH)3 −38.8 (delta 0.1); 11.5 < lg β₄(Cu–NH3) < 13.5 | — |
@@ -717,7 +743,7 @@ pH, equivalence volumes or buffer compositions.
 ## 12 Redox and electrochemistry (`redox.py`)
 
 **Oxidation numbers:**
-* **From a formula** (`redox.py:79-141`), rules in this order:
+* **From a formula** (`redox.formula_ox`), rules in this order:
   1. F −1;
   2. alkali metals +1, alkaline-earth metals +2, Al +3, Zn +2;
   3. H −1 with metals only, else +1;
@@ -726,25 +752,35 @@ pH, equivalence volumes or buffer compositions.
   6. the last element follows from the charge.
 
   Results outside −5…+9 are refused, with a request for the structure.
-* **From a structure** (`redox.py:144-182`): bonding electrons go to the more electronegative partner (Pauling values
+
+  If these rules give nothing, or an unusual state, known ions and ligands (`ligands.json`, charges after the IUPAC Red
+  Book 2005) count as units: each keeps its own oxidation numbers, and the metal takes the rest of the charge.
+  [Cu(S₂O₃)₃]⁵⁻ gives Cu +1, K₄[Fe(CN)₆] gives Fe +2, and an element can have two states in one formula (NH₄⁺ and NO₃⁻).
+* **From a structure** (`redox.structure_ox`): bonding electrons go to the more electronegative partner (Pauling values
   from `elements.json`), plus the formal charge (Karen et al. 2016).
+* **Radicals** (odd number of electrons, no metal: NO₂, NO, ClO₂) are always taken from the formula. A single resonance
+  structure puts the unpaired electron on one atom and gave N +3 in NO₂ up to version 0.21.1.
+* If one species needed the ligand rule, the others are taken from the formula as well. Otherwise the two methods would
+  show a redox reaction where none takes place (H₂DMG → Ni(HDMG)₂).
 
-**Half-reactions:** balanced through the null space, with e⁻ and H⁺/H₂O (acidic) or OH⁻/H₂O (basic) as free species.
+**Half-reactions:** balanced through the null space, with e⁻ and H⁺/H₂O (acidic) or OH⁻/H₂O (basic) as free species. If
+that fails, an ion of the equation (or CO₂) that is bound or released without changing its oxidation numbers takes
+part: Cu²⁺ + I⁻ + e⁻ → CuI, AgCl + e⁻ → Ag + Cl⁻.
 
-**E° from formation data** (`redox.py:544-556`):
+**E° from formation data** (`redox.E_of_half`):
 * E° = −ΔrG°(reduction)/(nF), with ΔrG° = Σν ΔfG° from section 6.
 * ΔfG°(H⁺, aq) = ΔfG°(e⁻) = 0, so potentials refer to the standard hydrogen electrode.
 * There is no separate table of standard potentials.
 * E°cell = E°(cathode) − E°(anode), and ΔG° = −nFE°.
 
-**Nernst** (`redox.py:640-669`):
+**Nernst** (`redox.nernst`):
 * E = E° − (RT/nF)·ln Q.
 * Pure solids, liquids and water have activity 1.
 * a(H⁺) = 10^−pH if a pH is given.
 * a(OH⁻) = 10^(pH − 13.995), with the 25 °C pKw at every T.
 * Species without an entered value are at standard state (activity 1).
 
-**Faraday** (`redox.py:729-778`):
+**Faraday** (`redox.faraday`):
 * Q = I·t, n(e⁻) = Q/F, ξ = η·Q/(nF).
 * The current efficiency η must be in (0, 1]; the default is 100 %.
 * Electrolysis yield = measured mass / theoretical mass at η = 1.
@@ -752,6 +788,11 @@ pH, equivalence volumes or buffer compositions.
 | Test | Checks (expected, tolerance) | Reference as stated |
 |---|---|---|
 | `modules/elementrechner/tests/test_redox.py::OxidationNumbers::test_formula` | Mn in KMnO4 +7, Cr in Cr2O7²⁻ +6, Fe in Fe3O4 +8/3, O in H2O2 −1, H in NaH −1, O in OF2 +2 (exact) | "nach IUPAC (Karen et al. 2016), von Hand" |
+| `modules/elementrechner/tests/test_redox.py::OxidationNumbers::test_known_ligands_keep_their_numbers` | Metal in ten salts and complexes, for example Cu +1 in [Cu(S₂O₃)₃]⁵⁻ and Ni 0 in Ni(CO)₄ (exact) | Charge balance by hand |
+| `modules/elementrechner/tests/test_redox.py::OxidationNumbers::test_radicals_from_the_formula` | NO₂: N +4, O −2 | 23 electrons, by hand |
+| `modules/elementrechner/tests/test_redox.py::Redox::test_nitric_acid_to_nitrogen_dioxide` | Cu + NO₃⁻ → NO₂: n = 2, E°cell 0.44 V (delta 0.01), equal to −ΔrG°/(nF) | By hand |
+| `modules/elementrechner/tests/test_redox.py::Redox::test_half_reactions_with_a_bound_ion` | Cu²⁺ + I⁻ + e⁻ → CuI, E° 0.86 V (delta 0.01); AgCl/Ag 0.2223 V (delta 0.002) | Textbook values |
+| `modules/elementrechner/tests/test_redox.py::Redox::test_complexes_in_equations` | Cu²⁺ + S₂O₃²⁻: n = 2; Ni²⁺ + H₂DMG is not a redox reaction | By hand |
 | `modules/elementrechner/tests/test_redox.py::Redox::test_half_reaction_potentials` | E° Cu²⁺/Cu 0.337, Zn²⁺/Zn −0.763, MnO4⁻/Mn²⁺ 1.51, Cl2/Cl⁻ 1.36 V (delta 0.01), computed from ΔfG° | Textbook values, "Bard & Faulkner 2001 / Atkins 2018" |
 | `modules/elementrechner/tests/test_redox.py::Redox::test_daniell_from_salts` | Zn + CuSO4: n = 2, E°cell 1.100 V (delta 0.01); Nernst E = E°cell − 0.05916 V (delta 0.0005) | — |
 | `modules/elementrechner/tests/test_redox.py::Redox::test_faraday_efficiency_and_yield` | m(Cu) 2.3709 g for 7200 C (places 3); η = 120 % refused | "7200 C / (2 F) · 63,546 g/mol" |
@@ -759,14 +800,17 @@ pH, equivalence volumes or buffer compositions.
 
 ### Tool "Elektrochemie" (`analysis.py`, `echem_call`; Elementrechner 0.20.0)
 
-The tab uses the tabulated potentials of the shared `labcalc.potentials` (47 couples, Bratsch 1989 and the CRC table
+The tab uses the tabulated potentials of the shared `labcalc.potentials` (57 couples, Bratsch 1989 and the CRC table
 of Vanýsek; 15 reference electrodes, Kawashima et al. 2023, Metrohm, Horiba, Sawyer et al. 1995, Pavlishchuk &
 Addison 2000; 13 battery materials, Nitta et al. 2015). Unlike the redox tab, E° is not computed from ΔfG°. Constants
 are CODATA 2022; temperature is entered in °C.
 
 * **Reference electrodes:** E(vs 2) = E(vs 1) + E_ref,1 − E_ref,2, both against SHE at T (temperature coefficient
   where one is sourced; RHE: −(RT ln 10/F)·pH).
-* **Nernst:** E = E° − (RT/nF)·ln(Π a_red^ν / Π a_ox^ν), with a(H⁺) = 10^−pH for couples that carry H⁺.
+* **Nernst:** E = E° − (RT/nF)·ln(a_red^ν(red) / a_ox^ν(ox)), with a(H⁺) = 10^−pH for couples that carry H⁺. ν counts the
+  particles per n electrons: 2 for Cl⁻ in Cl₂ + 2e⁻ → 2Cl⁻. Up to version 0.21.1 the exponents were missing, so E was
+  wrong at activities other than 1 for H⁺/H₂, O₂/OH⁻, O₂/H₂O, H₂O₂/H₂O, the halogens, Cr₂O₇²⁻/Cr³⁺ and
+  Hg₂²⁺/Hg.
 * **Cell from the diagram:** `left|ion(a)||ion(a)|right`; both half cells by Nernst, E_cell = E_right − E_left,
   n = lcm(n_left, n_right), Δ_rG = −nFE_cell. A diagram without `||` is refused.
 * **Battery on paper:** cell capacity Q = Q_c·Q_a/(Q_c + Q_a) (balanced electrodes, practical or theoretical
@@ -780,6 +824,8 @@ value or carries its worked equation (RULES.md rule 11).
 |---|---|---|
 | `modules/elementrechner/tests/test_echem_tab.py::Calculations::test_reference_conversion` | −0.250 V vs Ag/AgCl sat. → −0.2942 V vs SCE (places 9) | Kawashima et al. 2023 |
 | `…::Calculations::test_nernst_with_activity_and_ph` | Cu²⁺/Cu at a = 0.01: 0.339 − 0.05916 V; O₂/H₂O at pH 7: E° − 7·0.05916 V (places 6) | Bratsch 1989 |
+| `sdk/python/tests/test_potentials.py::…::test_nernst_uses_the_stoichiometric_numbers` | Cl₂/Cl⁻ at a(Cl⁻) = 0.1: E° + 0.05916 V; H⁺/H₂ entered as activity or as pH gives the same E; H₂ concentration cell 0.05916 V | By hand |
+| `sdk/python/tests/test_potentials.py::…::test_nitrogen_couples_are_consistent` | n·E° adds up along NO₃⁻ → HNO₂ → NO and NO₃⁻ → N₂O → N₂ (delta 1.5 mV) | Hess, Bratsch 1989 |
 | `…::Calculations::test_cell_from_diagram` | Zn\|Zn²⁺(0.01)‖Cu²⁺(1)\|Cu: 1.101 + 0.05916 V, n = 2, Δ_rG = −2FE (places 6) | — |
 | `…::Calculations::test_battery_cell_and_formula` | LFP/graphite 114.3 mAh/g, (3.40 − 0.05)·Q Wh/kg; LiFePO4 M 157.76 g/mol (delta 0.02) | Nitta et al. 2015 |
 | `…::Calculations::test_plating_thickness_and_time` | Ni, 0.5 A, 30 min, η 95 %: m, d and the time for 20 µm (places 6) | Faraday's law |
@@ -1207,7 +1253,8 @@ not read. See [SOURCE_CHECKS.md](../SOURCE_CHECKS.md).
 **Temperature:**
 * pKa values and stability constants are used at their measured temperature; only pKw follows T in the pH
   calculation.
-* pKb, the OH⁻ activity in the Nernst equation, and speciation use a fixed pKw: 13.995, or 14.0 in speciation.
+* pKb, the OH⁻ activity in the Nernst equation, and speciation use a fixed pKw: 13.995, or 14.0 in speciation without
+  an ionic strength.
 * The thermochemistry page silently resets a temperature outside 1–6000 K to 298.15 K (`analysis.py:71-72`).
 * The Cp(T) model ignores phase transitions.
 
@@ -1218,8 +1265,8 @@ not read. See [SOURCE_CHECKS.md](../SOURCE_CHECKS.md).
 * Equilibrium composition, flame temperature and saturation index assume ideal behaviour. The flame temperature
   excludes dissociation.
 
-**Speciation:** mononuclear complexes only, no precipitation, no conversion between ionic strengths, and only the
-ligand side reaction in conditional constants.
+**Speciation:** mononuclear complexes only, no precipitation, no conversion between ionic strengths above 0.5 mol/L, and
+only the ligand side reaction in conditional constants.
 
 **Formula parser:** a decimal index greater than 1 followed by another element is read as a hydrate dot. For example,
 `Cu1.8S` is read as Cu·8S. Write non-stoichiometric formulas with brackets, or check the parsed formula that is

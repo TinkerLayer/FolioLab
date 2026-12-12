@@ -358,8 +358,8 @@ def speciation_call(r: dict) -> dict:
     from labcalc import speciation as SP
     num = lambda v, d=None: float(str(v).replace(",", ".")) if v not in (None, "") else d   # noqa: E731
     out = SP.distribution(str(r.get("metal")).strip(), str(r.get("ligand")).strip(), num(r.get("c_M"), 0.001),
-                          num(r.get("c_L")), num(r.get("pH_from"), 0.0), num(r.get("pH_to"), 14.0), 141)
-    if out["ligand"].lower() in SP.HYDROXIDE:
+                          num(r.get("c_L")), num(r.get("pH_from"), 0.0), num(r.get("pH_to"), 14.0), 141, I=num(r.get("I")))
+    if out["lig_steps"] is None:
         out["refs"] = out["refs"] + ["baes1976"]
     return out
 
@@ -534,7 +534,8 @@ def echem_lists() -> dict:
     """Auswahllisten des Tabs „Elektrochemie“: Bezugselektroden, Redoxpaare, Elektrodenmaterialien (je mit Quelle)."""
     from labcalc import battery as B, potentials as P
     el = [{"id": k, "de": v["de"], "en": v["en"], "E": v.get("E"), "pH": bool(v.get("pH"))} for k, v in P.electrodes().items()]
-    cp = [{"key": k, "E0": v["E0"], "n": v["n"], "H": bool(v.get("H")), "OH": bool(v.get("OH"))} for k, v in P.couples().items()]
+    cp = [{"key": k, "E0": v["E0"], "n": v["n"], "H": bool(v.get("H")), "OH": bool(v.get("OH")),
+           "nuO": v.get("nuO") or 1, "nuR": v.get("nuR") or 1} for k, v in P.couples().items()]
     cp.sort(key=lambda c: c["E0"])
     mats = [{"id": m["id"], "role": m["role"], "de": m["de"], "en": m["en"], "E": m["E"], "Q_th": m["Q_th"], "Q_prac": m.get("Q_prac")}
             for m in B.materials()["materials"]]

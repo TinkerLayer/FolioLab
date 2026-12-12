@@ -14,9 +14,11 @@ Ion-selective electrodes (terms after IUPAC, Buck & Lindner 1994):
 Redox titrations:
 
 * ``redox_titration`` – curve E(V) for an analyte in its reduced form titrated with an oxidant: electron balance
-  n_a·c_a·V₀·f_a(E) = n_t·c_t·V·f_t(E) with the Nernst fractions of both couples (formal potentials, pH included),
-  solved for E at each V; equivalence V_eq = n_a·c_a·V₀/(n_t·c_t), E_eq = (n_a·E_a + n_t·E_t)/(n_a + n_t).
-  Couples with one oxidised and one reduced particle; for others (Cr₂O₇²⁻/Cr³⁺) the curve is an approximation.
+  (n_a/ν_a)·c_a·V₀·f_a(E) = (n_t/ν_t)·c_t·V·f_t(E) with the Nernst fractions of both couples (formal potentials, pH
+  included), solved for E at each V; equivalence V_eq = (n_a/ν_a)·c_a·V₀/((n_t/ν_t)·c_t) with ν_a reduced particles
+  of the analyte and ν_t oxidised particles of the titrant per n electrons (2 S₂O₃²⁻ per 2 e⁻). For couples with one
+  oxidised and one reduced particle E_eq = (n_a·E_a + n_t·E_t)/(n_a + n_t); for others (Cr₂O₇²⁻/Cr³⁺, S₄O₆²⁻/S₂O₃²⁻)
+  the fractions follow from the concentrations, and E_eq is read from the same balance at V_eq.
 * ``inflection`` – end point of a measured curve at the largest |dE/dV| (parabola through the three points around
   the maximum).
 """
@@ -121,41 +123,67 @@ def gran_titration(V, E, S: float, V0: float) -> dict:
 
 
 def _couple(c, pH, T):
-    """(formal potential, n, name, src) from a couple name of the potential table or a tuple (E, n)."""
+    """(formal potential, n, name, src, (ν_ox, ν_red)) from a couple name of the potential table or a tuple (E, n)."""
     if isinstance(c, (tuple, list)):
-        return float(c[0]), int(c[1]), f"E = {c[0]} V, n = {c[1]}", []
+        return float(c[0]), int(c[1]), f"E = {c[0]} V, n = {c[1]}", [], (1, 1)
     r = POT.nernst(str(c), 1.0, 1.0, pH, T) if pH is not None else None
     st = POT.standard(str(c), T)
-    return float(r["E"] if r else st["E0"]), int(st["n"]), st["couple"], st["src"]
+    return float(r["E"] if r else st["E0"]), int(st["n"]), st["couple"], st["src"], POT.numbers(st["couple"])
 
 
 def _frac(x):
     return 1.0 / (1.0 + math.exp(max(-700.0, min(700.0, x))))
 
 
+def _converted(E: float, E0: float, n: int, nu_o: int, nu_r: int, total: float, start: str, k: float) -> float:
+    """Converted fraction of a couple at potential E. start = "red": the reduced form had the concentration
+    ``total``, the result is its oxidised share; start = "ox": the other way round. ν_ox Ox + n e⁻ → ν_red Red:
+    ν_ox·ln[Ox] − ν_red·ln[Red] = (nF/RT)·(E − E°)."""
+    if nu_o == nu_r == 1:
+        return _frac(-n * k * (E - E0)) if start == "red" else _frac(n * k * (E - E0))
+    w = n * k * (E - E0)
+    own, other = (nu_r, nu_o) if start == "red" else (nu_o, nu_r)
+    sgn = 1.0 if start == "red" else -1.0
+    lo, hi = -80.0, 80.0                                     # logit of the converted share x
+    for _ in range(200):
+        z = 0.5 * (lo + hi)
+        lx, l1x = -math.log1p(math.exp(-z)), -math.log1p(math.exp(z))     # ln x, ln(1 − x)
+        new = math.log(total * other / own) + lx
+        old = math.log(total) + l1x
+        h = (nu_o * new - nu_r * old) if start == "red" else (nu_o * old - nu_r * new)
+        lo, hi = (z, hi) if sgn * (h - w) < 0 else (lo, z)
+    return 1.0 / (1.0 + math.exp(-0.5 * (lo + hi)))
+
+
 def redox_titration(analyte, c_a: float, V0: float, titrant, c_t: float, V_max: float, n: int = 201,
                     pH: float | None = None, T: float = T0) -> dict:
     """Curve E(V) vs SHE; ``analyte`` and ``titrant`` are couple names (``"Fe3+/Fe2+"``, ``"Ce4+/Ce3+"``) or (E, n).
     The analyte starts in its reduced form, the titrant is the oxidised form of its couple."""
-    Ea, na, nma, sa = _couple(analyte, pH, T)
-    Et, nt, nmt, st = _couple(titrant, pH, T)
+    Ea, na, nma, sa, (oa, ra) = _couple(analyte, pH, T)
+    Et, nt, nmt, st, (ot, rt) = _couple(titrant, pH, T)
     c_a, V0, c_t, V_max = float(c_a), float(V0), float(c_t), float(V_max)
     if min(c_a, V0, c_t, V_max) <= 0:
         raise PotentiometryError("Konzentrationen und Volumina > 0")
     if Et <= Ea:
         raise PotentiometryError("Das Titrationsmittel muss das stärkere Oxidationsmittel sein (E_t > E_a)")
     k = F / (R * float(T))
-    Veq = na * c_a * V0 / (nt * c_t)
-    Vs = np.linspace(V_max / n, V_max, n)
-    Es = []
-    for V in Vs:
+    ea, et = na / ra, nt / ot                                # electrons per particle of analyte and titrant
+    Veq = ea * c_a * V0 / (et * c_t)
+
+    def E_at(V):
         lo, hi = Ea - 2.0, Et + 2.0
+        ca, ct = c_a * V0 / (V0 + V), c_t * V / (V0 + V)
         for _ in range(100):
             E = 0.5 * (lo + hi)
-            h = na * c_a * V0 * _frac(-na * k * (E - Ea)) - nt * c_t * V * _frac(nt * k * (E - Et))
+            h = ea * c_a * V0 * _converted(E, Ea, na, oa, ra, ca, "red", k) \
+                - et * c_t * V * _converted(E, Et, nt, ot, rt, ct, "ox", k)
             lo, hi = (lo, E) if h > 0 else (E, hi)
-        Es.append(0.5 * (lo + hi))
-    return {"V": Vs.tolist(), "E": Es, "V_eq": Veq, "E_eq": (na * Ea + nt * Et) / (na + nt),
+        return 0.5 * (lo + hi)
+    Vs = np.linspace(V_max / n, V_max, n)
+    Es = [E_at(V) for V in Vs]
+    simple = oa == ra == ot == rt == 1
+    return {"V": Vs.tolist(), "E": Es, "V_eq": Veq, "E_eq": (na * Ea + nt * Et) / (na + nt) if simple else E_at(Veq),
+            "e_per_particle": [ea, et], "simple": simple,
             "analyte": {"couple": nma, "E": Ea, "n": na}, "titrant": {"couple": nmt, "E": Et, "n": nt},
             "src": sorted(set(sa) | set(st))}
 

@@ -63,6 +63,21 @@ class StandardPotentialTest(unittest.TestCase):
         self.assertAlmostEqual(P.nernst("H+/H2", pH=7)["E"], -7 * S25, places=9)
         self.assertAlmostEqual(P.nernst("HgO/Hg", pH=14)["E"], 0.0977, places=9)   # cf. Hg|HgO in 1 M base
 
+    def test_nernst_uses_the_stoichiometric_numbers(self):
+        # Cl₂ + 2e⁻ → 2Cl⁻: ln a(Cl⁻)²/2 = ln a(Cl⁻), one full decade step per decade of Cl⁻
+        self.assertAlmostEqual(P.nernst("Cl2/Cl-", 1.0, 0.1)["E"], 1.3604 + S25, places=9)
+        self.assertAlmostEqual(P.nernst("S4O6^2-/S2O3^2-", 1.0, 0.01)["E"], 0.024 + 2 * S25, places=9)
+        self.assertAlmostEqual(P.nernst("I3-/I-", 1.0, 0.1)["E"], 0.535 + 1.5 * S25, places=9)
+        # a(H⁺) entered as activity or as pH: same potential
+        self.assertAlmostEqual(P.nernst("H+/H2", 0.001)["E"], P.nernst("H+/H2", pH=3)["E"], places=12)
+        self.assertAlmostEqual(P.cell_from_notation("Pt|H2(1)|H+(0.1)||H+(1)|H2(1)|Pt")["E"], S25, places=9)
+
+    def test_nitrogen_couples_are_consistent(self):
+        # Hess: n·E° adds up along NO₃⁻ → HNO₂ → NO and NO₃⁻ → N₂O → N₂ (Bratsch rounds to 1 mV)
+        E0 = lambda c: P.standard(c)["E0"]   # noqa: E731
+        self.assertAlmostEqual((2 * E0("NO3-/HNO2") + E0("HNO2/NO")) / 3, E0("NO3-/NO"), delta=0.0015)
+        self.assertAlmostEqual((8 * E0("NO3-/N2O") + 2 * E0("N2O/N2")) / 10, E0("NO3-/N2"), delta=0.0015)
+
     def test_daniell_cell(self):
         c = P.cell("Cu2+/Cu", "Zn2+/Zn")
         self.assertAlmostEqual(c["E"], 1.101, places=9)

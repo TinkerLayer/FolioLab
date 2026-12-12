@@ -134,6 +134,9 @@ estimates and calculated values are always labelled.
 ### Redox and electrochemistry (phase 5)
 - Oxidation numbers per atom from the structure, or the mean value from the formula; which element is oxidised and
   which reduced.
+- Salts and complexes of known ions and ligands ([Cu(S₂O₃)₃]⁵⁻, K₄[Fe(CN)₆]): the ligand keeps its numbers, the metal takes
+  the rest. Radicals such as NO₂ from the formula (0.22.0).
+- Half-reactions with a bound or released ion (Cu²⁺ + I⁻ + e⁻ → CuI, AgCl + e⁻ → Ag + Cl⁻) (0.22.0).
 - Half-reactions, built from the ionic equation when the salt form does not split cleanly (e.g. KMnO₄ + HCl,
   dichromate + Fe²⁺). Balancing in acidic or basic solution (H⁺/H₂O or OH⁻/H₂O added) with one click; electrons
   transferred.
@@ -305,6 +308,8 @@ Rules from the specification adopted for all new work (most already apply):
 - Activity coefficients (Davies; extended Debye–Hückel) with their validity range, switchable, and the effect shown
   next to the ideal result.
 - Metal–ligand speciation vs pH from the stability constants already in the data (NIST SRD 46); conditional constants.
+- Constants for a chosen ionic strength: measured there, or converted with the Davies equation up to 0.5 mol/L, with the
+  table value shown; common ligand names (tartrate, thiosulfate, DMG, EGTA …) (0.22.0).
 - Saturation index and "precipitation possible" (not a predicted amount); charge and mass balance residuals and solver
   diagnostics shown.
 - Start with documented systems (phosphate, carbonate, Cu²⁺/NH₃) and widen only with reference checks.

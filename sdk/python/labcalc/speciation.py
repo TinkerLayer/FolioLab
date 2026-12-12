@@ -5,7 +5,8 @@ Modell: einkernige Komplexe MLₙ (lg βₙ) und, wo vorhanden, MHL (lg K = [MHL
 Massenbilanzen für Metall und Ligand werden gelöst (Bisektion in lg[L]); die Ladungsbilanz ist bei vorgegebenem pH
 nicht geschlossen – ihr Rest ist die Ladung, die Puffer und Gegenionen ausgleichen müssen (wird angegeben).
 Hydroxid als Ligand: [OH⁻] folgt aus dem pH. Mehrkernige Komplexe und Niederschläge sind nicht enthalten.
-Konstanten gelten bei ihrer Ionenstärke (Konzentrationskonstanten); keine Umrechnung.
+Konstanten gelten bei ihrer Ionenstärke (Konzentrationskonstanten). Mit Angabe von I: der bei I gemessene Wert, sonst
+der nächste, bis 0,5 mol/L mit Davies umgerechnet (srd46); ohne Angabe Werte bei I = 0, wo vorhanden, ohne Umrechnung.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from . import chem as C
 from . import substances as S
 
 REFS = ["srd46", "harris"]
+OH_ID = "10076"                                               # Hydroxid in NIST SRD 46
 HYDROXIDE = {"oh-", "oh⁻", "hydroxide", "hydroxid", "hydroxide ion", "hydroxidion"}
 
 
@@ -34,20 +36,24 @@ def _charge(text: str) -> int:
     return n if m.group(2) == "+" else -n
 
 
-def system(metal: str, ligand: str, T_C: float = 25.0) -> dict:
+def _src(v: dict) -> dict:
+    return {k: v.get(k) for k in ("T_C", "I", "ref", "label", "value_src", "I_mode") if k in v or k in ("T_C", "I", "ref", "label")}
+
+
+def system(metal: str, ligand: str, T_C: float = 25.0, I: float | None = None) -> dict:
     zM = _charge(metal)
     if zM <= 0:
         raise SpeciationError("Metallion mit positiver Ladung angeben, z. B. Cu2+")
     betas, src = {}, {}
     for n in range(1, 9):
         try:
-            v = S.logk(metal, ligand, n, T_C)
+            v = S.logk(metal, ligand, n, T_C, I)
         except C.ChemError:
             continue
-        betas[n], src[n] = v["value"], {k: v.get(k) for k in ("T_C", "I", "ref", "label")}
+        betas[n], src[n] = v["value"], _src(v)
     if not betas:
         raise SpeciationError(f"keine Stabilitätskonstanten für {metal} / {ligand} in NIST SRD 46")
-    hyd = ligand.strip().lower() in HYDROXIDE
+    hyd = S._ligand_ids(ligand) == [OH_ID] or ligand.strip().lower() in HYDROXIDE
     out = {"metal": metal, "ligand": ligand, "zM": zM, "betas": betas, "src": src, "hydroxide": hyd, "K_MHL": None,
            "notes": []}
     missing = [n for n in range(1, max(betas) + 1) if n not in betas]
@@ -58,20 +64,25 @@ def system(metal: str, ligand: str, T_C: float = 25.0) -> dict:
         out["notes"].append("Hydroxokomplexe: nur einkernige Spezies; mehrkernige Komplexe und Fällung (Hydroxid, Oxid) "
                             "sind nicht berücksichtigt.")
         return out
-    key = S.resolve(ligand)
-    acid = AB.acid_system(key) if key else None
-    if not acid or min(acid["steps"]) != 1:
+    lig = S.ligand_system(ligand, T_C, I)
+    if not lig or not lig["complete"]:
         raise SpeciationError(f"keine vollständigen Protonierungskonstanten für den Liganden {ligand}")
-    out["lig_steps"] = {j: v["value"] for j, v in acid["steps"].items()}
-    out["zL"] = -acid["n"] + (0 if acid["n"] else 0)
-    for v in S.logk_values(metal, ligand)["values"]:
-        if v.get("def") == "[MHL]/[ML][H]" and abs((v.get("T_C") or 25) - T_C) <= 5:
-            out["K_MHL"] = v["value"]
-            break
+    out["lig_steps"] = {j: v["value"] for j, v in sorted(lig["steps"].items())}
+    out["lig_src"] = {j: _src(v) for j, v in sorted(lig["steps"].items())}
+    out["lig_name"] = lig["name"]
+    out["zL"] = lig["zL"]
+    out["notes"] += lig["notes"]
+    mhl = [v for v in S.logk_values(metal, ligand)["values"]
+           if v.get("def") == "[MHL]/[ML][H]" and abs((v.get("T_C") or 25) - T_C) <= 5]
+    if mhl:
+        v = mhl[0] if I is None else S.choose(mhl, T_C, I)
+        out["K_MHL"], out["src_MHL"] = v["value"], _src(v)
     return out
 
 
 def _alpha_L(sysd, pH):
+    if not sysd["lig_steps"]:
+        return 1.0
     return dict(AB._forms({"steps": sysd["lig_steps"]}, pH)).get(0, 0.0)
 
 
@@ -168,15 +179,41 @@ def saturation(salt: str, cation: str, c_cat: float, anion: str, c_an: float, I_
 
 
 def distribution(metal: str, ligand: str, c_M: float, c_L: float | None = None, pH_from: float = 0.0,
-                 pH_to: float = 14.0, n: int = 141, T_C: float = 25.0) -> dict:
+                 pH_to: float = 14.0, n: int = 141, T_C: float = 25.0, I: float | None = None) -> dict:
     if c_M <= 0:
         raise SpeciationError("Metallkonzentration > 0 angeben")
-    sysd = system(metal, ligand, T_C)
-    pts = [at_pH(sysd, pH_from + (pH_to - pH_from) * i / (n - 1), c_M, c_L) for i in range(n)]
+    if I is not None and not 0 <= I <= 20:
+        raise SpeciationError("Ionenstärke zwischen 0 und 20 mol/L angeben")
+    sysd = system(metal, ligand, T_C, I)
+    pkw = 14.0
+    if sysd["hydroxide"] and I is not None:                   # Ionenprodukt bei derselben Ionenstärke (NIST SRD 46)
+        kw = S.choose(S._srd_pka(OH_ID), T_C, I)
+        if kw:
+            pkw, sysd["lig_src"] = kw["value"], {1: _src(kw)}
+    pts = [at_pH(sysd, pH_from + (pH_to - pH_from) * i / (n - 1), c_M, c_L, pkw) for i in range(n)]
     worst = max(max(abs(p["residual_metal"]), abs(p["residual_ligand"] or 0)) for p in pts)
     notes = list(sysd["notes"]) + [
         "pH vorgegeben (gepuffert): die Ladungsbilanz gleichen Puffer und Gegenionen aus; ihr Rest ist angegeben.",
-        "Konstanten bei ihrer Ionenstärke (NIST SRD 46), nicht umgerechnet."]
+        "Konstanten bei ihrer Ionenstärke (NIST SRD 46), nicht umgerechnet."] if I is None else list(sysd["notes"]) + [
+        "pH vorgegeben (gepuffert): die Ladungsbilanz gleichen Puffer und Gegenionen aus; ihr Rest ist angegeben."] + _I_notes(sysd, I)
     return {"metal": metal, "ligand": ligand, "c_M": c_M, "c_L": c_L, "betas": sysd["betas"], "src": sysd["src"],
             "K_MHL": sysd.get("K_MHL"), "lig_steps": sysd.get("lig_steps"), "zM": sysd["zM"], "zL": sysd["zL"],
-            "points": pts, "max_residual": worst, "notes": notes, "refs": REFS}
+            "I": I, "pKw": pkw if sysd["hydroxide"] else None, "src_MHL": sysd.get("src_MHL"), "lig_src": sysd.get("lig_src"), "lig_name": sysd.get("lig_name"),
+            "points": pts, "max_residual": worst, "notes": notes,
+            "refs": REFS + (["davies1962"] if any(s.get("I_mode") == "converted" for s in _sources(sysd)) else [])}
+
+
+def _sources(sysd) -> list[dict]:
+    return list(sysd["src"].values()) + list((sysd.get("lig_src") or {}).values()) + \
+        ([sysd["src_MHL"]] if sysd.get("src_MHL") else [])
+
+
+def _I_notes(sysd, I) -> list[str]:
+    modes = [s.get("I_mode") for s in _sources(sysd)]
+    k = {m: modes.count(m) for m in ("measured", "converted", "nearest")}
+    txt = f"{I:g}".replace(".", ",")
+    out = [f"Konstanten für I = {txt} mol/L: {k['measured']} bei dieser Ionenstärke gemessen, {k['converted']} mit der "
+           f"Davies-Gleichung umgerechnet, {k['nearest']} vom nächsten gemessenen Wert übernommen."]
+    if k["nearest"]:
+        out.append("Über I = 0,5 mol/L wird nicht umgerechnet: übernommene Werte gelten bei ihrer eigenen Ionenstärke.")
+    return out

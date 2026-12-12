@@ -63,6 +63,38 @@ class Speciation(unittest.TestCase):
         self.assertIsNotNone(r["K_MHL"])
         del H
 
+    def test_masking_ligands(self):
+        # ohne Protonierungskonstanten (Thiosulfat) und mit (Tartrat); Ladung des freien Liganden −2
+        for m, l in (("Cu2+", "tartrate"), ("Ni2+", "thiosulfate"), ("Cu2+", "SO4^2-")):
+            r = SP.distribution(m, l, 0.001, 0.01, 1, 13, 41)
+            self.assertEqual(r["zL"], -2, l)
+            self.assertLess(r["max_residual"], 1e-9)
+            self.assertLess(r["points"][-1]["rows"][0]["frac"], 1.0)
+
+    def test_ionic_strength(self):
+        r = SP.distribution("Cu2+", "tartrate", 0.001, 0.01, 1, 13, 41, I=1.0)
+        self.assertEqual(r["betas"][1], 2.65)
+        self.assertEqual({s["I_mode"] for s in r["src"].values()}, {"measured"})
+        r = SP.distribution("Cu2+", "tartrate", 0.001, 0.01, 1, 13, 41, I=0.1)
+        self.assertEqual((r["src"][1]["I_mode"], r["src"][1]["value_src"], r["src"][2]["I_mode"]), ("converted", 2.5, "nearest"))
+        self.assertIn("davies1962", r["refs"])
+        self.assertTrue(any("nicht umgerechnet" in n for n in r["notes"]))
+        h = SP.distribution("Fe3+", "OH-", 1e-6, None, 1, 4, 31, I=0.1)
+        self.assertEqual(h["pKw"], 13.78)
+        self.assertIsNone(SP.distribution("Cu2+", "tartrate", 0.001, 0.01, 1, 13, 5)["I"])
+        with self.assertRaises(SP.SpeciationError):
+            SP.distribution("Cu2+", "tartrate", 0.001, 0.01, I=-1)
+
+    def test_ionic_strength_in_values_and_report(self):
+        st = {"state": {"speciation": {"metal": "Cu2+", "ligand": "tartrate", "c_M": "0,001", "c_L": "0,01", "I": "0,1"}}}
+        for lang, word in (("de", "umgerechnet"), ("en", "converted")):
+            d = B.build(st, lang)
+            tex = {k: base64.b64decode(v).decode("utf-8") for k, v in d["files"].items() if k.endswith(".tex")}
+            self.assertIn(word, tex["text-speziation.tex"])
+            for key in ("spz-I", "spz-beta1-tab", "spz-beta1-I", "spz-beta2-I"):
+                self.assertIn("{" + key + "}", tex["values.tex"], key)
+            self.assertNotIn("{spz-pka1-tab}", tex["values.tex"])                  # bei I = 0,1 gemessen
+
     def test_errors(self):
         with self.assertRaises(SP.SpeciationError):
             SP.distribution("Cu2+", "NH3", 0.001, None)

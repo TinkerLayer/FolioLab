@@ -8,6 +8,40 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.30] – 2026-12-12
+
+Elementrechner 0.22.0.
+
+**Changed results. Check values you have already reported:**
+
+- **Nernst equation in the tab "Elektrochemie" (also cells from a diagram).** The activities now enter with their
+  stoichiometric numbers. Up to now every couple was calculated with exponent 1. Affected, when an activity differs
+  from 1: H⁺/H₂ with the activity entered instead of the pH, O₂/OH⁻, O₂/H₂O, H₂O₂/H₂O, Cl₂/Cl⁻, Br₂/Br⁻, I₂/I⁻, F₂/F⁻,
+  Cr₂O₇²⁻/Cr³⁺ and Hg₂²⁺/Hg. Example: Cl₂/Cl⁻ at a(Cl⁻) = 0.1 is 1.420 V, not 1.390 V. Metal/metal-ion couples and
+  values at activity 1 do not change.
+- **Reactions with NO₂ and other radicals (NO, ClO₂).** The oxidation numbers were read from one resonance structure and
+  gave N +3 in NO₂. Cu with nitric acid to NO₂ then had 4 transferred electrons instead of 2, and half the cell
+  voltage. It now gives n = 2 and E° = 0.44 V.
+- **pKa of 2-propanol, DL-alanine, isobutyric acid, thioacetic acid and succinic acid.** Their lists held constants of
+  other ligands whose names end in the substance name, such as "…iminodi(2-propanol)". Those are gone.
+- **Speciation with sulfate:** the charge of the free ligand is −2, not −1. This changes the reported charge rest only.
+
+**New:**
+
+- **Oxidation numbers in complexes and salts of known ligands:** [Cu(S₂O₃)₃]⁵⁻, Ni(C₄H₇N₂O₂)₂, K₄[Fe(CN)₆], 42 ions and
+  ligands with charges after the IUPAC Red Book. Precipitations with such ligands are no longer taken for redox
+  reactions.
+- **Half-reactions with a precipitate or complex:** Cu²⁺ + I⁻ + e⁻ → CuI (0.86 V), AgCl + e⁻ → Ag + Cl⁻ (0.222 V).
+- **Ten more standard potentials** (Bratsch 1989): seven nitrogen couples from nitrate to ammonium, tetrathionate/thiosulfate,
+  triiodide/iodide and iodate/iodine.
+- **Masking ligands in speciation:** tartrate, thiosulfate, halides and other ligands were not found or were refused.
+  About 50 common names now lead to the ligand in NIST SRD 46.
+- **Ionic strength in speciation:** the constants measured at that ionic strength are used, otherwise the nearest ones,
+  converted with the Davies equation up to 0.5 mol/L. The page, the report and the values name the table value and its
+  ionic strength. The calculator functions `pKa`, `lgK`, `Ksp` and `pKsp` take the ionic strength as a last argument.
+- Solubility of sparingly soluble acids themselves, such as dimethylglyoxime.
+- The shared function for redox titration curves counts particles: 2 thiosulfate per triiodide, 6 Fe²⁺ per dichromate.
+
 ## [0.9.29] – 2026-12-09
 
 Zugversuch 1.10.2.

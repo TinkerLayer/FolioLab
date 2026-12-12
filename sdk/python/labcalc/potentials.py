@@ -10,8 +10,9 @@ does not list). Every value carries its source key; ``cite_keys`` lists the keys
 - ``convert(E, frm, to, T, pH)``: potential measured against ``frm`` expressed against ``to``.
 - ``standard(couple, T)``: E° of a couple, shifted by dE°/dT·(T − 298.15 K) (isothermal scale; reliable within
   about ±25 K of 25 °C).
-- ``nernst(couple, a_ox, a_red, pH, T)``: E = E° − (RT/nF)·ln(a_red/a_ox), with the H⁺ or OH⁻ term of the couple
-  when a pH is given (pK_w = 14.00).
+- ``nernst(couple, a_ox, a_red, pH, T)``: E = E° − (RT/nF)·ln(a_red^ν_red/a_ox^ν_ox), with the H⁺ or OH⁻ term of the
+  couple when a pH is given (pK_w = 14.00). ν: particles per n electrons (Cl₂ + 2e⁻ → 2Cl⁻: ν_red = 2; ``nuO``,
+  ``nuR`` in the table).
 - ``cell(cathode, anode, T)``: E_cell = E_cathode − E_anode, n = lcm of both electron numbers, ΔG° = −nFE.
 """
 from __future__ import annotations
@@ -50,7 +51,7 @@ def electrodes() -> dict:
 
 
 def couples() -> dict:
-    """Redox couples: "Ox/Red" → {E0, dEdT, n, H, OH, src, loc, est, note}."""
+    """Redox couples: "Ox/Red" → {E0, dEdT, n, H, OH, nuO, nuR, src, loc, est, note}."""
     return _load("standard_potentials.json")["couples"]
 
 
@@ -118,6 +119,12 @@ def convert(E: float, frm: str, to: str, T: float = T0, pH: float | None = None)
             "T_corrected": a["T_corrected"] and b["T_corrected"], "src": sorted(set(a["src"]) | set(b["src"]))}
 
 
+def numbers(couple: str) -> tuple[int, int]:
+    """(ν_ox, ν_red): particles of the oxidised and reduced species per n electrons."""
+    c = couples()[find_couple(couple)]
+    return int(c.get("nuO") or 1), int(c.get("nuR") or 1)
+
+
 def standard(couple: str, T: float = T0) -> dict:
     """E° of a couple at temperature T, isothermal scale."""
     T = _check_T(T)
@@ -135,19 +142,21 @@ def standard(couple: str, T: float = T0) -> dict:
 
 
 def nernst(couple: str, a_ox: float = 1.0, a_red: float = 1.0, pH: float | None = None, T: float = T0) -> dict:
-    """E = E°(T) − (RT/nF)·ln(a_red/a_ox) − (H/n)·s·pH + (OH/n)·s·pOH with s = ln10·RT/F."""
+    """E = E°(T) − (RT/nF)·ln(a_red^ν_red/a_ox^ν_ox) − (H/n)·s·pH + (OH/n)·s·pOH with s = ln10·RT/F."""
     st = standard(couple, T)
     c = couples()[st["couple"]]
     if a_ox <= 0 or a_red <= 0:
         raise PotentialError("Aktivitäten müssen positiv sein")
     n, s = st["n"], _nernst_slope(st["T"])
-    E = st["E0"] - R * st["T"] / (n * F) * math.log(a_red / a_ox)
+    nu_o, nu_r = numbers(st["couple"])
+    E = st["E0"] - R * st["T"] / (n * F) * (nu_r * math.log(a_red) - nu_o * math.log(a_ox))
     if pH is not None:
         if c.get("H"):
             E -= c["H"] / n * s * float(pH)
         if c.get("OH"):
             E += c["OH"] / n * s * (PKW - float(pH))
-    return {**st, "E": E, "a_ox": float(a_ox), "a_red": float(a_red), "pH": pH, "slope": s / n}
+    return {**st, "E": E, "a_ox": float(a_ox), "a_red": float(a_red), "nu_ox": nu_o, "nu_red": nu_r, "pH": pH,
+            "slope": s / n}
 
 
 def cell(cathode: str, anode: str, T: float = T0) -> dict:

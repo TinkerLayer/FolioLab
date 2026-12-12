@@ -2587,6 +2587,9 @@ def _echem_section(b, lang, res, cite):
                  f"Nernst-Gleichung für {_ctex(r['couple'])} ($E^\\circ = {ntex(r['E0'], 4, lang)}$\\,V, $n = {r['n']}$) bei {T}\\,\\textdegree C "
                  f"mit $a_\\mathrm{{Ox}} = {ntex(r['a_ox'], 4, lang)}$, $a_\\mathrm{{Red}} = {ntex(r['a_red'], 4, lang)}$"
                  + (f" und pH {ntex(ph, 3, lang)}" if ph is not None else "") + f": $E = {ntex(r['E'], 4, lang)}$\\,V gegen SHE.")
+            if r.get("nu_ox", 1) != 1 or r.get("nu_red", 1) != 1:
+                s += (f" The activities enter with their stoichiometric numbers, $\\nu_\\mathrm{{Ox}} = {r['nu_ox']}$ and $\\nu_\\mathrm{{Red}} = {r['nu_red']}$." if en else
+                      f" Die Aktivitäten gehen mit ihren Stöchiometriezahlen ein, $\\nu_\\mathrm{{Ox}} = {r['nu_ox']}$ und $\\nu_\\mathrm{{Red}} = {r['nu_red']}$.")
             if r.get("estimate"):
                 s += " $E^\\circ$ is an estimate in the source." if en else " $E^\\circ$ ist in der Quelle ein Schätzwert."
         elif kind == "cell":
@@ -2791,6 +2794,21 @@ def _ion_tex(s: str) -> str:
     return r"$\mathrm{%s}%s$" % (base, sup)
 
 
+def _spz_I_text(r, lang) -> str:
+    """Satzende zur Ionenstärke der Konstanten: ohne Vorgabe wie tabelliert, sonst gemessen, umgerechnet oder übernommen."""
+    en = lang == "en"
+    if r.get("I") is None:
+        return "constants at their ionic strength." if en else "Konstanten bei ihrer Ionenstärke."
+    src = list((r.get("src") or {}).values()) + list((r.get("lig_src") or {}).values()) + ([r["src_MHL"]] if r.get("src_MHL") else [])
+    modes = [s.get("I_mode") for s in src]
+    I = f"$I = {ntex(r['I'], 3, lang)}$\\,mol/L"
+    words = (("measured", "measured at this ionic strength", "bei dieser Ionenstärke gemessen"),
+             ("converted", "converted with the Davies equation", "mit der Davies-Gleichung umgerechnet"),
+             ("nearest", "taken unchanged from the nearest ionic strength", "unverändert von der nächsten Ionenstärke übernommen"))
+    part = ", ".join(f"{modes.count(m)} " + (e if en else d) for m, e, d in words if modes.count(m))
+    return (f"constants for {I}: {part}." if en else f"Konstanten für {I}: {part}.")
+
+
 def _speciation_section(b, lang, r, cite, vals, used):
     en = lang == "en"
     ks = [x for x in r.get("refs") or [] if x in REFS]
@@ -2804,14 +2822,13 @@ def _speciation_section(b, lang, r, cite, vals, used):
                + (f", $c_\\mathrm{{L}} = {ntex(r['c_L'], 3, lang)}$\\,mol/L" if r.get("c_L") else "")
                + f") from the stability constants {bet} and the ligand protonation constants; the pH is set (buffered). "
                f"Largest relative mass-balance residual {_m(ntex(r['max_residual'], 2, lang))}; the charge balance is closed by "
-               "buffer and counter-ions. Mononuclear complexes only; constants at their ionic strength.")
+               "buffer and counter-ions. Mononuclear complexes only; " + _spz_I_text(r, lang))
     else:
         txt = (f"Speziesverteilung von {mt} mit {lt} ($c_\\mathrm{{M}} = {ntex(r['c_M'], 3, lang)}$\\,mol/L"
                + (f", $c_\\mathrm{{L}} = {ntex(r['c_L'], 3, lang)}$\\,mol/L" if r.get("c_L") else "")
                + f") aus den Stabilitätskonstanten {bet} und den Protonierungskonstanten des Liganden; der pH ist "
                f"vorgegeben (gepuffert). Grösster relativer Rest der Massenbilanzen {_m(ntex(r['max_residual'], 2, lang))}; "
-               "die Ladungsbilanz gleichen Puffer und Gegenionen aus. Nur einkernige Komplexe; Konstanten bei ihrer "
-               "Ionenstärke.")
+               "die Ladungsbilanz gleichen Puffer und Gegenionen aus. Nur einkernige Komplexe; " + _spz_I_text(r, lang))
     b.add_text("speziation", _cite_end(txt, cs) + "\n", "Speciation" if en else "Speziation", steps=[])
     F = CF["en" if en else "de"]
     fig_parts, rows, pkas = _speciation_parts(F, lang, r)

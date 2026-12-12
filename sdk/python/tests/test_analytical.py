@@ -105,6 +105,17 @@ class PotentiometryTest(unittest.TestCase):
         with self.assertRaises(P.PotentiometryError):
             P.redox_titration("Ce4+/Ce3+", 0.1, 25, "Fe3+/Fe2+", 0.1, 50)
 
+    def test_redox_titration_counts_particles(self):
+        # 2 S₂O₃²⁻ per I₃⁻: 25 mL of 0.1 mol/L need 12.5 mL of 0.1 mol/L I₃⁻; 6 Fe²⁺ per Cr₂O₇²⁻
+        r = P.redox_titration("S4O6^2-/S2O3^2-", 0.1, 25.0, "I3-/I-", 0.1, 30.0, n=300)
+        self.assertAlmostEqual(r["V_eq"], 12.5, places=12)
+        ip = P.inflection(np.array(r["V"]), np.array(r["E"]))
+        self.assertAlmostEqual(ip["V_eq"], 12.5, delta=0.15)
+        # half-way by hand: [S₂O₃²⁻] = 1.25 mmol/31.25 mL = 0.04, [S₄O₆²⁻] = 0.625/31.25 = 0.02 mol/L
+        self.assertAlmostEqual(float(np.interp(6.25, r["V"], r["E"])), 0.024 - S25 / 2 * np.log10(0.04 ** 2 / 0.02), delta=2e-4)
+        r = P.redox_titration("Fe3+/Fe2+", 0.1, 25.0, "Cr2O7^2-/Cr3+", 0.1, 10.0, pH=0)
+        self.assertAlmostEqual(r["V_eq"], 25 / 6, places=12)
+
     def test_redox_unequal_n(self):
         # 5 Fe²⁺ per MnO₄⁻: E_eq = (1·E_a + 5·E_t)/6 with formal potentials (given as numbers)
         r = P.redox_titration((0.68, 1), 0.1, 25.0, (1.51, 5), 0.02, 50.0)

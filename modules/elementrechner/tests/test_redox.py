@@ -67,6 +67,31 @@ class OxidationNumbers(unittest.TestCase):
         self.assertEqual(RX.fstr(Fraction(8, 3)), "+8/3")
         self.assertEqual(RX.fstr(-2), "−2")
 
+    def test_known_ligands_keep_their_numbers(self):
+        # Ladungsbilanz von Hand: Cu + 3·(−2) = −5; Ni + 2·(−1) = 0; 4·(+1) + Fe + 6·(−1) = 0; 2 Fe + 3·(−2) = 0
+        for f, el, want in (("[Cu(S2O3)3]^5-", "Cu", 1), ("Ni(C4H7N2O2)2", "Ni", 2), ("K4[Fe(CN)6]", "Fe", 2),
+                            ("K4Fe(CN)6", "Fe", 2), ("Fe2(SO4)3", "Fe", 3), ("Ni(CO)4", "Ni", 0), ("AgSCN", "Ag", 1),
+                            ("[Cu(NH3)4]SO4", "Cu", 2), ("KFe(SO4)2·12H2O", "Fe", 3), ("(NH4)2Fe(SO4)2·6H2O", "Fe", 2)):
+            self.assertEqual(mean_ox(f, el), want, f)
+        n = RX.formula_ox(C.parse_species("(NH4)2Fe(NO3)4"))["atoms"]["N"]      # zwei Stufen nebeneinander
+        self.assertEqual(sorted((v, k) for v, k in n), [(-3, 2), (5, 4)])
+        self.assertEqual(RX.formula_ox(C.parse_species("[Cu(S2O3)3]^5-"))["ligands"], ["S₂O₃²⁻"])
+        # unverändert, wo die Formelregeln genügen
+        self.assertNotIn("ligands", RX.formula_ox(C.parse_species("[Cu(NH3)4]^2+")))
+
+    def test_ligand_table_is_consistent(self):
+        for key, (cnt, q, f, _) in RX._ligands().items():
+            r = RX._rules_ox(cnt, Fraction(q))
+            self.assertTrue(r["ok"], f)
+            self.assertEqual(sum(v * n for p in r["atoms"].values() for v, n in p), q, f)
+
+    def test_radicals_from_the_formula(self):
+        # NO₂ hat 23 Elektronen: N +4, O −2 (nicht N +3, O −1 aus einer Grenzstruktur)
+        self.assertFalse(RX.structure_ox("N(=O)[O]")["ok"])
+        r = RX.species_ox(C.parse_species("NO2"), "N(=O)[O]")
+        self.assertEqual(r["atoms"], {"N": [(4, 1)], "O": [(-2, 2)]})
+        self.assertTrue(RX.structure_ox("Cl[Cu]Cl")["ok"])                        # Metallverbindung: Struktur gilt
+
     def test_mixed_methods_no_false_redox(self):
         # CH₃COOH (Formel, Mittelwert) und CH₃COONa (Struktur, je Atom) dürfen keine Redoxreaktion vortäuschen
         r = eq("CH3COOH + NaOH -> CH3COONa + H2O")
@@ -127,6 +152,33 @@ class Redox(unittest.TestCase):
         self.assertAlmostEqual(x["halves"]["reduction"]["E0"], 1.51, delta=0.01)
         self.assertAlmostEqual(x["halves"]["oxidation"]["E0"], 1.36, delta=0.01)
         self.assertAlmostEqual(x["halves"]["E0_cell_halves"], 0.15, delta=0.01)
+
+    def test_nitric_acid_to_nitrogen_dioxide(self):
+        # Cu gibt 2 e⁻ ab, 2 NO₃⁻ nehmen je 1 e⁻ auf; E° = 0,78 − 0,34 V
+        x = eq("Cu + NO3^- + H^+ -> Cu^2+ + NO2 + H2O")["redox"]
+        self.assertEqual(x["n"], 2)
+        self.assertEqual(x["changes"], [{"el": "N", "from": ["+5"], "to": ["+4"], "up": 0.0, "down": 2.0},
+                                        {"el": "Cu", "from": ["0"], "to": ["+2"], "up": 2.0, "down": 0.0}])
+        self.assertAlmostEqual(x["halves"]["E0_cell_halves"], 0.44, delta=0.01)
+        self.assertAlmostEqual(x["potential"]["E0"], x["halves"]["E0_cell_halves"], delta=0.002)
+
+    def test_half_reactions_with_a_bound_ion(self):
+        x = eq("Cu^2+ + I^- -> CuI + I2")["redox"]["halves"]
+        self.assertEqual(x["reduction"]["unicode"], "Cu²⁺ + e⁻ + I⁻ → CuI")
+        self.assertAlmostEqual(x["reduction"]["E0"], 0.86, delta=0.01)            # Lehrbuchwert 0,86 V
+        self.assertAlmostEqual(x["E0_cell_halves"], 0.32, delta=0.01)
+        x = eq("AgCl + Zn -> Ag + Zn^2+ + Cl^-")["redox"]["halves"]
+        self.assertEqual(x["reduction"]["unicode"], "AgCl + e⁻ → Ag + Cl⁻")
+        self.assertAlmostEqual(x["reduction"]["E0"], 0.2223, delta=0.002)
+        x = eq("NO2^- + CO(NH2)2 + H^+ -> N2 + CO2 + H2O")["redox"]["halves"]
+        self.assertEqual(x["oxidation"]["unicode"], "CO(NH₂)₂ + H₂O → N₂ + 6 e⁻ + CO₂ + 6 H⁺")
+
+    def test_complexes_in_equations(self):
+        r = eq("Cu^2+ + S2O3^2- -> [Cu(S2O3)3]^5- + S4O6^2-")
+        self.assertEqual(r["redox"]["n"], 2)
+        self.assertEqual(r["redox"]["halves"]["reduction"]["unicode"], "Cu²⁺ + e⁻ + 3 S₂O₃²⁻ → [Cu(S₂O₃)₃]⁵⁻")
+        r = eq("Ni^2+ + C4H8N2O2 -> Ni(C4H7N2O2)2 + H^+")                          # Fällung, keine Redoxreaktion
+        self.assertIs(r["redox"]["redox"], False)
 
     def test_medium_balancing(self):
         r = eq("MnO4^- + Fe^2+ -> Mn^2+ + Fe^3+")

@@ -1,6 +1,6 @@
 # Source checks
 
-Status of every cited source on 2026-12-07. This table is generated from `sdk/python/labcalc/data/source_checks.json`.
+Status of every cited source on 2026-12-12. This table is generated from `sdk/python/labcalc/data/source_checks.json`.
 
 Each source has one of five levels:
 
@@ -169,7 +169,7 @@ Statements counts how many compendium statements cite the source on the check da
 
 | Source | Key | Statements | Level | Result | Compared with | Notes |
 |---|---|---:|---|---|---|---|
-| Bratsch, Standard electrode potentials and temperature coefficients in water at 298.15 K, J. Phys. Chem. Ref. Data 18 (1989) 1 | `bratsch1989` | 40 | Values compared | agrees | [NIST reprint, all pages](https://srd.nist.gov/jpcrdreprint/1.555839.pdf) | Values in parentheses are Bratsch's estimates and are flagged est in standard_potentials.json. |
+| Bratsch, Standard electrode potentials and temperature coefficients in water at 298.15 K, J. Phys. Chem. Ref. Data 18 (1989) 1 | `bratsch1989` | 50 | Values compared | agrees | [NIST reprint, all pages](https://srd.nist.gov/jpcrdreprint/1.555839.pdf) | Values in parentheses are Bratsch's estimates and are flagged est in standard_potentials.json. |
 | DNV-RP-B401 Cathodic Protection Design (2010) | `dnvrpb401` | 40 | Values compared | agrees | [official DNV PDF, Annex A tables](https://rules.dnv.com/docs/pdf/dnvpm/codes/docs/2010-10/Rp-B401.pdf) | 2021 edition not readable (tables renumbered). Table 10-1 gives 7-11 °C, Table 10-2 7-12 °C for temperate. Current: DNV-RP-B401 (2021-05). |
 | Kim, PubChem Periodic Table and Element pages: improving access to information o… (2021) | `pubchem_pt` | 40 | Values compared | agrees | [PubChem periodic table](https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON) | 40 of 40 values match. The ranges beside them come from another source. |
 | ASTM G1 Preparing, Cleaning, and Evaluating Corrosion Test Specimens | `astmg1` | 11 | Values compared | agrees | [copy of G1-90 (1999)e1, §7.1.2 and §8.1](https://www.slideshare.net/slideshow/g1pdf/251520756) | Newer editions (G1-03, G1-25) not read; extrapolation to zero cycles is not in G1-90, point B is used. Current: ASTM G1-25. |

@@ -128,7 +128,10 @@ You get:
     behave alike near the end pH share one row;
 * a buffer finder;
 * activity corrections (Davies or extended Debye–Hückel), shown next to the ideal result;
-* metal–ligand speciation and the saturation index.
+* metal–ligand speciation over the pH, e.g. `Cu2+` with `tartrate`. Give the ionic strength if you know it: the
+  constants measured there are used, otherwise the nearest ones, converted with the Davies equation up to 0.5 mol/L.
+  The page shows for each constant the table value and its ionic strength;
+* the saturation index.
 
 ### Preparing solutions and planning reactions
 Use the **Prepare (Ansetzen)** tab.

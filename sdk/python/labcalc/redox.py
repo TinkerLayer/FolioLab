@@ -6,7 +6,10 @@ Quellen
   den elektronegativeren Partner; Elektronegativität nach Pauling aus dem PubChem-Periodensystem (Kim et al. 2021).
   Mit Struktur (SMILES der Sammlung) je Atom; ohne Struktur aus der Formel mit den üblichen Regeln (IUPAC Red Book
   2005: F −1, Alkali- und Erdalkalimetalle, H, O, dann nach Elektronegativität) – das ergibt die mittlere
-  Oxidationszahl je Element.
+  Oxidationszahl je Element. Salze und Komplexe bekannter Ionen und Liganden (data/ligands.json, Ladungen nach dem Red
+  Book): der Ligand behält seine Oxidationszahlen, das Metall bekommt den Rest der Ladung. Radikale (ungerade
+  Elektronenzahl ohne Metall: NO₂, NO, ClO₂) werden aus der Formel bestimmt, weil eine einzelne Grenzstruktur das
+  ungepaarte Elektron einem Atom zuschreibt (N +3, O −1 statt N +4).
 - Standardpotenzial E° = −ΔrG°/(nF) und Nernst-Gleichung E = E° − RT/(nF)·ln Q (Bard & Faulkner 2001, Atkins 2018).
   ΔfG° kommt aus labcalc.thermo (CODATA Key Values, NBS-Tabellen, Burcat); Konvention der Tabellen: ΔfG°(H⁺, aq) = 0,
   dazu ΔfG°(e⁻) = 0, d. h. Potenziale gegen die Standardwasserstoffelektrode.
@@ -17,6 +20,8 @@ from __future__ import annotations
 import math
 import re
 from fractions import Fraction
+from functools import lru_cache
+from itertools import combinations
 
 from . import chem as C
 
@@ -76,13 +81,119 @@ def _merge(pairs) -> list[tuple[Fraction, Fraction]]:
 
 
 # ----------------------------------------------------------------------------- Oxidationszahlen
-def formula_ox(sp: C.Species) -> dict:
-    """Mittlere Oxidationszahlen aus der Formel (Regeln nach dem IUPAC Red Book; Rest über die Ladungsbilanz)."""
-    counts: dict[str, Fraction] = {}
-    for k, v in sp.counts.items():
+def _base_counts(counts: dict) -> dict:
+    out: dict[str, Fraction] = {}
+    for k, v in counts.items():
         b = _base(k)
-        counts[b] = counts.get(b, Fraction(0)) + Fraction(v)
-    q = Fraction(sp.charge)
+        out[b] = out.get(b, Fraction(0)) + Fraction(v)
+    return out
+
+
+def formula_ox(sp: C.Species) -> dict:
+    """Mittlere Oxidationszahlen aus der Formel (Regeln nach dem IUPAC Red Book; Rest über die Ladungsbilanz).
+    Geben die Regeln nichts oder eine unübliche Stufe, zählen bekannte Ionen und Liganden als Einheit (_ligand_ox)."""
+    r = _rules_ox(_base_counts(sp.counts), Fraction(sp.charge))
+    if r.get("ok") and not r.get("unusual"):
+        return r
+    lig = _ligand_ox(sp)
+    return lig if lig and not lig.get("unusual") else r
+
+
+@lru_cache(maxsize=1)
+def _ligands() -> dict:
+    """{Hill-Formel: (Zählung, Ladung, Schreibweise)} der Ionen und Liganden aus data/ligands.json."""
+    out = {}
+    for f, q, name in (C._json("ligands.json") or {}).get("ligands", []):
+        cnt = _base_counts(C._group_counts(f))
+        out[C._hill(cnt)] = (cnt, q, f, name)
+    return out
+
+
+def _ligand_split(body: str) -> tuple[list, dict]:
+    """Formel ohne Ladung -> ([(Ligand, Anzahl)], Rest). Klammergruppen und der Nichtmetallteil eines Formelstücks
+    (CuSO4 -> Cu + SO4) zählen als Ligand, wenn sie in der Tabelle stehen; sonst wird in die Klammer hineingesehen."""
+    table, found, rest = _ligands(), [], {}
+
+    def piece(txt, mult):
+        if not txt:
+            return
+        cnt = _base_counts(C._group_counts(txt))
+        non = {e: n for e, n in cnt.items() if not is_metal(e)}
+        for k in range(1, 7):
+            if non and all((n / k).denominator == 1 for n in non.values()):
+                hit = table.get(C._hill({e: n / k for e, n in non.items()}))
+                if hit:
+                    found.append((hit, Fraction(k) * mult))
+                    cnt = {e: n for e, n in cnt.items() if is_metal(e)}
+                    break
+        for e, n in cnt.items():
+            rest[e] = rest.get(e, Fraction(0)) + n * mult
+
+    def walk(txt, mult):
+        i = start = 0
+        while i < len(txt):
+            if txt[i] not in C._OPEN:
+                i += 1
+                continue
+            depth, j = 0, i
+            while j < len(txt):
+                depth += (txt[j] in C._OPEN) - (txt[j] in ")]}")
+                j += 1
+                if not depth:
+                    break
+            m = re.match(r"\d+", txt[j:])
+            n = Fraction(m.group()) if m else Fraction(1)
+            inner = txt[i + 1:j - 1]
+            piece(txt[start:i], mult)
+            hit = table.get(C._hill(_base_counts(C._group_counts(inner))))
+            if hit:
+                found.append((hit, n * mult))
+            else:
+                walk(inner, n * mult)
+            i = start = j + (m.end() if m else 0)
+        piece(txt[start:], mult)
+    for k, part in C._hydrate_parts(body.replace(" ", "").translate(C._SUB)):
+        walk(part, k)
+    return found, rest
+
+
+def _ligand_ox(sp: C.Species) -> dict | None:
+    """Salz oder Komplex aus bekannten Liganden und einem Metall: Metall = Ladung − Σ Ligandladungen."""
+    try:
+        found, rest = _ligand_split(C._strip_charge(sp.formula)[0])
+    except (C.ChemError, ValueError):
+        return None
+    if not found or not any(is_metal(e) for e in rest):
+        return None
+    total = dict(rest)
+    for (cnt, _, _, _), n in found:
+        for e, k in cnt.items():
+            total[e] = total.get(e, Fraction(0)) + k * n
+    if total != _base_counts(sp.counts):
+        return None
+    core = _rules_ox(rest, Fraction(sp.charge) - sum(n * q for (_, q, _, _), n in found))
+    if not core.get("ok"):
+        return None
+    atoms = {e: list(p) for e, p in core["atoms"].items()}
+    rules, names = [], []
+    for (cnt, q, f, name), n in found:
+        r = _rules_ox(cnt, Fraction(q))
+        if not r.get("ok"):
+            return None
+        for e, pairs in r["atoms"].items():
+            atoms.setdefault(e, []).extend((v, k * n) for v, k in pairs)
+        lab = C.parse_species(f + ("" if not q else f"^{abs(q) if abs(q) > 1 else ''}{'+' if q > 0 else '-'}")).unicode()
+        names.append(lab)
+        rules.append(f"{fstr(n).lstrip('+')} × {lab} als Einheit (Ligand bzw. Ion)")
+    out = {"ok": True, "method": "formula", "atoms": {e: _merge(p) for e, p in atoms.items()},
+           "rules": rules + core["rules"], "ligands": list(dict.fromkeys(names))}
+    if core.get("unusual"):
+        out["unusual"] = core["unusual"]
+    return out
+
+
+def _rules_ox(counts: dict, q: Fraction) -> dict:
+    """Formelregeln für eine Zählung {Element: Anzahl} mit Ladung q."""
     els = list(counts)
     if not els:
         return {"ok": False, "reason": "keine Atome"}
@@ -145,6 +256,10 @@ def structure_ox(smiles: str) -> dict:
     """Oxidationszahl je Atom aus der Struktur: Formalladung + Bindungselektronen an den elektronegativeren Partner."""
     from . import molgraph as G
     m = G.parse(smiles)
+    for fr in m.fragments():
+        z = sum(C.Z_OF.get(m.el[i], 1) + m.h[i] - int(m.q[i]) for i in fr)
+        if z % 2 and not any(is_metal(m.el[i]) for i in fr):
+            return {"ok": False, "reason": "Radikal: eine einzelne Grenzstruktur gibt falsche Oxidationszahlen"}
     ox = [Fraction(int(q)) for q in m.q]
     for a, b, o in m.bonds:
         ea, eb = en(m.el[a]), en(m.el[b])
@@ -247,12 +362,22 @@ def analyse(eq: C.Equation, coefs, smiles: dict | None = None) -> dict:
         return {"redox": False, "skip": "Kerngleichung"}
     cf = [Fraction(str(c)) for c in coefs]
     species, left, right, e_coef, missing, contrib = [], {}, {}, Fraction(0), [], []
+    ox = {i: species_ox(t.species, smiles.get(i) or smiles.get(str(i))) for i, t in enumerate(eq.terms)
+          if t.species.kind != "electron"}
+    if any(r.get("ligands") for r in ox.values()):
+        # Liganden zählen mit den Formelwerten; die übrigen Stoffe dann auch, sonst erschiene H₂DMG (Struktur, N −1)
+        # → Ni(HDMG)₂ (Formel, N −3) als Redoxreaktion.
+        for i, r in ox.items():
+            if r.get("method") == "structure":
+                f = formula_ox(eq.terms[i].species)
+                if f.get("ok") and not f.get("unusual"):
+                    ox[i] = f
     for i, t in enumerate(eq.terms):
         sp = t.species
         if sp.kind == "electron":
             e_coef += cf[i] * t.side
             continue
-        r = species_ox(sp, smiles.get(i) or smiles.get(str(i)))
+        r = ox[i]
         row = {"i": i, "species": sp.unicode(), "side": t.side}
         if not r.get("ok"):
             row["error"] = r.get("reason")
@@ -571,6 +696,32 @@ def couple_label(terms) -> str:
     return f"{', '.join(ox) or '?'}/{', '.join(red) or '?'}"
 
 
+def _with_partner(eq: C.Equation, sp_atoms: dict, fixed: list, medium: str):
+    """Halbreaktion mit einem Ion, das gebunden wird oder frei wird, ohne seine Oxidationszahl zu ändern:
+    Cu²⁺ + I⁻ + e⁻ → CuI, AgCl + e⁻ → Ag + Cl⁻, Cu²⁺ + 3 S₂O₃²⁻ + e⁻ → [Cu(S₂O₃)₃]⁵⁻."""
+    ox = lambda i: {(a["el"], a["ox"]) for a in (sp_atoms.get(i) or {}).get("atoms", [])}         # noqa: E731
+    have = {_plain(s) for s, _ in fixed}
+    bound = set()
+    for i, t in enumerate(eq.terms):
+        if t.species.kind == "chem" and _plain(t.species) in have:
+            bound |= ox(i)
+    ions, seen = [], set(have)
+    for i, t in enumerate(eq.terms):
+        sp = t.species
+        if sp.kind != "chem" or _is_medium(sp) or _plain(sp) in seen or not (sp.charge or _plain(sp) == ("CO2", 0)):
+            continue                                         # nur Ionen und CO₂ (Harnstoff → N₂ + CO₂)
+        if ox(i) and ox(i) <= bound:
+            ions.append(sp)
+            seen.add(_plain(sp))
+    e = C.parse_species("e-")
+    for n in (1, 2):
+        for part in combinations(ions, n):
+            r = _free_balance1(fixed, [e, *part]) or _free_balance1(fixed, [e, *part] + medium_species(medium))
+            if r and any(s.kind == "electron" for s, _ in r):
+                return r
+    return None
+
+
 def half_reactions(eq: C.Equation, coefs, res: dict) -> dict:
     """Oxidations- und Reduktionshalbreaktion aus der ausgeglichenen Gleichung (Ausgleich mit e⁻, H⁺/OH⁻, H₂O)."""
     if not res.get("redox") or res.get("half"):
@@ -611,7 +762,7 @@ def half_reactions(eq: C.Equation, coefs, res: dict) -> dict:
         fixed = terms_for(els, oxid)
         if not fixed:
             continue
-        r = _free_balance(fixed, [C.parse_species("e-")] + medium_species(medium))
+        r = _free_balance(fixed, [C.parse_species("e-")] + medium_species(medium)) or _with_partner(eq, sp_atoms, fixed, medium)
         if not r:
             out[key] = {"error": "lässt sich nicht getrennt ausgleichen – meist hilft die Ionenschreibweise "
                                  "(z. B. MnO₄⁻ statt KMnO₄, Gegenionen weglassen)"}
