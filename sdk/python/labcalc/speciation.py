@@ -2,9 +2,10 @@
 des Liganden.
 
 Modell: einkernige Komplexe MLₙ (lg βₙ) und, wo vorhanden, MHL (lg K = [MHL]/[ML][H]); pH vorgegeben (gepuffert).
-Massenbilanzen für Metall und Ligand werden gelöst (Bisektion in lg[L]); die Ladungsbilanz ist bei vorgegebenem pH
+Massenbilanzen für Metall und Ligand löst der gemeinsame Löser (equilibria.Solver); die Ladungsbilanz ist bei vorgegebenem pH
 nicht geschlossen – ihr Rest ist die Ladung, die Puffer und Gegenionen ausgleichen müssen (wird angegeben).
-Hydroxid als Ligand: [OH⁻] folgt aus dem pH. Mehrkernige Komplexe und Niederschläge sind nicht enthalten.
+Hydroxid als Ligand: [OH⁻] folgt aus dem pH. Mehrkernige Komplexe und Niederschläge sind nicht enthalten; mehrere Metalle
+und Liganden, alle tabellierten Spezies und Niederschläge rechnet equilibria.run.
 Konstanten gelten bei ihrer Ionenstärke (Konzentrationskonstanten). Mit Angabe von I: der bei I gemessene Wert, sonst
 der nächste, bis 0,5 mol/L mit Davies umgerechnet (srd46); ohne Angabe Werte bei I = 0, wo vorhanden, ohne Umrechnung.
 """
@@ -12,7 +13,6 @@ from __future__ import annotations
 
 import math
 
-from . import acidbase as AB
 from . import chem as C
 from . import substances as S
 
@@ -80,62 +80,47 @@ def system(metal: str, ligand: str, T_C: float = 25.0, I: float | None = None) -
     return out
 
 
-def _alpha_L(sysd, pH):
-    if not sysd["lig_steps"]:
-        return 1.0
-    return dict(AB._forms({"steps": sysd["lig_steps"]}, pH)).get(0, 0.0)
+def _model(sysd: dict, c_M: float, c_L: float | None, pKw: float):
+    """Das System als Spezies des gemeinsamen Lösers (equilibria): Komponenten M und L, bei Hydroxid nur M (OH⁻ aus dem pH)."""
+    from . import equilibria as EQ
+    b, hyd = sysd["betas"], sysd["hydroxide"]
+    keys = [0] + list(b)
+    if hyd:
+        sp = [{"nu": [1.0], "h": float(-n), "lgb": b.get(n, 0.0) - n * pKw} for n in keys]
+        return keys, EQ.Solver(sp, [], [c_M])
+    if not c_L or c_L <= 0:
+        raise SpeciationError("Gesamtkonzentration des Liganden angeben")
+    sp = [{"nu": [1.0, float(n)], "h": 0.0, "lgb": b.get(n, 0.0)} for n in keys]
+    if sysd.get("K_MHL") is not None:
+        keys = keys + ["MHL"]
+        sp.append({"nu": [1.0, 1.0], "h": 1.0, "lgb": b.get(1, 0.0) + sysd["K_MHL"]} if 1 in b else {"nu": [1.0, 1.0], "h": 1.0, "lgb": -400.0})
+    sp.append({"nu": [0.0, 1.0], "h": 0.0, "lgb": 0.0})
+    acc = 0.0
+    for j, pk in sorted((sysd["lig_steps"] or {}).items()):
+        acc += pk
+        sp.append({"nu": [0.0, 1.0], "h": float(j), "lgb": acc})
+    return keys, EQ.Solver(sp, [], [c_M, c_L])
 
 
-def at_pH(sysd: dict, pH: float, c_M: float, c_L: float | None, pKw: float = 14.0) -> dict:
-    H = 10 ** -pH
-    b = sysd["betas"]
-    kmhl = 10 ** sysd["K_MHL"] if sysd.get("K_MHL") is not None else 0.0
-
-    def species(L):
-        terms = {0: 1.0}
-        for n, lb in b.items():
-            terms[n] = 10 ** (lb + n * math.log10(L)) if L > 0 else 0.0
-        mhl = kmhl * terms.get(1, 0.0) * H
-        den = sum(terms.values()) + mhl
-        M = c_M / den
-        return M, {n: M * t for n, t in terms.items()}, M * mhl
-
+def at_pH(sysd: dict, pH: float, c_M: float, c_L: float | None, pKw: float = 14.0, model=None) -> dict:
+    keys, solver = model or _model(sysd, c_M, c_L, pKw)
+    s = solver.solve(pH)
+    k = len(keys)
+    conc = dict(zip(keys, (float(x) for x in s["c"][:k])))
     if sysd["hydroxide"]:
-        L = 10 ** (pH - pKw)
-        aL, iters = 1.0, 0
-        M, conc, mhl = species(L)
-        lig_res = None
+        L, aL, lig_res = 10 ** (pH - pKw), 1.0, None
     else:
-        if not c_L or c_L <= 0:
-            raise SpeciationError("Gesamtkonzentration des Liganden angeben")
-        aL = _alpha_L(sysd, pH)
-        if aL <= 0:
-            aL = 1e-300
-
-        def g(lgL):
-            L = 10 ** lgL
-            M, conc, mhl = species(L)
-            return L / aL + sum(n * c for n, c in conc.items()) + mhl - c_L
-        lo, hi = -40.0, math.log10(c_L * aL)
-        iters = 0
-        if g(hi) < 0:
-            hi = math.log10(c_L)
-        while hi - lo > 1e-13 and iters < 200:
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if g(mid) < 0 else (lo, mid)
-            iters += 1
-        L = 10 ** ((lo + hi) / 2)
-        M, conc, mhl = species(L)
-        lig_res = (L / aL + sum(n * c for n, c in conc.items()) + mhl - c_L) / c_L
-    met_res = (sum(conc.values()) + mhl - c_M) / c_M
+        L = float(s["c"][k])
+        aL = L / float(s["c"][k:].sum())
+        lig_res = float(s["residual"][1])
     zM, zL = sysd["zM"], sysd["zL"]
-    charge = sum((zM + n * zL) * c for n, c in conc.items()) + mhl * (zM + zL + 1)
-    rows = [{"n": n, "c": c, "frac": c / c_M, "charge": zM + n * zL} for n, c in sorted(conc.items())]
-    if kmhl:
-        rows.append({"n": "MHL", "c": mhl, "frac": mhl / c_M, "charge": zM + zL + 1})
-    return {"pH": pH, "L_free": L, "alpha_L": aL, "M_free": M, "rows": rows, "iterations": iters,
-            "residual_metal": met_res, "residual_ligand": lig_res, "charge_rest": charge,
-            "conditional": {n: lb + n * math.log10(aL) for n, lb in b.items()}}
+    z = {n: zM + zL + 1 if n == "MHL" else zM + n * zL for n in keys}
+    rows = [{"n": n, "c": conc[n], "frac": conc[n] / c_M, "charge": z[n]} for n in sorted(x for x in keys if x != "MHL")]
+    if "MHL" in conc:
+        rows.append({"n": "MHL", "c": conc["MHL"], "frac": conc["MHL"] / c_M, "charge": z["MHL"]})
+    return {"pH": pH, "L_free": L, "alpha_L": aL, "M_free": conc[0], "rows": rows, "iterations": s["iterations"],
+            "residual_metal": float(s["residual"][0]), "residual_ligand": lig_res, "charge_rest": sum(z[n] * c for n, c in conc.items()),
+            "conditional": {n: lb + n * math.log10(aL) for n, lb in sysd["betas"].items()}}
 
 
 def saturation(salt: str, cation: str, c_cat: float, anion: str, c_an: float, I_extra: float = 0.0,
@@ -190,7 +175,8 @@ def distribution(metal: str, ligand: str, c_M: float, c_L: float | None = None, 
         kw = S.choose(S._srd_pka(OH_ID), T_C, I)
         if kw:
             pkw, sysd["lig_src"] = kw["value"], {1: _src(kw)}
-    pts = [at_pH(sysd, pH_from + (pH_to - pH_from) * i / (n - 1), c_M, c_L, pkw) for i in range(n)]
+    model = _model(sysd, c_M, c_L, pkw)
+    pts = [at_pH(sysd, pH_from + (pH_to - pH_from) * i / (n - 1), c_M, c_L, pkw, model) for i in range(n)]
     worst = max(max(abs(p["residual_metal"]), abs(p["residual_ligand"] or 0)) for p in pts)
     notes = list(sysd["notes"]) + [
         "pH vorgegeben (gepuffert): die Ladungsbilanz gleichen Puffer und Gegenionen aus; ihr Rest ist angegeben.",

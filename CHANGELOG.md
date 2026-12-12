@@ -8,6 +8,28 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.31] – 2026-12-12
+
+Elementrechner 0.23.0.
+
+**New: several metal ions and ligands in one solution, with precipitation.** In the pH tab, fold "Metall–Ligand-Speziation",
+model "Mehrere Metalle und Liganden". Up to now the speciation knew one metal, one ligand and no precipitate.
+
+- All species in NIST SRD 46 for the entered ions: polynuclear, protonated and hydroxo complexes, hydroxides and other
+  precipitates. The metal ions compete for the ligands.
+- For each metal ion the dissolved, complexed and precipitated share over the pH, and the pH where precipitation starts.
+- **Separation window:** the pH range where one metal ion is precipitated and the other stays dissolved, with limits you
+  can set.
+- **Masking factor:** how much more stays dissolved because of the ligands.
+- The pH is set, or follows from the charge balance with added strong acid or base.
+- Freshly precipitated or most stable solids, or none. Own constants can be added or replace table values.
+- Report section with results, constants, one figure per metal ion and one for the precipitates, each with its data.
+
+Not in the model, and said in the result: redox reactions, the rate of precipitation, co-precipitation and complexes with
+two different ligands.
+
+The speciation of one metal and one ligand now uses the same solver. Its results do not change (differences below 10⁻¹²).
+
 ## [0.9.30] – 2026-12-12
 
 Elementrechner 0.22.0.

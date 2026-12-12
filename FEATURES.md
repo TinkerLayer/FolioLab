@@ -12,13 +12,13 @@ Legend: **built** = in the app (module features are covered by each module's tes
 | Module | Version | What it is for | Test methods |
 |---|---|---|---|
 | Report editor (Folio) and hub | – | LaTeX reports, projects with trash, file history and save-conflict handling, search and replace, module launcher, results in reports with revisions, import from module environments, German and English | smoke test (compiles every template), `suite-test.js`, revisions, report-import and Folio-import tests, hub storage, HTTP, tools, routes and gaps tests |
-| Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1441 |
+| Shared SDK (`sdk/python`, `sdk/web`) | – | Calculation core, sources, environments, sharing, datasets, index, provenance, shared server, files, numerics and page parts, library, materials database | 1464 |
 | Zugversuch (tensile test) | 1.10.2 | IMADA `.flps` force/stress curves, tests from datasets, material comparison, ISO 6892-1 values, series statistics, true curve, load peaks of progressive failure, graphs in N, MPa or both with a preferred legend unit, the data behind every figure, R_m and R_p0,2 to the project index, PDF report | 236 |
 | Mikroskopie (microscopy) | 1.9.1 | Micrographs: processing, threshold, watershed, measuring, particle analysis, grain size, phase fractions (both to the project index), comparison with a dataset, the data behind every figure | 141 |
 | Rechner (calculator) | 1.17.1 | Units, sheets, line variables, 365 sourced equations (incl. materials science), sourced materials database (`mat()`), equation and system solver, symbolic derivatives, graph with large datasets and fits, matrices, drawn equation templates, values with origin | 341 |
 | FTIR | 1.11.1 | IR spectra: processing, bands, band fitting, groups, library search, mixtures, OPUS, replicates, spectra from datasets, the data behind every figure | 161 |
 | TGA | 0.20.2 | Thermogravimetry: steps, composition (molar masses from the suite's atomic weights), library search, kinetics, DSC, TGA–FTIR, runs from datasets, the data behind every figure | 174 |
-| Elementrechner (chemistry) | 0.22.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation; titration results to Rechner's `ch_titration`; the data behind every figure | 444 |
+| Elementrechner (chemistry) | 0.23.0 | Equations, substances, thermochemistry, designer, redox, electrochemistry, pH, lab workflows, nuclear, kinetics (also from datasets), speciation with several metals and precipitation; titration results to Rechner's `ch_titration`; the data behind every figure | 454 |
 | Datenaufbereitung (Data Purification) | 0.9.1 | Excel/CSV/typed tables → marked, parsed, cleaned datasets with units, outlier flags, templates, exports, report; electrochemistry files and columns; used by Rechner, Elementrechner, TGA, FTIR, Diagramme | 197 + `tools/e2e_datasets.py` |
 | Bibliothek (library) | 0.2.3 | The window of own substances, materials, equations, constants, units, devices, crystal phases, IR bands, specimen shapes and corrosion classes, with import plan and backups; see section 2 | 22 |
 | Werkstoffe (materials) | 0.20.3 | Ashby selection with ranges and selection card, search over the whole module, compendium as a reference work (196 entries, citations at statement level, open statements marked), info board with report export, designation decoder, own values, material cards, crystallography, structure of every material at T and along a heat treatment, lattice model, XRD files, about 30 phase diagrams (schematic and computed), steel, laminates, fatigue, Weibull and fracture, hardness, corrosion (OCP, Tafel, passive range, breakdown, cyclic polarisation and E_prot, PREN, CPT, metal classification, galvanic couples, several samples in one figure, Pourbaix diagram, own classes and reference curves, NOVA files, mass-loss coupons, cathodic protection), creep; the data behind every figure; electrochemistry moved to its own module (old reports still refresh here) | 389 |
@@ -613,8 +613,8 @@ Detail: `modules/elementrechner/FEATURES.md`; methods and data sources: `docs/me
 - **From datasets:** "Aus Datensatz …" fills Arrhenius/Eyring (T, k), reaction order (t, c or X) and the Rb–Sr
   isochron from a dataset, converting units (°C → K, min → s); result and report name the dataset ID and version.
 - **Speciation (S):** Davies / extended Debye–Hückel next to the ideal result, metal–ligand distribution vs pH with
-  constants for a chosen ionic strength,
-  saturation index ("precipitation possible", no amount).
+  constants for a chosen ionic strength, several metals and ligands with precipitates (separation window, masking factor,
+  pH from the charge balance), saturation index ("precipitation possible", no amount).
 - **Smaller items:** bond enthalpies and lengths with a labelled ΔrH estimate, ionisation energies (NIST ASD) and
   Shannon radii, Antoine coefficients and K_f/K_b, import of own data tables with required sources.
 - **Board and environments:** overview with environments, shares and the project index; tools imported per

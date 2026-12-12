@@ -687,12 +687,14 @@ pH, equivalence volumes or buffer compositions.
 | `modules/elementrechner/tests/test_activity.py::CorrectedPH::test_hcl` | 0.01 M HCl, extended Debye–Hückel: pH 2.04 (delta 0.01) | "Harris: a(H⁺) = 0,914·0,01" |
 | `modules/elementrechner/tests/test_activity.py::CorrectedPH::test_acetate_buffer_at_I_01` | ΔpH −0.11 (delta 0.02) at I = 0.1 | — |
 
-## 11 Speciation and saturation index (`speciation.py`)
+## 11 Speciation, precipitation and saturation index (`speciation.py`, `equilibria.py`)
+
+### One metal, one ligand (`speciation.py`)
 
 **Model** (`speciation.system`):
 * Mononuclear complexes MLₙ with lg βₙ (n = 1…8), optionally MHL.
 * The pH is fixed (buffered).
-* Polynuclear species and precipitates are not included; a note says so.
+* Polynuclear species and precipitates are not included; a note says so. The model for several metals below has them.
 * The constants are concentration constants. Without an ionic strength they are used as tabulated, I = 0 preferred.
   With an ionic strength they are chosen and converted as described in section 9.
 * The charge of the free ligand is the one given in SRD 46 (sulfate −2).
@@ -701,8 +703,8 @@ pH, equivalence volumes or buffer compositions.
 
 **Mass balances** (`speciation.at_pH`):
 * [M]free = c_M/(1 + Σβₙ[L]ⁿ + K_MHL·β₁[L][H]).
-* The ligand balance [L]/α_L + Σn[MLₙ] + [MHL] − c_L = 0 is solved by bisection in lg[L] (tolerance 10⁻¹³, up to 200
-  iterations).
+* The ligand balance [L]/α_L + Σn[MLₙ] + [MHL] − c_L = 0 is solved with the solver of the next part
+  (`equilibria.Solver`) since version 0.23.0. The results agree with the earlier bisection within 10⁻¹² (relative).
 * α_L, the fraction of fully deprotonated ligand, comes from the ligand pKa values.
 * Relative residuals of both balances are reported.
 * The charge balance is not closed. The remainder is reported, with a note that buffer and counter-ions balance it.
@@ -711,7 +713,54 @@ pH, equivalence volumes or buffer compositions.
 
 **Conditional constants:** lg β′ₙ = lg βₙ + n·lg α_L. Only the ligand side reaction is included.
 
-**Saturation index** (`speciation.saturation`):
+### Several metal ions and ligands with precipitation (`equilibria.py`)
+
+Since version 0.23.0. It answers two questions: which metal ion precipitates at which pH, and which ligand keeps it in
+solution (masking).
+
+**Components and species** (`equilibria.build`):
+* The components are the metal ions, the fully deprotonated ligands L and H⁺.
+* Every species MₚL_qHₕ has one overall constant, p M + q L + h H⁺ ⇌ MₚL_qHₕ. Hydroxide counts as h = −1, so
+  Cu(OH)₂ is p = 1, q = 0, h = −2.
+* The species come from every definition NIST SRD 46 lists for the pair: mononuclear, polynuclear, protonated and
+  deprotonated complexes, and solids. Definitions such as [M₂L₂]/[ML]² are read by `srd46.parse_def` and chained to
+  overall constants. Definitions that cannot be read are left out, with a note.
+* Hydroxo complexes and hydroxides of every metal are always included. pKw comes from SRD 46 at the chosen ionic strength.
+* Ionic strength: as in section 9. The table shows for each constant the table value, its ionic strength and whether it
+  was measured there, converted or taken from the nearest one.
+* Own constants replace the table value of the same species.
+
+**Solids:** SRD 46 lists several forms of some hydroxides.
+* *Freshly precipitated* (default): the most soluble tabulated form. Oxides count only if no hydroxide is tabulated.
+* *Most stable form*: the least soluble one, for example CuO.
+* *None*: supersaturated solutions stay dissolved.
+
+**Solution at one pH** (`equilibria.Solver`): the mass balances are solved as the minimum of a convex function of the
+logarithms of the free concentrations (Newton's method with step control). Each solid present adds the condition
+IAP = K. Solids are added while one is supersaturated and removed if their amount becomes negative, so the phase rule
+holds. The largest relative mass-balance residual is reported. If no solution is found, an error says so.
+
+**pH:** set, or from the charge balance.
+* With the pH set, the strong base or acid needed for it is given.
+* Without it, the pH follows from the charges of all species, the counter-ions of the metal salts and ligands, and the
+  added strong acid or base (bisection between pH −1 and 15). Counter-ions do not react.
+* pH = −lg[H⁺] as a concentration, because the constants are concentration constants.
+
+**Results:**
+* per metal ion: dissolved, bound to ligands and precipitated; the pH where precipitation starts and where it is complete;
+* the **masking factor**, dissolved with ligands divided by dissolved without ligands at the pH of the evaluation;
+* the **separation window** for each pair: the pH range where one metal ion is precipitated to at least x % and the other
+  is dissolved to at least y % (both 99.9 % unless changed). Limits are refined by bisection between the points. A limit at
+  the edge of the calculated range is marked;
+* the saturation index of each solid, SI = lg(IAP/K);
+* conditional constants that include the side reactions of the metal with hydroxide and of the ligand with H⁺.
+
+**Not included:** redox reactions, the rate of precipitation, co-precipitation, complexes with two different ligands, and
+anything SRD 46 does not list for the pair. The result names these limits. The ionic strength is not adjusted to the
+solution; a note appears if the dissolved ions give less than half or more than twice the chosen value.
+
+### Saturation index (`speciation.saturation`)
+
 * SI = lg(IAP/Ksp). The stoichiometry is taken from the ion charges.
 * I = ½(c₊z₊² + c₋z₋²) + any extra ionic strength entered.
 * Activity coefficients are applied only if the Ksp refers to I = 0 or no I is given.
@@ -736,6 +785,15 @@ pH, equivalence volumes or buffer compositions.
 | `sdk/python/tests/test_srd46.py::Definitions` | Definitions of complexes, hydroxo complexes, polynuclear species and solids read as M, L and H; unbalanced or damaged ones refused | By hand |
 | `sdk/python/tests/test_srd46.py::IonicStrength::test_davies_shift_by_hand` | lg K 5.0 with Δz² = −8 from I = 0 to 0.1: −0.857 (delta 0.004); there and back exact | By hand |
 | `sdk/python/tests/test_srd46.py::Ligands::test_constants_at_the_ionic_strength` | Ni²⁺ + 2 HDMG⁻ from I = 0 to 0.1 against the measured 17.24 (delta 0.1) | NIST SRD 46 |
+| `sdk/python/tests/test_equilibria.py::SolverTest::test_hydroxide_solubility_closed_form` | Solubility of M(OH)₂(s) with four hydroxo complexes, pH 0–14 (places 9) | S = K[H⁺]²(1 + Σ*βᵢ/[H⁺]ⁱ) |
+| `sdk/python/tests/test_equilibria.py::SolverTest::test_two_metals_share_one_ligand` | Two metals, one protonated ligand, pH 2–12 (places 8) | Separate nested bisection in the test |
+| `sdk/python/tests/test_equilibria.py::SolverTest::test_dimer` | 2 M ⇌ M₂ (places 14) | Quadratic equation |
+| `sdk/python/tests/test_equilibria.py::SolverTest::test_amphoteric_solid_appears_and_dissolves` | Solid between pH 7 and 13.25 | By hand |
+| `sdk/python/tests/test_equilibria.py::SolverTest::test_random_systems_fulfil_the_equilibrium_conditions` | 60 random systems with up to 4 metals and 3 ligands at 5 pH values: balances < 10⁻⁹, SI = 0 for solids present, SI ≤ 0 otherwise, amounts ≥ 0 | Conditions of equilibrium |
+| `sdk/python/tests/test_equilibria.py::WithSrd46::test_nickel_hydroxide` | Start of precipitation of 0.01 mol/L Ni²⁺ (delta 0.02) | [OH⁻] = √(Ksp/c), lg Ksp −15.2 (NIST SRD 46) |
+| `sdk/python/tests/test_equilibria.py::WithSrd46::test_iron_hydrolysis_baes_mesmer` | Fe³⁺/FeOH²⁺ crossing at pH 2.19 (delta 0.03) | Baes & Mesmer 1976 |
+| `sdk/python/tests/test_equilibria.py::WithSrd46::test_pH_of_a_weak_base_closed_form` | pH of 0.1 mol/L NH₃ from the charge balance (places 5) | x²/(c − x) = Kb |
+| `sdk/python/tests/test_equilibria.py::WithSrd46::test_agrees_with_the_single_metal_speciation` | Ca²⁺/EDTA in both models (places 3) | Internal consistency |
 | `modules/elementrechner/tests/test_speciation.py::Saturation::test_ksp_close_to_harris` | lg Ksp CaCO3 −8.47 and BaSO4 −9.96 (delta 0.15) | Harris; the test comment says the values were transferred from memory |
 | `modules/elementrechner/tests/test_speciation.py::Saturation::test_caco3` | SI = −8 − lg Ksp (places 10); the Davies SI is lower than the ideal SI | Analytic |
 | `modules/elementrechner/tests/test_data.py::Collection::test_ksp_and_complexes` | lg Ksp AgCl −9.75 (delta 0.01), Fe(OH)3 −38.8 (delta 0.1); 11.5 < lg β₄(Cu–NH3) < 13.5 | — |
@@ -1265,8 +1323,11 @@ not read. See [SOURCE_CHECKS.md](../SOURCE_CHECKS.md).
 * Equilibrium composition, flame temperature and saturation index assume ideal behaviour. The flame temperature
   excludes dissociation.
 
-**Speciation:** mononuclear complexes only, no precipitation, no conversion between ionic strengths above 0.5 mol/L, and
-only the ligand side reaction in conditional constants.
+**Speciation:** no conversion of constants between ionic strengths above 0.5 mol/L.
+* One metal, one ligand: mononuclear complexes only, no precipitation, only the ligand side reaction in conditional
+  constants.
+* Several metals: no redox reactions, no rate of precipitation, no co-precipitation, no complexes with two different
+  ligands. The ionic strength is an input and is not calculated from the solution.
 
 **Formula parser:** a decimal index greater than 1 followed by another element is read as a hydrate dot. For example,
 `Cu1.8S` is read as Cu·8S. Write non-stoichiometric formulas with brackets, or check the parsed formula that is

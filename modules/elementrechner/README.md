@@ -131,6 +131,18 @@ You get:
 * metal–ligand speciation over the pH, e.g. `Cu2+` with `tartrate`. Give the ionic strength if you know it: the
   constants measured there are used, otherwise the nearest ones, converted with the Davies equation up to 0.5 mol/L.
   The page shows for each constant the table value and its ionic strength;
+* **several metal ions and ligands with precipitation.** In the same fold, set **Model (Modell)** to *Several metals and
+  ligands, all species, precipitation* and enter for example `0,01 M Cu2+; 0,005 M Ni2+` and `0,1 M tartrate; 0,02 M DMG`.
+  You get:
+  * what is dissolved, bound to ligands and precipitated for each metal ion, and the pH where precipitation starts;
+  * the **separation window**: the pH range where one metal ion is precipitated and the other stays dissolved (99.9 % each,
+    or your own limits);
+  * the **masking factor**: how much more of a metal ion stays dissolved because of the ligands;
+  * the pH itself from the charge balance, if you leave **Evaluate at pH (Auswertung bei pH)** empty;
+  * one figure per metal ion, one for the precipitated fractions, and every constant used.
+
+  Under **Own constants (Eigene Konstanten)** you can add or replace constants. Redox reactions, the rate of precipitation,
+  co-precipitation and complexes with two different ligands are not in the model;
 * the saturation index.
 
 ### Preparing solutions and planning reactions

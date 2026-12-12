@@ -354,9 +354,17 @@ def _series(s) -> list[str]:
 
 
 def speciation_call(r: dict) -> dict:
-    """ER-S02: Speziesverteilung Metall–Ligand über dem pH."""
+    """ER-S02: Speziesverteilung Metall–Ligand über dem pH; mode „multi“: mehrere Metalle und Liganden mit Niederschlägen."""
     from labcalc import speciation as SP
     num = lambda v, d=None: float(str(v).replace(",", ".")) if v not in (None, "") else d   # noqa: E731
+    if r.get("mode") == "multi":
+        from labcalc import equilibria as EQ
+        out = EQ.run(str(r.get("metals") or ""), str(r.get("ligands") or ""), num(r.get("pH_from"), 0.0), num(r.get("pH_to"), 14.0), 141,
+                     I=num(r.get("I")), solids=r.get("solids") or "fresh", own=r.get("own"), pH_at=num(r.get("pH_at")),
+                     ligand_form=r.get("ligand_form") or "acid", c_acid=num(r.get("c_acid"), 0.0), c_base=num(r.get("c_base"), 0.0),
+                     precipitated=num(r.get("precipitated"), 99.9) / 100, dissolved=num(r.get("dissolved"), 99.9) / 100)
+        out["refs"] = out["refs"] + ["baes1976"]
+        return out
     out = SP.distribution(str(r.get("metal")).strip(), str(r.get("ligand")).strip(), num(r.get("c_M"), 0.001),
                           num(r.get("c_L")), num(r.get("pH_from"), 0.0), num(r.get("pH_to"), 14.0), 141, I=num(r.get("I")))
     if out["lig_steps"] is None:
@@ -759,7 +767,7 @@ def run(state: dict) -> dict:
         except _ERR as e:
             out["errors"].append({"where": "saturation", "error": str(e)})
     sp = state.get("speciation") or {}
-    if (sp.get("metal") or "").strip() and (sp.get("ligand") or "").strip():
+    if (sp.get("metals") or "").strip() if sp.get("mode") == "multi" else (sp.get("metal") or "").strip() and (sp.get("ligand") or "").strip():
         try:
             out["speciation"] = speciation_call(sp)
         except _ERR as e:

@@ -41,6 +41,7 @@ GROUPS = {"eq": ("Reaktionsgleichung", "Reaction equation"), "st": ("Stöchiomet
           "ech": ("Elektrochemie", "Electrochemistry"), "bat": ("Batterie", "Battery"), "gal": ("Galvanik", "Electroplating"),
           "sat": ("Sättigungsindex", "Saturation index"), "vap": ("Dampfdruck", "Vapour pressure"),
           "col": ("Kolligative Eigenschaften", "Colligative properties"), "spz": ("Speziation", "Speciation"),
+          "spk": ("Speziation: Konstanten", "Speciation: constants"),
           "kin": ("Kinetik", "Kinetics"), "sim": ("Simulation", "Simulation"), "fl": ("Flammentemperatur", "Flame temperature"),
           "mol": ("Molekül", "Molecule"), "pr": ("Ansetzen", "Preparation"), "pl": ("Reaktionsansatz", "Reaction set-up"),
           "ch": ("Reaktionskette", "Reaction chain"), "tga": ("TGA-Vergleich", "TGA comparison"),
@@ -1680,6 +1681,8 @@ def _spz_converted(cat, g, r):
 
 
 def _speciation(cat, r):
+    if r.get("mode") == "multi":
+        return _equilibria(cat, r)
     g = cat.g("spz")
     for n, v in list((r.get("betas") or {}).items())[:MAX_ITEMS]:
         cat.add(f"spz-beta{n}", r"$\lg\beta_{" + str(n) + "}$", v, "", g, r"\lg\beta_{" + str(n) + "}", digits=4, kind="literature")
@@ -1710,6 +1713,141 @@ def _speciation(cat, r):
                 r"\alpha_{\max} = \max_{\mathrm{pH}} \alpha(\mathrm{pH})", E(r"\alpha(\mathrm{pH} = <p>)", p=(ph_m, 3)), digits=3)
         cat.add(f"spz-{slug_n(n)}-phmax", r"pH " + cat.tr("beim grössten Anteil ", "at the largest fraction ") + r"$\mathrm{" + lab + "}$", ph_m, "", g,
                 r"\mathrm{pH}_{\max}", r"\mathrm{pH}_{\max} = \arg\max_{\mathrm{pH}} \alpha(\mathrm{pH})", digits=3)
+
+
+_SUB_IN = str.maketrans("₀₁₂₃₄₅₆₇₈₉₋.", "0123456789-.")
+_SUB_KEY = str.maketrans("₀₁₂₃₄₅₆₇₈₉₋", "0123456789m")       # H₋₂ and H₂ stay different keys
+
+
+def sp_key(name) -> str:
+    return slug_n(str(name).translate(_SUB_KEY))
+
+
+def sp_math(name) -> str:
+    """A species name of labcalc.equilibria (Cu₂(OH)₂, H₂(EDTA), Cu2+) as LaTeX math: \\mathrm{Cu_{2}(OH)_{2}}."""
+    s = str(name)
+    # with ^ the charge is marked; without it, digits after one element are the charge (Cu2+), in a longer formula the
+    # last digit counts as charge only if another digit stands before it (NO3-, SO42-)
+    m = (re.fullmatch(r"([A-Za-z0-9()]+)\^(\d*)([+-])", s) or re.fullmatch(r"([A-Z][a-z]?)(\d*)([+-])", s)
+         or re.fullmatch(r"([A-Za-z0-9()]*\d)(\d)([+-])", s) or re.fullmatch(r"([A-Za-z0-9()]+)()([+-])", s))
+    if m:
+        s = re.sub(r"(\d+)", r"_{\1}", m.group(1)) + "^{" + m.group(2) + m.group(3) + "}"
+    else:
+        s = re.sub(r"[₀-₉₋.]*[₀-₉]", lambda k: "_{" + k.group(0).translate(_SUB_IN) + "}", s).replace("^", "")
+    return r"\mathrm{" + re.sub(r"\s+", r"\\,", _latin(s).replace("%", "").replace("&", "").replace("#", "").replace("$", "")) + "}"
+
+
+def _equilibria(cat, r):
+    """Several metal ions and ligands with precipitation (labcalc.equilibria)."""
+    g, gc = cat.g("spz"), cat.g("spk")
+    at, Ms, Ls, sp, sd = r["at"], r["metals"], r["ligands"], r["species"], r["solids"]
+    pH, tr = at["pH"], cat.tr
+    here = tr(", pH der Auswertung", ", pH of the evaluation")
+    if at["mode"] == "charge":
+        cat.add("spm-ph", tr("pH der Auswertung (Ladungsbilanz)", "pH of the evaluation (charge balance)"), pH, "", g, r"\mathrm{pH}",
+                r"\sum_j z_j c_j + [\mathrm{H^+}] - [\mathrm{OH^-}] + q = 0",
+                r"\sum_j z_j c_j = " + cat.n(-at["counter"], 4) + r"\,\mathrm{mol\,L^{-1}} \Rightarrow \mathrm{pH} = " + cat.n(pH, 4))
+    else:
+        cat.add("spm-ph", tr("pH der Auswertung", "pH of the evaluation"), pH, "", g, r"\mathrm{pH}", kind="input")
+        cat.add("spm-base", tr("Starke Base für diesen pH (negativ: Säure)", "Strong base for this pH (negative: acid)"), at["charge_needed"], "mol/L", g,
+                r"c_{\mathrm{B}}", r"c_{\mathrm{B}} = -\left(\sum_j z_j c_j + [\mathrm{H^+}] - [\mathrm{OH^-}] + q\right)",
+                E(r"-\left(<a> + <q>\right)", a=at["charge_rest"], q=(_par(cat, at["counter"]), 4)))
+    cat.add("spm-i-ist", tr("Ionenstärke der gelösten Spezies", "Ionic strength of the dissolved species") + here, at["I"], "mol/L", g, "I",
+            r"I = \frac{1}{2}\left(\sum_j z_j^2 c_j + [\mathrm{H^+}] + [\mathrm{OH^-}]\right)", digits=3)
+    if r.get("I") is not None:
+        cat.add("spm-i", tr("Ionenstärke $I$ der Konstanten", "Ionic strength $I$ of the constants"), r["I"], "mol/L", g, "I", digits=3, kind="input")
+    cat.add("spm-pkw", r"p$K_\mathrm{w}$", r["pKw"], "", gc, r"\mathrm{p}K_{\mathrm{w}}", digits=4, kind="literature")
+    for key, v, de, en in (("c-saeure", r["c_acid"], "Zugesetzte starke Säure", "Strong acid added"), ("c-base", r["c_base"], "Zugesetzte starke Base", "Strong base added")):
+        if v:
+            cat.add("spm-" + key, tr(de, en), v, "mol/L", g, "c", digits=3, kind="input")
+    for i, (M, x) in enumerate(zip(Ms, at["metals"])):
+        s, k = sp_math(M["name"]), "spm-" + slug_n(M["name"])
+        lab = f": ${s}$"
+        c = M["c"]
+        cat.add(k + "-c", f"$c$ ${s}$", c, "mol/L", g, "c", digits=3, kind="input")
+        cat.add(k + "-frei", tr("Frei", "Free") + lab + here, x["free"], "mol/L", g, "[" + s + "]",
+                r"c = [\mathrm{M}] + \sum_j p_j c_j + \sum_k p_k n_k", "[" + s + "] = " + cat.n(x["free"], 3) + r"\,\mathrm{mol\,L^{-1}}", digits=3)
+        cat.add(k + "-geloest", tr("Gelöst", "Dissolved") + lab + here, x["dissolved"], "mol/L", g, "S", r"S = [\mathrm{M}] + c_{\mathrm{OH}} + c_{\mathrm{L}}",
+                E("<a> + <b> + <c>", a=(x["free"], 3), b=(x["hydroxo"], 3), c=(x["complexed"], 3)), digits=3)
+        for q, de, en, sym in (("f_dissolved", "Anteil gelöst", "Fraction dissolved", "geloest"), ("f_precipitated", "Anteil gefällt", "Fraction precipitated", "gefaellt")):
+            num = x["dissolved"] if q == "f_dissolved" else x["precipitated"]
+            cat.add(f"{k}-{sym}-anteil", tr(de, en) + lab + here, 100 * x[q], "%", g, "f", r"f = \frac{c_i}{c}" + PCT, E(r"\frac{<a>}{<b>}" + PCT, a=(num, 4), b=(c, 4)), digits=4)
+        cat.add(k + "-komplex-anteil", tr("Anteil an Liganden gebunden", "Fraction bound to ligands") + lab + here, 100 * x["complexed"] / c, "%", g, "f",
+                r"f = \frac{c_{\mathrm{L}}}{c}" + PCT, E(r"\frac{<a>}{<b>}" + PCT, a=(x["complexed"], 4), b=(c, 4)), digits=4)
+        cat.add(k + "-lgalpha", r"$\lg\alpha$" + lab + here, x["lg_alpha"], "", g, r"\lg\alpha", r"\lg\alpha = \lg\frac{S}{[\mathrm{M}]}",
+                E(r"\lg\frac{<a>}{<b>}", a=(x["dissolved"], 3), b=(x["free"], 3)))
+        z = r["summary"][i]
+        for j, e in enumerate(z["onset"]):
+            t = f" {j + 1}" if len(z["onset"]) > 1 else ""
+            if not e[2]:
+                cat.add(k + "-beginn", tr("pH, Beginn der Fällung", "pH, onset of precipitation") + t + lab, e[0], "", g, r"\mathrm{pH}", r"\lg\mathrm{IAP} = \lg K", digits=4,
+                        eqn=r"\lg\mathrm{IAP}(\mathrm{pH} = " + cat.n(e[0], 4) + r") = \lg K")
+            if not e[3]:
+                cat.add(k + "-ende", tr("pH, Ende der Fällung", "pH, end of precipitation") + t + lab, e[1], "", g, r"\mathrm{pH}", r"\lg\mathrm{IAP} = \lg K", digits=4,
+                        eqn=r"\lg\mathrm{IAP}(\mathrm{pH} = " + cat.n(e[1], 4) + r") = \lg K")
+        for e in z.get("onset_bare") or []:
+            if not e[2]:
+                cat.add(k + "-beginn-ohne", tr("pH, Beginn der Fällung ohne Liganden", "pH, onset of precipitation without ligands") + lab, e[0], "", g, r"\mathrm{pH}",
+                        r"\lg\mathrm{IAP} = \lg K", r"\lg\mathrm{IAP}(\mathrm{pH} = " + cat.n(e[0], 4) + r") = \lg K", digits=4)
+        if z.get("masking") is not None:
+            cat.add(k + "-geloest-ohne", tr("Gelöst ohne Liganden", "Dissolved without ligands") + lab + here, z["dissolved_bare"], "mol/L", g, "S_0",
+                    r"S_0 = [\mathrm{M}] + c_{\mathrm{OH}}", "S_0 = " + cat.n(z["dissolved_bare"], 3) + r"\,\mathrm{mol\,L^{-1}}", digits=3)
+            cat.add(k + "-maskierung", tr("Maskierungsfaktor", "Masking factor") + lab + here, z["masking"], "", g, r"S/S_0", r"F = \frac{S}{S_0}",
+                    E(r"\frac{<a>}{<b>}", a=(x["dissolved"], 3), b=(z["dissolved_bare"], 3)), digits=3)
+    for i, (L, x) in enumerate(zip(Ls, at["ligands"])):
+        k, lab = "spm-" + slug_n(L["name"]), ": " + _txt(L["name"])
+        cat.add(k + "-c", "$c$ " + _txt(L["name"]), L["c"], "mol/L", g, "c", digits=3, kind="input")
+        cat.add(k + "-frei", tr("Freier Ligand (deprotoniert)", "Free ligand (deprotonated)") + lab + here, x["free"], "mol/L", g, r"[\mathrm{L}]",
+                r"[\mathrm{L}] = \alpha_{\mathrm{L}}\,c_{\mathrm{L}}'", E(r"<a> \cdot <b>", a=(x["alpha"], 3), b=(x["unbound"], 3)), digits=3)
+        for j, v in (L.get("pka") or {}).items():
+            cat.add(f"{k}-pka{j}", r"p$K_\mathrm{a}$ " + _txt(L["name"]) + f" {j}", v, "", gc, r"\mathrm{p}K_{\mathrm{a}}", digits=4, kind="literature")
+    for k, s in enumerate(sd):
+        n = sp_math(s["name"])
+        if at["solids"][k] > 0:
+            cat.add("spm-n-" + sp_key(s["name"]), tr("Niederschlag ", "Precipitate ") + f"${n}$" + here, at["solids"][k], "mol/L", g, "n",
+                    r"c_i = \sum_j \nu_{ij} c_j + \sum_k \nu_{ik} n_k", "n = " + cat.n(at["solids"][k], 4) + r"\,\mathrm{mol\,L^{-1}}", digits=4)
+        if at["SI"]:
+            cat.add("spm-si-" + sp_key(s["name"]), tr("Sättigungsindex ", "Saturation index ") + f"${n}$" + here, at["SI"][k], "", g, r"\mathrm{SI}",
+                    r"\mathrm{SI} = \lg\mathrm{IAP} - \lg K",
+                    E(r"<a> - <k>", a=(_par(cat, at["SI"][k] - s["lgb"]), 4), k=(_par(cat, -s["lgb"]), 4)), digits=3)
+    for w in r["windows"]:
+        for e in w["ranges"]:
+            lab = f"${sp_math(w['precipitate'])}$ " + tr("gefällt, ", "precipitated, ") + f"${sp_math(w['dissolved'])}$ " + tr("gelöst", "dissolved")
+            k = f"spm-fenster-{slug_n(w['precipitate'])}-{slug_n(w['dissolved'])}"
+            q = r["targets"]
+            eq = r"f_{\mathrm{s}} \ge " + cat.n(100 * q["precipitated"], 4) + r"\,\%,\ f_{\mathrm{aq}} \ge " + cat.n(100 * q["dissolved"], 4) + r"\,\%"
+            for j, (suf, de, en) in enumerate((("von", "Trennfenster ab pH: ", "Separation window from pH: "), ("bis", "Trennfenster bis pH: ", "Separation window to pH: "))):
+                edge = tr(" (Ende des gerechneten Bereichs)", " (end of the calculated range)") if e[2 + j] else ""
+                cat.add(f"{k}-{suf}", tr(de, en) + lab + edge, e[j], "", g, r"\mathrm{pH}", eq, eq + r" \Rightarrow \mathrm{pH} = " + cat.n(e[j], 4), digits=4)
+    for e in at["conditional"][:MAX_ITEMS]:
+        cat.add("spm-kond-" + sp_key(e["species"]), tr("Konditionelle Konstante ", "Conditional constant ") + rf"$\lg\beta'({sp_math(e['species'])})$" + here,
+                e["value"], "", g, r"\lg\beta'", r"\lg\beta' = \lg\beta - \lg\alpha_{\mathrm{M}} + n\,\lg\alpha_{\mathrm{L}}",
+                E(r"<b> - <m> + <n> \cdot <l>", b=e["lgb"], m=e["lg_alpha_M"], n=int(e["n"]) if e["n"] == int(e["n"]) else e["n"], l=(_par(cat, e["lg_alpha_L"]), 4)), digits=4)
+    for s in (sp + sd)[:4 * MAX_ITEMS]:
+        if not s["src"]:
+            continue
+        solid = "form" in s
+        sym = r"\lg\beta(" + sp_math(s["name"]) + (r"\,\mathrm{s}" if solid else "") + ")"
+        own = any(x.get("I_mode") == "input" for x in s["src"])
+        cat.add("spm-lgb-" + sp_key(s["name"]) + ("-s" if solid else ""), f"${sym}$", s["lgb"], "", gc, sym,
+                digits=4, kind="input" if own else "literature")
+    cat.add("spm-rest", tr("Grösster Rest der Massenbilanzen", "Largest mass-balance residual"), r["max_residual"], "", g, r"\varepsilon_{\max}",
+            r"\varepsilon_{\max} = \max_{\mathrm{pH},\,i} \left|r_i\right|", digits=2)
+    for i, M in enumerate(Ms):
+        for k, s in enumerate(sp + sd):
+            if s["metal"] != i:
+                continue
+            solid = k >= len(sp)
+            fr = [(p["pH"], s["p"] * (p["solids"][k - len(sp)] if solid else p["c"][k]) / M["c"]) for p in r["points"]]
+            ph_m, a_m = max(fr, key=lambda x: x[1])
+            if a_m < 1e-4:
+                continue
+            base = "spm-" + sp_key(s["name"]) + ("-s" if solid else "")
+            lab = f"${sp_math(s['name'])}$" + ("(s)" if solid else "")
+            cat.add(base + "-max", tr("Grösster Anteil ", "Largest fraction ") + lab, 100 * a_m, "%", g, r"\alpha_{\max}",
+                    r"\alpha_{\max} = \max_{\mathrm{pH}} \alpha(\mathrm{pH})", E(r"\alpha(\mathrm{pH} = <p>)", p=(ph_m, 3)), digits=3)
+            cat.add(base + "-phmax", "pH " + tr("beim grössten Anteil ", "at the largest fraction ") + lab, ph_m, "", g,
+                    r"\mathrm{pH}_{\max}", r"\mathrm{pH}_{\max} = \arg\max_{\mathrm{pH}} \alpha(\mathrm{pH})", digits=3)
 
 
 def slug_n(n) -> str:

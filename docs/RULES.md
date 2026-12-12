@@ -110,6 +110,9 @@ Open items against these rules. Close them when working in that area, and remove
   unsaved draft differs from the customised figure. The Zugversuch `wahr` tab has no figure to customise.
 - Titration of an unknown: mixtures of unknowns are not resolved. The turning point of a series is refined only when
   there is a single automatically found one.
+- Speciation with several metals: no coupled redox reactions (e.g. Cu²⁺ reduced by iodide), no rate of precipitation, no
+  co-precipitation, no complexes with two different ligands. The ionic strength is an input, not calculated from the
+  solution, and constants are converted only up to 0.5 mol/L.
 - Titration runs: replicate runs have no outlier test (Grubbs and Dixon live in the Datenaufbereitung, not in the SDK).
   The turning point of a measurement against a calculated curve is the steepest point of its own curve, without the
   refinement the unknown-sample evaluation applies. Calculated comparison curves are drawn in the figure but, like the

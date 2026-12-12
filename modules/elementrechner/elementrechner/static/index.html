@@ -426,11 +426,24 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
       <div class="small" style="margin-top:4px">Stoffe mit Konzentration, durch Semikolon getrennt (M = mol/L, mM, µM). Formel, Name oder Salz. Die Temperatur wirkt auf pK<sub>w</sub>; pK<sub>a</sub>-Werte werden nicht umgerechnet.</div>
       <div id="phOut"></div>
       <details class="fold lab-fold" data-fold="spz"><summary>Metall–Ligand-Speziation über dem pH</summary><div class="in">
-        <div class="row"><label>Metallion <input data-spz="metal" style="width:70px" placeholder="Cu2+"></label><label>Ligand <input data-spz="ligand" style="width:90px" placeholder="NH3, EDTA, OH-"></label>
-          <label>c(M) <input data-spz="c_M" style="width:60px" placeholder="0,001"> M</label><label>c(L) <input data-spz="c_L" style="width:60px" placeholder="0,1"> M</label>
+        <div class="row"><label>Modell <select data-spz="mode"><option value="">Ein Metall, ein Ligand (MLₙ)</option><option value="multi">Mehrere Metalle und Liganden, alle Spezies, Fällung</option></select></label></div>
+        <div class="row" data-spz-single><label>Metallion <input data-spz="metal" style="width:70px" placeholder="Cu2+"></label><label>Ligand <input data-spz="ligand" style="width:90px" placeholder="NH3, EDTA, OH-"></label>
+          <label>c(M) <input data-spz="c_M" style="width:60px" placeholder="0,001"> M</label><label>c(L) <input data-spz="c_L" style="width:60px" placeholder="0,1"> M</label></div>
+        <div data-spz-multi hidden>
+          <div class="row"><label style="flex:1;min-width:220px">Metallionen <input data-spz="metals" style="width:100%" spellcheck="false" placeholder="0,01 M Cu2+; 0,01 M Ni2+"></label></div>
+          <div class="row"><label style="flex:1;min-width:220px">Liganden <input data-spz="ligands" style="width:100%" spellcheck="false" placeholder="0,1 M tartrate; 0,02 M H2DMG (leer: nur Hydroxid)"></label></div>
+          <div class="row"><label title="frisch gefällt: löslichste tabellierte Form, Oxide nur ohne tabelliertes Hydroxid; stabilste Form: z. B. CuO statt Cu(OH)2">Niederschläge <select data-spz="solids"><option value="">frisch gefällt</option><option value="stable">stabilste Form</option><option value="none">keine (gelöst bleiben)</option></select></label>
+            <label title="Leer: pH aus der Ladungsbilanz">Auswertung bei pH <input data-spz="pH_at" style="width:44px" placeholder="aus c"></label>
+            <label title="Für den pH aus der Ladungsbilanz">Liganden als <select data-spz="ligand_form"><option value="">neutrale Säure</option><option value="salt">Salz (Na⁺, K⁺)</option></select></label></div>
+          <div class="row"><label>starke Säure <input data-spz="c_acid" style="width:56px" placeholder="0"> M</label><label>starke Base <input data-spz="c_base" style="width:56px" placeholder="0"> M</label>
+            <label>Trennung: gefällt ≥ <input data-spz="precipitated" style="width:48px" placeholder="99,9"> %</label><label>gelöst ≥ <input data-spz="dissolved" style="width:48px" placeholder="99,9"> %</label></div>
+          <details class="fold"><summary>Eigene Konstanten</summary><div class="in"><textarea data-spz="own" rows="3" style="width:100%" spellcheck="false" placeholder="Ni2+ | H2DMG | 1 2 0 | 23,3 | s"></textarea>
+            <div class="small" data-lab-plain>Je Zeile: Metall | Ligand | p q h | lg β | s. lg β gilt für p M + q L + h H⁺ ⇌ MpLqHh mit vollständig deprotoniertem L; OH zählt als h = −1; „s“ nur für Niederschläge. Ersetzt den Tabellenwert derselben Spezies.</div></div></details></div>
+        <div class="row">
           <label title="Konstanten für diese Ionenstärke: gemessener Wert, sonst der nächste; bis 0,5 mol/L mit der Davies-Gleichung umgerechnet. Leer: tabellierte Werte, I = 0 bevorzugt.">Ionenstärke I <input data-spz="I" style="width:44px" placeholder="–"> M</label>
           <label>pH <input data-spz="pH_from" style="width:36px" placeholder="0"> bis <input data-spz="pH_to" style="width:36px" placeholder="14"></label></div>
-        <div class="small" data-lab-plain>Stabilitätskonstanten NIST SRD 46, Protonierung des Liganden aus der Sammlung; pH vorgegeben (gepuffert). Bei OH⁻ entfällt c(L).</div>
+        <div class="small" data-lab-plain data-spz-single>Stabilitätskonstanten NIST SRD 46, Protonierung des Liganden aus der Sammlung; pH vorgegeben (gepuffert). Bei OH⁻ entfällt c(L).</div>
+        <div class="small" data-lab-plain data-spz-multi hidden>Konkurrenz mehrerer Metalle um Liganden und Hydroxid, mit mehrkernigen und protonierten Komplexen und Niederschlägen. Das Trennfenster ist der pH-Bereich, in dem ein Metall gefällt ist und das andere gelöst bleibt.</div>
         <div id="spzOut"></div></div></details>
       <details class="fold lab-fold" data-fold="sat"><summary>Sättigungsindex (Fällung möglich?)</summary><div class="in">
         <div class="row"><label>Salz <input data-sat="salt" style="width:80px" placeholder="CaCO3"></label>
@@ -3570,7 +3583,7 @@ function kinPlot(series, xl, yl, resid) {
   for (const v of [x0, (x0 + x1) / 2, x1]) g += `<text x="${X(v)}" y="${H - B + 14 + (resid ? 0 : 0)}" text-anchor="middle" font-size="10" fill="var(--muted)">${fmt(v, 3)}</text>`;
   for (const s of series) {
     if (s.dots) g += s.pts.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3" fill="${s.color}"/>`).join("");
-    else g += `<path d="${s.pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="${s.color}" stroke-width="1.8"/>`;
+    else g += `<path d="${s.pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="${s.color}" stroke-width="1.8"${s.dash ? ' stroke-dasharray="4 3"' : ""}/>`;
     if (s.label) g += `<text x="${X(s.pts[s.pts.length - 1][0]) - 4}" y="${Y(s.pts[s.pts.length - 1][1]) - 5}" text-anchor="end" font-size="11" fill="${s.color}">${esc(s.label)}</text>`;
   }
   if (resid) {
@@ -3813,6 +3826,9 @@ function bindDatasets() {
 let spzT = null, SPZ_LAST = null;
 async function runSpz() {
   const q = S.spz || {}; save();
+  const multi = q.mode === "multi";
+  $$("[data-spz-single]").forEach(e => { e.hidden = multi; }); $$("[data-spz-multi]").forEach(e => { e.hidden = !multi; });
+  if (multi) return runSpm(q);
   if (!(q.metal || "").trim() || !(q.ligand || "").trim()) { $("#spzOut").innerHTML = ""; SPZ_LAST = null; return; }
   const body = { metal: q.metal, ligand: q.ligand, c_M: q.c_M || "", c_L: q.c_L || "", pH_from: q.pH_from || "", pH_to: q.pH_to || "" };
   if ((q.I || "").trim()) body.I = q.I;
@@ -3828,6 +3844,43 @@ async function runSpz() {
   $("#spzOut").innerHTML = `<div class="small" data-lab-kind="literature">lg β: ${Object.entries(j.betas).map(([n, v]) => `β${n} = ${fx(v, 2)}${at((j.src || {})[n])}`).join(", ")}${j.K_MHL != null ? `; lg K(MHL) = ${fx(j.K_MHL, 2)}${at(j.src_MHL)}` : ""}${Object.keys(j.lig_steps || {}).length ? `; pKa Ligand: ${Object.entries(j.lig_steps).map(([n, v]) => fx(v, 2) + at((j.lig_src || {})[n])).join(", ")}` : ""}${j.pKw != null && j.I != null ? `; pKw = ${fx(j.pKw, 2)}${at((j.lig_src || {})[1])}` : ""}</div>${j.lig_name ? `<div class="small" data-lab-plain>Ligand: ${esc(j.lig_name)}</div>` : ""}`
     + kinPlot(ser, "pH", "Anteil am Metall") +
     `<div class="small">Massenbilanzen: grösster relativer Rest ${fmt(j.max_residual, 2)}. Ladungsrest (von Puffer/Gegenionen auszugleichen) ${fmt(Math.min(...cr), 3)} … ${fmt(Math.max(...cr), 3)} mol/L.</div>` + kinNotes(j);
+}
+// Mehrere Metalle und Liganden mit Niederschlägen (labcalc.equilibria)
+async function runSpm(q) {
+  if (!(q.metals || "").trim()) { $("#spzOut").innerHTML = ""; SPZ_LAST = null; return; }
+  const body = { mode: "multi" };
+  for (const k of ["metals", "ligands", "I", "pH_from", "pH_to", "solids", "pH_at", "ligand_form", "c_acid", "c_base", "precipitated", "dissolved", "own"])
+    if ((q[k] || "").trim()) body[k] = q[k];
+  SPZ_LAST = body;
+  const j = await api("api/speciation", body);
+  if (SPZ_LAST !== body) return;                                   // inzwischen neu gerechnet oder umgeschaltet
+  if (j.error) { $("#spzOut").innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
+  const cols = ["var(--accent)", "var(--accent2)", "#b45309", "#15803d", "#be123c", "#1d4ed8", "#a16207", "#475569", "#db2777", "#0f766e"];
+  const all = [...j.species.map((s, k) => ({ s, name: s.name, c: p => p.c[k] })), ...j.solids.map((s, k) => ({ s, name: s.name + "(s)", c: p => p.solids[k] }))];
+  const rng = (rs, i) => (rs || []).map(r => `${r[2 + i] ? (i ? "≥ " : "≤ ") : ""}${fx(r[i], 2)}`).join("; ") || "–";
+  const win = r => `${r[2] ? "≤ " : ""}${fx(r[0], 2)} … ${r[3] ? "≥ " : ""}${fx(r[1], 2)}`;
+  const h = j.at, bare = !!j.bare, name = m => esc(m.name);
+  let out = `<div style="margin-top:6px">${h.mode === "charge" ? "Aus der Ladungsbilanz" : "Vorgegeben"}: <b>pH ${fx(h.pH, 2)}</b>${h.charge_needed != null ? ` <span class="small">(${h.charge_needed >= 0 ? "starke Base" : "starke Säure"} dafür: ${fmt(Math.abs(h.charge_needed), 3)} mol/L)</span>` : ""}</div>
+    <div style="overflow-x:auto"><table class="res"><tr><th>Metallion</th><th>gelöst [mol/L]</th><th>gelöst [%]</th><th>an Liganden [%]</th><th>gefällt [%]</th><th>Fällung ab pH</th>${bare ? "<th>ohne Liganden ab pH</th><th title=\"gelöst mit Liganden : gelöst ohne Liganden, beim pH der Auswertung\">Maskierungsfaktor</th>" : ""}</tr>${
+    j.metals.map((m, i) => { const x = h.metals[i], z = j.summary[i]; return `<tr><td>${name(m)}</td><td>${fmt(x.dissolved, 3)}</td><td>${fmt(100 * x.f_dissolved, 4)}</td><td>${fmt(100 * x.complexed / m.c, 4)}</td><td>${fmt(100 * x.f_precipitated, 4)}</td><td>${rng(z.onset, 0)}</td>${bare ? `<td>${rng(z.onset_bare, 0)}</td><td>${fmt(z.masking, 3)}</td>` : ""}</tr>`; }).join("")}</table></div>`;
+  const ppt = j.solids.map((s, k) => [s.name, h.solids[k]]).filter(x => x[1] > 0);
+  if (ppt.length) out += `<div>Niederschlag: ${ppt.map(([n, c]) => `${esc(n)} ${fmt(c, 4)} mol/L`).join(", ")}</div>`;
+  if (j.windows.length) out += `<div><b>Trennfenster</b></div>${j.windows.map(w => `<div>${esc(w.precipitate)} gefällt, ${esc(w.dissolved)} gelöst: ${w.ranges.length ? `<b>pH ${w.ranges.map(win).join("; ")}</b>` : "kein pH-Bereich"}</div>`).join("")}`;
+  if (j.solids.some(s => s.metal != null)) out += `<div class="small">Anteil gefällt${bare ? " (gestrichelt: ohne Liganden)" : ""}</div>` + kinPlot(j.metals.flatMap((m, i) => [
+    { pts: j.points.map(p => [p.pH, p.metals[i].f_precipitated]), color: cols[i % cols.length], label: m.name },
+    ...(bare ? [{ pts: j.points.map((p, t) => [p.pH, j.bare[t][i]]), color: cols[i % cols.length], dash: true }] : [])]), "pH", "Anteil gefällt");
+  j.metals.forEach((m, i) => {
+    const ser = all.filter(a => a.s.metal === i).map(a => ({ a, ys: j.points.map(p => a.s.p * a.c(p) / m.c) })).filter(x => Math.max(...x.ys) >= 0.01);
+    out += `<div class="small">${name(m)}: ${ser.map((x, k) => `<span style="color:${cols[k % cols.length]};white-space:nowrap">${k >= cols.length ? "┄" : "━"} ${esc(x.a.name)}</span>`).join(" · ")}</div>`
+      + kinPlot(ser.map((x, k) => ({ pts: j.points.map((p, t) => [p.pH, x.ys[t]]), color: cols[k % cols.length], dash: k >= cols.length })), "pH", "Anteil am Metall");
+  });
+  const src = s => { const x = s.src[0]; return !x ? "" : x.I_mode === "input" ? "eigene Eingabe" : `${esc(x.def)}: ${fx(x.value_src, 2)}${x.I != null ? ` (I = ${fmt(x.I, 2)}${x.I_mode === "converted" ? ", umgerechnet" : ""})` : ""}`; };
+  const con = all.filter(a => a.s.src.length);
+  out += `<details class="fold" data-spm-const${S.spmOpen ? " open" : ""}><summary>Konstanten (${con.length})</summary><div class="in" style="overflow-x:auto"><table class="res" data-lab-kind="literature"><tr><th>Spezies</th><th>lg β</th><th>Tabellenwert</th></tr>
+    <tr><td>OH⁻</td><td>${fx(-j.pKw, 2)}</td><td>${src({ src: [j.src_pKw] })}</td></tr>${con.map(a => `<tr><td>${esc(a.name)}</td><td>${fx(a.s.lgb, 2)}</td><td>${src(a.s)}</td></tr>`).join("")}</table></div></details>`;
+  if (h.conditional.length) out += `<div class="small">Konditionelle Konstanten bei pH ${fx(h.pH, 2)}: ${h.conditional.map(c => `lg β′(${esc(c.species)}) = ${fx(c.value, 2)}`).join(", ")}</div>`;
+  $("#spzOut").innerHTML = out + `<div class="small">Massenbilanzen: grösster relativer Rest ${fmt(j.max_residual, 2)}.</div>` + kinNotes(j);
+  const d = $("#spzOut [data-spm-const]"); if (d) d.addEventListener("toggle", () => { S.spmOpen = d.open; save(); });
 }
 let satT = null, SAT_LAST = null;
 async function runSat() {
@@ -3890,7 +3943,7 @@ function bindSpz() {
   S.spz = S.spz || {};
   for (const el of $$("[data-spz]")) {
     const f = el.dataset.spz; if (S.spz[f]) el.value = S.spz[f];
-    el.addEventListener("input", () => { S.spz[f] = el.value; clearTimeout(spzT); spzT = setTimeout(runSpz, 400); });
+    el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => { S.spz[f] = el.value; clearTimeout(spzT); spzT = setTimeout(runSpz, 400); });
   }
   $('details[data-fold="spz"]').open = !!(S.fold || {}).spz;
   runSpz();
@@ -6072,6 +6125,42 @@ const EN_GLOSS2 = {
   "Ionenstärke I": "Ionic strength I", "Konstanten für diese Ionenstärke: gemessener Wert, sonst der nächste; bis 0,5 mol/L mit der Davies-Gleichung umgerechnet. Leer: tabellierte Werte, I = 0 bevorzugt.": "Constants for this ionic strength: the measured value, otherwise the nearest one, converted with the Davies equation up to 0.5 mol/L. Empty: table values, I = 0 preferred.",
   "mit der Davies-Gleichung umgerechnet": "converted with the Davies equation", "nächster gemessener Wert, nicht umgerechnet": "nearest measured value, not converted", "bei dieser Ionenstärke gemessen": "measured at this ionic strength", ", umgerechnet)": ", converted)", ", nicht umgerechnet)": ", not converted)", "pKa Ligand:": "pKa ligand:",
   "vom nächsten gemessenen Wert übernommen.": "taken from the nearest measured value.", "Konstanten für I =": "Constants for I =",
+  "Ein Metall, ein Ligand (MLₙ)": "One metal, one ligand (MLₙ)", "Mehrere Metalle und Liganden, alle Spezies, Fällung": "Several metals and ligands, all species, precipitation",
+  "Metallionen": "Metal ions", "Liganden": "Ligands", "0,1 M tartrate; 0,02 M H2DMG (leer: nur Hydroxid)": "0.1 M tartrate; 0.02 M H2DMG (empty: hydroxide only)",
+  "frisch gefällt: löslichste tabellierte Form, Oxide nur ohne tabelliertes Hydroxid; stabilste Form: z. B. CuO statt Cu(OH)2": "freshly precipitated: most soluble tabulated form, oxides only without a tabulated hydroxide; most stable form: e.g. CuO instead of Cu(OH)2",
+  "Niederschläge": "Precipitates", "frisch gefällt": "freshly precipitated", "stabilste Form": "most stable form", "keine (gelöst bleiben)": "none (stay dissolved)",
+  "Leer: pH aus der Ladungsbilanz": "Empty: pH from the charge balance", "Auswertung bei pH": "Evaluate at pH", "aus c": "from c",
+  "Für den pH aus der Ladungsbilanz": "For the pH from the charge balance", "Liganden als": "Ligands as", "neutrale Säure": "neutral acid", "starke Base": "strong base", "Aus der Ladungsbilanz": "From the charge balance", "starke Säure": "strong acid", "Salz (Na⁺, K⁺)": "Salt (Na⁺, K⁺)", "Trennung: gefällt ≥": "Separation: precipitated ≥",
+  "gelöst ≥": "dissolved ≥", "Eigene Konstanten": "Own constants",
+  "Je Zeile: Metall | Ligand | p q h | lg β | s. lg β gilt für p M + q L + h H⁺ ⇌ MpLqHh mit vollständig deprotoniertem L; OH zählt als h = −1; „s“ nur für Niederschläge. Ersetzt den Tabellenwert derselben Spezies.": "One per line: metal | ligand | p q h | lg β | s. lg β holds for p M + q L + h H⁺ ⇌ MpLqHh with fully deprotonated L; OH counts as h = −1; “s” for precipitates only. Replaces the table value of the same species.",
+  "Konkurrenz mehrerer Metalle um Liganden und Hydroxid, mit mehrkernigen und protonierten Komplexen und Niederschlägen. Das Trennfenster ist der pH-Bereich, in dem ein Metall gefällt ist und das andere gelöst bleibt.": "Several metals compete for ligands and hydroxide, with polynuclear and protonated complexes and precipitates. The separation window is the pH range in which one metal is precipitated and the other stays dissolved.",
+  "Vorgegeben": "Set", "dafür:": "for this:", "gelöst [mol/L]": "dissolved [mol/L]", "gelöst [%]": "dissolved [%]", "an Liganden [%]": "bound to ligands [%]", "gefällt [%]": "precipitated [%]",
+  "Fällung ab pH": "Precipitates from pH", "ohne Liganden ab pH": "without ligands from pH", "Maskierungsfaktor": "Masking factor",
+  "gelöst mit Liganden : gelöst ohne Liganden, beim pH der Auswertung": "dissolved with ligands : dissolved without ligands, at the pH of the evaluation", "Niederschlag:": "Precipitate:",
+  "Trennfenster": "Separation window", "gefällt,": "precipitated,", "gelöst:": "dissolved:", "kein pH-Bereich": "no pH range", "Anteil gefällt": "Fraction precipitated",
+  "(gestrichelt: ohne Liganden)": "(dashed: without ligands)", "Konstanten (": "Constants (", "Tabellenwert": "Table value", "Konditionelle Konstanten bei pH": "Conditional constants at pH",
+  "OH⁻ ist immer im Modell (aus dem pH) und braucht keine Konzentration.": "OH⁻ is always in the model (from the pH) and needs no concentration.",
+  "Keine Hydroxokomplexe und kein Hydroxid für": "No hydroxo complexes and no hydroxide for", "in NIST SRD 46, also kein Komplex im Modell:": "in NIST SRD 46, so no complex in the model:",
+  "Keine Konstanten": "No constants", "Ohne Fällung gerechnet: übersättigte Lösungen bleiben gelöst.": "Calculated without precipitation: supersaturated solutions stay dissolved.",
+  "Konstanten bei ihrer Ionenstärke, nicht umgerechnet; sie stammen aus verschiedenen Ionenstärken (": "Constants at their own ionic strength, not converted; they come from different ionic strengths (",
+  "Ionenstärke angeben, um sie anzugleichen.": "Give an ionic strength to align them.", "Die gelösten Ionen ergeben I ≈": "The dissolved ions give I ≈",
+  "mol/L; die Konstanten gelten für I =": "mol/L; the constants hold for I =",
+  "Einige Konstanten sind nicht bei 25 °C gemessen; die Temperatur steht bei jedem Wert.": "Some constants were not measured at 25 °C; the temperature stands with each value.",
+  "Niederschläge: löslichste tabellierte Form (frisch gefällt); Oxide nur, wenn kein Hydroxid tabelliert ist.": "Precipitates: most soluble tabulated form (freshly precipitated); oxides only if no hydroxide is tabulated.",
+  "pH = −lg[H⁺] (Konzentration), weil die Konstanten Konzentrationskonstanten sind.": "pH = −lg[H⁺] (concentration), because the constants are concentration constants.",
+  "Nicht im Modell: Redoxreaktionen, Geschwindigkeit der Fällung, Mitfällung, Komplexe mit zwei verschiedenen Liganden und Spezies, die NIST SRD 46 nicht führt.": "Not in the model: redox reactions, rate of precipitation, co-precipitation, complexes with two different ligands, and species that NIST SRD 46 does not list.",
+  "Mindestens ein Metallion mit Konzentration angeben": "Give at least one metal ion with its concentration",
+  "nicht lesbar: Konzentration und Stoff angeben, z. B. 0,01 M Cu2+": "cannot be read: give concentration and substance, e.g. 0.01 M Cu2+",
+  "Metallion mit positiver Ladung angeben, z. B. Cu2+": "give a metal ion with positive charge, e.g. Cu2+", "ist doppelt angegeben": "is given twice",
+  "nicht in NIST SRD 46 gefunden": "not found in NIST SRD 46", "Eigene Konstante": "Own constant",
+  "nicht lesbar; Form: Metall | Ligand | p q h | lg β | s": "cannot be read; form: metal | ligand | p q h | lg β | s",
+  "p und q müssen ≥ 0 sein, eines davon > 0": "p and q must be ≥ 0, one of them > 0", "Metall und Ligand wie oben schreiben": "write metal and ligand as above",
+  "Konzentration von": "Concentration of", "muss > 0 sein": "must be > 0", "pH-Bereich zwischen −1 und 15 mit Anfang < Ende angeben": "Give a pH range between −1 and 15 with start < end",
+  "pH der Auswertung zwischen −1 und 15 angeben": "Give a pH of the evaluation between −1 and 15",
+  "Anteile für das Trennfenster zwischen 0 und 100 % angeben": "Give the fractions for the separation window between 0 and 100 %",
+  "Zugesetzte Säure und Base müssen ≥ 0 sein": "Added acid and base must be ≥ 0",
+  "Kein pH zwischen −1 und 15 erfüllt die Ladungsbilanz: Zusammensetzung und zugesetzte Säure oder Base prüfen": "No pH between −1 and 15 satisfies the charge balance: check the composition and the added acid or base",
+  "NIST SRD 46 ist nicht installiert": "NIST SRD 46 is not installed",
   "Über I = 0,5 mol/L wird nicht umgerechnet: übernommene Werte gelten bei ihrer eigenen Ionenstärke.": "No conversion above I = 0.5 mol/L: values taken over hold at their own ionic strength.",
   "Ionenstärke zwischen 0 und 20 mol/L angeben": "Give an ionic strength between 0 and 20 mol/L",
   "Konstanten für D-Weinsäure gemessen; sie gelten ebenso für L-Weinsäure (Enantiomere haben gegenüber achiralen Metallionen gleiche Konstanten). meso-Weinsäure hat eigene Werte.": "Constants measured for D-tartaric acid; they hold for L-tartaric acid as well (enantiomers have equal constants with achiral metal ions). meso-Tartaric acid has its own values.",

@@ -2809,7 +2809,9 @@ def _spz_I_text(r, lang) -> str:
     return (f"constants for {I}: {part}." if en else f"Konstanten für {I}: {part}.")
 
 
-def _speciation_section(b, lang, r, cite, vals, used):
+def _speciation_section(b, lang, r, cite, vals, used, tables=True):
+    if r.get("mode") == "multi":
+        return _equilibria_section(b, lang, r, cite, tables)
     en = lang == "en"
     ks = [x for x in r.get("refs") or [] if x in REFS]
     cs = ",".join(cite(x) for x in ks)
@@ -2845,6 +2847,250 @@ def _speciation_section(b, lang, r, cite, vals, used):
               [[_dcell(p["pH"])] + [_dcell(p["rows"][i]["frac"]) for i in range(len(ns))] for p in r["points"]],
               {"pH": "pH", **{f"x_{s}": ("Fraction of metal: " if en else "Anteil am Metall: ") + t for s, t in zip(names, texs)}},
               {"x": "pH", "y": f"x_{names[0]}"})
+
+
+_EQ_T = {
+    "de": {"sec": "Gleichgewichte mit Fällung", "cols": ["Spezies", r"$\lg\beta$", "Definition", "Tabellenwert", "$I$ [mol/L]"],
+           "solids": {"fresh": "frisch gefällte (löslichste tabellierte) Formen", "stable": "stabilste tabellierte Formen", "none": "keine Niederschläge"},
+           "c_M": "Konstanten der Spezies von {m}: $\\lg\\beta$ für $p\\,\\mathrm{M} + q\\,\\mathrm{L} + h\\,\\mathrm{H^+}$; (s): Niederschlag. Die Tabellenwerte sind mit den übrigen Zeilen auf $\\mathrm{M}$, $\\mathrm{L}$ und $\\mathrm{H^+}$ zurückgeführt.",
+           "c_L": "Wasser und Protonierung der Liganden: $\\lg\\beta$ für $q\\,\\mathrm{L} + h\\,\\mathrm{H^+}$; (s): Niederschlag.",
+           "rows": ["Metallion", "$c$ [mol/L]", "gelöst [mol/L]", "gelöst [\\%]", "an Liganden [\\%]", "gefällt [\\%]", "Fällung ab pH", "ohne Liganden ab pH", "Maskierungsfaktor"],
+           "c_R": "Zusammensetzung bei pH {pH} und Beginn der Fällung.", "y": "Anteil an {m}", "yp": "Anteil gefällt",
+           "f_m": "Verteilung von {m} auf die Spezies über dem pH.", "f_p": "Gefällter Anteil jedes Metallions über dem pH.",
+           "d_m": "Anteil jeder Spezies an {m} über dem pH; alle Spezies, (s) ist ein Niederschlag.",
+           "d_p": "Gefällter Anteil jedes Metallions über dem pH, mit und ohne Liganden.", "part": "Anteil an {m}: ", "pp": "Gefällt: ", "pb": "Gefällt ohne Liganden: ",
+           "l_at": "pH der Auswertung", "l_on": "Beginn der Fällung", "k_on": "Fällung ab pH {v}", "l_win": "Trennfenster", "k_win": "{a} gefällt, {b} gelöst: pH {v}",
+           "l_bare": "ohne Liganden", "minor": "Nicht gezeichnet (unter 1 \\%): {n} Spezies; sie stehen in den Daten.", "input": "eigene Eingabe", "star": "* Mit der Davies-Gleichung auf die gewählte Ionenstärke umgerechnet."},
+    "en": {"sec": "Equilibria with precipitation", "cols": ["Species", r"$\lg\beta$", "Definition", "Table value", "$I$ [mol/L]"],
+           "solids": {"fresh": "freshly precipitated (most soluble tabulated) forms", "stable": "most stable tabulated forms", "none": "no precipitates"},
+           "c_M": "Constants of the species of {m}: $\\lg\\beta$ for $p\\,\\mathrm{M} + q\\,\\mathrm{L} + h\\,\\mathrm{H^+}$; (s): precipitate. The table values are brought to $\\mathrm{M}$, $\\mathrm{L}$ and $\\mathrm{H^+}$ with the other rows.",
+           "c_L": "Water and protonation of the ligands: $\\lg\\beta$ for $q\\,\\mathrm{L} + h\\,\\mathrm{H^+}$; (s): precipitate.",
+           "rows": ["Metal ion", "$c$ [mol/L]", "dissolved [mol/L]", "dissolved [\\%]", "bound to ligands [\\%]", "precipitated [\\%]", "precipitates from pH", "without ligands from pH", "masking factor"],
+           "c_R": "Composition at pH {pH} and onset of precipitation.", "y": "Fraction of {m}", "yp": "Fraction precipitated",
+           "f_m": "Distribution of {m} over its species versus pH.", "f_p": "Precipitated fraction of each metal ion versus pH.",
+           "d_m": "Fraction of {m} in each species versus pH; all species, (s) is a precipitate.",
+           "d_p": "Precipitated fraction of each metal ion versus pH, with and without ligands.", "part": "Fraction of {m}: ", "pp": "Precipitated: ", "pb": "Precipitated without ligands: ",
+           "l_at": "pH of the evaluation", "l_on": "Onset of precipitation", "k_on": "precipitates from pH {v}", "l_win": "Separation window", "k_win": "{a} precipitated, {b} dissolved: pH {v}",
+           "l_bare": "without ligands", "minor": "Not drawn (below 1 \\%): {n} species; they are in the data.", "input": "own input", "star": "* Converted to the chosen ionic strength with the Davies equation."},
+}
+_DEF_SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+
+
+def _def_tex(s) -> str:
+    """A definition of NIST SRD 46 ([M₂(H-₁L)L][H]/[M]²[L]) as LaTeX math."""
+    s = str(s or "").replace(".", "").replace("^", "")
+    s = re.sub(r"(-?)([₀-₉]+)", lambda m: "_{" + m.group(1) + m.group(2).translate(_DEF_SUB) + "}", s)
+    s = re.sub(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "^{" + m.group(1).translate(_SUP) + "}", s)
+    s = re.sub(r"[%&#$\\]", "", s)
+    return r"$\mathrm{" + s.encode("latin-1", "ignore").decode("latin-1") + "}$"
+
+
+def _eq_src(P, lang, e) -> list:
+    """Definition, table value and ionic strength of a constant (three cells; * = converted): the definition that adds this
+    species. The constants of the other species in that definition stand in their own rows."""
+    x = e["src"][0]
+    if x.get("I_mode") == "input":
+        return [P["input"], "", ""]
+    return [_def_tex(x["def"]), _m(_fx(x["value_src"], 2, lang)),
+            _m(ntex(x["I"], 2, lang) + ("^{*}" if x.get("I_mode") == "converted" else "")) if x.get("I") is not None else "--"]
+
+
+def _eq_lab(s) -> str:
+    return "$" + CT.sp_math(s["name"]) + "$" + ("(s)" if "form" in s else "")
+
+
+def _eq_series(r, i) -> list:
+    """[(Spezies oder Niederschlag, Anteile am Metall i je pH)]."""
+    M, n = r["metals"][i], len(r["species"])
+    out = []
+    for k, s in enumerate(r["species"] + r["solids"]):
+        if s["metal"] == i:
+            out.append((s, [s["p"] * (p["c"][k] if k < n else p["solids"][k - n]) / M["c"] for p in r["points"]]))
+    return out
+
+
+def _ph_range(e, lang) -> str:
+    return f"{'≤ ' if e[2] else ''}{_fxp(e[0], 2, lang)}–{'≥ ' if e[3] else ''}{_fxp(e[1], 2, lang)}"
+
+
+def _and(xs, en) -> str:
+    return xs[0] if len(xs) < 2 else ", ".join(xs[:-1]) + (" and " if en else " und ") + xs[-1]
+
+
+def _onset_text(rs, lang, en) -> str:
+    """Beginn der Fällung: pH, „<“ am Rand des Bereichs, Strich ohne Fällung."""
+    return "; ".join((r"$\le$ " if e[2] else "") + f"${_fx(e[0], 2, lang)}$" for e in rs) or "--"
+
+
+def _equilibria_section(b, lang, r, cite, tables):
+    """Mehrere Metallionen und Liganden mit Niederschlägen (labcalc.equilibria): Text, Tabellen, je Metall eine Abbildung, Fällung."""
+    en = lang == "en"
+    P = _EQ_T["en" if en else "de"]
+    ks = [x for x in r.get("refs") or [] if x in REFS]
+    cs = ",".join(cite(x) for x in ks)
+    cites = [cs] if cs else None
+    at = r["at"]
+    mts = ["$" + CT.sp_math(M["name"]) + "$" for M in r["metals"]]
+    conc = lambda n, c: f"{n} (${ntex(c, 3, lang)}$\\,mol/L)"                       # noqa: E731
+    met = ", ".join(conc(m, M["c"]) for m, M in zip(mts, r["metals"]))
+    lig = ", ".join(conc(_ion_tex(L["name"]) if re.search(r"[-+⁺⁻]$|^[A-Z][A-Za-z0-9]*$", L["name"]) else _ntx(L["name"]), L["c"]) for L in r["ligands"])
+    k = r["constants"]
+    pH = _fx(at["pH"], 2, lang)
+    s = []
+    if en:
+        s.append(f"Equilibrium composition of {met}" + (f" with {lig}" if lig else "") + " from the constants of NIST SRD 46: mononuclear, polynuclear, protonated and "
+                 f"hydroxo species, and {P['solids'][r['solid_mode']]}. Mass balances and the solubility products of all precipitates are solved together at each pH "
+                 f"(largest relative residual {_m(ntex(r['max_residual'], 2, lang))}).")
+        if r.get("I") is not None:
+            s.append(f"Constants for $I = {ntex(r['I'], 3, lang)}$\\,mol/L: {k['measured']} measured at this ionic strength, {k['converted']} converted with the Davies "
+                     f"equation, {k['nearest']} taken unchanged from the nearest ionic strength.")
+        else:
+            s.append("Constants at their own ionic strength, not converted.")
+        s.append(f"The charge balance gives pH ${pH}$ (metals as salts of strong acids, ligands as {'salts of a strong base' if r['ligand_form'] == 'salt' else 'neutral acids'}"
+                 + (f", ${ntex(r['c_acid'], 3, lang)}$\\,mol/L strong acid" if r["c_acid"] else "") + (f", ${ntex(r['c_base'], 3, lang)}$\\,mol/L strong base" if r["c_base"] else "")
+                 + "). At this pH" if at["mode"] == "charge" else f"At pH ${pH}$ (set)")
+        s[-1] += " " + _and([f"${_fx(100 * x['f_dissolved'], 2, lang)}$\\,\\% of {m}" for m, x in zip(mts, at["metals"])], en) + " is dissolved."
+    else:
+        s.append(f"Gleichgewichtszusammensetzung von {met}" + (f" mit {lig}" if lig else "") + " aus den Konstanten von NIST SRD 46: ein- und mehrkernige, protonierte und "
+                 f"Hydroxospezies sowie {P['solids'][r['solid_mode']]}. Massenbilanzen und Löslichkeitsprodukte aller Niederschläge werden bei jedem pH gemeinsam gelöst "
+                 f"(grösster relativer Rest {_m(ntex(r['max_residual'], 2, lang))}).")
+        if r.get("I") is not None:
+            s.append(f"Konstanten für $I = {ntex(r['I'], 3, lang)}$\\,mol/L: {k['measured']} bei dieser Ionenstärke gemessen, {k['converted']} mit der Davies-Gleichung "
+                     f"umgerechnet, {k['nearest']} unverändert von der nächsten Ionenstärke übernommen.")
+        else:
+            s.append("Konstanten bei ihrer eigenen Ionenstärke, nicht umgerechnet.")
+        s.append(f"Die Ladungsbilanz ergibt pH ${pH}$ (Metalle als Salze starker Säuren, Liganden als {'Salze einer starken Base' if r['ligand_form'] == 'salt' else 'neutrale Säuren'}"
+                 + (f", ${ntex(r['c_acid'], 3, lang)}$\\,mol/L starke Säure" if r["c_acid"] else "") + (f", ${ntex(r['c_base'], 3, lang)}$\\,mol/L starke Base" if r["c_base"] else "")
+                 + "). Dabei sind" if at["mode"] == "charge" else f"Bei pH ${pH}$ (vorgegeben) sind")
+        s[-1] += " " + _and([f"${_fx(100 * x['f_dissolved'], 2, lang)}$\\,\\% {m}" for m, x in zip(mts, at["metals"])], en) + " gelöst."
+    for w in r["windows"]:
+        if w["ranges"]:
+            a_, b_ = ("$" + CT.sp_math(w[x]) + "$" for x in ("precipitate", "dissolved"))
+            edge = " (end of the calculated range)" if en else " (Ende des gerechneten Bereichs)"
+            rg = _and([f"${_fx(e[0], 2, lang)}${edge if e[2] else ''} {'to' if en else 'bis'} ${_fx(e[1], 2, lang)}${edge if e[3] else ''}" for e in w["ranges"]], en)
+            q = r["targets"]
+            f1, f2 = (_fx(100 * q[x], 2, lang) for x in ("precipitated", "dissolved"))
+            s.append(f"From pH {rg}, at least ${f1}$\\,\\% of {a_} is precipitated and at least ${f2}$\\,\\% of {b_} stays dissolved." if en else
+                     f"Von pH {rg} sind mindestens ${f1}$\\,\\% {a_} gefällt und mindestens ${f2}$\\,\\% {b_} gelöst.")
+    s.append("Redox reactions, the rate of precipitation, co-precipitation and complexes with two different ligands are not in the model." if en else
+             "Redoxreaktionen, die Geschwindigkeit der Fällung, Mitfällung und Komplexe mit zwei verschiedenen Liganden sind nicht im Modell.")
+    b.add_text("speziation", _cite_end(" ".join(s), cs) + "\n", P["sec"], steps=[])
+    if tables:
+        rows = []
+        for m, M, x, z in zip(mts, r["metals"], at["metals"], r["summary"]):
+            rows.append([m, _m(ntex(M["c"], 3, lang)), _m(ntex(x["dissolved"], 3, lang)), _m(_fx(100 * x["f_dissolved"], 2, lang)),
+                         _m(_fx(100 * x["complexed"] / M["c"], 2, lang)), _m(_fx(100 * x["f_precipitated"], 2, lang)), _onset_text(z["onset"], lang, en)]
+                        + ([_onset_text(z.get("onset_bare") or [], lang, en), _m(ntex(z["masking"], 3, lang)) if z.get("masking") else "--"] if r.get("bare") else []))
+        # Metalle als Spalten: mit acht Grössen nebeneinander wäre die Tabelle breiter als die Seite
+        turned = [list(c) for c in zip(P["rows"], *rows)]
+        star = lambda rs: " " + P["star"] if any("^{*}" in c for q in rs for c in q) else ""                     # noqa: E731
+        b.add_table("speziation-ergebnis", booktabs(turned[0], turned[1:], "l" + "r" * len(rows), escape_header=False), _fill(P["c_R"], pH=f"${pH}$"), cites=cites, steps=[])
+        for i, (m, M) in enumerate(zip(mts, r["metals"])):
+            rows = [[_eq_lab(e), _m(_fx(e["lgb"], 2, lang)), *_eq_src(P, lang, e)] for e in r["species"] + r["solids"] if e["metal"] == i and e["src"]]
+            if rows:
+                b.add_table(f"speziation-konstanten-{CT.slug_n(M['name']).lower()}", booktabs(P["cols"], rows, "@{}lrlrl@{}", escape_header=False), _fill(P["c_M"], m=m) + star(rows), cites=cites, steps=[])
+        kw = {"name": "OH⁻", "lgb": -r["pKw"], "src": [r["src_pKw"]]}
+        rows = [["$\\mathrm{OH^{-}}$", _m(_fx(kw["lgb"], 2, lang)), *_eq_src(P, lang, kw)]]
+        rows += [[_eq_lab(e), _m(_fx(e["lgb"], 2, lang)), *_eq_src(P, lang, e)] for e in r["species"] + r["solids"] if e["metal"] is None and e["src"]]
+        if rows:
+            b.add_table("speziation-konstanten-liganden", booktabs(P["cols"], rows, "@{}lrlrl@{}", escape_header=False), P["c_L"] + star(rows), cites=cites, steps=[])
+    F = CF["en" if en else "de"]
+    for i, (m, M) in enumerate(zip(mts, r["metals"])):
+        fid = f"speziation-{CT.slug_n(M['name']).lower()}"
+        ser = _eq_series(r, i)
+        big = [(e, ys) for e, ys in ser if max(ys) >= 0.01]
+        cap = _fill(P["f_m"], m=m) + (" " + _fill(P["minor"], n=len(ser) - len(big)) if len(big) < len(ser) else "")
+        parts = [{"id": _eq_part(e), "label": e["name"] + ("(s)" if "form" in e else ""), "group": F["g_sp"]} for e, _ in big]
+        parts.append({"id": "ph", "label": P["l_at"], "group": F["g_marks"], "off": True})
+        b.add_figure(_eq_metal_figure(P, lang, r, i, big, m), fid, cap, cites=cites, parts=parts, steps=[])
+        cols, seen = [], set()
+        for e, _ in ser:
+            cols.append("x_" + _col(CT.sp_key(e["name"]) + ("s" if "form" in e else ""), len(cols), seen))
+        _fig_data(b, fid, lang, _fill(_EQ_T["de"]["d_m"], m=m), _fill(_EQ_T["en"]["d_m"], m=m), ["pH"] + cols,
+                  [[_dcell(p["pH"])] + [_dcell(ys[j]) for _, ys in ser] for j, p in enumerate(r["points"])],
+                  {"pH": "pH", **{c: _fill(P["part"], m=m) + _eq_lab(e) for c, (e, _) in zip(cols, ser)}}, {"x": "pH", "y": cols[0]})
+    if any(e["metal"] is not None for e in r["solids"]):
+        parts = [{"id": f"m.{CT.slug_n(M['name'])}", "label": M["name"], "group": F["g_sp"]} for M in r["metals"]]
+        if r.get("bare"):
+            parts.append({"id": "ohne", "label": P["l_bare"], "group": F["g_marks"]})
+        if any(w["ranges"] for w in r["windows"]):
+            parts.append({"id": "fenster", "label": P["l_win"], "group": F["g_marks"]})
+        parts += [{"id": "beginn", "label": P["l_on"], "group": F["g_marks"], "off": True}, {"id": "ph", "label": P["l_at"], "group": F["g_marks"], "off": True}]
+        b.add_figure(_eq_solid_figure(P, lang, r, mts), "speziation-faellung", P["f_p"], cites=cites, parts=parts, steps=[])
+        names = [CT.slug_n(M["name"]) for M in r["metals"]]
+        head = ["pH"] + [f"f_{x}" for x in names] + ([f"f0_{x}" for x in names] if r.get("bare") else [])
+        _fig_data(b, "speziation-faellung", lang, _EQ_T["de"]["d_p"], _EQ_T["en"]["d_p"], head,
+                  [[_dcell(p["pH"])] + [_dcell(x["f_precipitated"]) for x in p["metals"]] + ([_dcell(v) for v in r["bare"][j]] if r.get("bare") else [])
+                   for j, p in enumerate(r["points"])],
+                  {"pH": "pH", **{f"f_{x}": P["pp"] + m for x, m in zip(names, mts)}, **({f"f0_{x}": P["pb"] + m for x, m in zip(names, mts)} if r.get("bare") else {})},
+                  {"x": "pH", "y": head[1]})
+
+
+def _eq_part(e) -> str:
+    return "sp." + CT.sp_key(e["name"]) + (".s" if "form" in e else "")
+
+
+_EQ_COLS = ["#6d28d9", "#0e7490", "#b45309", "#15803d", "#be123c", "#1d4ed8", "#a16207", "#475569", "#db2777", "#0f766e"]
+
+
+def _eq_axes(P, lang, r, ylabel):
+    labstyle.use_agg()
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(6.0, 3.2))
+    if lang != "en":
+        from matplotlib.ticker import FuncFormatter
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",").replace("-", "−")))
+    ax.set_xlabel("pH")
+    ax.set_ylabel(ylabel)
+    ax.set_xlim(r["points"][0]["pH"], r["points"][-1]["pH"])
+    ax.set_ylim(-0.02, 1.02)
+    ax.grid(alpha=0.3)
+    return fig, ax
+
+
+def _eq_at_line(ax, P, lang, r, show):
+    if _on(show, "ph"):
+        labstyle.layer(ax.axvline(r["at"]["pH"], color="0.35", ls="-.", lw=1.0, label=f"{P['l_at']}: {_fxp(r['at']['pH'], 2, lang)}"), "ph")
+
+
+def _eq_metal_figure(P, lang, r, i, big, m):
+    def draw(show=None, options=None):
+        fig, ax = _eq_axes(P, lang, r, _fill(P["y"], m=m))
+        xs = [p["pH"] for p in r["points"]]
+        for j, (e, ys) in enumerate(big):
+            solid = "form" in e
+            _part(ax.plot(xs, ys, color=_EQ_COLS[j % len(_EQ_COLS)], lw=2.0 if solid else 1.5, ls="--" if solid else ("-" if j < len(_EQ_COLS) else ":"), label=_eq_lab(e)), _eq_part(e))
+        _eq_at_line(ax, P, lang, r, show)
+        _rows_legend(ax, ncol=2)
+        fig.tight_layout()
+        return fig
+    return draw
+
+
+def _eq_solid_figure(P, lang, r, mts):
+    def draw(show=None, options=None):
+        fig, ax = _eq_axes(P, lang, r, P["yp"])
+        xs = [p["pH"] for p in r["points"]]
+        for i, m in enumerate(mts):
+            col, pid = _EQ_COLS[i % len(_EQ_COLS)], f"m.{CT.slug_n(r['metals'][i]['name'])}"
+            _part(ax.plot(xs, [p["metals"][i]["f_precipitated"] for p in r["points"]], color=col, lw=1.8, label=m), pid)
+            if r.get("bare"):
+                _part(ax.plot(xs, [p[i] for p in r["bare"]], color=col, lw=1.2, ls=":", label=f"{m}, {P['l_bare']}"), "ohne")
+            if _on(show, "beginn"):
+                for e in r["summary"][i]["onset"]:
+                    if not e[2]:
+                        labstyle.layer(ax.axvline(e[0], color=col, ls="--", lw=0.9, label=f"{m}: " + _fill(P["k_on"], v=_fxp(e[0], 2, lang))), "beginn")
+        k = 0
+        for w in r["windows"]:
+            for e in w["ranges"]:
+                lab = _fill(P["k_win"], a="$" + CT.sp_math(w["precipitate"]) + "$", b="$" + CT.sp_math(w["dissolved"]) + "$", v=_ph_range(e, lang))
+                _part(ax.axvspan(e[0], e[1], color=_BANDS[k % len(_BANDS)], alpha=0.13, lw=0, label=lab), "fenster")
+                k += 1
+        _eq_at_line(ax, P, lang, r, show)
+        _rows_legend(ax, ncol=2)
+        fig.tight_layout()
+        return fig
+    return draw
 
 
 def _sp_part(n) -> str:
@@ -4071,7 +4317,7 @@ def build(request: dict, lang: str = "de", include=None, title=None) -> dict:
 
     # ---- Speziation (ER-S02)
     if res.get("speciation"):
-        _speciation_section(b, lang, res["speciation"], cite, vals, used)
+        _speciation_section(b, lang, res["speciation"], cite, vals, used, tables)
         any_content = True
 
     # ---- Kinetik

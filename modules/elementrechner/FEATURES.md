@@ -310,6 +310,9 @@ Rules from the specification adopted for all new work (most already apply):
 - Metal–ligand speciation vs pH from the stability constants already in the data (NIST SRD 46); conditional constants.
 - Constants for a chosen ionic strength: measured there, or converted with the Davies equation up to 0.5 mol/L, with the
   table value shown; common ligand names (tartrate, thiosulfate, DMG, EGTA …) (0.22.0).
+- Several metal ions and ligands in one solution, with polynuclear, protonated and hydroxo complexes and precipitates:
+  dissolved, complexed and precipitated fractions over the pH, start of precipitation, separation window, masking factor,
+  pH from the charge balance, own constants; one figure per metal ion and one for the precipitates (0.23.0).
 - Saturation index and "precipitation possible" (not a predicted amount); charge and mass balance residuals and solver
   diagnostics shown.
 - Start with documented systems (phosphate, carbonate, Cu²⁺/NH₃) and widen only with reference checks.
