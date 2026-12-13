@@ -530,6 +530,15 @@ may be downloaded); whether `nobaseline.rds` has a unit column at all: not check
 updated to the corrected text. Opening an Open Specy entry as a spectrum gives the search vector
 (baseline-subtracted, maximum 1, 2 cm⁻¹ grid), not the original data.
 
+**Doubtful references.** `ftir/data/reference_notes.json` lists bundled spectra whose label is in doubt, matched by origin and
+group (`library.reference_notes`). Such a spectrum stays in the search with its HQI unchanged. The note is shown at the hit, in the
+mixture, in the opened spectrum (also after saving as JCAMP), in `treffer.csv`, `protokoll.txt`, the hit table and the results text.
+Only one entry so far, found by chance; the library was not checked systematically:
+
+| Reference | Finding |
+|---|---|
+| PET, Chabuka 2020 (optional part; 672–3168 cm⁻¹, transmission) | strongest bands at 1152 and 1206 cm⁻¹ (PTFE: CF₂), C=O at 1720 cm⁻¹ only 0.26 of the maximum. Least-squares fit with the other references of the library: best PET or polyester alone R² = 0.60, best PTFE alone 0.76, PET and PTFE together 0.94. This fits a PET spectrum with a PTFE contribution; the original publication was not checked |
+
 ### 9.2 Model library: modelled, not measured
 
 | Property | Value |
@@ -625,8 +634,13 @@ penalty.
 
 **Hit list:** sorted by HQI; optional category filter; up to 25 hits by default (the interface asks for 30).
 "Merge identical substances" (default on) keeps the best hit per substance (Open Specy `group`, otherwise per
-entry) and counts the rest as "+n". For the first 10 hits, the reference is overlaid after scaling by the
+entry) and counts the rest as "+n". `group` is the same register in all bundled libraries, so this holds across them
+(since 1.12; before, once per library). For the first 10 hits, the reference is overlaid after scaling by the
 least-squares factor a = Σ q·l / Σ l².
+
+**Repeated spectra** (`search.repeats`, since 1.12): a spectrum with the same search vector (checksum) and the same substance
+in two of the chosen bundled libraries counts once, in the first of them, for the search and for the mixture analysis. Entries of
+own libraries are never skipped.
 
 Reference: no external reference for any HQI formula or the coverage penalty. The report names the algorithm
 and the library and states that HQI ranges from 0 to 100.
@@ -639,6 +653,8 @@ Validation:
 | `…::SearchTest::test_every_algorithm_finds_pet` | synthetic PET (shifted 1 cm⁻¹, widened 10 %, baseline, noise σ = 0.003) against the model library: each of the 5 algorithms ranks PET first with HQI > 85 and a lead > 20 over the second hit |
 | `…::SearchTest::test_coating_resins_distinct` | styrene-acrylic, polyester-melamine, epoxy-phenolic: correct first hit with a lead > 3 |
 | `…::BundledLibraryTest::test_measured_references_found_and_collapsed` | 7 Open Specy spectra (PP, PET, PA 6, calcite, quartz, cotton, caffeine), each in its measured range, + noise σ = 0.004 + offset 0.03: right substance first (PET may match polyester fibre), HQI > 95; merged list has one hit per substance; first HQI identical with and without merging (2 decimals); model spectra of PS, PP, PA 6 and kaolinite find their measured counterpart in the top 3. **Needs the optional Open Specy part** (skipped without it) |
+| `…::RepeatedReferenceTest` (5 tests) | two small libraries with one spectrum in both: listed once by each of the 5 algorithms, ranks 1 to n; the second library alone keeps it; own entries and the same curve under another substance stay; one hit per substance across libraries; no mixture of a substance with itself; the note on a doubtful reference reaches hit, mixture, JCAMP, hit table and results text (de, en) |
+| `…::BundledLibraryTest::test_reference_notes_fit_their_spectra` | every note has its spectrum; for the PET reference, the bands at 1152 and 1206 cm⁻¹ exceed the PET bands at 1720, 1245 and 727 cm⁻¹ by more than half, and PTFE fits by more than 10 HQI better than any other PET. **Needs the optional Open Specy part** |
 | `…::QualityTest::test_diamond_window_detected_and_ignored` | blanked noisy region; `dcorr` ranks PS first |
 | `…::ServerTest::test_flow` | search through the server returns PET first and a query of 1801 points |
 | `modules/ftir/tests/test_golden.py::GoldenBundle::test_bundle_en` | regression: the PET example against the model library gives PET first with HQI 94.1 |

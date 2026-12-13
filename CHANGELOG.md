@@ -8,6 +8,26 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.36] – 2026-12-13
+
+FTIR 1.12.0. All other modules are unchanged.
+
+**Fixed:**
+
+- **Library search and mixture analysis count a spectrum once** when it is in two of the chosen bundled libraries. This happens
+  where the complete Open Specy library and its separately fetched part are both installed; 1325 spectra were then listed twice.
+  Installations from the public package have no such overlap. Your own references are never skipped.
+- "Merge identical substances" now gives one hit per substance across the bundled libraries. Before, a substance could appear once
+  per library. This also applies to the candidates of the mixture analysis, so hits, "(+n)" and combinations can differ from 1.11.3.
+  The HQI of a reference is unchanged.
+
+**New:**
+
+- **Notes on doubtful references.** A bundled spectrum can carry a note that its label is in doubt. It stays in the search, and the
+  note appears at the hit, in the mixture, in the opened spectrum, in the export and in the report. The list is
+  `modules/ftir/ftir/data/reference_notes.json`. First entry: the PET spectrum of Chabuka 2020 (optional data), whose strongest
+  bands are those of PTFE.
+
 ## [0.9.35] – 2026-12-13
 
 Export ZIP only. All modules are unchanged.

@@ -409,6 +409,88 @@ class SearchTest(unittest.TestCase):
             self.assertFalse((Path(tmp) / lib.id).exists())
 
 
+DOUBT = {"de": "Zweifelhafte Referenz: Test.", "en": "Doubtful reference: test."}
+
+
+def bundled(lid, *rows, readonly=True):
+    """A small library as the bundled ones are: rows (id, group, spectrum on the search grid), id ending in ! = doubtful."""
+    lib = LB.Library(lid, lid, readonly=readonly)
+    lib.entries = [{"id": i.rstrip("!"), "name": g.upper(), "group": g, "category": "Kunststoff", "source": "Test",
+                    **({"doubt": DOUBT} if i.endswith("!") else {})} for i, g, _ in rows]
+    lib.G = np.array([LB.prep(LB.GRID, y, "A") for _, _, y in rows], dtype=np.float32)
+    return lib
+
+
+class RepeatedReferenceTest(unittest.TestCase):
+    """One spectrum in two bundled libraries counts once; a note on a doubtful reference reaches every output."""
+    @classmethod
+    def setUpClass(cls):
+        m = {k: model(k, LB.GRID, 0, 1.0) for k in ("pet", "ps", "pe", "calcite")}
+        pet2 = model("pet", LB.GRID, 3, 1.3)                              # another spectrum of the same substance
+        cls.a = bundled("a", ("1", "pet", m["pet"]), ("2", "ps", m["ps"]), ("3", "pe", m["pe"]))
+        cls.b = bundled("b", ("r1", "pet", m["pet"]), ("r2", "pet", pet2), ("r3", "calcite", m["calcite"]))
+        cls.own = bundled("own", ("x", "pet", m["pet"]), readonly=False)
+        cls.m = m
+
+    def ids(self, libs, algo="corr", collapse=False):
+        r = search.search(LB.prep(LB.GRID, self.m["pet"], "A"), libs, algo, n=50, collapse=collapse)
+        return [(h["lib"], h["id"]) for h in r["hits"]], r
+
+    def test_listed_once_by_every_algorithm(self):
+        for algo in search.ALGOS:
+            got, r = self.ids([self.a, self.b], algo)
+            self.assertEqual(sorted(got), [("a", "1"), ("a", "2"), ("a", "3"), ("b", "r2"), ("b", "r3")], algo)
+            self.assertTrue(r["repeated"])
+            self.assertEqual([h["rank"] for h in r["hits"]], [1, 2, 3, 4, 5])
+
+    def test_nothing_lost(self):
+        got, r = self.ids([self.b])                                       # the second library alone keeps its copy
+        self.assertIn(("b", "r1"), got)
+        self.assertFalse(r["repeated"])
+        got, r = self.ids([self.a, self.own])                             # own entries always count
+        self.assertIn(("own", "x"), got)
+        self.assertIn(("a", "1"), got)
+        self.assertFalse(r["repeated"])
+        self.assertEqual((len(self.a.entries), len(self.b.entries)), (3, 3), "the libraries themselves are unchanged")
+        other = bundled("c", ("9", "polyester", self.m["pet"]))           # same curve, other substance: both stay
+        self.assertIn(("c", "9"), self.ids([self.a, other])[0])
+
+    def test_one_hit_per_substance_across_libraries(self):
+        got, r = self.ids([self.a, self.b], collapse=True)
+        self.assertEqual(len(got), 4)
+        self.assertEqual(r["hits"][0]["similar"], 1, "only the other PET spectrum, not the copy")
+
+    def test_mixture(self):
+        y = 0.7 * self.m["pe"] + 0.5 * self.m["calcite"] + 0.02
+        for c in search.mixture(LB.prep(LB.GRID, y, "A"), [self.a, self.b, bundled("c", ("7", "pe", self.m["pe"]))])["combos"]:
+            names = [k["name"] for k in c["components"]]
+            self.assertEqual(len(names), len(set(names)), "no mixture of a substance with itself")
+
+    def test_doubtful_reference_reaches_every_output(self):
+        lib = bundled("a", ("1!", "pet", self.m["pet"]), ("2", "ps", self.m["ps"]))
+        q = LB.prep(LB.GRID, self.m["pet"], "A")
+        r = search.search(q, [lib], "corr", n=5)
+        self.assertEqual(r["hits"][0]["id"], "1", "the reference stays in the search")
+        self.assertEqual(r["hits"][0]["doubt"], DOUBT)
+        self.assertNotIn("doubt", r["hits"][1])
+        w = search.mixture(q, [lib])["combos"][0]["warnings"]
+        self.assertIn("PET: " + DOUBT["en"], [x["en"] for x in w if x["kind"] == "doubtful_reference"])
+        # opened as a spectrum: the note goes with the file
+        ref = lib.spectrum("1")
+        ref.meta["refs"] = [lib.ref_of(lib.entries[0])]
+        raw = to_jcamp(ref, ref.name).encode()
+        self.assertIn("PET: " + DOUBT["de"], [x["de"] for x in load_bytes(raw, "ref.jdx")[0].meta["warnings"]])
+        self.assertIn(DOUBT["en"], lib.to_jcamp())
+        # report: table note and results text
+        hits = [dict(h, y=h["y"].tolist()) for h in r["hits"]]
+        st = {"search": {"algo": "corr", "hits": hits, "query": [float(v) for v in q]}}
+        for lang in ("de", "en"):
+            b = bundle.build([(to_jcamp(Spectrum("Probe", LB.GRID.copy(), self.m["pet"], "A")).encode(), "p.jdx", 0, st)], {"items": []}, lang)
+            tab = next(i for i in b["items"] if i.get("id") == "treffer")
+            self.assertIn(DOUBT[lang], base64.b64decode(b["files"][tab["file"]]).decode() + str(tab.get("notes")))
+            self.assertIn(DOUBT[lang], base64.b64decode(b["files"]["text-ergebnisse.tex"]).decode())
+
+
 # ----------------------------------------------------------------------------- mitgelieferte gemessene Referenzen
 def open_specy():
     """The Open Specy library as one: public part plus, if fetched, the part with restricted licences."""
@@ -479,6 +561,21 @@ class BundledLibraryTest(unittest.TestCase):
             r = search.search(LB.prep(X, model(mid) + 0.02, "A"), [self.os], "corr", exclude=search.DEFAULT_EXCLUDE,
                               n=5, collapse=True)
             self.assertTrue(any(want.lower() in h["name"].lower() for h in r["hits"][:3]), (mid, [h["name"] for h in r["hits"][:3]]))
+
+    @skip_unless("openspecy")
+    def test_reference_notes_fit_their_spectra(self):
+        """Every note names spectra that exist, and what the note on the PET reference says holds for its data."""
+        noted = [e for e in self.os.entries if e.get("doubt")]
+        self.assertEqual({(e["origin"], e["group"]) for e in noted}, set(LB.reference_notes()))
+        G = LB.GRID
+        at = lambda g, nu: float(np.nanmax(g[np.abs(G - nu) <= 8]))  # noqa: E731
+        for e in (x for x in noted if x["group"] == "pet"):
+            g = self.os.G[self.os.index(e["id"])].astype(float)
+            self.assertGreater(min(at(g, 1152), at(g, 1206)), 1.5 * max(at(g, 1720), at(g, 1245), at(g, 727)))
+            r = search.search(g.astype(np.float32), [self.os], "corr", exclude=search.DEFAULT_EXCLUDE, n=3000)["hits"]
+            grp = {h["id"]: self.os.entries[self.os.index(h["id"])]["group"] for h in r}
+            best = lambda *gs: max(h["hqi"] for h in r if grp[h["id"]] in gs and h["hqi"] < 99.9)  # noqa: E731
+            self.assertGreater(best("ptfe"), best("pet", "pest") + 10)
 
     @skip_unless("openspecy")
     def test_mixture_candidates_distinct(self):

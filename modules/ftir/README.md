@@ -145,7 +145,8 @@ spectrum's range shows a band the references leave unexplained; both limits are 
    (tool **R**). Hit list with HQI (0–100), coverage and library; *Suchvergleich* (search comparison) shows sample
    and hits one above the other. *Gleiche Stoffe zusammenfassen* (merge identical substances; on by default) shows
    only the best spectrum per substance, "(+n)" names the others; switched off, all appear individually. The hit
-   details give origin, measurement mode and licence.
+   details give origin, measurement mode and licence. A spectrum that is in two of the chosen bundled libraries is
+   listed once. ⚠ marks a reference whose label is in doubt; the hit details and the report give the reason.
    **Provenance travels with the data:** a reference opened with *Als Spektrum öffnen* (open as spectrum) carries
    library, entry and source in the JCAMP field `##$FOLIO REF`. This survives saving and reopening, and carries
    over into difference, mean and sum spectra. In the report, the spectrum, search, mixture and comparison figures

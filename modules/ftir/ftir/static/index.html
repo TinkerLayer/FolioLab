@@ -1009,12 +1009,12 @@ function stateOf(o, forAnalyse = false) {
     const s = o.search;
     st.search = { algo: s.algo, libs: s.libs, include: s.include, exclude: s.exclude, query: s.query,
       hits: s.hits.slice(0, 10).map((h, i) => ({ rank: h.rank, name: h.name, lib: h.lib, lib_name: h.lib_name, category: h.category,
-        cas: h.cas, hqi: h.hqi, source: h.source || "", y: i < 3 ? h.y : null })) };
+        cas: h.cas, hqi: h.hqi, source: h.source || "", doubt: h.doubt, y: i < 3 ? h.y : null })) };
   }
   const c = o.mix && o.mix.combos[o.mixSel];
   if (c && o.mixRep && !o.mixStale) {
     st.mixture = { hqi: c.hqi, query: o.mix.query, fit: c.fit, residual: c.residual, warnings: c.warnings || [],
-      components: c.components.map(k => ({ name: k.name, lib: k.lib, lib_name: k.lib_name, source: k.source || "", frac: k.frac, y: k.y })) };
+      components: c.components.map(k => ({ name: k.name, lib: k.lib, lib_name: k.lib_name, source: k.source || "", doubt: k.doubt, frac: k.frac, y: k.y })) };
   }
   return st;
 }
@@ -1937,7 +1937,7 @@ function updateSearch() {
   if (!s) { $("#sWrap").innerHTML = `<div class="small" style="padding:10px">${esc(L("Noch nicht gesucht.", "Not searched yet."))}</div>`; $("#sDetail").hidden = true; return; }
   if (!s.hits.length) { $("#sWrap").innerHTML = `<div class="small" style="padding:10px">${esc(L("Keine Treffer.", "No hits."))}</div>`; $("#sDetail").hidden = true; return; }
   $("#sWrap").innerHTML = `<table class="res"><thead><tr><th>#</th><th class="l">${esc(L("Referenz", "Reference"))}</th><th>HQI</th><th class="l">${esc(L("Bibliothek", "Library"))}</th></tr></thead><tbody>` +
-    s.hits.map((h, i) => `<tr data-i="${i}" class="${i === o.hitSel ? "hl" : ""}" title="${esc(h.category || "")}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs", "more spectra of this substance")}` : ""}"><td>${h.rank}</td><td class="wrap">${esc(h.name)}${h.similar ? ` <span class="small">(+${h.similar})</span>` : ""}<div class="bar" style="width:${clamp(h.hqi, 0, 100)}%"></div></td><td class="hqi">${hqiV(h, o)}</td><td class="l small" style="white-space:normal;max-width:150px;line-height:1.25" title="${esc(h.lib_name)}">${esc(h.lib_name)}</td></tr>`).join("") + `</tbody></table>`;
+    s.hits.map((h, i) => `<tr data-i="${i}" class="${i === o.hitSel ? "hl" : ""}" title="${esc(h.category || "")}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs", "more spectra of this substance")}` : ""}"><td>${h.rank}</td><td class="wrap">${esc(h.name)}${doubtMark(h)}${h.similar ? ` <span class="small">(+${h.similar})</span>` : ""}<div class="bar" style="width:${clamp(h.hqi, 0, 100)}%"></div></td><td class="hqi">${hqiV(h, o)}</td><td class="l small" style="white-space:normal;max-width:150px;line-height:1.25" title="${esc(h.lib_name)}">${esc(h.lib_name)}</td></tr>`).join("") + `</tbody></table>`;
   LabTable.enhance($("#sWrap table"), { sort: true, tool: true, csv: `${stem(o.name)}_treffer.csv` });
   $$("#sWrap tbody tr").forEach(tr => {
     tr.addEventListener("click", () => { o.hitSel = +tr.dataset.i; S.mode = "search"; S.view = keepX(); updateSearch(); updateMode(); draw(); });
@@ -1948,9 +1948,15 @@ function updateSearch() {
   el.hidden = !h;
   if (h) {
     el.innerHTML = `<b>${esc(h.name)}</b> · HQI ${hqiV(h, o)} · ${L("Abdeckung", "coverage")} ${lv(fx(100 * h.coverage, 0), s.algo === "peaks" ? {} : { eq: EQ.cov, eqn: String.raw`c = 100\cdot ${texN(h.coverage, 3)} = ${texN(100 * h.coverage, 1)}`, label: L(`Abdeckung Treffer ${h.rank}`, `Coverage of hit ${h.rank}`) })} %<br>${esc(h.lib_name)}${h.category ? " · " + esc(h.category) : ""}${h.cas ? " · CAS " + esc(h.cas) : ""}${h.comment ? " · " + esc(h.comment) : ""}${h.similar ? ` · ${h.similar} ${L("weitere Spektren dieses Stoffs (ohne „Zusammenfassen“ einzeln)", "more spectra of this substance (listed singly without “Merge”)")}` : ""}${h.source ? "<br><span class='small'>" + esc(h.source) + "</span>" : ""}` +
+      (h.doubt ? `<div class="note warn" style="margin-top:6px">${esc(pick(h.doubt))}</div>` : "") +
+      (s.repeated ? `<div class="small" style="margin-top:4px">${esc(L("Spektren, die in zwei gewählten Bibliotheken stehen, sind einmal aufgeführt.", "Spectra that are in two of the chosen libraries are listed once."))}</div>` : "") +
       `<div class="row"><button id="sOpen">${esc(L("Als Spektrum öffnen", "Open as spectrum"))}</button>${h.y ? "" : `<span class='small'>${esc(L("Für Treffer ab Rang 11 keine Überlagerung.", "No overlay for hits from rank 11."))}</span>`}</div>`;
     $("#sOpen").addEventListener("click", () => openHit(h));
   }
+}
+// Zeichen hinter dem Namen einer zweifelhaften Referenz; der Grund steht im Tooltip
+function doubtMark(e) {
+  return e.doubt ? ` <span title="${esc(pick(e.doubt))}" aria-label="${esc(pick(e.doubt))}">⚠</span>` : "";
 }
 async function openHit(h) {
   const j = await withBusy(() => api("api/library/open", { lib: h.lib, eid: h.id }));
@@ -2118,7 +2124,7 @@ function renderLibEntries() {
   const lib = S.libs.find(l => l.id === S.libSel);
   const f = ($("#lFilter").value || "").trim().toLowerCase();
   const es = S.libEntries.filter(e => !f || `${e.name} ${e.category} ${e.cas} ${e.comment}`.toLowerCase().includes(f));
-  $("#lList").innerHTML = es.length ? es.map(e => `<div class="it" data-e="${esc(e.id)}"><span class="nm" title="${esc(e.source || "")}${e.comment ? " · " + esc(e.comment) : ""}">${esc(e.name)}</span><span class="cv">${e.cite && window.LabRef ? esc(LabRef.short(e.cite)) + " · " : ""}${esc(e.category || "")}</span><button data-a="open" title="${esc(L("Als eigenes Spektrum öffnen", "Open as a spectrum of its own"))}">${esc(L("Öffnen", "Open"))}</button><button data-a="overlay" title="${esc(L("Neben dem aktuellen Spektrum normiert überlagern", "Overlay next to the current spectrum, normalised"))}">${esc(L("Einblenden", "Show"))}</button>${lib && !lib.readonly ? `<button data-a="edit" title="${esc(L("Angaben bearbeiten", "Edit details"))}">✎</button><button data-a="del" title="${esc(L("Löschen", "Delete"))}">×</button>` : ""}</div>`).join("")
+  $("#lList").innerHTML = es.length ? es.map(e => `<div class="it" data-e="${esc(e.id)}"><span class="nm" title="${esc(e.source || "")}${e.comment ? " · " + esc(e.comment) : ""}">${esc(e.name)}${doubtMark(e)}</span><span class="cv">${e.cite && window.LabRef ? esc(LabRef.short(e.cite)) + " · " : ""}${esc(e.category || "")}</span><button data-a="open" title="${esc(L("Als eigenes Spektrum öffnen", "Open as a spectrum of its own"))}">${esc(L("Öffnen", "Open"))}</button><button data-a="overlay" title="${esc(L("Neben dem aktuellen Spektrum normiert überlagern", "Overlay next to the current spectrum, normalised"))}">${esc(L("Einblenden", "Show"))}</button>${lib && !lib.readonly ? `<button data-a="edit" title="${esc(L("Angaben bearbeiten", "Edit details"))}">✎</button><button data-a="del" title="${esc(L("Löschen", "Delete"))}">×</button>` : ""}</div>`).join("")
     : `<div class="empty">${esc(S.libEntries.length ? L("Kein Eintrag passt.", "No entry fits.") : L("Leer. Aktuelles Spektrum hinzufügen oder Referenzen importieren.", "Empty. Add the current spectrum or import references."))}</div>`;
   $$("#lList button").forEach(b => b.addEventListener("click", (ev) => { ev.stopPropagation(); libEntryAction(b.closest(".it").dataset.e, b.dataset.a); }));
   $$("#lList .it").forEach(d => d.addEventListener("dblclick", () => libEntryAction(d.dataset.e, "open")));

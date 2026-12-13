@@ -1,0 +1,12 @@
+{
+ "_format": "folio-ftir-reference-notes/1",
+ "_note": "Doubts about single spectra of the bundled libraries. An entry is matched by origin and group. The spectrum stays in the search; hits, mixtures, opened spectra and reports show the note.",
+ "notes": [
+  {
+   "origin": "Chabuka 2020",
+   "group": "pet",
+   "de": "Zweifelhafte Referenz: Als PET geführt, die stärksten Banden (1152 und 1206 cm⁻¹) sind aber die von PTFE. PET und PTFE zusammen erklären das Spektrum viel besser als PET allein. Ein Treffer belegt deshalb kein PET.",
+   "en": "Doubtful reference: listed as PET, but its strongest bands (1152 and 1206 cm⁻¹) are those of PTFE. PET and PTFE together explain the spectrum much better than PET alone. A hit is therefore no evidence of PET."
+  }
+ ]
+}

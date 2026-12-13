@@ -716,8 +716,10 @@ def _single(b: Bundle, a: Analysis, fname: str, raw_len: int, lang: str, inc: di
         if hits:
             rows = [[str(h.get("rank", i + 1)), tx(h["name"]), cell(h), num(h["hqi"], 1, lang)]
                     for i, h in enumerate(hits[:10])]
+            hnote = " ".join(tx(f"{h.get('rank', i + 1)}. {h['name']}: {h['doubt'][lang if lang == 'en' else 'de']}")
+                             for i, h in enumerate(hits[:10]) if h.get("doubt"))
             b.add_table(f"treffer{pid}", booktabs(L["h_hits"], rows, align="rp{6cm}p{4cm}r", small=True), L["tab_hits"].format(n=n, a=tex_escape(algo)),
-                        cites=rk.get("hits"), steps=["suche", "rauschen"])
+                        cites=rk.get("hits"), notes=hnote, steps=["suche", "rauschen"])
         if mix:
             rows = [[tx(c["name"]), cell(c), num(100 * c["frac"], 0, lang)] for c in mix["components"]]
             mnote = " ".join(tx(w["de" if lang == "de" else "en"]) for w in mix.get("warnings") or [])
@@ -823,7 +825,7 @@ def _read_notes(a: Analysis, lang: str) -> list[str]:
     meta = a.orig.meta or {}
     out = []
     for w in meta.get("warnings") or []:
-        if w.get("kind") in ("guess_x", "guess_y"):
+        if w.get("kind") in ("guess_x", "guess_y", "doubtful_reference"):
             t = re.sub(r"\s*(Falls falsch|If wrong).*$", "", str(w.get("de" if de else "en") or ""))
             if t:
                 out.append(t if t.endswith(".") else t + ".")
@@ -1206,6 +1208,8 @@ def _results(a: Analysis, hits, mix, lang: str, slug: str, prefix: str) -> str:
     if hits:
         parts.append((f"Bester Bibliothekstreffer ist \\labval{{{slug}}}{{{k}hit1}} mit einem HQI von \\labval{{{slug}}}{{{k}hqi1}}."
                        if de else f"The best library hit is \\labval{{{slug}}}{{{k}hit1}} with an HQI of \\labval{{{slug}}}{{{k}hqi1}}."))
+        if hits[0].get("doubt"):
+            parts.append(tx(hits[0]["doubt"]["de" if de else "en"]))
         if len(hits) > 1 and hits[0]["hqi"] - hits[1]["hqi"] < 3:
             parts.append(f"Der zweite Treffer ({tx(hits[1]['name'])}, HQI {num(hits[1]['hqi'], 1, lang)}) liegt dicht dahinter."
                          if de else f"The second hit ({tx(hits[1]['name'])}, HQI {num(hits[1]['hqi'], 1, lang)}) is close.")

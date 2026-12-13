@@ -452,7 +452,7 @@ def hits_payload(res, keep_y=10):
     for k, h in enumerate(res["hits"]):
         if "y" in h and k >= keep_y:
             h.pop("y")
-    return {"algo": res["algo"], "hits": res["hits"], "query": res["query"]}
+    return {"algo": res["algo"], "hits": res["hits"], "query": res["query"], "repeated": res.get("repeated", False)}
 
 
 # ----------------------------------------------------------------------------- Ableiten (Differenz, Mittel)
@@ -572,9 +572,9 @@ def export(req) -> dict:
     s = state.get("search") or {}
     if s.get("hits"):
         _csv(folder / "treffer.csv", [T("Rang", "rank"), T("Referenz", "reference"), T("Bibliothek", "library"), T("Kategorie", "category"), "CAS", "HQI",
-                                     T("Quelle", "source"), T("Messart/Lizenz", "kind/licence")],
+                                     T("Quelle", "source"), T("Messart/Lizenz", "kind/licence"), T("Hinweis", "note")],
              [[h.get("rank"), h["name"], h.get("lib_name"), h.get("category"), h.get("cas"), h["hqi"], h.get("source"),
-               h.get("comment")] for h in s["hits"]])
+               h.get("comment"), (h.get("doubt") or {}).get("en" if lang == "en" else "de")] for h in s["hits"]])
         files.append("treffer.csv")
         q = arr(s.get("query"))
         hits = [dict(h, y=arr(h["y"])) for h in s["hits"] if h.get("y") is not None]
@@ -608,6 +608,8 @@ def export(req) -> dict:
                        "Note: The model library contains calculated, not measured, reference spectra."))
     # Quellen aller Referenzen, die in Treffern, Mischung oder im Spektrum selbst vorkommen
     used = list(o.meta.get("refs") or []) + list((s.get("hits") or [])[:10]) + list(m.get("components") or [])
+    doubts = [f"{h.get('name', '')}: " + T(h["doubt"]["de"], h["doubt"]["en"]) for h in used if h.get("doubt")]
+    lines += [x for i, x in enumerate(doubts) if x not in doubts[:i]]
     srcs = []
     for h in used:
         line = f"{h.get('name', '')}: {h.get('lib_name', '')}" + (f" – {h['source']}" if h.get("source") else "")

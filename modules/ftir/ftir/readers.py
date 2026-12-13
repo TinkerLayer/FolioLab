@@ -443,6 +443,10 @@ def _jcamp_block(d: dict, fname: str, idx: int, opts=None) -> Spectrum | None:
             refs = json.loads(d[_key(REF_LDR)])
             if isinstance(refs, list):
                 meta["refs"] = [r for r in refs if isinstance(r, dict)]
+                for r in meta["refs"]:                      # Zweifel an der geöffneten Bibliotheksreferenz
+                    n = r.get("doubt")
+                    if isinstance(n, dict) and n.get("de") and n.get("en"):
+                        warn(meta, "doubtful_reference", f"{r.get('name', '')}: {n['de']}", f"{r.get('name', '')}: {n['en']}")
         except ValueError:
             pass
     if d.get(_key(DATASET_LDR)):                                     # DP-13: Spektrum aus einem Datensatz

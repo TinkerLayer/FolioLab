@@ -13,6 +13,7 @@ wenn die Probe schon eine Basislinienkorrektur hat.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import re
@@ -33,6 +34,15 @@ from .readers import Spectrum, to_jcamp
 GRID = refdata.GRID
 MODEL_ID = "modell"
 DATA_DIR = Path(__file__).resolve().parent / "data"      # mitgelieferte, schreibgeschützte Bibliotheken
+
+
+def reference_notes() -> dict:
+    """Zweifel an einzelnen mitgelieferten Spektren: (Herkunft, Stoff) -> {"de", "en"} (ftir/data/reference_notes.json)."""
+    p = DATA_DIR / "reference_notes.json"
+    if not p.exists():
+        return {}
+    rows = json.loads(p.read_text(encoding="utf-8")).get("notes") or []
+    return {(r["origin"], r["group"]): {"de": r["de"], "en": r["en"]} for r in rows}
 
 
 def prep(x: np.ndarray, y: np.ndarray, yunit: str = "A", baseline: bool = True, blank=None) -> np.ndarray:
@@ -117,6 +127,7 @@ class Library:
         self.cite: dict | None = None      # Quelle der ganzen Sammlung (strukturiert), optional
         self._d = None
         self._pk = None
+        self._keys = None
         self._mats = {}
 
     # --------------------------------------------------------------- abgeleitete Grössen (zwischengespeichert)
@@ -152,6 +163,21 @@ class Library:
             self._pk = (self.version, out)
         return self._pk[1]
 
+    def spectrum_keys(self) -> list:
+        """Je Eintrag Stoff und Prüfsumme des Suchvektors; None bei eigenen Bibliotheken (deren Einträge gelten immer)."""
+        if not self.readonly:
+            return [None] * len(self.entries)
+        if self._keys is None or self._keys[0] != self.version:
+            self._keys = (self.version, [(e.get("group") or e["name"], hashlib.blake2b(g.tobytes(), digest_size=16).digest())
+                                         for e, g in zip(self.entries, self.G)])
+        return self._keys[1]
+
+    def substance_key(self, e: dict) -> tuple:
+        """Stoff eines Eintrags. "group" ist in allen mitgelieferten Bibliotheken dasselbe Verzeichnis, sonst zählt der Eintrag."""
+        if e.get("group"):
+            return ("" if self.readonly else self.id, e["group"])
+        return self.id, e["id"]
+
     def info(self) -> dict:
         cats = sorted({e.get("category") or "" for e in self.entries} - {""})
         return {"id": self.id, "name": self.name, "description": self.description, "readonly": self.readonly,
@@ -159,12 +185,14 @@ class Library:
                 "substances": len({e.get("group") or e["id"] for e in self.entries}), "cite": self.cite}
 
     def cite_fields(self, e: dict) -> dict:
-        """Strukturierte Quellen von Eintrag und Sammlung, so wie Treffer und Bericht sie weitertragen."""
+        """Strukturierte Quellen von Eintrag und Sammlung und ein Zweifel am Spektrum, wie Treffer und Bericht sie weitertragen."""
         out = {}
         if e.get("cite"):
             out["cite"] = e["cite"]
         if self.cite:
             out["lib_cite"] = self.cite
+        if e.get("doubt"):                 # Zweifel am Referenzspektrum (reference_notes.json)
+            out["doubt"] = e["doubt"]
         return out
 
     def ref_of(self, e: dict) -> dict:
@@ -270,6 +298,12 @@ class Library:
         lib.source = meta.get("source", "")
         lib.cite = meta.get("cite") if isinstance(meta.get("cite"), dict) else None
         lib.entries = meta.get("entries", [])
+        if ro:
+            notes = reference_notes()
+            for e in lib.entries:
+                n = notes.get((e.get("origin"), e.get("group")))
+                if n:
+                    e["doubt"] = n
         if lang == "en":
             for e in lib.entries:
                 e["name"] = e.get("name_en") or e["name"]
@@ -290,7 +324,8 @@ class Library:
             sp = self.spectrum(e["id"])
             out += to_jcamp(sp, e["name"], {"BLOCK_ID": i, "CAS REGISTRY NO": e.get("cas"), "MOLFORM": e.get("formula"),
                                              "ORIGIN": e.get("source") or "Folio Lab", "$CATEGORY": e.get("category"),
-                                             "$COMMENT": e.get("comment")})
+                                             "$COMMENT": e.get("comment"),
+                                             "$REFERENCE NOTE": (e.get("doubt") or {}).get("en")})
         return out + "##END=\n"
 
 
@@ -325,6 +360,7 @@ def _warm(libs):
             lib.mats("G")
             lib.mats("D")
             lib.peaklists()
+            lib.spectrum_keys()
         except Exception:  # noqa: BLE001 – nur Vorbereitung, die Suche rechnet sonst selbst
             pass
 

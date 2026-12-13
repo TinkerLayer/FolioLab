@@ -8,6 +8,7 @@ Trefferqualität (HQI, 0–100, 100 = deckungsgleich), berechnet nur im gemeinsa
   peaks    Peaksuche: Anteil der Banden, die sich innerhalb der Toleranz entsprechen (beidseitig gewichtet); Banden
            von Probe und Referenz werden mit denselben Parametern gesucht (PEAK_PARAMS, auch dasselbe S/N-Kriterium)
 Deckt eine Referenz den gewählten Bereich nur teilweise ab, sinkt der HQI anteilig (unter 90 % Abdeckung).
+Steht dasselbe Spektrum in zwei mitgelieferten Bibliotheken, zählt es einmal (repeats).
 
 Mischungen: Für jede Teilmenge von 1 bis K (Standard 3, höchstens 4) Kandidaten wird das Spektrum als gewichtete
 Summe der Referenzen mit freiem Achsenabschnitt angepasst; die Gewichte müssen positiv sein. Gelöst wird je Teilmenge
@@ -131,24 +132,38 @@ def lib_scores(q: np.ndarray, lib: Library, mask: np.ndarray, algo: str):
     return _scores(q, lib.G, mask, algo, lib.mats("G"))
 
 
+def repeats(libs: list[Library]) -> list[list[bool]]:
+    """Je Bibliothek und Eintrag: True, wenn dasselbe Spektrum desselben Stoffs schon in einer früheren steht.
+
+    Nur mitgelieferte Bibliotheken: Die vollständige Open-Specy-Bibliothek und ihr nachgeladener Teil überschneiden
+    sich. Eigene Einträge werden nie übergangen, auch nicht als Kopie einer mitgelieferten Referenz."""
+    seen, out = set(), []
+    for lib in libs:
+        keys = lib.spectrum_keys()
+        out.append([k is not None and k in seen for k in keys])
+        seen.update(k for k in keys if k is not None)
+    return out
+
+
 def search(q: np.ndarray, libs: list[Library], algo: str = "corr", include=None, exclude=None, n: int = 25,
            category: str | None = None, n_overlay: int = 10, collapse: bool = False) -> dict:
     """collapse: je Stoff (Eintragsfeld "group", sonst je Eintrag) nur den besten Treffer zeigen; "similar" zählt
     die weiteren Spektren desselben Stoffs unter den Treffern."""
     mask = region_mask(include, exclude)
     hits = []
-    for lib in libs:
+    rep = repeats(libs)
+    for lib, skip in zip(libs, rep):
         if not lib.entries:
             continue
         hqi, cov = lib_scores(q, lib, mask, algo)
         for i, e in enumerate(lib.entries):
-            if category and e.get("category") != category:
+            if skip[i] or (category and e.get("category") != category):
                 continue
             hits.append({"lib": lib.id, "lib_name": lib.name, "id": e["id"], "name": e["name"],
                          "category": e.get("category", ""), "cas": e.get("cas", ""), "source": e.get("source", ""),
                          "comment": e.get("comment", ""), **lib.cite_fields(e),
                          "hqi": round(float(hqi[i]), 2), "coverage": round(float(min(1.0, cov[i])), 3), "_i": i, "_lib": lib,
-                         "_g": (lib.id, e.get("group") or e["id"])})
+                         "_g": lib.substance_key(e)})
     hits.sort(key=lambda h: -h["hqi"])
     if collapse:
         best, out = {}, []
@@ -171,7 +186,7 @@ def search(q: np.ndarray, libs: list[Library], algo: str = "corr", include=None,
             h["y"] = scaled_overlay(q, lib.G[i], wq)
     for k, h in enumerate(hits):
         h["rank"] = k + 1
-    return {"algo": algo, "hits": hits, "mask": mask, "query": q}
+    return {"algo": algo, "hits": hits, "mask": mask, "query": q, "repeated": any(any(r) for r in rep)}
 
 
 def scaled_overlay(q: np.ndarray, l: np.ndarray, wq: np.ndarray) -> np.ndarray:
@@ -186,7 +201,7 @@ def scaled_overlay(q: np.ndarray, l: np.ndarray, wq: np.ndarray) -> np.ndarray:
 # ----------------------------------------------------------------------------- Mischungen
 def _gkey(c):
     lib, i = c[1], c[2]
-    return lib.id, lib.entries[i].get("group") or lib.entries[i]["id"]
+    return lib.substance_key(lib.entries[i])
 
 
 def _distinct(cands, k):
@@ -205,6 +220,12 @@ def _distinct(cands, k):
 
 WEAK_FIT_HQI = 80.0          # below this R² (as HQI) the fit counts as weak (rule of thumb of this module, not from a standard)
 UNEXPLAINED_REL = 0.15       # a smoothed residual above this share of the sample's range is an unexplained band (same)
+
+
+def doubt_warnings(components: list[dict]) -> list[dict]:
+    """The notes on doubtful references among the components, each with the name of its reference."""
+    return [{"kind": "doubtful_reference", "de": f"{c['name']}: {c['doubt']['de']}", "en": f"{c['name']}: {c['doubt']['en']}"}
+            for c in components if c.get("doubt")]
 
 
 def fit_warnings(x: np.ndarray, y: np.ndarray, res: np.ndarray, hqi: float) -> list[dict]:
@@ -238,12 +259,13 @@ def mixture(q: np.ndarray, libs: list[Library], include=None, exclude=None, max_
     wq = np.isfinite(q) & mask
     # Kandidaten: beste Einzeltreffer plus beste Treffer für den Rest nach Abzug des besten Einzeltreffers
     cands = []
-    for lib in libs:
+    rep = repeats(libs)
+    for lib, skip in zip(libs, rep):
         if not lib.entries:
             continue
         hqi, cov = _scores(q, lib.G, mask, "corr", lib.mats("G"))
-        for i, e in enumerate(lib.entries):
-            if cov[i] >= 0.9:
+        for i in range(len(lib.entries)):
+            if cov[i] >= 0.9 and not skip[i]:
                 cands.append((float(hqi[i]), lib, i))
     if not cands:
         return {"combos": [], "note": "Keine Referenz deckt den Bereich des Spektrums ab."}
@@ -257,12 +279,12 @@ def mixture(q: np.ndarray, libs: list[Library], include=None, exclude=None, max_
     resid = np.clip(resid, 0, None).astype(np.float32)
     seen = {_gkey(c) for c in chosen}
     rc = []
-    for lib in libs:
+    for lib, skip in zip(libs, rep):
         if not lib.entries:
             continue
         hqi, cov = _scores(resid, lib.G, mask, "corr", lib.mats("G"))
         for i in range(len(lib.entries)):
-            if cov[i] >= 0.9 and _gkey((0, lib, i)) not in seen:
+            if cov[i] >= 0.9 and not skip[i] and _gkey((0, lib, i)) not in seen:
                 rc.append((float(hqi[i]), lib, i))
     rc.sort(key=lambda c: -c[0])
     chosen += _distinct(rc, max(4, pool // 3))
@@ -333,5 +355,5 @@ def mixture(q: np.ndarray, libs: list[Library], include=None, exclude=None, max_
         res = np.full(len(GRID), np.nan, dtype=np.float32)
         res[m] = (y - (fit[m] + off)).astype(np.float32)
         c["residual"] = res
-        c["warnings"] = fit_warnings(GRID[m], y, res[m], c["hqi"])
+        c["warnings"] = fit_warnings(GRID[m], y, res[m], c["hqi"]) + doubt_warnings(c["components"])
     return {"combos": combos, "mask": mask, "query": q, "note": ""}
