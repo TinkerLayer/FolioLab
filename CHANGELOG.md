@@ -8,6 +8,27 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.34] – 2026-12-13
+
+Elementrechner 0.26.0, FTIR 1.11.3, Mikroskopie 1.9.3, Rechner 1.17.3, TGA 0.20.4, Werkstoffe 0.20.5, Zugversuch 1.10.4.
+
+**New:**
+
+- **Repeated pipettings.** A volume taken in several doses can be typed into the field as it was done: `2x20 ± 0.05` or
+  `5+20 ± 0.2`. The field then shows the total, and the uncertainty is behind its ± button. Doses with the same device are
+  off in the same direction, so their deviations add up (2 × 0.05 = 0.1). For independent doses choose "independent" in the
+  ± window; they then add in quadrature. The entry "Several doses" is available in every ± window of the suite. Typing it
+  into the field works in text fields; number fields (part of TGA, FTIR and Mikroskopie) need the window.
+- **± for the reagents of a content determination**, for the amount and the concentration. The result gives the excess k with its
+  uncertainty and budget. If a run holds more than the reagent can convert, the message says whether this also holds with the
+  uncertainty. If it does not, the message becomes a warning.
+- Gravimetry states the heaviest precipitate that the added reagent can form.
+
+**Fixed:**
+
+- The note next to a ± (e.g. "assumption" or a calibration certificate) was saved but appeared in no result and no report. It is
+  now below the uncertainty budget and in the methods text of the report.
+
 ## [0.9.33] – 2026-12-12
 
 Elementrechner 0.25.0.

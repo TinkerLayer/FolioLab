@@ -582,6 +582,7 @@ and the parts add in quadrature:
 | `u` | `u`, optional `dof` | as given |
 | `U` | `U`, `k` (default 2) | U/k |
 | `limits` | `a`, `dist` (`rect`, `tri`, `arcsine`, `normal` = 3σ) | a/√3, a/√6, a/√2, a/3 |
+| `doses` | `n`, `a`, `dist`, `dev` (`same` = one device, `each` = independent), optional `label` | n·a/√3 or √n·a/√3 (or the factor of `dist`) |
 | `resolution` | `d` | d/(2√3) |
 | `rel` | `pct`, `dist` | pct % of the value, then as `limits` |
 | `spec` | `pct`, `digits`, `d` | (pct % · \|x\| + digits · d)/√3 |
@@ -606,7 +607,9 @@ still works, but Monte Carlo then stops at 4000 trials and says so. Correlations
    Call `labunc.load_own(envs)` before evaluating if an input may name an own instrument.
 2. Page: `<script src="labunc.js">`. Use `LabUnc.attach(input, {key, label, unit})` next to every numeric input that
    holds a measured or entered value. Keep `LabUnc.all()` in the saved state and the request, and restore it with
-   `LabUnc.load(state.unc)`. Offer `LabUnc.methodPicker` once per module (the method is part of the state), and show
+   `LabUnc.load(state.unc)`. In a text field the user can then type `2x20 ± 0.05`; `attach` puts the total into the field before
+   the page's own `change` listeners run, so a page that calculates on `input` ignores the unfinished text (`LabUnc.doses`
+   recognises it). A part may carry a `note`; it reaches `r.input_notes`, the budget and the report. Offer `LabUnc.methodPicker` once per module (the method is part of the state), and show
    results with `LabUnc.result(el, res, {compare})`.
 3. Results: every result that depends on an uncertain input gets an uncertainty from the chosen method. Show it as
    "value ± U" with the budget in a fold. A result whose model is a whole curve evaluation (a fit, a peak search)

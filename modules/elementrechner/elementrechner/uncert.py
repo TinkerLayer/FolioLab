@@ -52,6 +52,7 @@ TX = {
                      "ohne Aktivitäten) hat keine eigene Unsicherheit",
            "nob": "Molalität und Massenanteil als Ziel: keine Unsicherheit für die Stammlösungsrechnung",
            "series_c0": "Ausgangslösung", "ay": {"w": "Massenanteil {f}", "c": "Konzentration {f}", "n": "Stoffmenge {f}", "c_T": "Konzentration {f}"},
+           "ay_k": "Überschuss {f}", "ay_x": "Reagenz {f}, Menge", "ay_c": "Reagenz {f}, Konzentration",
            "ay_mid": "Molare Massen aus den Intervallmitten der Standardatomgewichte (Possolo et al. 2018); die Gehaltsrechnung nutzt die "
            "gekürzten Werte, der Wert kann daher in der 5. Stelle abweichen", "ay_rep": "Streuung der Bestimmungen", "ay_each": "Die Streuung der Bestimmungen geht als eigener Beitrag (relative Standardabweichung, "
            "s/√n) in das Budget ein; die ±-Angaben eines Messgeräts gelten für alle Bestimmungen gemeinsam.",
@@ -76,6 +77,7 @@ TX = {
                      "no activities) carries no uncertainty of its own",
            "nob": "Molality or mass fraction as target: no uncertainty for the stock calculation",
            "series_c0": "stock", "ay": {"w": "Mass fraction {f}", "c": "Concentration {f}", "n": "Amount {f}", "c_T": "Concentration {f}"},
+           "ay_k": "Excess {f}", "ay_x": "reagent {f}, amount", "ay_c": "reagent {f}, concentration",
            "ay_mid": "Molar masses from the midpoints of the standard atomic weight intervals (Possolo et al. 2018); the content calculation "
            "uses the abridged values, so the value may differ in the 5th digit", "ay_rep": "scatter of the runs", "ay_each": "The scatter of the runs enters the budget as a contribution of its own (relative standard "
            "deviation, s/√n); the ± of a measuring instrument applies to all runs together.",
@@ -717,7 +719,54 @@ def assay_jobs(items: list, results: list, unc: dict | None, lang: str = "de") -
             M = {**({"A": m_of(cA, v)} if cA else {}), **({"F": m_of(cF, v)} if cF else {})}
             return AY.value(p, v, M)
         jobs.append(job(name, label, p["unit"], model, ins, notes))
+        jobs += [x for i in range(len(r.get("reagents") or [])) for x in (reagent_job(k, i, p, r, specs, L, lang),) if x]
     return jobs
+
+
+def reagent_job(k, i, p, r, specs, L, lang, run=None) -> dict | None:
+    """k = n(added) / n(needed) of reagent i for one run (default: the largest that counts), with the ± of the reagent (amount
+    a.<k>.r<i>.v, concentration a.<k>.r<i>.c) and of the determination. None unless the reagent has a ± of its own."""
+    from labcalc import assay as AY
+    e = r["reagents"][i]
+    sv, sc = specs.get(f"a.{k}.r{i}.v"), specs.get(f"a.{k}.r{i}.c") if e.get("c") is not None else None
+    if not any(isinstance(s, dict) and s.get("parts") for s in (sv, sc)):
+        return None
+    use = [x for x in r["runs"] if not x["off"]]
+    row = next(x for x in use if x["name"] == run) if run is not None else max(use, key=lambda x: abs(x["n_aliquot"]))
+    main = AY.inputs(p, lang)
+    mean = {x["name"]: x["value"] for x in main if x["name"] in ("V", "m_g", "m_t", "m_s")}
+    ins = [_inp("x_R", e["amount"], e["unit"], L["ay_x"].format(f=e["species"]), sv)]
+    if e.get("c") is not None:
+        ins.append(_inp("c_x", e["c"], "mol/L", L["ay_c"].format(f=e["species"]), sc))
+    for x in main:
+        if x["name"] in ("V_s", "V_a", "m_s", "V_P", "P"):                                   # do not enter the amount in the aliquot
+            continue
+        sp = specs.get(f"a.{k}.{x['name']}") or (specs.get(f"a.{k}.m_F") if x["name"] in ("m_g", "m_t") else None)
+        ins.append(_inp(x["name"], x["value"], x["unit"], x["label"], sp))
+    per_x = e["n"] / (e["amount"] * (e["c"] if e.get("c") is not None else 1.0))             # mmol per unit of the entered amount
+
+    def model(v):
+        n = v["x_R"] * per_x * (v["c_x"] if "c_x" in v else 1.0)
+        return n / (e["per"] * AY.run_value(p, row, v, None, mean)["n_aliquot"])
+    return job(f"assay-{k + 1}-reagenz-{i + 1}", L["ay_k"].format(f=e["species"]), "", model, ins)
+
+
+def assay_verdicts(items: list, results: list, unc: dict | None, lang: str = "de") -> None:
+    """Runs that gave more than a reagent can convert: is that certain with the stated ±? (GUM, 95 %, whatever method is shown)"""
+    from labcalc import assay as AY
+    L, specs = _L(lang), _specs(unc)
+    for k, (q, r) in enumerate(zip(items, results)):
+        if not isinstance(q, dict) or not r or r.get("error"):
+            continue
+        for i, e in enumerate(r.get("reagents") or []):
+            ks = {}
+            for run in e["over"]:
+                j = reagent_job(k, i, AY.setup(q, lang), r, specs, L, lang, run)
+                y = run_job(j, {"method": "gum", "p": 0.95, "k": None}, lang) if j else {}
+                if y.get("U") is not None:
+                    ks[run] = (y["value"], y["U"])
+            if ks:
+                AY.uncertainty_verdict(r, i, ks, lang)
 
 
 def assay(items: list, results: list, unc: dict | None, lang: str = "de", only: str | None = None) -> dict:

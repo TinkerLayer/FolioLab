@@ -572,7 +572,10 @@ def _excess(p, req, rows, lang, ref=None):
         per = float(need / unit_n / ra["_na"])
         top = max(abs(r["n_aliquot"]) for r in rows)
         e = {"species": sp.unicode(), "tex": sp.latex(), "n": n, "per": per, "n_max": top, "need": per * top, "factor": n / (per * top) if top else None,
-             "over": [r["name"] for r in rows if per * abs(r["n_aliquot"]) > n * (1 + 1e-9)]}
+             "over": [r["name"] for r in rows if per * abs(r["n_aliquot"]) > n * (1 + 1e-9)],
+             "can": n / per, "amount": amt, "unit": unit, "c": c if unit not in UNITS_N and unit not in UNITS_M else None}
+        if p["kind"] == "gravimetry":
+            e["m_can"] = e["can"] / ra["value"] * p["M_F"] / 1000                             # heaviest precipitate the reagent can form
         dg = typed(q.get("value")), typed(q.get("c")) if unit not in UNITS_N and unit not in UNITS_M else typed(q.get("value"))
         e["digits"] = min(d[0] for d in dg) if all(dg) else None
         if ref is not None:
@@ -664,8 +667,8 @@ def evaluate(req: dict, lang: str = "de") -> dict:
     ex = _excess(p, req, use, lang, ref)
     if ex:
         out["reagents"] = ex
-        for e in ex:
-            can, names = e["n"] / e["per"], ", ".join(e["over"])
+        for i_ex, e in enumerate(ex):
+            can, names = e["can"], ", ".join(e["over"])
             if e["over"]:
                 # more product than the reagent allows: the reading holds something else, so the content is too high
                 if p["kind"] == "gravimetry":
@@ -680,6 +683,7 @@ def evaluate(req: dict, lang: str = "de") -> dict:
                      f"reichen für {_n(can, lang)} mmol, gefunden sind bis zu {_n(e['n_max'], lang)} mmol). Das ist nicht möglich, der Gehalt ist zu gross. {why[0]}",
                      f"Run {names}: more {p['analyte']} was found than the added reagent can convert ({_n(e['n'], lang)} mmol {e['species']} are enough for "
                      f"{_n(can, lang)} mmol, up to {_n(e['n_max'], lang)} mmol were found). That is not possible, the content is too high. {why[1]}", "err")
+                checks[-1]["reagent"] = i_ex                                                  # uncertainty_verdict() adds what the ± say
             elif e["factor"] is not None and e["factor"] < LOW_EXCESS:
                 warn(f"{e['species']}: kaum Überschuss ({_n(e['factor'], lang, 3)}fach). Das Reagenz kann die Reaktion begrenzt haben, dann ist der Gehalt zu klein",
                      f"{e['species']}: hardly any excess ({_n(e['factor'], lang, 3)} times the need). The reagent may have limited the reaction; the content is then too low")
@@ -687,6 +691,28 @@ def evaluate(req: dict, lang: str = "de") -> dict:
                 warn(f"{e['species']}: {_n(e['n'], lang)} mmol reichen für den Sollwert nicht, nötig sind {_n(e['need_ref'], lang)} mmol. Der Gehalt wird zu klein",
                      f"{e['species']}: {_n(e['n'], lang)} mmol are not enough for the reference value, which needs {_n(e['need_ref'], lang)} mmol. The content comes out too low", "err")
     return out
+
+
+def uncertainty_verdict(out: dict, i: int, ks: dict, lang: str = "de") -> None:
+    """Judge "more found than reagent i can convert" with the stated uncertainties. ks: run -> (k, U) with k = amount added /
+    amount needed by this run and U its expanded uncertainty (95 %). k + U < 1: certain; 1 inside k ± U: not."""
+    e = out["reagents"][i]
+    sure = [r for r in e["over"] if r in ks and ks[r][0] + ks[r][1] < 1]
+    open_ = [r for r in e["over"] if r in ks and r not in sure]
+    if not sure and not open_:
+        return
+    e["sure"], e["open"] = sure, open_
+    f = lambda r: f"{r}: k = {_n(ks[r][0], lang, 3)} ± {_n(ks[r][1], lang, 2)}"               # noqa: E731
+    said = []
+    if sure:
+        said.append(_t(lang, "Das gilt auch mit der Messunsicherheit", "This also holds with the measurement uncertainty") + f" ({'; '.join(map(f, sure))}).")
+    if open_:
+        said.append(_t(lang, "Der Unterschied liegt aber innerhalb der Messunsicherheit und ist nicht gesichert", "The difference is within the measurement uncertainty, though, and not certain") + f" ({'; '.join(map(f, open_))}).")
+    for c in out["checks"]:
+        if c.get("reagent") == i:
+            c["text"] = c["text"].rstrip(".") + ". " + " ".join(said)
+            if not sure:
+                c["level"] = "warn"
 
 
 def total(results: list[dict]) -> dict | None:

@@ -1307,6 +1307,13 @@ counts. The runs are measured contents, so k says two different things (correcte
 - 1 ≤ k < 1.05: a reagent that limits the reaction gives a k close to 1. The content may be too low.
 - With a reference value x₀, k₀ = n/(ν·n₀) uses the expected amount n₀ instead. k₀ < 1 means that the reagent is not enough.
 
+The result also gives the amount of analyte that the reagent can convert at most, n_max = n/ν, and for gravimetry the heaviest precipitate
+it can form, n_max·M_F/r. Compare the latter with the weighed masses directly.
+
+With a ± for the amount or the concentration of the reagent (since 0.26.0), k is propagated together with the ± of the determination; the
+sample solution and aliquot cancel, because both amounts refer to the aliquot. For every run with k < 1 the result says whether k + U < 1 (95 %,
+GUM). If this holds for none of the runs, the message is a warning and not an error.
+
 **Digits.** Inputs are printed with the digits that were typed. A weighed difference has as many decimals as the better of its two
 weighings. All calculations use the full values.
 
@@ -1329,6 +1336,8 @@ entered as an equation. The result assumes that every reaction entered is comple
 | `modules/elementrechner/tests/test_assay_report.py::Report::test_values_by_hand` | Values in the report (places 3 to 9) | Hand calculation |
 | `modules/elementrechner/tests/test_assay_report.py::Uncertainty::test_against_a_budget_by_hand` | u(w) of a gravimetric result (within 1 %) | √2·u(m)/m and s_r/√n added in quadrature |
 | `modules/elementrechner/tests/test_assay_report.py::Uncertainty::test_each_weighing_has_its_own_uncertainty` | u(w) with different ± for the two weighings (within 0.1 %) | Quadrature by hand |
+| `modules/elementrechner/tests/test_assay_report.py::ReagentUncertainty::test_against_a_budget_by_hand` | u(k) of the reagent excess (within 0.1 %), heaviest precipitate | Quadrature by hand |
+| `modules/elementrechner/tests/test_assay_report.py::ReagentUncertainty::test_verdict_with_the_uncertainty` | Certain and uncertain excess over the reagent | k ± U by hand |
 
 ## Running the tests
 

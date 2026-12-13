@@ -13,8 +13,10 @@ Eingangsgrösse (``make_input``)::
         {"kind": "spec", "pct": 0.05, "digits": 2, "d": 0.01},          # ±(% vom Messwert + n Digits)
         {"kind": "sd", "sd": 0.02, "n": 5},                             # Standardabweichung einzelner Werte, n Werte
         {"kind": "ci", "half": 0.03, "level": 95, "n": 5},              # Vertrauensbereich
+        {"kind": "doses", "n": 2, "a": 0.03, "dev": "same"},            # n Dosierungen je ±a: "same" ein Gerät, Abweichungen n·a;
+                                                                        # "each" unabhängig, quadratisch addiert
         {"kind": "instrument", "id": "pt100-a"}],                       # aus der Messmittelliste (labcalc/data)
-     "dof": None, "source": {...}, "note": "..."}
+     "dof": None, "source": {...}, "note": "..."}                  # note (auch an einem Beitrag): steht im Ergebnis und im Bericht
 
 Verfahren (``evaluate(model, inputs, method)``):
 
@@ -48,7 +50,8 @@ from .stats import t_ppf
 
 METHODS = ("gum", "mc", "gauss", "worst")
 DISTS = ("normal", "rect", "tri", "arcsine", "t")
-KINDS = ("u", "U", "limits", "resolution", "rel", "spec", "repeats", "sd", "ci", "instrument")
+KINDS = ("u", "U", "limits", "resolution", "rel", "spec", "repeats", "sd", "ci", "doses", "instrument")
+MAX_DOSES = 100
 P_DEFAULT = 0.95
 MC_BLOCK = 10_000
 MC_MAX = 1_000_000
@@ -158,6 +161,22 @@ def _part(p: dict, value: float, unit: str, lang: str = "de") -> dict:
         out.update(type="A" if n > 1 else "B", u=half / z, dist="t" if n > 3 else "normal",
                    dof=(n - 1) if n > 1 else math.inf, a=half, a_note=f"{_g(lvl)} %")
         out["label"] = label or (f"Vertrauensbereich {_g(lvl)} %" if de else f"confidence interval {_g(lvl)} %")
+    elif kind == "doses":
+        n, a, dist = _num(p.get("n"), "Anzahl Dosierungen" if de else "number of doses"), _pos(p.get("a"), "Halbbreite"), str(p.get("dist") or "rect")
+        if n != int(n) or not 1 <= n <= MAX_DOSES:
+            raise UncError(f"Dosierungen: ganze Zahl von 1 bis {MAX_DOSES}" if de else f"Doses: a whole number from 1 to {MAX_DOSES}")
+        if dist not in DIST_FACTOR:
+            raise UncError(f"Verteilung „{dist}“ unbekannt")
+        n, same = int(n), str(p.get("dev") or "same") != "each"
+        num = lambda x: f"{x:.6g}".replace(".", ",") if de else f"{x:.6g}"                     # noqa: E731
+        what = (f"{label}, " if label else "") + (f"{n} Dosierungen je ±{num(a)}" if de else f"{n} doses, each ±{num(a)}") + (f" {unit}" if unit else "")
+        # one device is off in the same direction every time: the limits add up (correlation 1, JCGM 100 5.2.2)
+        say = f"{what}; " + (("gleiches Gerät, Abweichungen addiert: " if de else "same device, deviations added: ") + f"±{num(n * a)}" + (f" {unit}" if unit else "")
+                             if same else "unabhängig, quadratisch addiert" if de else "independent, added in quadrature")
+        one = {"kind": "limits", "type": "B", "dof": math.inf, "source": src, "dist": dist}
+        if same:
+            return {"parts": [{**one, "label": what, "u": n * a / DIST_FACTOR[dist], "a": n * a}], "say": say}
+        return {"parts": [{**one, "label": f"{what} ({i + 1}/{n})", "u": a / DIST_FACTOR[dist], "a": a} for i in range(n)], "say": say}
     elif kind == "instrument":
         sub = instrument_parts(str(p.get("id") or ""), value, unit, p.get("params") or {}, lang, p.get("instr"))
         return {"kind": "instrument", "id": p.get("id"), "parts": sub}
@@ -192,16 +211,15 @@ def make_input(spec: dict, lang: str = "de") -> dict:
     if value in (None, "") and reps:
         value = float(np.mean([_num(x, "Wiederholwert") for x in reps.get("values") or [0]]))
     value = _num(value, f"{name}: Wert")
-    parts = []
-    for p in raw_parts:
+    parts, says = [], []
+    for k, p in enumerate(raw_parts):
         try:
             r = _part(p, value, unit, lang)
         except UncError as e:
             raise UncError(f"{name}: {e}") from None
-        if r.get("kind") == "instrument" and "parts" in r:
-            parts += r["parts"]
-        elif r.get("u") is not None:
-            parts.append(r)
+        got = r["parts"] if "parts" in r else [r] if r.get("u") is not None else []
+        parts += [{**q, "of": k} for q in got]                # of: place of the contribution it comes from
+        says += [r.get("say"), str(p.get("note") or "").strip()[:300]]
     u2 = sum(p["u"] ** 2 for p in parts)
     u = math.sqrt(u2)
     # Freiheitsgrade der Grösse (Welch–Satterthwaite über die Beiträge)
@@ -215,7 +233,7 @@ def make_input(spec: dict, lang: str = "de") -> dict:
     return {"name": name, "value": value, "unit": unit, "label": str(spec.get("label") or name)[:120], "u": u,
             "dof": dof, "type": typ if parts else "", "parts": parts, "exact": not parts or u == 0,
             "source": spec.get("source") if isinstance(spec.get("source"), dict) else None,
-            "note": str(spec.get("note") or "")[:300],
+            "note": "; ".join(dict.fromkeys(x for x in says + [str(spec.get("note") or "").strip()[:300]] if x)),
             "a": sum(p["a"] for p in parts), "dist": parts[0]["dist"] if len(parts) == 1 else ("normal" if parts else "")}
 
 
@@ -223,7 +241,7 @@ def standard_u(spec: dict, value: float, unit: str = "", lang: str = "de") -> di
     """Für die Vorschau im ±-Fenster: eine Grösse mit ihren Beiträgen auswerten (Wert, u, Freiheitsgrade)."""
     inp = make_input({"name": "x", "value": value, "unit": unit, "parts": spec.get("parts") if isinstance(spec, dict) else []},
                      lang)
-    return {k: _jsonable(inp[k]) for k in ("value", "u", "dof", "type", "a", "parts", "exact")}
+    return {k: _jsonable(inp[k]) for k in ("value", "u", "dof", "type", "a", "parts", "exact", "note")}
 
 
 # ============================================================================== Messmittel
@@ -764,6 +782,9 @@ def evaluate(model, inputs, method: str = "gum", corr=None, p: float = P_DEFAULT
         r["own_constants"] = own
         r["note_texts"].append(constant_note(own, lang))
     r["refs_full"] = refs_text(r, lang)
+    said = [f"{x['label']}: {x['note']}" for x in ins if x.get("note") and not x["exact"]]
+    if said:
+        r["input_notes"] = said                               # what the user wrote next to a ±, and how doses add up
     return _jsonable(r)
 
 
@@ -1069,6 +1090,9 @@ def to_report(b, results: list[dict], lang: str = "de", prefix: str = "") -> dic
         ys = names[0] if len(names) == 1 else ", ".join(names[:-1]) + (" und " if lang == "de" else " and ") + names[-1]
         own = args.pop("own", "")
         out.append(L[m].format(ys=ys, **args) + (" " + tex_escape(own) if own else ""))
+    said = list(dict.fromkeys(report_label(x, lang) for r in results or [] if r and not r.get("error") for x in r.get("input_notes") or []))
+    if said:
+        out.append(("Angaben zu den Eingangsgrössen: " if lang == "de" else "Notes on the inputs: ") + " | ".join(tex_escape(x.rstrip(". ")) for x in said) + ".")
     b.add_values(vals)
     return {"values": [v[0] for v in vals], "tables": tables, "cites": list(dict.fromkeys(cites)), "latex": "\n".join(out)}
 

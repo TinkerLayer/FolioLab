@@ -8,7 +8,9 @@
  *    LabUnc.onChange(fn)                                    nach jeder Änderung (fn(key, spec))
  *    LabUnc.edit(anchor, {value, unit, label, spec}) → Promise<spec | null | undefined>  (undefined = abgebrochen)
  *  Ein Beitrag (parts) hat die Form von labcalc.uncertainty: {kind: u | U | limits | resolution | rel | spec | repeats
- *    | sd | ci | instrument, …}; mehrere Beiträge werden quadratisch addiert.
+ *    | sd | ci | doses | instrument, …}; mehrere Beiträge werden quadratisch addiert.
+ *  In ein Textfeld mit ±-Knopf darf auch „2x20 ± 0,05“, „5+20 ± 0,2“ oder „40 ± 0,1“ getippt werden: beim Verlassen steht dort die
+ *  Summe, und die Angabe liegt hinter dem Knopf (LabUnc.doses(text) → {value, n, label, spec} | null).
  *  Verfahren und Ergebnis
  *    LabUnc.methodPicker(el, {method, p, k, onChange})      GUM linear | Monte Carlo | Gauss | Grösstfehler
  *    LabUnc.result(el, res, {compare: async () => cmp, label: true | "K_Q"})   „Wert ± U“, Budget (Fold), Hinweise,
@@ -24,8 +26,9 @@
   const lang = () => (UI() && UI().lang ? UI().lang() : (document.documentElement.lang || "de")).slice(0, 2) === "en" ? "en" : "de";
   const S = {
     de: {
-      btn: "Messunsicherheit angeben", title: "Messunsicherheit", none: "keine Angabe – gilt als exakt", add: "+ Beitrag",
+      btn: "Messunsicherheit angeben (oder ins Feld tippen: 2x20 ± 0,05)", title: "Messunsicherheit", none: "keine Angabe – gilt als exakt", add: "+ Beitrag",
       apply: "Übernehmen", remove: "Entfernen", cancel: "Abbrechen", u: "Standardunsicherheit u", U: "Erweiterte Unsicherheit U (k)",
+      doses: "Mehrfach dosiert: n-mal ±a", dev: "Abweichungen", same: "gleiches Gerät (addieren sich)", each: "unabhängig (quadratisch)",
       limits: "Grenzen ±a", resolution: "Auflösung (Ziffernschritt)", rel: "± % vom Wert", spec: "Herstellerangabe ±(% + Digits)",
       repeats: "Wiederholmessung", sd: "Standardabweichung, n Werte", ci: "Vertrauensbereich", instrument: "Messmittel …",
       dist: "Verteilung", normal: "normal", rect: "Rechteck", tri: "Dreieck", arcsine: "U-förmig", t: "t",
@@ -33,7 +36,7 @@
       res: "Ergebnis der Eingabe", type: "Typ", useMean: "Mittelwert als Wert übernehmen", params: "Parameter",
       method: "Verfahren", gum: "GUM (linear)", mc: "Monte Carlo (GUM S1)", gauss: "Gausssche Fehlerfortpflanzung", worst: "Grösstfehler",
       p: "Überdeckung", kfix: "fester k", kauto: "k aus ν (t-Verteilung)", budget: "Unsicherheitsbudget", compare: "Verfahren vergleichen",
-      h: ["Grösse", "Wert", "Typ", "Vert.", "u(xᵢ)", "νᵢ", "cᵢ", "|cᵢ|·u", "Anteil"], exact: "exakt", sources: "Quellen", notes: "Hinweise",
+      h: ["Grösse", "Wert", "Typ", "Vert.", "u(xᵢ)", "νᵢ", "cᵢ", "|cᵢ|·u", "Anteil"], exact: "exakt", sources: "Quellen", notes: "Hinweise", said: "Angaben",
       inst: "Messmittel", own: "Eigene Messmittel …", ownT: "Eigene Messmittel", name: "Name", unit: "Einheit", lim: "Grenze a (Ausdruck in x)",
       save: "Speichern", del: "Löschen", newI: "Neues Messmittel", exp: "Exportieren", imp: "Importieren", choose: "– wählen –",
       cmpH: ["Verfahren", "Wert", "u", "Intervall / ±", "Bemerkung"], pick: "Messmittel wählen", search: "Suchen …",
@@ -42,8 +45,9 @@
       M: "Versuche", stable: "stabil", unstable: "nicht stabil",
     },
     en: {
-      btn: "Enter measurement uncertainty", title: "Measurement uncertainty", none: "none – treated as exact", add: "+ Contribution",
+      btn: "Enter measurement uncertainty (or type it into the field: 2x20 ± 0.05)", title: "Measurement uncertainty", none: "none – treated as exact", add: "+ Contribution",
       apply: "Apply", remove: "Remove", cancel: "Cancel", u: "Standard uncertainty u", U: "Expanded uncertainty U (k)",
+      doses: "Several doses: n times ±a", dev: "Deviations", same: "same device (add up)", each: "independent (in quadrature)",
       limits: "Limits ±a", resolution: "Resolution (digit step)", rel: "± % of value", spec: "Manufacturer spec ±(% + digits)",
       repeats: "Repeat measurements", sd: "Standard deviation, n values", ci: "Confidence interval", instrument: "Instrument …",
       dist: "Distribution", normal: "normal", rect: "rectangular", tri: "triangular", arcsine: "U-shaped", t: "t",
@@ -51,7 +55,7 @@
       res: "Result of the entry", type: "Type", useMean: "Use the mean as value", params: "Parameters",
       method: "Method", gum: "GUM (linear)", mc: "Monte Carlo (GUM S1)", gauss: "Gaussian error propagation", worst: "Worst case",
       p: "Coverage", kfix: "fixed k", kauto: "k from ν (t distribution)", budget: "Uncertainty budget", compare: "Compare methods",
-      h: ["Quantity", "Value", "Type", "Dist.", "u(xᵢ)", "νᵢ", "cᵢ", "|cᵢ|·u", "Share"], exact: "exact", sources: "Sources", notes: "Notes",
+      h: ["Quantity", "Value", "Type", "Dist.", "u(xᵢ)", "νᵢ", "cᵢ", "|cᵢ|·u", "Share"], exact: "exact", sources: "Sources", notes: "Notes", said: "Entries",
       inst: "Instrument", own: "Own instruments …", ownT: "Own instruments", name: "Name", unit: "Unit", lim: "Limit a (expression in x)",
       save: "Save", del: "Delete", newI: "New instrument", exp: "Export", imp: "Import", choose: "– choose –",
       cmpH: ["Method", "Value", "u", "Interval / ±", "Remark"], pick: "Choose instrument", search: "Search …",
@@ -119,10 +123,13 @@
   function get(key) { const r = REG.get(key); return r && has(r.spec) ? JSON.parse(JSON.stringify(r.spec)) : null; }
   function set(key, spec, silent) {
     const r = REG.get(key) || { spec: null, btns: new Set() };
-    r.spec = has(spec) ? spec : null; REG.set(key, r);
+    r.spec = has(spec) ? withNote(spec) : null; REG.set(key, r);
     r.btns.forEach((b) => { if (b.isConnected) paint(b, key); else r.btns.delete(b); });   // abgehängte Knöpfe (neu gezeichnete Seite) vergessen
     if (!silent) fire(key, r.spec);
   }
+  // the note travels with the first contribution, so it reaches the result in every module (they pass on the contributions)
+  const bare = (p) => { const { note, ...q } = p; return q; };
+  function withNote(spec) { const n = String(spec.note || "").trim(); return { ...spec, parts: spec.parts.map((p, i) => (i === 0 && n ? { ...bare(p), note: n } : bare(p))) }; }
   function all() { const o = {}; REG.forEach((r, k) => { if (has(r.spec)) o[k] = r.spec; }); return o; }
   function load(obj) { REG.forEach((r, k) => set(k, null, true)); for (const [k, v] of Object.entries(obj || {})) set(k, v, true); }
 
@@ -134,6 +141,7 @@
       case "u": return num(p.u);
       case "U": return num(p.U) / (num(p.k) || 2);
       case "limits": return num(p.a) / (FAC[p.dist || "rect"] || FAC.rect);
+      case "doses": { const n = num(p.n); return (p.dev === "each" ? Math.sqrt(n) : n) * num(p.a) / (FAC[p.dist || "rect"] || FAC.rect); }
       case "resolution": return num(p.d) / 2 / FAC.rect;
       case "rel": return num(p.pct) / 100 * v / (FAC[p.dist || "rect"] || FAC.rect);
       case "spec": return ((num(p.pct) || 0) / 100 * v + (num(p.digits) || 0) * (num(p.d) || 0)) / FAC.rect;
@@ -148,6 +156,23 @@
   function parseVals(v) {
     if (Array.isArray(v)) return v.map(num).filter(Number.isFinite);
     return String(v ?? "").replace(/(\d),(\d)/g, "$1.$2").split(/[\s;]+/).map(num).filter(Number.isFinite);
+  }
+
+  // "2x20 ± 0,05", "5+20 ± 0.2", "40 ± 0.1": the total and the contribution it stands for; null when the text is none of these
+  function doses(text) {
+    const s = String(text ?? "").trim().replace(/[−–]/g, "-"), m = s.match(/^(.+?)\s*(?:±|\+\s*\/?\s*-)\s*(\d+(?:[.,]\d+)?|[.,]\d+)$/);
+    const body = (m ? m[1] : s).trim(), terms = body.split(/\s*\+\s*/);
+    let n = 0, sum = 0, dec = 0;
+    for (const q of terms) {
+      const k = q.match(/^(?:(\d{1,3})\s*[x×*]\s*)?(-?(?:\d+(?:[.,]\d+)?|[.,]\d+))$/i);
+      if (!k || (k[2][0] === "-" && (terms.length > 1 || k[1]))) return null;
+      const c = k[1] === undefined ? 1 : +k[1]; if (c < 1) return null;
+      n += c; sum += c * num(k[2]); dec = Math.max(dec, (k[2].split(/[.,]/)[1] || "").length);
+    }
+    if ((!m && n < 2) || n > 100) return null;
+    const v = sum.toFixed(Math.min(dec, 10)), value = /,/.test(body) ? v.replace(".", ",") : /\./.test(body) ? v : loc(v);
+    const label = terms.map((q) => q.replace(/\s*[x*×]\s*/i, " × ")).join(" + "), a = m ? num(m[2]) : NaN;
+    return { value, n, label, spec: !(a >= 0) ? null : { parts: [n > 1 ? { kind: "doses", n, a, dist: "rect", dev: "same", label } : { kind: "limits", a, dist: "rect" }] } };
   }
 
   // ------------------------------------------------------------------ ±-Knopf
@@ -175,6 +200,16 @@
       if (o.onChange) o.onChange(get(key));
     });
     input.addEventListener("input", () => paint(b, key));
+    const take = () => {                                              // runs before the listeners of the page (capture)
+      if (input.readOnly || input.disabled) return;
+      const d = doses(input.value); if (!d) return;
+      input.value = d.value;
+      if (d.spec) { const old = get(key); set(key, { ...d.spec, ...(old && old.note ? { note: old.note } : {}) }); }
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      if (d.spec && o.onChange) o.onChange(get(key));
+    };
+    input.addEventListener("change", take, true);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") take(); }, true);
     return b;
   }
   function paint(b, key) {
@@ -222,7 +257,7 @@
     return p;
   }
 
-  const KINDS = ["u", "U", "limits", "resolution", "rel", "spec", "repeats", "sd", "ci", "instrument"];
+  const KINDS = ["u", "U", "limits", "doses", "resolution", "rel", "spec", "repeats", "sd", "ci", "instrument"];
   const DISTS = ["rect", "tri", "normal", "arcsine"];
   const sel = (name, opts, v) => `<select data-f="${name}">${opts.map((o) => `<option value="${o}"${o === v ? " selected" : ""}>${esc(t(o))}</option>`).join("")}</select>`;
   const fld = (name, label, v, cls = "n") => `<label>${esc(label)} <input type="text" class="${cls}" data-f="${name}" value="${esc(v ?? "")}" inputmode="decimal"></label>`;
@@ -232,6 +267,7 @@
       case "u": body = fld("u", "u", p.u) + fld("dof", t("dof"), p.dof); break;
       case "U": body = fld("U", "U", p.U) + fld("k", "k", p.k ?? 2); break;
       case "limits": body = fld("a", "a", p.a) + `<label>${t("dist")} ${sel("dist", DISTS, p.dist || "rect")}</label>`; break;
+      case "doses": body = `${p.label ? `<b>${esc(p.label)}</b>` : ""}` + fld("n", "n", p.n) + fld("a", "±a", p.a) + `<label>${t("dev")} ${sel("dev", ["same", "each"], p.dev || "same")}</label><label>${t("dist")} ${sel("dist", DISTS, p.dist || "rect")}</label>`; break;
       case "resolution": body = fld("d", "d", p.d); break;
       case "rel": body = fld("pct", "%", p.pct) + `<label>${t("dist")} ${sel("dist", DISTS, p.dist || "rect")}</label>`; break;
       case "spec": body = fld("pct", "%", p.pct) + fld("digits", "Digits", p.digits ?? 2) + fld("d", "d", p.d); break;
@@ -247,7 +283,7 @@
 
   function edit(anchor, o) {
     return new Promise((resolve) => {
-      const st = { parts: JSON.parse(JSON.stringify((o.spec && o.spec.parts) || [])), note: (o.spec && o.spec.note) || "" };
+      const st = { parts: JSON.parse(JSON.stringify((o.spec && o.spec.parts) || [])).map(bare), note: (o.spec && o.spec.note) || "" };
       const p = pop(anchor, "");
       p._done = resolve;
       let tm = 0;
@@ -270,8 +306,8 @@
             const v = f.type === "checkbox" ? f.checked : f.value;
             if (k.startsWith("param:")) { pt.params = pt.params || {}; pt.params[k.slice(6)] = num(v); }
             else if (k === "values") pt.values = parseVals(v);
-            else if (k === "dist" || k === "useMean") pt[k] = v;
-            else pt[k] = v === "" ? undefined : num(v);
+            else if (k === "dist" || k === "dev" || k === "useMean") pt[k] = v;
+            else { const x = v === "" ? undefined : num(v); if (pt.kind === "doses" && k === "n" && pt.n !== x) delete pt.label; pt[k] = x; }
           });
         });
         const n = p.querySelector("[data-note]"); if (n) st.note = n.value;
@@ -285,7 +321,9 @@
           const j = await api("preview", { value: num(o.value), unit: o.unit || "", parts: clean() });
           if (!p.isConnected) return;
           if (!j || j.error) { box.innerHTML = `<span class="lu-err">${esc((j && j.error) || "?")}</span>`; return; }
-          (j.parts || []).forEach((q, i) => { if (st.parts[i] && st.parts[i].kind === "instrument") st.parts[i].u_cache = q.u; });
+          const of = (q, i) => (q.of != null ? q.of : i), sq = {};       // a device or several doses can give more than one contribution
+          (j.parts || []).forEach((q, i) => { sq[of(q, i)] = (sq[of(q, i)] || 0) + q.u * q.u; });
+          for (const i of Object.keys(sq)) if (st.parts[i] && st.parts[i].kind === "instrument") st.parts[i].u_cache = Math.sqrt(sq[i]);
           const rows = (j.parts || []).map((q) => `<div>${esc(q.label)}: u = <span ${uAttr({ name: q.label, u: q.u, parts: [q] })}>${fmtG(q.u)}</span> <span style="opacity:.7">(${esc(t(q.dist) || q.dist)}${q.type === "A" ? ", Typ A" : ""})</span></div>`).join("");
           const whole = { name: o.label || "x", u: j.u, dof: j.dof, parts: j.parts || [] };
           box.innerHTML = `${rows}<div style="margin-top:3px"><b>u = <span ${uAttr(whole)}>${fmtG(j.u)}</span></b> ${esc(o.unit || "")} · ${t("dof")} ν = <span ${dofAttr(whole)}>${fmtG(j.dof)}</span> · ${t("type")} ${esc(j.type || "–")}</div>`;
@@ -296,7 +334,7 @@
       p.addEventListener("change", async (e) => {
         if (e.target.matches("[data-addkind]")) {
           const k = e.target.value; if (!k) return; read();
-          const np = { kind: k }; if (k === "limits" || k === "rel") np.dist = "rect"; if (k === "U") np.k = 2; if (k === "ci") np.level = 95;
+          const np = { kind: k }; if (k === "limits" || k === "rel") np.dist = "rect"; if (k === "U") np.k = 2; if (k === "doses") { np.n = 2; np.dist = "rect"; np.dev = "same"; } if (k === "ci") np.level = 95;
           st.parts.push(np); render();
           if (k === "instrument") pickInstrument(p.querySelector(`[data-pickinst="${st.parts.length - 1}"]`), st.parts.length - 1);
           else { const f = p.querySelector(`.lu-part[data-i="${st.parts.length - 1}"] [data-f]`); if (f) f.focus(); }
@@ -470,7 +508,7 @@
       ${r.method === "mc" ? hist(r) : ""}
       ${(r.note_texts || []).map((n) => `<div class="lu-note">⚠ ${esc(n)}</div>`).join("")}
       ${r.method === "worst" ? `<div class="lu-note">${esc(t("a_note"))}${r.limits_note && r.limits_note.length ? " (" + esc(r.limits_note.join(", ")) + ")" : ""}</div>` : ""}
-      ${fold("unc-budget", t("budget"), budgetHtml(r))}
+      ${fold("unc-budget", t("budget"), budgetHtml(r) + ((r.input_notes || []).length ? `<div class="lu-note" data-lab-plain><b>${esc(t("said"))}:</b> ${r.input_notes.map((x) => `<div>${esc(x)}</div>`).join("")}</div>` : ""))}
       ${o.compare ? fold("unc-compare", t("compare"), `<div data-cmp style="font-size:12px">…</div>`) : ""}
       ${fold("unc-what", t("what"), `<div class="lu-note">${esc(t("whatT"))}</div>${refsHtml(r)}`)}`;
     if (o.compare) {
@@ -564,6 +602,6 @@
 
   g.LabUnc = {
     init: (o) => { if (o && o.api) api = o.api; }, attach, get, set, all, load, onChange, edit, methodPicker, result, compareTable,
-    text, roundPm, instrumentsDialog, specU, strings: S,
+    text, roundPm, instrumentsDialog, specU, doses, strings: S,
   };
 })(window);

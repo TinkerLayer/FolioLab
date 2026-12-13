@@ -3055,6 +3055,8 @@ def _assay_section(b, lang, r, tables, cite):
         for x in it.get("reagents") or []:
             end.append(tr(f"Zugegeben wurden ${n4(x['n'])}$\\,mmol ${x['tex']}$, gebraucht werden höchstens ${n4(x['need'])}$\\,mmol (Faktor ${n4(x['factor'], 3)}$).",
                           f"${n4(x['n'])}$\\,mmol ${x['tex']}$ were added, at most ${n4(x['need'])}$\\,mmol are needed (factor ${n4(x['factor'], 3)}$)."))
+            if x.get("m_can") is not None:
+                end.append(tr(f"Damit können höchstens ${n4(x['m_can'])}$\\,g {T} entstehen.", f"This can form at most ${n4(x['m_can'])}$\\,g of {T}."))
             if x.get("need_ref") is not None:
                 end.append(tr(f"Für den Sollwert braucht es ${n4(x['need_ref'])}$\\,mmol (Faktor ${n4(x['factor_ref'], 3)}$).",
                               f"The reference value needs ${n4(x['need_ref'])}$\\,mmol (factor ${n4(x['factor_ref'], 3)}$)."))

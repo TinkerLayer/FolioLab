@@ -393,6 +393,8 @@ def assay_call(r: dict) -> dict:
     if isinstance(r.get("unc"), dict):
         from . import uncert as UC
         out["unc"] = UC.assay(r.get("list") or [], items, r["unc"], lang)
+        if not out["unc"].get("error"):
+            UC.assay_verdicts(r.get("list") or [], items, r["unc"], lang)
     return out
 
 

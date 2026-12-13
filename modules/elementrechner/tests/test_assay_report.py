@@ -205,6 +205,56 @@ class Uncertainty(unittest.TestCase):
         self.assertFalse(((AN.run({"assay": [copy.deepcopy(CU)]})["assay"].get("unc") or {}).get("results")))
 
 
+class ReagentUncertainty(unittest.TestCase):
+    """Chloride as AgCl, 1 mmol Ag+ in two doses: run A holds more than the reagent can give, by 12 % or by 0.5 %."""
+    SPECS = {"a.0.r0.v": {"parts": [{"kind": "doses", "n": 2, "a": 0.02, "label": "2 × 10"}]}, "a.0.r0.c": {"parts": [{"kind": "limits", "a": 0.0005}], "note": "Annahme"},
+             "a.0.m_g": {"parts": [{"kind": "limits", "a": 0.001}]}, "a.0.V_a": {"parts": [{"kind": "limits", "a": 0.03}]}}
+
+    def state(self, gross, specs=None):
+        q = {"kind": "gravimetry", "analyte": "Cl", "form": "AgCl", "equations": "Ag^+ + Cl^- -> AgCl", "m_sample": "0,5", "V_stock": "100", "V_aliquot": "20",
+             "reagents": [{"species": "Ag^+", "value": "20", "unit": "mL", "c": "0,05"}], "runs": [{"name": "A", "tare": "20,000", "gross": gross}, {"name": "B", "tare": "20,000", "gross": "20,130"}]}
+        return {"assay": [q], "unc": {"method": "gum", "specs": self.SPECS if specs is None else specs}}
+
+    def test_against_a_budget_by_hand(self):
+        r = AN.run(self.state("20,160"))["assay"]
+        k = next(x for x in r["unc"]["results"] if x["name"] == "assay-1-reagenz-1")
+        it = r["items"][0]
+        self.assertAlmostEqual(k["value"], 1.0 / (0.160 / it["M_F"] * 1000), places=9)
+        rel = math.sqrt((0.04 / 20) ** 2 + (0.0005 / 0.05) ** 2 + (0.001 / 0.160) ** 2) / math.sqrt(3)   # the aliquot cancels: both amounts are in it
+        self.assertAlmostEqual(k["u"] / (k["value"] * rel), 1, delta=0.001)
+        self.assertEqual(len(k["input_notes"]), 2)
+        self.assertAlmostEqual(it["reagents"][0]["m_can"], 1e-3 * it["M_F"], places=12)                     # heaviest precipitate: 1 mmol AgCl
+
+    def test_verdict_with_the_uncertainty(self):
+        for gross, level, has in (("20,160", "err", "auch mit der Messunsicherheit"), ("20,144", "warn", "nicht gesichert")):
+            it = AN.run(self.state(gross))["assay"]["items"][0]
+            c = [x for x in it["checks"] if "reagent" in x]
+            self.assertEqual([(x["level"], has in x["text"]) for x in c], [(level, True)], gross)
+            self.assertEqual((it["reagents"][0]["sure"], it["reagents"][0]["open"]), ((["A"], []) if level == "err" else ([], ["A"])))
+        bare = AN.run(self.state("20,144", {"a.0.V_a": self.SPECS["a.0.V_a"]}))["assay"]                        # no ± at the reagent: as before
+        self.assertEqual([x["level"] for x in bare["items"][0]["checks"] if "reagent" in x], ["err"])
+        self.assertEqual([x["name"] for x in bare["unc"]["results"]], ["assay-1"])
+
+    def test_values_and_report(self):
+        for lang in ("de", "en"):
+            d = build(self.state("20,160"), lang)
+            v, t = values(d), tex(d)
+            for key in ("umsetzbar", "auswaage-max"):
+                self.assertTrue(any(k.endswith(key) for k in v), key)
+            self.assertIn("unc-assay-1-reagenz-1-pm", v)
+            gaps = labbundle.disclosure_gaps(list(v.values()))
+            self.assertEqual((gaps["no_values"], gaps["no_equation"]), ([], []), lang)
+            everything = "\n".join(t.values())
+            self.assertIn("Annahme", everything)
+            self.assertIn("Dosierungen je" if lang == "de" else "2 doses, each", everything)
+            self.assertEqual(RAW_TEX.findall("\n".join(x for k, x in t.items() if k.startswith("text-"))), [])
+
+    def test_all_methods(self):
+        st = self.state("20,160")
+        c = UC.compare("assay", {"list": st["assay"], "unc": st["unc"]}, "assay-1-reagenz-1")
+        self.assertEqual({m for m, x in c.items() if isinstance(x, dict) and not x.get("error")}, {"gum", "mc", "gauss", "worst"})
+
+
 class WholeAnalysis(unittest.TestCase):
     """An alloy from dissolving to the sum of the contents, in one worksheet: redox, masking, titration and gravimetry."""
 

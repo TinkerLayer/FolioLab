@@ -153,7 +153,8 @@ The tool **Gehaltsbestimmung** (task "Gehalt bestimmen") goes from the titrant v
 2. Enter analyte and titrant (or the weighed form) and the reaction equations in the order of the experiment, one per line,
    e.g. `Cu^2+ + I^- -> CuI + I2` and `I2 + S2O3^2- -> I^- + S4O6^2-`. They are balanced, and the shared I₂ links them.
    For gravimetry no equation is needed when the ratio follows from the formulas. You can also type the ratio.
-3. Enter sample mass or volume, sample solution and aliquot, titre and blank if you have them, and one row per run.
+3. Enter sample mass or volume, sample solution and aliquot, titre and blank if you have them, and one row per run. A volume
+   pipetted in several doses can be typed as `2x20`, or with its uncertainty as `2x20 ± 0.05`.
    *Volumen aus Titration* takes the volumes from the titration tool, *aus Datensatz* from a dataset.
 4. Read mass fraction or concentration, mean, standard deviation and confidence interval.
 

@@ -20,6 +20,8 @@ its own ν).
 | standard uncertainty u | u | B, ∞ (or as entered) | JCGM 100 4.3 |
 | expanded uncertainty U with k (certificate) | U/k | B, ∞ | JCGM 100 4.3.3 |
 | limits ±a, rectangular / triangular / U-shaped / normal (a = 3σ) | a/√3, a/√6, a/√2, a/3 | B, ∞ | JCGM 100 4.3.7–4.3.9; JCGM 101 6.4 |
+| n doses of ±a each, same device (total limit n·a) | n·a/√3 (or the chosen distribution) | B, ∞ | JCGM 100 5.2.2, r = 1 |
+| n doses of ±a each, independent | √n·a/√3 (or the chosen distribution) | B, ∞ | JCGM 100 5.1.2 |
 | resolution d (digit step) | (d/2)/√3 | B, ∞ | JCGM 100 F.2.2.1 |
 | ± p % of the value | (p/100·\|x\|)/√3 (or the chosen distribution) | B, ∞ | EURACHEM/CITAC CG 4, Appendix E |
 | manufacturer's spec ±(p % + n digits) | (p/100·\|x\| + n·d)/√3 | B, ∞ | EURACHEM/CITAC CG 4, Appendix E |
@@ -30,6 +32,16 @@ its own ν).
 
 Repeat readings also offer *use the mean as the value*. A type A contribution with ν < ∞ is sampled in Monte
 Carlo from the scaled and shifted t distribution (JCGM 101 6.4.9).
+
+**Several doses** (since 0.9.34). A volume is often taken in several doses with one pipette. The limit ±a of a device is mostly a
+deviation that stays the same from dose to dose, so the doses are fully correlated and their limits add up: 2 × 20 mL with
+±0.05 mL give 40 mL ± 0.1 mL. This is the default. With "independent", every dose is a contribution of its own (different devices,
+or a limit that describes only the scatter). The truth often lies between the two. Split the limit in that case: the systematic part
+as "same device", the scatter as a second contribution. In a text field the entry can be typed: `2x20 ± 0.05`, `5+20 ± 0.2` (every dose
+with the same ±a) or `40 ± 0.1`. Doses with different limits need one contribution each in the ± window.
+
+**Notes** (since 0.9.34). The note of an input appears below the budget and in the methods text of the report, together with the way
+its doses were added. Mark a ± that is an assumption there.
 
 ### Instrument library
 

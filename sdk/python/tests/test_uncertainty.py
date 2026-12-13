@@ -320,5 +320,59 @@ class ReportTest(unittest.TestCase):
         self.assertIn("Rm-budget.tex", " ".join(d["files"]))
 
 
+class DosesTest(unittest.TestCase):
+    """Several doses with one device: its deviation comes back every time, so n doses of ±a are ±n·a (JCGM 100, 5.2.2, r = 1)."""
+
+    @staticmethod
+    def vol(lang="de", note="", **k):
+        return UN.make_input({"name": "V", "value": 30, "unit": "mL", "label": "Volumen", "note": note, "parts": [{"kind": "doses", **k}]}, lang)
+
+    def test_same_device_adds_up_and_independent_doses_in_quadrature(self):
+        x = self.vol(n=3, a=0.02)
+        self.assertAlmostEqual(x["u"], 3 * 0.02 / math.sqrt(3), places=14)
+        self.assertAlmostEqual(x["a"], 0.06)
+        y = self.vol(n=3, a=0.02, dev="each")
+        self.assertAlmostEqual(y["u"], math.sqrt(3) * 0.02 / math.sqrt(3), places=14)
+        self.assertEqual(len(y["parts"]), 3)
+        self.assertAlmostEqual(self.vol(n=1, a=0.02)["u"], self.vol(n=1, a=0.02, dev="each")["u"], places=14)
+        self.assertAlmostEqual(self.vol(n=2, a=0.02, dist="tri")["u"], 0.04 / math.sqrt(6), places=14)
+
+    def test_every_method_takes_them(self):
+        for dev, u in (("same", 0.06 / math.sqrt(3)), ("each", 0.02)):
+            spec = {"name": "V", "value": 30, "unit": "mL", "parts": [{"kind": "doses", "n": 3, "a": 0.02, "dev": dev}]}
+            for m in ("gum", "gauss", "mc"):
+                self.assertAlmostEqual(UN.evaluate(lambda v: 2 * v["V"], [spec], m)["u"] / (2 * u), 1, delta=0.01, msg=(dev, m))
+            w = UN.evaluate(lambda v: 2 * v["V"], [spec], "worst")                    # worst case: all deviations in one direction either way
+            self.assertAlmostEqual(w["hi"], 60.12)
+            self.assertAlmostEqual(w["lo"], 59.88)
+
+    def test_parts_name_the_entry_they_come_from(self):
+        x = UN.make_input({"name": "V", "value": 30, "parts": [{"kind": "doses", "n": 2, "a": 0.02, "dev": "each"}, {"kind": "u", "u": 0.01}]})
+        self.assertEqual([p["of"] for p in x["parts"]], [0, 0, 1])
+
+    def test_bad_entries(self):
+        for bad in ({"n": 0, "a": 1}, {"n": 2.5, "a": 1}, {"n": 101, "a": 1}, {"n": 2, "a": -1}, {"n": 2}, {"a": 1}, {"n": 2, "a": 1, "dist": "x"}):
+            with self.assertRaises(UN.UncError, msg=bad):
+                self.vol(**bad)
+
+    def test_notes_reach_the_result_and_the_report(self):
+        de, en = self.vol(n=2, a=0.02, label="10 + 20", note="Annahme")["note"], self.vol("en", "assumed", n=2, a=0.02, dev="each")["note"]
+        self.assertIn("10 + 20, 2 Dosierungen je ±0,02 mL", de)
+        self.assertIn("±0,04 mL", de)
+        self.assertTrue(de.endswith("Annahme"))
+        self.assertIn("2 doses, each ±0.02 mL; independent, added in quadrature; assumed", en)
+        for lang, head in (("de", "Angaben zu den Eingangsgrössen"), ("en", "Notes on the inputs")):
+            ins = [{"name": "V", "value": 30, "unit": "mL", "label": "V", "parts": [{"kind": "doses", "n": 2, "a": 0.02}]},
+                   {"name": "m", "value": 2, "unit": "g", "label": "m", "parts": [{"kind": "limits", "a": 0.1, "note": "50 % _x_"}]}]
+            r = UN.evaluate(lambda v: v["m"] / v["V"], ins, "gum", lang=lang, name="c", label="c")
+            self.assertEqual(len(r["input_notes"]), 2)
+            tex = UN.to_report(Bundle(module="x", module_name="X", title="x"), [r], lang)["latex"]
+            self.assertIn(head, tex)
+            self.assertIn("m: 50 \\% \\_x\\_", tex)
+            self.assertNotIn("±", tex)
+        plain = UN.evaluate(lambda v: v["m"], [{"name": "m", "value": 2, "parts": [{"kind": "limits", "a": 0.1}]}], "gum")
+        self.assertNotIn("input_notes", plain)
+
+
 if __name__ == "__main__":
     unittest.main()

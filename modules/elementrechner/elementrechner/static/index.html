@@ -2477,7 +2477,7 @@ function reportState() {
       feeds: S.chain.mode === "target" ? {} : S.chain.feeds, target: S.chain.mode === "target" && S.chain.target && S.chain.target.step ? S.chain.target : null };
   }
   if ((S.vals || []).length) state.values = S.vals.map(v => ({ sym: v.sym, label: v.label, value: +v.u > 0 ? `${v.value} ± ${v.u}` : v.value, unit: v.unit, source: v.source, dataset: v.dataset, copied: v.copied, used: v.used || [] }));
-  const ur = uncReq(["st.", "ph.", ...(state.assay ? ["a."] : [])], ayKey(ay.ids)); if (ur) { delete ur.lang; state.unc = ur; }   // Runde U: Verfahren und ±-Angaben (Aktualisieren rechnet gleich)
+  const ur = uncReq(["st.", "ph.", ...(state.assay ? ["a."] : [])], ayKey(ay)); if (ur) { delete ur.lang; state.unc = ur; }   // Runde U: Verfahren und ±-Angaben (Aktualisieren rechnet gleich)
   const failed = [...Object.values(FAILED), ...Object.entries(stale).map(([where, error]) => ({ where, label: "", error }))];
   if (failed.length) state.failed = failed;
   return state;
@@ -3984,21 +3984,29 @@ const ayU = (d) => ({ ...(d.kind === "standard" ? {} : { c: ["c_T", "mol/L"], ti
   V_sample: [d.kind === "standard" ? "V_S" : "V_P", "mL"], c_sample: ["c_S", "mol/L"], purity: ["P", "%"], c_excess: ["c_R", "mol/L"], V_excess: ["V_R", "mL"], ...(d.kind === "gravimetry" ? { _tare: ["m_t", "g"], _read: ["m_g", "g"] } : { _read: ["V", "mL"] }) });
 function ayAdd(o) { const a = AY(); a.n = (a.n || 0) + 1; a.list.push({ id: a.n, kind: "titration", method: "direct", runs: [{}, {}, {}], ...(o || {}) }); }
 function ayReq() {                                                 // what was filled in; a determination without any entry is left out
-  const list = [], ids = [];
+  const list = [], ids = [], rids = {};                            // rids: determination -> ids of the reagents sent
   for (const d of AY().list) {
     const q = { kind: d.kind }; if (ayTxt(d.name)) q.name = ayTxt(d.name);
     if (ayBack(d)) q.method = "back";
     for (const f of ayFields(d)) if (ayTxt(d[f])) q[f] = ayTxt(d[f]);
     q.runs = (d.runs || []).filter(r => ["V", "tare", "gross", "m"].some(k => ayTxt(r[k])))
       .map(r => { const o = {}; for (const k of d.kind === "gravimetry" ? ["name", "tare", "gross", "m"] : ["name", "V", "m"]) if (ayTxt(r[k])) o[k] = ayTxt(r[k]); if (r.off) o.off = true; return o; });
-    const rg = d.kind === "standard" ? [] : (d.reagents || []).filter(r => ayTxt(r.species) && ayTxt(r.value)).map(r => ({ species: ayTxt(r.species), value: ayTxt(r.value), unit: r.unit || "g", ...(ayTxt(r.c) ? { c: ayTxt(r.c) } : {}) }));
+    const used = d.kind === "standard" ? [] : (d.reagents || []).filter(r => ayTxt(r.species) && ayTxt(r.value));
+    rids[d.id] = used.map(r => r.id);
+    const rg = used.map(r => ({ species: ayTxt(r.species), value: ayTxt(r.value), unit: r.unit || "g", ...(ayTxt(r.c) ? { c: ayTxt(r.c) } : {}) }));
     if (rg.length) q.reagents = rg;
     if (!ayFields(d).some(f => q[f]) && !q.runs.length) continue;
     list.push(q); ids.push(d.id);
   }
-  return { list, ids };
+  return { list, ids, rids };
 }
-const ayKey = (ids) => (k) => { const m = k.match(/^a\.(\d+)\.(.+)$/); if (!m) return k; const i = ids.indexOf(+m[1]); return i < 0 ? null : `a.${i}.${m[2]}`; };
+// a.<id>.<quantity> -> place in the request; a reagent has its own fixed id: a.<id>.g<reagent>.<v|c> -> a.<place>.r<place>.<v|c>
+const ayKey = ({ ids, rids }) => (k) => {
+  const m = k.match(/^a\.(\d+)\.(.+)$/); if (!m) return k;
+  const i = ids.indexOf(+m[1]); if (i < 0) return null;
+  const g = m[2].match(/^g(\d+)\.(v|c)$/); if (!g) return `a.${i}.${m[2]}`;
+  const j = (rids[m[1]] || []).indexOf(+g[1]); return j < 0 ? null : `a.${i}.r${j}.${g[2]}`;
+};
 function ayCard(d) {
   const L = LabCore.L, k = d.kind, back = ayBack(d);
   const inp = (f, lab, w, ph, unit, tip) => `<label${tip ? ` title="${esc(tip)}"` : ""}>${esc(lab)} <input data-ayf="${f}" value="${esc(d[f] || "")}" style="width:${w}px" placeholder="${esc(ph || "")}">${unit ? " " + esc(unit) : ""}</label>`;
@@ -4023,7 +4031,7 @@ function ayCard(d) {
   if (back) h += `<div class="small">${esc(L("Rücktitration des Überschusses:", "Back titration of the excess:"))}</div>${area("equations_back", "H2SO4 + NaOH -> Na2SO4 + H2O", L("Gleichung der Rücktitration", "Equation of the back titration"))}<div class="row">${inp("ratio_back", `n(${L("Reagenz", "reagent")}) : n(${L("Titrant", "titrant")})`, 60, "–", "", man)}${inp("c_excess", L("c Reagenz", "c reagent"), 60, "", "mol/L")}${inp("V_excess", L("V Reagenz", "V reagent"), 60, "", "mL")}</div>`;
   h += `<div class="row">${inp("m_sample", k === "standard" ? L("Einwaage Urtiter", "Mass of standard") : L("Einwaage Probe", "Sample mass"), 70, "", "g", L("Für alle Bestimmungen gleich; sonst je Bestimmung in der Tabelle", "The same for every run; otherwise per run in the table"))}`
     + (k === "standard" ? `<span class="small">${esc(L("oder Lösung:", "or solution:"))}</span>${inp("c_sample", "c", 60, "", "mol/L")}${inp("V_sample", "V", 60, "", "mL")}` : `<span class="small">${esc(L("oder", "or"))}</span>${inp("V_sample", L("Probevolumen", "Sample volume"), 60, "", "mL")}`) + `</div>`;
-  h += `<div class="row">${inp("V_stock", L("Probe gelöst in", "Dissolved to"), 60, "250", "mL")}${inp("V_aliquot", L("davon je Bestimmung", "taken per run"), 60, "25", "mL")}`
+  h += `<div class="row">${inp("V_stock", L("Probe gelöst in", "Dissolved to"), 60, "250", "mL")}${inp("V_aliquot", L("davon je Bestimmung", "taken per run"), 60, "25", "mL", L("Mehrfach pipettiert: 2x20 oder mit Unsicherheit 2x20 ± 0,05 eintippen", "Pipetted several times: type 2x20, or 2x20 ± 0.05 with its uncertainty"))}`
     + (k === "gravimetry" ? inp("blank_mg", L("Blindwert", "Blank"), 56, "0", "mg") + inp("tol_mg", L("Massenkonstanz", "Constant mass"), 46, dec("0,3"), "mg", L("Grösste Abweichung der letzten beiden Wägungen", "Largest deviation of the last two weighings"))
       : inp("blank", back ? L("Blindversuch", "Blank run") : L("Blindwert", "Blank"), 56, back ? "" : "0", "mL", back ? L("Verbrauch ohne Probe; ersetzt c und V des Reagenzes", "Volume without a sample; replaces c and V of the reagent") : "")) + `</div>`;
   // ---- runs
@@ -4046,6 +4054,7 @@ function ayCard(d) {
 }
 function ayRender() {
   const box = $("#ayList"); if (!box) return;
+  for (const d of AY().list) for (const r of d.reagents || []) if (!r.id) r.id = d.rn = Math.max(d.rn || 0, ...d.reagents.map(x => x.id || 0)) + 1;
   box.innerHTML = AY().list.map(ayCard).join("");
   for (const d of AY().list) {
     const c = box.querySelector(`[data-ay="${d.id}"]`), u = ayU(d), old = `a.${d.id}.m_F`, both = UNC_OK() && LabUnc.all()[old];
@@ -4058,6 +4067,11 @@ function ayRender() {
       const lab = f === "_tare" ? LabCore.L("Wägung leer", "Weighing empty") : f === "_read" ? (d.kind === "gravimetry" ? LabCore.L("Wägung mit Niederschlag", "Weighing with precipitate") : LabCore.L("Verbrauch", "Volume of titrant")) : (el.parentNode.firstChild.nodeValue || "").trim();
       uncAttach(el, `a.${d.id}.${u[f][0]}`, lab, u[f][1]);
     }
+    (d.reagents || []).forEach((r, i) => {
+      const who = `${LabCore.L("Reagenz", "Reagent")} ${ayTxt(r.species) || i + 1}`, at = (f) => c.querySelector(`[data-ayg="${i}.${f}"]`);
+      if (at("value")) uncAttach(at("value"), `a.${d.id}.g${r.id}.v`, who, r.unit || "g");
+      if (at("c")) uncAttach(at("c"), `a.${d.id}.g${r.id}.c`, `c(${who})`, "mol/L");
+    });
   }
 }
 function ayHtml(it) {
@@ -4079,17 +4093,17 @@ function ayHtml(it) {
   h += outlierHtml(ot, it.key);
   const r = it.reference;
   if (r) h += `<div>${esc(L("Wiederfindung", "Recovery"))} <b>${K("wiederfindung", fmt(r.recovery, 4))} %</b> · ${esc(L("Abweichung", "Deviation"))} ${K("abweichung", fmt(r.diff, 3))} ${esc(u)}${r.t != null ? ` · t = ${K("t", fmt(r.t, 3))} (${esc(L("kritisch", "critical"))} ${K("t-krit", fmt(r.t_crit, 4))}): ${esc(r.agrees ? L(`Unterschied nicht signifikant; erkennbar wäre erst eine Abweichung ab ${fmt(st.ci, 2)} ${u}`, `difference not significant; only a deviation of ${fmt(st.ci, 2)} ${u} or more would be detected`) : L("Unterschied signifikant", "difference significant"))}` : ""}</div>`;
-  for (const x of it.reagents || []) { const s = `reagenz-${symFor(x.species).toLowerCase()}`; h += `<div class="small">${esc(x.species)}: ${K(s + "-n", fmt(x.n, 4))} mmol ${esc(L("zugegeben, höchstens", "added, at most"))} ${K(s + "-bedarf", fmt(x.need, 4))} mmol ${esc(L("gebraucht", "needed"))} (× ${K(s + "-faktor", fmt(x.factor, 3))})${x.need_ref != null ? ` · ${esc(L("beim Sollwert", "at the reference value"))} ${K(s + "-bedarf-soll", fmt(x.need_ref, 4))} mmol (× ${K(s + "-faktor-soll", fmt(x.factor_ref, 3))})` : ""}</div>`; }
+  (it.reagents || []).forEach((x, xi) => { const s = `reagenz-${symFor(x.species).toLowerCase()}`; h += `<div class="small">${esc(x.species)}: ${K(s + "-n", fmt(x.n, 4))} mmol ${esc(L("zugegeben, höchstens", "added, at most"))} ${K(s + "-bedarf", fmt(x.need, 4))} mmol ${esc(L("gebraucht", "needed"))} (× ${K(s + "-faktor", fmt(x.factor, 3))})${x.need_ref != null ? ` · ${esc(L("beim Sollwert", "at the reference value"))} ${K(s + "-bedarf-soll", fmt(x.need_ref, 4))} mmol (× ${K(s + "-faktor-soll", fmt(x.factor_ref, 3))})` : ""}<div>${esc(L("reicht für höchstens", "enough for at most"))} ${K(s + "-umsetzbar", fmt(x.can, 4))} mmol ${esc(it.analyte)}${x.m_can != null ? ` ${esc(L("und", "and"))} ${K(s + "-auswaage-max", fmt(x.m_can, 4))} g ${esc(it.form)}` : ""}</div></div><div data-ayuncr="${xi}"></div>`; });
   h += it.notes.map(x => `<div class="small" data-lab-plain>${esc(x)}</div>`).join("");
   return h + `<div class="src" data-lab-plain>${esc(refsShort([...(it.refs || []), ...(g ? ["grubbs1969"] : []), ...(dx ? ["dean1951", "rorabacher1991"] : [])]))}${dx ? " · " + esc(L("Dixon-Tabelle nicht gegen die Veröffentlichung geprüft", "Dixon table not checked against the publication")) : ""}</div>`;
 }
 async function runAy() {
   const box = $("#ayList"), tot = $("#ayTotal"); if (!box) return;
   save();
-  const { list, ids } = ayReq(), L = LabCore.L, run = ++AY_RUN, out = (id) => box.querySelector(`[data-ay="${id}"] [data-ayout]`);
+  const rq = ayReq(), { list, ids } = rq, L = LabCore.L, run = ++AY_RUN, out = (id) => box.querySelector(`[data-ay="${id}"] [data-ayout]`);
   for (const d of AY().list) if (!ids.includes(d.id)) { const el = out(d.id); if (el) el.innerHTML = ""; }
   if (!list.length) { AY_LAST = null; tot.innerHTML = ""; return; }
-  const unc = uncReq(["a."], ayKey(ids)), body = { list, lang: LabUI.lang(), ...(unc ? { unc } : {}) };
+  const unc = uncReq(["a."], ayKey(rq)), body = { list, lang: LabUI.lang(), ...(unc ? { unc } : {}) };
   const j = await api("api/assay", body);
   if (run !== AY_RUN) return;
   if (j.error) { AY_LAST = null; tot.innerHTML = `<div class="note err">${esc(j.error)}</div>`; return; }
@@ -4104,6 +4118,7 @@ async function runAy() {
     if (tare) tare.value = avg("tare", 4);
     it._u = ((j.unc || {}).results || []).find(r => r.name === `assay-${i + 1}`);
     uncShow(el.querySelector("[data-ayunc]"), it._u, "assay", body);
+    el.querySelectorAll("[data-ayuncr]").forEach(x => uncShow(x, ((j.unc || {}).results || []).find(r => r.name === `assay-${i + 1}-reagenz-${+x.dataset.ayuncr + 1}`), "assay", body));
   });
   tot.innerHTML = (j.unc && j.unc.error ? `<div class="note warn">${esc(LabUI.t("er.u_err"))}: ${esc(j.unc.error)}</div>` : "")
     + (j.total ? `<div><b>${esc(L("Summe der Massenanteile", "Sum of the mass fractions"))}</b> (${esc(j.total.names.join(", "))}): ${labKey("gehalt-summe", fx(j.total.sum, 2))} % · ${esc(L("Rest zu 100 %", "remainder to 100 %"))}: ${labKey("gehalt-rest", fx(j.total.rest, 2))} %</div>` : "");
@@ -4137,6 +4152,7 @@ function bindAy() {
   const onIn = (e) => {
     const el = e.target, d = of(el); if (!d) return;
     const x = el.dataset;
+    if (e.type === "input" && el._lu && /[x×*±+]/i.test(el.value)) return;      // "2x20 ± 0,05" is still being typed; LabUnc turns it into the total
     if (x.ayk) { if (e.type === "change") { d[x.ayk] = el.value; ayRender(); runAy(); } return; }
     if (x.ayf && x.ayf[0] !== "_") { d[x.ayf] = el.value; later(); }
     else if (x.ayr) { const [i, f] = x.ayr.split("."); d.runs[+i][f] = el.type === "checkbox" ? el.checked : el.value; later(); }
@@ -4155,7 +4171,11 @@ function bindAy() {
     else if ("ayradd" in x) { d.runs.push({}); again(); }
     else if (x.ayrdel) { d.runs.splice(+x.ayrdel, 1); again(); }
     else if ("aygadd" in x) { (d.reagents = d.reagents || []).push({}); again(); }
-    else if (x.aygdel) { d.reagents.splice(+x.aygdel, 1); again(); }
+    else if (x.aygdel) {
+      const [r] = d.reagents.splice(+x.aygdel, 1);
+      if (UNC_OK() && r) { for (const f of ["v", "c"]) LabUnc.set(`a.${d.id}.g${r.id}.${f}`, null, true); S.uncSpecs = LabUnc.all(); }
+      again();
+    }
     else if ("aytit" in x) {
       const t = ayTitVols(); if (!t.V.length) return toast(L("Im Werkzeug „pH einer Lösung“ ist noch keine Titration ausgewertet.", "No titration has been evaluated in the tool “pH of a solution” yet."));
       if (!ayTxt(d.titrant)) d.titrant = t.titrant;

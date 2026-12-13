@@ -2036,6 +2036,10 @@ def _assay(cat, r):
             add(s + "-n", tr("Zugegeben: ", "Added: ") + t, x["n"], "mmol", "n", d=max(x.get("digits") or 4, 4), kind="input")
             add(s + "-bedarf", tr("Gebraucht: ", "Needed: ") + t, x["need"], "mmol", r"n_{\min}", r"n_{\min} = \nu\,n_{\max}", E(r"<a> \cdot <b>", a=(x["per"], 6), b=(x["n_max"], 5)))
             add(s + "-faktor", tr("Überschuss: ", "Excess: ") + t, x["factor"], "", "k", r"k = \frac{n}{n_{\min}}", E(r"\frac{<a>}{<b>}", a=x["n"], b=x["need"]), 3)
+            add(s + "-umsetzbar", tr("Höchstens umsetzbar mit ", "Can convert at most, ") + t, x["can"], "mmol", r"n_{\mathrm{A,max}}", r"n_{\mathrm{A,max}} = \frac{n}{\nu}", E(r"\frac{<a>}{<b>}", a=x["n"], b=(x["per"], 6)))
+            if x.get("m_can") is not None:
+                add(s + "-auswaage-max", tr("Grösste mögliche Auswaage mit ", "Heaviest possible precipitate with ") + t, x["m_can"], "g", r"m_{\mathrm{F,max}}",
+                    r"m_{\mathrm{F,max}} = \frac{n\,M_{\mathrm{F}}}{\nu\,r}", E(r"\frac{<a> \cdot <M>}{1000 \cdot <b> \cdot <r>}", a=x["n"], M=(it["M_F"], 6), b=(x["per"], 6), r=(it["ratio"]["value"], 6)))
             if x.get("need_ref") is not None:
                 mp = max((y["m_s"] for y in it["runs"] if y["m_s"] is not None), default=None)
                 ia, iw = (r"\,\frac{V_{\mathrm{a}}}{V_{\mathrm{s}}}", r" \cdot \frac{<Va>}{<Vs>}") if it.get("V_s") else ("", "")

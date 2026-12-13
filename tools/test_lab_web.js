@@ -216,6 +216,25 @@ test('LabEnv: a failed autosave is retried once, reported once, and recovers', a
   assert.equal(await E.retry(), true);
   assert.equal(E.state, 'saved');
 });
+test('LabUnc.doses: repeated doses typed into a field', () => {
+  const box = load(); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'sdk', 'web', 'labunc.js'), 'utf8'), box, { filename: 'labunc.js' });
+  const U = box.LabUnc, d = (s) => J(U.doses(s));
+  const part = (s) => d(s).spec.parts[0];
+  for (const [s, value, n, a] of [['2x20 ± 0,05', '40', 2, 0.05], ['3 × 10,5 +- 0,02', '31,5', 3, 0.02], ['5+20 ± 0.2', '25', 2, 0.2], ['2*5 + 10 +/- 0.1', '20', 3, 0.1], ['1.25+2.5 ± .01', '3.75', 2, 0.01]]) {
+    assert.equal(d(s).value, value, s); assert.equal(d(s).n, n, s);
+    assert.equal(part(s).kind, 'doses'); assert.equal(part(s).n, n); assert.equal(part(s).a, a); assert.equal(part(s).dev, 'same');
+  }
+  assert.deepEqual([d('40 ± 0,06').value, part('40 ± 0,06').kind, part('40 ± 0,06').a], ['40', 'limits', 0.06]);
+  assert.deepEqual([d('3x10').value, d('3x10').spec], ['30', null]);                        // the total without an uncertainty
+  for (const s of ['', '40', '12,5', '1e-3', '24,1 24,2', '24,1; 24,2', 'x', '2x', '2x-5 ± 1', '5-10 ± 0,1', '0x5 ± 1', '101x1 ± 1', 'NaCl ± 1']) assert.equal(U.doses(s), null, JSON.stringify(s));
+});
+test('LabUnc: u of repeated doses, the note travels with the first contribution', () => {
+  const box = load(); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'sdk', 'web', 'labunc.js'), 'utf8'), box, { filename: 'labunc.js' });
+  const U = box.LabUnc, p = { kind: 'doses', n: 4, a: 0.03, dist: 'rect', dev: 'same' };
+  near(U.specU({ parts: [p] }, 40), 4 * 0.03 / Math.sqrt(3)); near(U.specU({ parts: [{ ...p, dev: 'each' }] }, 40), 2 * 0.03 / Math.sqrt(3));
+  U.set('k', { parts: [p, { kind: 'u', u: 1, note: 'old' }], note: 'assumed' }, true);
+  assert.deepEqual(J(U.get('k').parts.map((x) => x.note || null)), ['assumed', null]);
+});
 (async () => {
   let bad = 0;
   for (const [name, fn] of tests) {
