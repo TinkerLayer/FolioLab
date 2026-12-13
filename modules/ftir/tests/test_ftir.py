@@ -452,17 +452,20 @@ class BundledLibraryTest(unittest.TestCase):
                 L.delete("openspecy")
 
     def _ref(self, group):
-        """Erstes gemessenes Spektrum eines Stoffs (Gruppe) auf dem Suchraster."""
+        """Erstes gemessenes Spektrum eines Stoffs (Gruppe) auf dem Suchraster; NaN, wo es nicht gemessen wurde."""
         i = next(k for k, e in enumerate(self.os.entries) if e["group"] == group)
         g = self.os.G[i].astype(float)
-        return np.nan_to_num(g), self.os.entries[i]
+        return g, self.os.entries[i]
 
     @skip_unless("openspecy")
     def test_measured_references_found_and_collapsed(self):
         rng = np.random.default_rng(2)
         for gid in ("pp", "pet", "pa6", "x:calcite", "x:quartz", "cotton", "x:caffeine"):
             g, e = self._ref(gid)
-            q = LB.prep(LB.GRID, g + rng.normal(0, 0.004, len(g)) + 0.03, "A")
+            # only the range of the reference: zeros elsewhere would claim a measurement without bands there, and the
+            # reference would then lose HQI for the part it does not cover
+            v = np.isfinite(g)
+            q = LB.prep(LB.GRID[v], (g + rng.normal(0, 0.004, len(g)) + 0.03)[v], "A")
             r = search.search(q, [self.os], "corr", exclude=search.DEFAULT_EXCLUDE, n=8, collapse=True)
             ok = {"pet": {"pet", "pest"}}.get(gid, {gid})      # Polyesterfaser ist praktisch immer PET
             self.assertIn(self.os.entries[self.os.index(r["hits"][0]["id"])]["group"], ok, (gid, r["hits"][0]["name"]))
@@ -481,6 +484,7 @@ class BundledLibraryTest(unittest.TestCase):
     def test_mixture_candidates_distinct(self):
         a, _ = self._ref("pp")
         b, _ = self._ref("x:calcite")
+        a, b = np.nan_to_num(a), np.nan_to_num(b)
         y = 0.6 * a + 0.5 * b + 0.02 + np.random.default_rng(4).normal(0, 0.003, len(a))
         m = search.mixture(LB.prep(LB.GRID, y, "A"), [self.os], exclude=search.DEFAULT_EXCLUDE, max_components=3)
         names = " | ".join(c["name"] for c in m["combos"][0]["components"])

@@ -162,9 +162,8 @@ Elementrechner and FTIR suites with it.
 | Hub scripts (`tools/test_*.js`), 23 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 13.12.2026 (suite version 0.9.34): 3949 Python tests and all 23 hub scripts, every suite in the full working folder; SDK and
-Elementrechner also in the public repository layout. One test fails:
-`modules/ftir/tests/test_ftir.py::BundledLibraryTest::test_measured_references_found_and_collapsed`, which needs the optional Open Specy
-spectra. There the library search ranks a PTFE spectrum above the matching PET spectrum (open).
+Elementrechner also in the public repository layout. No failures. The FTIR suite was run again after a correction of one test
+(`BundledLibraryTest::test_measured_references_found_and_collapsed`): it had filled the range in which a reference was not measured with zeros.
 
 The counts come from one run of every suite on one machine (Windows 11, Python 3.12); the
 run date and the suite version are stated with them. With the optional data installed
