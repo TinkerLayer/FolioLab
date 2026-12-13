@@ -8,6 +8,18 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.35] – 2026-12-13
+
+Export ZIP only. All modules are unchanged.
+
+**Fixed:** the plain-text and CSV files of the export lost characters. The LaTeX files, the numbers and `werte.json` were correct.
+
+- Names with a per cent sign were cut off there: "Vertrauensbereich 95 % (±)" became "Vertrauensbereich 95".
+- √, ≡, |, ^, $, \\, ł and ø were left out. In the methods text of an uncertainty, "s/√n" read "s/n".
+- The arrow of reaction equations was missing, as were † and ‡.
+- The bar over a mean was lost, so a mean looked like a single value. It is now x̄, also for hats, tildes and dots over one letter.
+- Charges are superscripts: Ag⁺ and SO₄²⁻ instead of Ag+ and SO₄2-.
+
 ## [0.9.34] – 2026-12-13
 
 Elementrechner 0.26.0, FTIR 1.11.3, Mikroskopie 1.9.3, Rechner 1.17.3, TGA 0.20.4, Werkstoffe 0.20.5, Zugversuch 1.10.4.

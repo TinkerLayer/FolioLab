@@ -57,7 +57,10 @@ function uniquer() {
 
 // ---------------------------------------------------------------- LaTeX → readable text
 const GREEK = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', kappa: 'κ', lambda: 'λ', mu: 'µ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω', ohm: 'Ω', micro: 'µ' };
-const SYMBOLS = { cdot: '·', times: '×', div: '÷', pm: '±', mp: '∓', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈', sim: '∼', propto: '∝', to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', rightleftharpoons: '⇌', infty: '∞', partial: '∂', ll: '≪', gg: '≫', degree: '°', textdegree: '°', circ: '°', dots: '…', ldots: '…', cdots: '⋯', textendash: '–', textemdash: '—', AA: 'Å', permil: '‰', textperthousand: '‰', sqrt: '√', minus: '−', textpm: '±', textmu: 'µ', textasciitilde: '~', lbrace: '\u0002', rbrace: '\u0003', percent: '%', quad: ' ', qquad: ' ', in: '∈', notin: '∉', sum: '∑', prod: '∏', int: '∫', mid: '|', vert: '|', lvert: '|', rvert: '|', langle: '⟨', rangle: '⟩', forall: '∀', exists: '∃', cup: '∪', cap: '∩', subset: '⊂', neg: '¬', wedge: '∧', vee: '∨', colon: ':', ell: 'ℓ', hbar: 'ℏ', nabla: '∇', ast: '*', star: '*' };
+const SYMBOLS = { cdot: '·', times: '×', div: '÷', pm: '±', mp: '∓', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈', sim: '∼', propto: '∝', to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', rightleftharpoons: '⇌', infty: '∞', partial: '∂', ll: '≪', gg: '≫', degree: '°', textdegree: '°', circ: '°', dots: '…', ldots: '…', cdots: '⋯', textendash: '–', textemdash: '—', AA: 'Å', permil: '‰', textperthousand: '‰', sqrt: '√', minus: '−', textpm: '±', textmu: 'µ', textasciitilde: '~', lbrace: '\u0002', rbrace: '\u0003', percent: '%', quad: ' ', qquad: ' ', in: '∈', notin: '∉', sum: '∑', prod: '∏', int: '∫', mid: '|', vert: '|', lvert: '|', rvert: '|', langle: '⟨', rangle: '⟩', forall: '∀', exists: '∃', cup: '∪', cap: '∩', subset: '⊂', neg: '¬', wedge: '∧', vee: '∨', colon: ':', ell: 'ℓ', hbar: 'ℏ', nabla: '∇', ast: '*', star: '*',
+  surd: '√', equiv: '≡', longrightarrow: '→', longleftarrow: '←', leftrightarrow: '↔', dagger: '†', ddagger: '‡', prime: '′', textbar: '|',
+  l: 'ł', L: 'Ł', o: 'ø', O: 'Ø', ss: 'ß', textbackslash: '\u0004', textasciicircum: '\u0006' };
+const ACCENT = { bar: '\u0304', overline: '\u0304', hat: '\u0302', widehat: '\u0302', tilde: '\u0303', dot: '\u0307' };   // over one letter: x̄
 const FUNCS = new Set(['max', 'min', 'arg', 'argmax', 'argmin', 'log', 'ln', 'lg', 'exp', 'sin', 'cos', 'tan', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'sup', 'inf', 'lim', 'det', 'mod', 'gcd', 'deg', 'dim', 'sgn']);
 const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '-': '⁻', '−': '⁻', '+': '⁺' };
 const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '-': '₋', '+': '₊' };
@@ -71,21 +74,26 @@ function plainTex(s, labval) {
     const v = labval ? labval(k) : null;
     return v === null || v === undefined ? k : v;
   });
+  t = t.replace(/\$''\$/g, '″').replace(/\$'\$/g, '′');
   t = t.replace(/,,/g, '„').replace(/``/g, '“').replace(/''/g, '”').replace(/\\\{/g, '\u0002').replace(/\\\}/g, '\u0003');
   t = t.replace(/~?\\(?:cite[pt]?|parencite|textcite|autocite)\*?(?:\[[^\]]*\])*\{([^}]*)\}/g, (_, k) => ` [${k.split(',').map((x) => x.trim()).join(', ')}]`);
   t = t.replace(/~?\\(?:label|ref|eqref|autoref|cref|Cref|pageref)\{[^}]*\}/g, '');
   t = t.replace(/\\(?:SI|qty)\{([^}]*)\}\{([^}]*)\}/g, '$1 $2').replace(/\\(?:num|si|unit)\{([^}]*)\}/g, '$1');
   t = fracs(t);
-  t = t.replace(/\\_/g, '\u0001').replace(/\\([%&#$])/g, '$1').replace(/\{,\}/g, ',');
+  t = t.replace(/\\_/g, '\u0001').replace(/\\\$/g, '\u0005').replace(/\\([%&#])/g, '$1').replace(/\{,\}/g, ',');
   t = t.replace(/\\[,;:!]|\\ |~/g, ' ').replace(/---/g, '—').replace(/--/g, '–');
   t = t.replace(/\\([a-zA-Z]+)(?:\{\})?/g, (m, n) => GREEK[n] || SYMBOLS[n] || (FUNCS.has(n) ? `${n} ` : /^(left|right|big|Big|bigg|Bigg|displaystyle|textstyle|limits|nolimits)$/.test(n) ? '' : m));
   t = t.replace(/\^\{?\\circ\}?|\^\{?°\}?/g, '°');
-  t = t.replace(/\^\{([-−+]?\d+)\}|\^([-−+]?\d)/g, (_, a, b) => [...(a || b)].map((c) => SUP[c] || c).join(''));
+  t = t.replace(/\\(bar|overline|widehat|hat|tilde|dot)\s*(?:\{\s*(\p{L})\s*\}|(\p{L}))/gu, (_, c, a, b) => ((a || b) + ACCENT[c]).normalize('NFC'));
+  t = t.replace(/\^\{([-−+]?\d+|\d*[-−+])\}|\^([-−+]?\d|[-−+])/g, (_, a, b) => [...(a || b)].map((c) => SUP[c] || c).join(''));
   t = t.replace(/_\{(\d+)\}|_(\d)/g, (_, a, b) => [...(a || b)].map((c) => SUB[c] || c).join(''));
   for (let i = 0; i < 4; i++) t = t.replace(/\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}/g, '$1');   // \textbf{x} → x (nested)
   t = t.replace(/\\[a-zA-Z]+\*?/g, '').replace(/[_^]\{([^}]*)\}/g, '$1').replace(/_([A-Za-z0-9])/g, '$1').replace(/[{}$\\]/g, '');
-  return t.replace(/\u0001/g, '_').replace(/\u0002/g, '{').replace(/\u0003/g, '}').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  return t.replace(/\u0001/g, '_').replace(/\u0002/g, '{').replace(/\u0003/g, '}').replace(/\u0004/g, '\\').replace(/\u0005/g, () => '$').replace(/\u0006/g, '^').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 }
+
+/** A name, title or description of one line: "95 %" is a per cent sign there and never starts a comment. */
+const plainLabel = (s, labval) => plainTex(String(s ?? '').replace(/(?<!\\)%/g, '\\%'), labval);
 
 /** \frac{a}{b} → a/(b) with balanced groups (a single symbol needs no brackets). */
 function fracs(t) {
@@ -266,7 +274,7 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
           if (data && data.length) out.push(put(`${dir}/${D.fig}/${names.fig(base + (path.extname(rel || '') || ext))}`, data, { ...origin, item: it.id, kind: 'figure' }));
         }
         if (!out.length) warnings.push(`${label}: ${T('Abbildung', 'figure')} ${it.id} ${T('hat keine Datei', 'has no file')}`);
-        got.figures.push({ id: it.id, caption: plainTex(it.caption || it.title || '', lv), files: out, cites: it.cites || [], label: it.label || '' });
+        got.figures.push({ id: it.id, caption: plainLabel(it.caption || it.title || '', lv), files: out, cites: it.cites || [], label: it.label || '' });
         cite(it.cites, `${T('Abb.', 'Fig.')} ${it.id}`);
       } else if (it.kind === 'table') {
         known.add(`item:${it.id}`);
@@ -279,7 +287,7 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
           const rows = tabularRows(tex.toString('utf8'), lv);
           if (rows) out.push(put(`${dir}/${D.tab}/${names.tab(`${base}.csv`)}`, csv(rows, lg), { ...origin, item: it.id, kind: 'table-csv' }));
         } else warnings.push(`${label}: ${T('Tabelle', 'table')} ${it.id} ${T('hat keine Datei', 'has no file')}`);
-        got.tables.push({ id: it.id, caption: plainTex(it.caption || '', lv), notes: plainTex(it.notes || '', lv), files: out, cites: it.cites || [] });
+        got.tables.push({ id: it.id, caption: plainLabel(it.caption || '', lv), notes: plainLabel(it.notes || '', lv), files: out, cites: it.cites || [] });
         cite(it.cites, `${T('Tab.', 'Table')} ${it.id}`);
       } else if (it.kind === 'data') {
         known.add(`item:${it.id}`);
@@ -288,7 +296,7 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
         const ext = path.extname(it.file || '') || '.csv';
         const out = data ? [put(`${dir}/${D.data}/${names.data(safeName(it.id, 'data') + ext)}`, data, { ...origin, item: it.id, kind: 'data' })] : [];
         if (!data) warnings.push(`${label}: ${T('Datensatz', 'data set')} ${it.id} ${T('hat keine Datei', 'has no file')}`);
-        got.data.push({ id: it.id, description: plainTex(it.description || ''), columns: it.columns || [], labels: it.labels || {}, rows: it.rows || null, files: out });
+        got.data.push({ id: it.id, description: plainLabel(it.description || ''), columns: it.columns || [], labels: it.labels || {}, rows: it.rows || null, files: out });
       } else if (it.kind === 'text') {
         known.add(`item:${it.id}`);
         if (!want(`item:${it.id}`)) continue;
@@ -301,7 +309,7 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
         }
         // the methods sentences one by one, when the module writes them as files of their own
         const steps = (it.steps || []).map((s) => ({ id: s.id, title: s.title || s.id, text: plainTex((read(s.file) || '').toString('utf8'), lv) })).filter((s) => s.text);
-        got.texts.push({ id: it.id, title: plainTex(it.title || it.id), files: out, steps });
+        got.texts.push({ id: it.id, title: plainLabel(it.title || it.id), files: out, steps });
         cite(it.cites, `${T('Text', 'Text')} ${it.id}`);
       } else if (it.kind === 'values') {
         for (const v of it.values || []) {
@@ -317,7 +325,7 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
       const head = lg === 'en'
         ? ['key', 'group', 'quantity', 'value', 'number', 'unit', 'equation', 'equation with numbers', 'kind', 'sources', 'LaTeX']
         : ['Schlüssel', 'Gruppe', 'Grösse', 'Wert', 'Zahl', 'Einheit', 'Gleichung', 'Gleichung mit Zahlen', 'Art', 'Quellen', 'LaTeX'];
-      const rows = got.values.map((v) => [v.key, v.group || '', plainTex(v.label || v.key), v.text || plainTex(v.latex), typeof v.num === 'number' && lg === 'de' ? String(v.num).replace('.', ',') : v.num ?? '', v.unit || '',
+      const rows = got.values.map((v) => [v.key, v.group || '', plainLabel(v.label || v.key), v.text || plainTex(v.latex), typeof v.num === 'number' && lg === 'de' ? String(v.num).replace('.', ',') : v.num ?? '', v.unit || '',
         v.eq ? plainTex(v.eq) : '', v.eqn ? plainTex(v.eqn) : '', v.kind || '', listOf(v.cites || v.refs).join(', '), v.latex || '']);
       put(`${dir}/${D.val}/${lg === 'en' ? 'values' : 'werte'}.csv`, csv([head, ...rows], lg), { ...origin, kind: 'values' });
       put(`${dir}/${D.val}/${lg === 'en' ? 'values' : 'werte'}.json`, `${JSON.stringify(got.values, null, 2)}\n`, { ...origin, kind: 'values' });
@@ -364,8 +372,8 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
     md.push(`| | |`, `|---|---|`,
       `| ${T('Modul', 'Module')} | ${mdCell(e.module_name || e.module)} (\`${e.module}\`${e.module_version ? `, ${T('Version', 'version')} ${e.module_version}` : ''}) |`,
       `| ${T('Umgebung', 'Environment')} | ${mdCell(e.env_name || e.env)} (\`${e.env}\`) |`,
-      ...(b.title ? [`| ${T('Titel', 'Title')} | ${mdCell(plainTex(b.title))} |`] : []),
-      ...(b.summary ? [`| ${T('Zusammenfassung', 'Summary')} | ${mdCell(plainTex(b.summary))} |`] : []),
+      ...(b.title ? [`| ${T('Titel', 'Title')} | ${mdCell(plainLabel(b.title))} |`] : []),
+      ...(b.summary ? [`| ${T('Zusammenfassung', 'Summary')} | ${mdCell(plainLabel(b.summary))} |`] : []),
       ...(e.created ? [`| ${T('Angelegt', 'Created')} | ${e.created} |`] : []),
       ...(e.modified ? [`| ${T('Zuletzt geändert', 'Last changed')} | ${e.modified} |`] : []),
       `| ${T('Bericht erstellt', 'Report built')} | ${b.created || '–'} |`, '');
@@ -382,14 +390,14 @@ function assemble({ envs, lang = 'de', project = {}, now = new Date() }) {
     if (got.data.length) {
       md.push(`## ${T('Datensätze', 'Data sets')}`, '');
       for (const d of got.data) {
-        const cols = (d.columns || []).map((c) => (d.labels && d.labels[c] ? `${c} (${plainTex(d.labels[c])})` : c)).join(', ');
+        const cols = (d.columns || []).map((c) => (d.labels && d.labels[c] ? `${c} (${plainLabel(d.labels[c])})` : c)).join(', ');
         md.push(`- **${d.id}**: ${d.description || '–'}`, `  ${d.files.map((x) => `\`${x.slice(dir.length + 1)}\``).join(', ')}${cols ? ` · ${T('Spalten', 'columns')}: ${cols}` : ''}${d.rows ? ` · ${d.rows} ${T('Zeilen', 'rows')}` : ''}`);
       }
       md.push('');
     }
     if (got.values.length) {
       md.push(`## ${T('Werte', 'Values')} (${got.values.length})`, '', `| ${T('Grösse', 'Quantity')} | ${T('Wert', 'Value')} | ${T('Gleichung', 'Equation')} |`, '|---|---|---|');
-      for (const v of got.values) md.push(`| ${mdCell(plainTex(v.label || v.key))} | ${mdCell(v.text || plainTex(v.latex))} | ${mdCell(v.eq ? plainTex(v.eq) : v.kind || '')} |`);
+      for (const v of got.values) md.push(`| ${mdCell(plainLabel(v.label || v.key))} | ${mdCell(v.text || plainTex(v.latex))} | ${mdCell(v.eq ? plainTex(v.eq) : v.kind || '')} |`);
       md.push('', T(`Alle Spalten (Schlüssel, Zahl, Einheit, Gleichung mit Zahlen, Quellen, LaTeX) in \`${D.val}/werte.csv\` und \`${D.val}/werte.json\`; \`${D.val}/values.tex\` setzt sie als \\labval-Makros.`, `All columns (key, number, unit, equation with numbers, sources, LaTeX) in \`${D.val}/values.csv\` and \`${D.val}/values.json\`; \`${D.val}/values.tex\` defines them as \\labval macros.`), '');
     }
     if (got.texts.length) {

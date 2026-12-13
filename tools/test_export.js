@@ -44,7 +44,8 @@ function bundle(n) {
       { kind: 'values', file: 'values.tex', values: [
         { key: 'icorr', label: '$i_\\mathrm{corr}$', latex: '\\SI{1.10}{\\micro\\ampere\\per\\centi\\metre\\squared}', text: '1.10 µA/cm²', num: 1.1, unit: 'µA/cm²', eq: 'i_\\mathrm{corr} = \\frac{B}{R_\\mathrm{p}}', eqn: '1.10 = 26/23.6', group: 'tafel', cites: ['stern1957'] },
         { key: 'ba', label: '$\\beta_a$', latex: '60', text: '60 mV', kind: 'measured', group: 'tafel' },
-        { key: 'note', label: 'Hinweis; mit "Anführung"', latex: 'x', text: 'a;b', kind: 'given' },
+        { key: 'ki', label: '$w$: Intervall 95 % (±)', latex: '3\\,\\%', text: '3 %', kind: 'given' },
+    { key: 'note', label: 'Hinweis; mit "Anführung"', latex: 'x', text: 'a;b', kind: 'given' },
       ] },
       { kind: 'citation', key: 'stern1957', title: 'Electrochemical Polarization' },
       { kind: 'citation', key: 'bard', title: 'Electrochemical Methods' },
@@ -69,6 +70,11 @@ function unzip(buf) {
 // ---- plain text, tables, names
 assert.strictEqual(X.plainTex('Tafel $\\beta_a$ \\cite{a,b} bei 25\\,\\textdegree C, 10^{-3} A/cm^2'), 'Tafel βa [a, b] bei 25 ° C, 10⁻³ A/cm²');
 assert.strictEqual(X.plainTex('\\frac{B}{R_\\mathrm{p}} --- 50\\%'), 'B/(Rp) — 50%');
+// characters the reports write (labbundle.tex_escape) come back as they were
+for (const [tex, txt] of [['s/$\\surd$n', 's/√n'], ['a$\\equiv$b', 'a≡b'], ['\\l{}\\L{}\\o{}\\O{}', 'łŁøØ'], ['5\\,\\$', '5 $'], ['a\\textbar{}b', 'a|b'], ['a\\textasciicircum{}2', 'a^2'], ['C:\\textbackslash{}x', 'C:\\x'],
+  ["5$'$ 6$''$", '5′ 6″'], ['\\Delta G^{\\ddagger}', 'Δ G‡'], ['Ag^+ + Cl^- \\longrightarrow AgCl', 'Ag⁺ + Cl⁻ → AgCl'], ['\\mathrm{SO_4^{2-}}, 10^{-3}, x^{+2}', 'SO₄²⁻, 10⁻³, x⁺²'],
+  ['\\bar{w} = \\overline{x}/\\hat{\\beta}', 'w\u0304 = x\u0304/β\u0302'], ['\\overline{AB}', 'AB']]) assert.strictEqual(X.plainTex(tex), txt);
+assert.strictEqual(X.plainTex('kept % a comment'), 'kept');
 const rows = X.tabularRows(TABLE);
 assert.deepStrictEqual(rows[0], ['Grösse', 'Wert', 'Einheit']);
 assert.deepStrictEqual(rows[2], ['icorr [stern1957]', '', 'µA']);
@@ -108,6 +114,8 @@ assert.ok(z[`${A}messdaten/probe.txt`].equals(RAW));
 const w1 = z[`${A}werte/werte.csv`].toString('utf8');
 assert.ok(w1.startsWith('\ufeffSchlüssel;Gruppe;Grösse;Wert;Zahl;Einheit;Gleichung'));
 assert.ok(w1.includes('icorr;tafel;icorr;1.10 µA/cm²;1,1;µA/cm²;icorr = B/(Rp);1.10 = 26/23.6;;stern1957;'));
+assert.ok(w1.includes(';w: Intervall 95 % (±);3 %;'), 'a per cent sign in a name is not a comment');
+assert.ok(z[`${A}INHALT.md`].toString('utf8').includes('| w: Intervall 95 % (±) | 3 % |'));
 assert.ok(w1.includes('"Hinweis; mit ""Anführung"""') && w1.includes('"a;b"'));
 const w2 = z[`${B}werte/werte.csv`].toString('utf8').trim().split('\r\n');
 assert.strictEqual(w2.length, 2);
@@ -137,7 +145,7 @@ assert.strictEqual(man.environments[0].measurements[0].sha256, sha(RAW));
 // contents list and readme
 const inh = z[`${A}INHALT.md`].toString('utf8');
 assert.ok(inh.includes('**tafel**: Tafel-Diagramm mit βa [stern1957]') && inh.includes(sha(RAW)) && inh.includes('0.16.0'));
-assert.ok(z['LIESMICH.md'].toString('utf8').includes('| Werkstoffe 0.16.0 | [Standard](Werkstoffe/Standard/INHALT.md) | 2 | 1 | 1 | 3 | 1 | 1 | 2 |'));
+assert.ok(z['LIESMICH.md'].toString('utf8').includes('| Werkstoffe 0.16.0 | [Standard](Werkstoffe/Standard/INHALT.md) | 2 | 1 | 1 | 4 | 1 | 1 | 2 |'));
 // bundle.json without file contents, with the request
 const bj = JSON.parse(z[`${A}bundle.json`]);
 assert.deepStrictEqual(bj.source, { request: { tool: 'korrosion', item: 'abc' }, files: ['probe.txt'] });
