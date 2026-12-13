@@ -271,6 +271,11 @@ class Handler(labserve.ModuleHandler):
             r = self.json()
             key = r.get("key") or S.resolve(str(r.get("q") or ""))
             m = S.get(key) if key else None
+            if not m and r.get("q"):                          # an ion on its own is not a compound of the collection
+                from labcalc import ions as IONS
+                ion = IONS.find(str(r["q"]))
+                if ion:
+                    return {"ion": ion}
             if not m:
                 raise LookupError(f"„{r.get('q') or key}“ ist nicht in der Sammlung")
             out = {"substance": m, "props": S.properties(key), "pka": S.pka_values(key)["values"]}
@@ -342,6 +347,10 @@ class Handler(labserve.ModuleHandler):
         if p == "/api/design/analyze":
             from . import design as D
             return (D.analyze(str(self.json().get("smiles") or "")))
+        if p == "/api/design/lewis":                   # Lewis-Formel: gleiche Zeichnung wie im Bericht
+            from . import structure as ST
+            r = self.json()
+            return (ST.lewis_response(str(r.get("molfile") or ""), r.get("h"), r.get("options"), str(r.get("format") or "svg")))
         if p == "/api/design/pubchem":                 # Netz nur auf Knopfdruck; gesendet wird nur die Struktur
             from . import design as D
             return (D.pubchem(str(self.json().get("smiles") or "")))

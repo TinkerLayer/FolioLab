@@ -2400,6 +2400,27 @@ def _design(cat, kept, used):
             E(r"<c> - \frac{<h>}{2} + \frac{<n>}{2} + 1", c=n_c, h=n_h, n=n_n) if counts else "", digits=3)
     if r.get("charge"):
         cat.add("mol-q", cat.tr("Ladung", "Charge"), r["charge"], "", g, "q", kind="count")
+    lw = r.get("lewis")
+    if lw:
+        full = lw["valence"] is not None and not lw["undrawn"]
+        q = lw["charge"]
+        if lw["valence"] is not None:
+            cat.add("mol-lewis-n", cat.tr("Valenzelektronen", "Valence electrons"), lw["valence"], "", g, "N", r"N = \sum_i n_i\,V_i - q",
+                    "N = " + " + ".join(rf"{n} \cdot {v}" for _, n, v in lw["terms"]) + (f" {'-' if q > 0 else '+'} {abs(q)}" if q else "")
+                    + f" = {lw['valence']}", kind="count")
+        cat.add("mol-lewis-bp", cat.tr("Bindungspaare", "Bonding pairs"), lw["bonding_pairs"], "", g, r"n_{\mathrm{B}}",
+                r"n_{\mathrm{B}} = \sum_k b_k", kind="count")
+        cat.add("mol-lewis-lp", cat.tr("Freie Elektronenpaare", "Lone pairs"), lw["lone_pairs"], "", g, r"n_{\mathrm{L}}",
+                r"n_{\mathrm{L}} = \frac{N - 2\,n_{\mathrm{B}} - n_{\mathrm{u}}}{2}" if full else "",
+                rf"n_{{\mathrm{{L}}}} = \frac{{{lw['valence']} - 2 \cdot {lw['bonding_pairs']} - {lw['unpaired']}}}{{2}} = {lw['lone_pairs']}"
+                if full else "", kind="count")
+        if lw["unpaired"]:
+            cat.add("mol-lewis-u", cat.tr("Ungepaarte Elektronen", "Unpaired electrons"), lw["unpaired"], "", g, r"n_{\mathrm{u}}",
+                    r"n_{\mathrm{u}} = N - 2\,(n_{\mathrm{B}} + n_{\mathrm{L}})" if full else "", kind="count")
+        for k, de, en in (("over", "über dem Oktett", "above the octet"), ("under", "unter dem Oktett", "below the octet")):
+            for el, n in sorted({(x["el"], x["n"]) for x in lw[k]})[:MAX_ITEMS]:
+                cat.add(f"mol-lewis-{k}-{el.lower()}-{n}", cat.tr(f"Elektronen um {el}, {de}", f"Electrons around {el}, {en}"), n, "", g, "n",
+                        r"n = 2 \sum_k b_k + n_{\mathrm{%s}}" % cat.tr("frei", "free"), kind="count")
     for k, de, en, d in (("hbd", "H-Brücken-Donoren", "H-bond donors", 3), ("hba", "H-Brücken-Akzeptoren", "H-bond acceptors", 3),
                          ("rot", "Drehbare Bindungen", "Rotatable bonds", 3), ("stereo", "Stereozentren", "Stereocentres", 3),
                          ("logP", r"$\log P$", r"$\log P$", 3), ("logS", r"$\log S$", r"$\log S$", 3), ("tpsa", "TPSA", "TPSA", 4)):

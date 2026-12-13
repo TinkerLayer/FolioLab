@@ -120,5 +120,8 @@ Open items against these rules. Close them when working in that area, and remove
   refinement the unknown-sample evaluation applies. Calculated comparison curves are drawn in the figure but, like the
   main calculated curve, are not module data tables (the report has them as the data item `titration-daten` since
   0.9.21).
+- Lewis structures (molecule designer): the drawn resonance structure is counted, others are not searched for; no molecular
+  geometry (VSEPR); d and f electrons at metals are named as not drawn. The names of the listed ions were not compared entry
+  by entry with the Red Book.
 - Long lists are capped as single values: Mikroskopie and Werkstoffe items at 30, Werkstoffe search hits at 8 and ranking
   places at 20. The full lists stay in their tables and data files.

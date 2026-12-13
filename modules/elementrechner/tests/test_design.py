@@ -50,6 +50,37 @@ class Graph(unittest.TestCase):
         self.assertIn("amine1", keys("CCN"))
         self.assertNotIn("alcohol", keys("CC(=O)O"))   # OH der Säure ist kein Alkohol
 
+    def test_groups_are_counted_per_bond(self):
+        n = lambda s: {g["key"]: g["n"] for g in G.functional_groups(G.parse(s))}   # noqa: E731
+        self.assertEqual(n("CSSC"), {"disulfide": 1})
+        self.assertEqual(n("[O-]S(=O)(=O)SSS(=O)(=O)[O-]"), {"disulfide": 1})
+        self.assertEqual(n("CSSSC"), {"polysulfide": 1})
+        self.assertEqual(n("COOC"), {"peroxide": 1})
+        self.assertEqual(n("CC(=O)OC(C)=O")["anhydride"], 1)
+        self.assertEqual(n("CN=NC"), {"azo": 1})
+        self.assertEqual((n("COS(=O)(=O)OC"), n("CO[N+](=O)[O-]")), ({"sulfate": 1}, {"nitrate": 1}))
+
+    def test_inorganic_species_have_no_organic_groups(self):
+        for s in ("O=C=O", "S=C=S", "[N-]=C=S", "[S-]C#N", "[C-]#N", "C#N", "[O-]S(=O)(=O)[S-]", "[O-][N+](=O)[O-]",
+                  "OP(O)(O)=O", "[N-]=[N+]=[N-]"):
+            self.assertEqual(G.functional_groups(G.parse(s)), [], s)
+        n = lambda s: {g["key"]: g["n"] for g in G.functional_groups(G.parse(s))}   # noqa: E731
+        self.assertEqual((n("CN=C=O"), n("CN=C=S")), ({"isocyanate": 1}, {"isothiocyanate": 1}))
+        self.assertEqual(n("CC=NC"), {"imine": 1})
+
+    def test_ions_are_named(self):
+        from elementrechner import design as D
+        for smi, de, en in (("[O-]S(=O)(=O)[S-]", "Thiosulfat", "thiosulfate"), ("[O-]S(=O)(=O)SSS(=O)(=O)[O-]", "Tetrathionat", "tetrathionate"),
+                            ("I[I-]I", "Triiodid", "triiodide"), ("[Fe+3]", "Eisen(III)-Ion", "iron(III) ion")):
+            ion = D.analyze(smi)["ion"]
+            self.assertEqual((ion["de"], ion["en"]), (de, en))
+        self.assertIsNone(D.analyze("CCO")["ion"])
+
+    def test_other_resonance_structure_is_recognised(self):
+        from elementrechner import design as D
+        c = D.analyze("CC([O-])=[OH+]")["candidates"]              # Essigsäure mit verschobener Ladung
+        self.assertTrue(any(x.get("resonance") for x in c), c)
+
 
 class Naming(unittest.TestCase):
     CASES = {

@@ -21,7 +21,7 @@ estimates and calculated values are always labelled.
 | Look-up values (pKa, pKb, Ksp, log K, physical properties) | done | 2 |
 | Own substances with sourced values | done | 2–3 |
 | Thermochemistry at 298 K (ΔH, ΔS, ΔG, K, T*, heat) | done | 3 |
-| Molecule designer (draw, recognise, name, estimate incl. Benson, save, report card, grid and bond tool) | done | 4, UI |
+| Molecule designer (draw, recognise, name, Lewis structure, estimate incl. Benson, save, report card, grid and bond tool) | done | 4, UI |
 | Redox, electrochemistry, ionic equations, pH, titration, buffers, indicators | done | 5 |
 | Lab workflows: solution preparation, dilution and mixing, reaction setup and scaling, green metrics, gas helpers | done | L |
 | Nuclear chemistry (Q-value, decay, chains, dating, isotope patterns) | done | 6 |
@@ -110,6 +110,9 @@ estimates and calculated values are always labelled.
   substituted substituents, retained names (acetic acid, phenol, toluene …); now also common heterocycles,
   secondary/tertiary amines and N-substituted amides. Refused instead of guessed: fused/bridged/spiro rings, lactams,
   partly hydrogenated rings, salts and ions, several equal rings. Checked on more than 140 structures.
+- **0.27.0:** Lewis structure of the drawing (lone pairs as dots or bars, unpaired electrons, brackets with the charge or formal
+  charges, H atoms drawn singly or at the symbol), with the electron count and its calculation; as SVG, PNG or PDF and as a report
+  figure. Names for 91 common ions and the ions of single atoms. Other resonance structures of a known substance are recognised.
 - Exact from the structure: formula, molar mass, monoisotopic mass, DBE, functional groups, H-bond donors and
   acceptors, rotatable bonds, stereo centres.
 - Estimated, each labelled with method and source: log P and log S (Sander 2015, via OpenChemLib), TPSA (Ertl 2000);

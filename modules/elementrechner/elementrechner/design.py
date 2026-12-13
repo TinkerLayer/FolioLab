@@ -19,6 +19,7 @@ import urllib.request
 
 from labcalc import benson as B
 from labcalc import chem as C
+from labcalc import ions as IONS
 from labcalc import joback as J
 from labcalc import molgraph as G
 from labcalc import naming as NM
@@ -148,16 +149,21 @@ def pka_hints(m: G.Mol, groups: list[dict]) -> list[dict]:
     return out
 
 
-def candidates(hill: str) -> list[dict]:
-    """Stoffe der Sammlung und eigene Stoffe mit derselben Summenformel (für den Strukturvergleich im Browser)."""
+def candidates(hill: str, m: G.Mol | None = None) -> list[dict]:
+    """Stoffe der Sammlung und eigene Stoffe mit derselben Summenformel (für den Strukturvergleich im Browser).
+    "resonance": gleiches Atomgerüst mit denselben H-Atomen, nur Bindungsordnungen oder Ladungen sind anders verteilt."""
     keys = S._index()[1].get(hill, [])
     mols = S.molecules()
     out = []
     for k in keys[:60]:
         mm = mols.get(k) or {}
         if mm.get("smiles"):
+            try:
+                same = m is not None and G.same_skeleton(m, G.parse(mm["smiles"]))
+            except SmilesError:
+                same = False
             out.append({"key": k, "de": mm.get("de") or mm.get("name"), "en": mm.get("en"), "smiles": mm["smiles"],
-                        "formula": mm.get("formula"), "cas": mm.get("cas"), "own": bool(mm.get("own"))})
+                        "formula": mm.get("formula"), "cas": mm.get("cas"), "own": bool(mm.get("own")), "resonance": same})
     return out
 
 
@@ -215,6 +221,8 @@ def analyze(smiles: str) -> dict:
     groups = G.functional_groups(m)
     out["groups"] = groups
     out["hints"] = [{"group": g["de"], "text": HINTS[g["key"]]} for g in groups if g["key"] in HINTS]
+    ion = IONS.recognise(m)
+    out["ion"] = {k: ion[k] for k in ("en", "de", "formula", "smiles")} if ion else None
     out["name"] = rule_name(smiles)
     out["stereo_cip"] = ST.describe(smiles)
     out["stereo_text"] = {"de": ST.describe_text(out["stereo_cip"], "de"), "en": ST.describe_text(out["stereo_cip"], "en")}
@@ -236,7 +244,7 @@ def analyze(smiles: str) -> dict:
     except B.BensonError as e:
         out["benson"] = {"error": str(e), "method": "Benson", "refs": B.REFS}
     out["pka_hints"] = pka_hints(m, groups)
-    out["candidates"] = candidates(hill)
+    out["candidates"] = candidates(hill, m)
     out["refs"] = {k: SRC.REFS[k] for k in ("favre2014", "joback1987", "joback_wiki", "domalski1993", "benson1969",
                                              "ertl2000", "sander2015", "clayden2012", "pubchem2025")}
     return out

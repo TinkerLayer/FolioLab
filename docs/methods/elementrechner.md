@@ -77,6 +77,7 @@ them.
 | `benson_groups.json` | Benson group values for the gas phase at 298.15 K | Domalski & Hearing 1993, J. Phys. Chem. Ref. Data 22, 805-1159, doi:10.1063/1.555927, Table 2 (gas-phase columns) | 41 groups, 7 corrections |
 | `stability.json` | Protonation and stability constants (lg K, ΔH, ΔS), solubility products, with T, I, medium and uncertainty | `_source` "srd46"; `_from` "SRD 46 SQL.zip" (data.nist.gov mds2-2154); built 2026-11-17 | 70 385 rows (55 106 lg K values), 4374 ligands, 154 metals; 495 Ksp entries for 331 formulas. **Optional** (part `srd46`) |
 | `ligands.json` | Ions and ligands with charge and name; common names of ligands with their number in NIST SRD 46 | `_source` "redbook2005" (IUPAC Red Book 2005); links: "srd46" | 42 ions and ligands, 49 name entries |
+| `ions.json` | Common ions: structure, English and German name, other names | `_source` "redbook2005" for the naming rules; the names were written from general knowledge and not compared one by one with Table IX of the Red Book | 91 ions |
 | `standard_potentials.json` | Standard potentials of couples with dE°/dT, n, H⁺ and the stoichiometric numbers of both forms | Bratsch 1989, CRC table of Vanýsek; page per entry | 57 couples |
 | `pka.json` | pKa values with T, method, rating and literature | `_source` "iupac_pka"; `_from` `iupac_high-confidence_v2_4.csv` (doi 10.5281/zenodo.7236452); licence CC BY-NC 4.0 | 24 017 rows, 11 533 compounds, 441 linked to the collection. **Optional** (part `pka`): see *Optional reference data* in the main README |
 | `physprops.json` | Experimental properties: melting, boiling and flash point, density, vapour pressure, solubility, log Kow, refractive index, viscosity, surface tension, Henry constant, enthalpies of vaporisation and combustion, pKa and others | `_source` "pubchem_view" (PubChem PUG View); only ICSC (CC BY 4.0), HSDB, DOE PAC, OSHA, NIOSH; each value keeps the primary reference given there | 1397 substances, 32 214 values, 22 property kinds |
@@ -1169,9 +1170,13 @@ says so. The German name is converted from the English name by rules.
 **Order of names in the designer:**
 1. If the drawn structure matches a collection or own substance exactly (same structure including stereo), that name
    is proposed.
-2. Otherwise the rule-based name, marked "nach Regeln erzeugt (IUPAC 2013)", is proposed. A match in constitution only
+2. If only the bonds and charges are placed differently (another resonance structure: same atoms, connections, H atoms and
+   total charge, `molgraph.same_skeleton`), the name of the collection substance is proposed as well.
+3. A common ion gets its name from `ions.json`, whichever resonance structure is drawn (`ions.py`). The ion of a single
+   atom is named by rule, e.g. "iron(III) ion".
+4. Otherwise the rule-based name, marked "nach Regeln erzeugt (IUPAC 2013)", is proposed. A match in constitution only
    gives a warning.
-3. On request, PubChem is asked. Only the SMILES is sent. The name PubChem returns is computed by OpenEye Lexichem TK
+5. On request, PubChem is asked. Only the SMILES is sent. The name PubChem returns is computed by OpenEye Lexichem TK
    and is used only after the user accepts it.
 
 The name always stays editable.
@@ -1185,7 +1190,43 @@ The name always stays editable.
 | `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_german`, `test_design.py::Naming::test_german` | 17 + 4 German names | Same |
 | `modules/elementrechner/tests/test_naming_rules.py::NamingRules::test_refusals`, `test_design.py::Naming::test_refusals` | 17 + 3 structures refused | — |
 
-The structure matching in the browser and the PubChem query have no automated test.
+| `sdk/python/tests/test_lewis_ions.py::Ions::*` | Every ion of the list is found by its own structure, by name and by formula; neutral molecules and mixtures are not named | — |
+| `sdk/python/tests/test_lewis_ions.py::SameSkeleton::test_resonance_and_isomers` | SCN⁻ and S₂O₃²⁻ in two resonance structures; cyanate and fulminate, ethanol and dimethyl ether stay apart | — |
+
+The comparison with the collection in the browser and the PubChem query have no automated test.
+
+### Functional groups (`molgraph.functional_groups`)
+
+Groups are found by fixed rules on the structure and counted once per group: a disulfide, peroxide or azo group per bond, an
+anhydride per bridging O atom. Nitro, sulfonic acid and the esters of oxoacids need a carbon atom, so inorganic ions and molecules
+have no organic groups. A carbon atom with two double bonds (CO₂, SCN⁻, isocyanates) is neither a ketone nor an imine.
+Known error: a peroxy acid is reported as an ester.
+
+Tests: `modules/elementrechner/tests/test_design.py::Graph::test_functional_groups`, `::test_groups_are_counted_per_bond` and
+`::test_inorganic_species_have_no_organic_groups`.
+
+### Lewis structure (`labcalc/lewis.py`, `structure.draw_lewis`)
+
+The drawing fixes the bonds, the H atoms and the formal charges. The program counts the remaining electrons:
+
+* valence electrons of the species: N = Σ n_i·V_i − q, with V_i the group number (groups 13 to 18: minus 10);
+* non-bonding electrons of an atom: n_i = V_i − q_i − Σ b, with the formal charge q_i and the bond orders b, H atoms included;
+* lone pairs: n_i/2; an odd electron stays unpaired. Free atoms follow Hund's rule.
+
+Atoms with more or fewer than 8 electrons (H: 2) are named, for example "S (12 electrons)". Electrons that stay in the d or f
+shell of a metal are not drawn; the result says so. A drawing with more bonds than valence electrons, or with bonds of undefined
+order, gives an error message instead of a count.
+
+The layout uses the coordinates of the drawing. Lone pairs and H atoms are spread evenly in the gaps between the bonds. This is a
+flat formula, not a molecular geometry. Each ion gets a bracket with its total charge; formal charges inside a neutral molecule
+always stand at the atoms. **The program counts the resonance structure that was drawn and does not search for others or rate them.**
+
+| Test | Checks | Reference as stated |
+|---|---|---|
+| `sdk/python/tests/test_lewis_ions.py::ValenceElectrons::test_group_numbers` | 21 elements | group numbers |
+| `sdk/python/tests/test_lewis_ions.py::Count::*` | H₂O, CO, NO, N atom, Cl⁻; BF₃ (6 electrons) and I₃⁻ (10); impossible drawings refused | counted by hand |
+| `modules/elementrechner/tests/test_lewis.py::Count::test_counts` | S₂O₃²⁻ 32, I₃⁻ 22, ethanol 20, glycine 30, NO₂ 17, BH₄⁻ 8, MnO₄⁻ 32 valence electrons with their pairs | counted by hand |
+| `modules/elementrechner/tests/test_lewis.py::Layout::*`, `::Drawing::*`, `::Report::*` | Position of the pairs, brackets and charges; file formats; figure, text and values of the report | — |
 
 ## 18 Other look-ups
 
@@ -1424,6 +1465,12 @@ choice.
 * δ¹³C normalisation is not done.
 * There is no radiocarbon calibration and no dose or radiation-protection calculation.
 * The isotope pattern uses NUBASE abundances, while the element card uses CIAAW abundances.
+
+**Lewis structures:** only the resonance structure drawn is counted; no search for others, no molecular geometry (VSEPR), no d or
+f electrons at metals.
+
+**Names of ions:** 91 listed ions and the ions of single atoms. Other ions get no name. The list was not compared entry by entry
+with the Red Book.
 
 **Naming:** fused, bridged and spiro systems and several other classes are refused rather than named. No
 stereodescriptors are assigned.

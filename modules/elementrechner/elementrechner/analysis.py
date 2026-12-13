@@ -33,12 +33,14 @@ def collection_match(sp) -> dict:
         hill = C.hill_formula(sp)
     except C.ChemError:
         return {"matches": []}
+    from labcalc import ions as IONS
+    ion = next(iter(IONS.by_formula(hill)), None) if sp.charge else None
     keys = S._index()[1].get(hill, [])
     exact = [k for k in keys if (S.molecules()[k].get("formula") or "") == sp.text.split("(")[0].strip()]
     keys = exact + [k for k in keys if k not in exact]
     single_ion = len([e for e in sp.counts]) == 1 and (sp.charge or len(sp.counts) == 1)
     return {"matches": [S.summary(k) for k in keys[:6]], "n_matches": len(keys), "match_by": "formula",
-            "simple": bool(single_ion)}
+            "simple": bool(single_ion), **({"ion": {k: ion[k] for k in ("en", "de", "smiles")}} if ion else {})}
 
 
 def species_card(text: str) -> dict:

@@ -336,10 +336,93 @@ GROUP_NAMES = {
     "alkyne": ("Alkin (C≡C)", "alkyne (C≡C)"), "arene": ("Benzolring", "benzene ring"),
     "heteroarene": ("aromatischer Heterocyclus", "aromatic heterocycle"), "thiol": ("Thiol", "thiol"),
     "sulfide": ("Sulfid (Thioether)", "sulfide"), "disulfide": ("Disulfid", "disulfide"),
+    "polysulfide": ("Polysulfid", "polysulfide"), "sulfate": ("Schwefelsäureester", "sulfate ester"),
+    "nitrate": ("Salpetersäureester", "nitrate ester"), "isocyanate": ("Isocyanat", "isocyanate"),
+    "isothiocyanate": ("Isothiocyanat", "isothiocyanate"),
     "sulfonic": ("Sulfonsäure", "sulfonic acid"), "carbonate": ("Carbonat (Ester)", "carbonate ester"),
     "urea": ("Harnstoff-Gruppe", "urea"), "carbamate": ("Carbamat", "carbamate"), "azo": ("Azogruppe", "azo group"),
     "phosphate": ("Phosphorsäureester", "phosphate ester"),
 }
+
+
+def _ester_O(m: Mol, a: int) -> bool:
+    """An O atom at a that also carries C: the ester of an oxoacid, not its ion or the free acid."""
+    return any(m.el[j] == "O" and any(m.el[x] == "C" for x, _ in m.nbrs(j)) for j, _ in m.nbrs(a))
+
+
+def _sulfur_chains(m: Mol) -> list[int]:
+    """Lengths (from 2) of the chains of S atoms with single bonds only; elemental sulfur has none."""
+    def chain_atom(a):
+        nb = m.nbrs(a)
+        return m.el[a] == "S" and not m.aro[a] and 1 <= len(nb) <= 2 and all(o == 1 for _, o in nb) and \
+            (len(nb) == 2 or m.h[a] == 1 or m.q[a] == -1)
+    seen, out = set(), []
+    for s in range(m.n()):
+        if s in seen or not chain_atom(s):
+            continue
+        comp, stack, other = [], [s], bool(m.h[s] or m.q[s])
+        seen.add(s)
+        while stack:
+            a = stack.pop()
+            comp.append(a)
+            for j, _ in m.nbrs(a):
+                if chain_atom(j):
+                    other = other or bool(m.h[j] or m.q[j])
+                    if j not in seen:
+                        seen.add(j)
+                        stack.append(j)
+                else:
+                    other = True
+        if len(comp) > 1 and other:
+            out.append(len(comp))
+    return out
+
+
+def same_skeleton(a: Mol, b: Mol, budget: int = 20000) -> bool:
+    """Same atoms, same connections, same H atoms at each atom and same total charge; bond orders and the place of the
+    charges may differ. That is how two resonance structures of one species differ ([O-]S(=O)(=S)[O-] and
+    [O-]S(=O)(=O)[S-]); tautomers are not the same (an H atom sits elsewhere). Stereo marks are not compared."""
+    if a.n() != b.n() or len(a.bonds) != len(b.bonds) or a.charge() != b.charge():
+        return False
+
+    def classes(m):
+        c = [(m.el[i], m.iso[i] or 0, m.h[i], m.deg(i)) for i in range(m.n())]
+        for _ in range(4):
+            c = [hash((c[i], tuple(sorted(hash(c[j]) for j, _ in m.nbrs(i))))) for i in range(m.n())]
+        return c
+    ca, cb = classes(a), classes(b)
+    if sorted(ca) != sorted(cb):
+        return False
+    order, seen = [], set()                                 # every atom after a neighbour, so wrong paths end early
+    for s in range(a.n()):
+        stack = [s]
+        while stack:
+            i = stack.pop()
+            if i not in seen:
+                seen.add(i)
+                order.append(i)
+                stack.extend(j for j, _ in a.nbrs(i) if j not in seen)
+    to, used, left = {}, set(), [budget]
+
+    def place(k):
+        if k == len(order):
+            return True
+        left[0] -= 1
+        if left[0] < 0:
+            return False
+        i = order[k]
+        known = [to[j] for j, _ in a.nbrs(i) if j in to]
+        for x in ([j for j, _ in b.nbrs(known[0])] if known else range(b.n())):
+            if x in used or cb[x] != ca[i] or any(b.bond_index(x, y) is None for y in known):
+                continue
+            to[i] = x
+            used.add(x)
+            if place(k + 1):
+                return True
+            del to[i]
+            used.discard(x)
+        return False
+    return a.n() <= 400 and place(0)
 
 
 def functional_groups(m: Mol) -> list[dict]:
@@ -348,13 +431,23 @@ def functional_groups(m: Mol) -> list[dict]:
 
     def add(t, n=1):
         found[t] = found.get(t, 0) + n
-    used_O, used_N = set(), set()
+    used_O, used_N, anhydride_O = set(), set(), set()
     for c in range(m.n()):
         if m.el[c] != "C":
             continue
         dO = terminal_O(m, c, 2)
+        two = [j for j, o in m.nbrs(c) if o == 2]
+        if len(two) == 2:                               # X=C=Y: CO2, isocyanate, thiocyanate ion; no ketone, no imine
+            used_O.update(dO)
+            for j, k in (two, two[::-1]):
+                if m.el[j] == "N":
+                    used_N.add(j)
+                    if any(m.el[x] == "C" and x != c for x, _ in m.nbrs(j)) and m.el[k] in ("O", "S"):
+                        add("isocyanate" if m.el[k] == "O" else "isothiocyanate")
+            continue
         if not dO:
-            if any(m.el[j] == "N" and o == 3 and m.deg(j) == 1 for j, o in m.nbrs(c)):
+            if any(m.el[j] == "N" and o == 3 and m.deg(j) == 1 for j, o in m.nbrs(c)) and \
+                    any(o == 1 and (m.el[j] in ("C", "N") or m.deg(j) > 1) for j, o in m.nbrs(c)):     # not HCN, CN-, SCN-
                 add("nitrile")
                 used_N.update(j for j, o in m.nbrs(c) if m.el[j] == "N" and o == 3)
             continue
@@ -381,7 +474,9 @@ def functional_groups(m: Mol) -> list[dict]:
             else:
                 other = next(j for j, _ in m.nbrs(o) if j != c)
                 if m.el[other] == "C" and terminal_O(m, other, 2):
-                    add("anhydride")
+                    if o not in anhydride_O:            # two carbonyl groups, one anhydride
+                        anhydride_O.add(o)
+                        add("anhydride")
                 elif m.ring_bond[m.bond_index(c, o)]:
                     add("lactone")
                 else:
@@ -407,10 +502,7 @@ def functional_groups(m: Mol) -> list[dict]:
                 else:
                     add("alcohol")
             elif len(nb) == 2 and all(o == 1 for _, o in nb):
-                els = [m.el[j] for j, _ in nb]
-                if "O" in els:
-                    add("peroxide")
-                elif els == ["C", "C"]:
+                if [m.el[j] for j, _ in nb] == ["C", "C"]:
                     if m.ring_atom[a] and any(len(r["atoms"]) == 3 and a in r["atoms"] for r in m.rings):
                         add("epoxide")
                     elif not m.aro[a]:
@@ -419,12 +511,15 @@ def functional_groups(m: Mol) -> list[dict]:
             nb = m.nbrs(a)
             oO = [j for j, o in nb if m.el[j] == "O"]
             if len(oO) >= 2:
-                add("nitro")
+                if any(m.el[j] == "C" for j, _ in nb):
+                    add("nitro")
+                elif _ester_O(m, a):
+                    add("nitrate")
                 continue
             if m.aro[a]:
                 continue
             if any(o == 2 and m.el[j] == "N" for j, o in nb):
-                add("azo")
+                pass                                    # azo: counted per N=N bond below
             elif any(o == 2 and m.el[j] == "C" for j, o in nb):
                 add("imine")
             elif all(o == 1 for _, o in nb) and m.q[a] == 0 and all(m.el[j] in ("C", "H") for j, _ in nb):
@@ -440,16 +535,25 @@ def functional_groups(m: Mol) -> list[dict]:
         elif e == "S":
             nb = m.nbrs(a)
             dO = [j for j, o in nb if m.el[j] == "O"]
-            if len(dO) >= 3:
-                add("sulfonic")
-            elif m.h[a] == 1 and len(nb) == 1:
+            if len(dO) >= 3:                            # organic groups only: sulfate, thiosulfate … are ions, not groups
+                if any(m.el[j] == "C" for j, _ in nb):
+                    add("sulfonic")
+                elif len(dO) == 4 and _ester_O(m, a):
+                    add("sulfate")
+            elif m.h[a] == 1 and len(nb) == 1 and m.el[nb[0][0]] != "S":
                 add("thiol")
-            elif len(nb) == 2 and all(o == 1 for _, o in nb):
-                add("disulfide" if any(m.el[j] == "S" for j, _ in nb) else "sulfide")
-        elif e == "P" and sum(1 for j, _ in m.nbrs(a) if m.el[j] == "O") == 4:
+            elif len(nb) == 2 and all(o == 1 for _, o in nb) and not any(m.el[j] == "S" for j, _ in nb):
+                add("sulfide")
+        elif e == "P" and sum(1 for j, _ in m.nbrs(a) if m.el[j] == "O") == 4 and _ester_O(m, a):
             add("phosphate")
+    for n in _sulfur_chains(m):
+        add("disulfide" if n == 2 else "polysulfide")
     seen = set()
     for i, j, o in m.bonds:
+        if o == 1 and m.el[i] == m.el[j] == "O" and not {i, j} & used_O:
+            add("peroxide")
+        elif o == 2 and m.el[i] == m.el[j] == "N" and not (m.q[i] or m.q[j] or m.aro[i] or m.aro[j]):
+            add("azo")                                  # azides and diazo compounds carry charges at their N atoms
         if m.el[i] == "C" and m.el[j] == "C" and not (aromatic_atom(m, i) and aromatic_atom(m, j) and m.ring_bond[m.bond_index(i, j)]):
             if o == 2:
                 add("alkene")

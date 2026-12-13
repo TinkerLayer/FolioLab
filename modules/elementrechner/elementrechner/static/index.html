@@ -219,13 +219,22 @@ details.sub > summary:hover { color: var(--ink); }
   background-size: 41.569px 24px; }
 #desEd.nogrid #desGrid { display: none; }
 #desEd.armed { box-shadow: inset 0 0 0 2px var(--accent); }
-.despal { margin: 0 0 4px; gap: 3px; }
+.despal { margin: 0 0 4px; }
+.despal > .row { gap: 3px; width: 100%; }
+/* zweite Zeile mit festem Platz für den Hinweis: erscheint er, rutscht die Zeichenfläche nicht unter dem Zeiger weg */
+.despal > .row + .row { flex-wrap: nowrap; margin-top: 3px; }
+#desWin { scrollbar-gutter: stable; }
 .despal button[data-el] { min-width: 30px; padding: 2px 6px; font-weight: 600; }
 .despal button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* UI-16: Bindungswerkzeug – Anker unter dem Zeiger, Startpunkt, Vorschaulinie */
 .despal button[data-bond] { min-width: 30px; padding: 2px 6px; font-weight: 700; }
 .despal .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 3px; }
-.despal #desHint { color: var(--muted); margin-left: 4px; }
+.despal #desHint { color: var(--muted); flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.despal label, .despal #desTidy { flex: none; }
+/* Lewis-Formel: dieselbe Zeichnung wie im Bericht */
+#desLw .lwimg { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px; text-align: center; overflow: auto; margin: 6px 0; }
+#desLw .lwimg img { max-width: 100%; height: auto; vertical-align: middle; }
+#desLw .row select { max-width: 190px; }
 #desOvl { position: absolute; pointer-events: none; overflow: visible; }
 #desOvl line { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
 #desOvl .from { fill: var(--accent); opacity: .85; }
@@ -709,6 +718,17 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
   <div class="row" style="margin:2px 0 6px"><input id="desIn" aria-label="SMILES, Molfile oder Name" class="mono" spellcheck="false" autocomplete="off" placeholder="SMILES, Molfile oder Name aus der Sammlung" style="flex:1;min-width:140px"><button id="desLoad">Laden</button><button id="desClear">Leeren</button></div>
   <div class="row despal" id="desPal" role="toolbar" aria-label="Elementpalette"></div>
   <div id="desEd" data-size-h="desed"></div>
+  <details class="fold" id="desLw" hidden><summary><b data-i18n="er.lw">Lewis-Formel</b> <span class="sum" id="lwSum"></span></summary><div class="in">
+    <div class="row">
+      <label class="small"><span data-i18n="er.lw_pairs">Freie Elektronen</span> <select id="lwPairs"><option value="dots" data-i18n="er.lw_dots">Punkte</option><option value="bars" data-i18n="er.lw_bars">Striche</option><option value="none" data-i18n="er.lw_none">ohne</option></select></label>
+      <label class="small"><span data-i18n="er.lw_charge">Ladung</span> <select id="lwCharge"><option value="bracket" data-i18n="er.lw_bracket">eckige Klammer</option><option value="atoms" data-i18n="er.lw_atoms">an den Atomen</option><option value="both" data-i18n="er.lw_both">beides</option></select></label>
+      <label class="small"><span data-i18n="er.lw_h">H-Atome</span> <select id="lwH"><option value="atoms" data-i18n="er.lw_h_atoms">einzeln</option><option value="symbol" data-i18n="er.lw_h_symbol">am Symbol (CH₃)</option></select></label>
+    </div>
+    <div class="lwimg" id="lwImg"></div>
+    <div class="small" id="lwInfo"></div>
+    <div class="row" style="margin-top:6px"><button type="button" data-lw-save="svg">SVG</button><button type="button" data-lw-save="png">PNG</button><button type="button" data-lw-save="pdf">PDF</button><span class="grow"></span>
+      <label class="small" data-i18n-title="er.lw_rep_t" title="Die Zeichnung kommt als eigene Abbildung in den Bericht, solange dieser Bereich offen ist"><input type="checkbox" id="lwRep" checked> <span data-i18n="er.lw_rep">im Bericht</span></label></div>
+  </div></details>
   <div id="desOut" class="desout"></div>
 </div>
 <div class="ptwin" id="modWin" data-size-win="mod" hidden role="dialog" aria-labelledby="modTitle">
@@ -886,7 +906,7 @@ function spChips(r) {
   const cards = (r.cards || []).map((c, i) => [c, i]).filter(([c]) => c.kind === "chem");
   if (!cards.length) return "";
   return `<div class="eqsp" role="group" aria-label="${esc(LabUI.t("er.sp_group"))}">${cards.map(([c, i]) => {
-    const unk = !(c.matches || []).length && !c.simple;
+    const unk = !(c.matches || []).length && !c.simple && !c.ion;
     return `<button type="button" data-sp="${i}" aria-expanded="${openSp === c.text}" aria-controls="spCard"${unk ? ` class="unk" title="${esc(LabUI.t("er.sp_unknown"))}"` : ""}>${unk ? "⚠ " : ""}${esc(c.unicode)}</button>`;
   }).join("")}</div><div id="spCard" hidden></div>`;
 }
@@ -902,6 +922,11 @@ async function renderSpCard(i) {
   const Mtxt = c.M ? `<b>M = ${fmt(c.M, 7)} g/mol</b>${shr(molarItem(c).sym)}` : "";
   const use = `<button type="button" data-sp-use="${i}">${esc(LabUI.t("er.use_rechner"))}</button><button type="button" data-sp-index="${i}">${esc(LabUI.t("er.use_index"))}</button>`;
   if (!m0) {
+    if (c.ion) {                                        // Ion der Ionenliste: Name und Struktur statt „unbekannt“
+      box.innerHTML = `<div class="spcard"><div>${structDiv(c.ion.smiles)}</div><div><div style="font-size:15px"><b>${esc(EN() ? c.ion.en : c.ion.de)}</b> <span class="small">${esc(c.unicode)}</span></div>${Mtxt}</div>
+        <div class="row">${c.M ? use : ""}<button type="button" data-des-open="${esc(c.ion.smiles)}">${esc(LabUI.t("er.sp_open"))}</button></div></div>`;
+      box.hidden = false; fillStructs(box); return;
+    }
     box.innerHTML = `<div class="spcard"><div>${structDiv(null)}</div><div><div class="big" style="font-size:18px;margin:0">${esc(c.unicode)}</div>${Mtxt}
       <div class="small">${esc(LabUI.t(c.simple ? "er.sp_simple" : "er.sp_unknown"))}</div></div>
       <div class="row">${c.M ? use : ""}${c.simple ? "" : `<button type="button" data-sp-draw="${i}" class="primary">${esc(LabUI.t("er.sp_draw"))}</button><button type="button" data-sp-own="${i}">${esc(LabUI.t("er.sp_own"))}</button>`}</div></div>`;
@@ -931,6 +956,7 @@ function onSpClick(e) {
   const r = S.last && S.last.equation; if (!r) return;
   if (t.dataset.sp != null) return toggleSp(+t.dataset.sp);
   if (t.dataset.spFull) return showSubstance(t.dataset.spFull);
+  if (t.dataset.desOpen) return openDesigner({ smiles: t.dataset.desOpen });
   const idx = +(t.dataset.spUse ?? t.dataset.spIndex ?? t.dataset.spDraw ?? t.dataset.spOwn), c = r.cards[idx];
   if (!c) return;
   if (t.dataset.spUse != null) return sendRechner([molarItem(c)]);
@@ -1654,7 +1680,7 @@ function renderMolEq() {
   const chips = cards.map((c, i) => {
     const m = (c.matches || [])[0];
     if (m) return `<span class="chip" data-key="${esc(m.key)}" title="${esc(mName(m))}${c.n_matches > 1 ? ` – ${c.n_matches} Einträge mit dieser Formel (Isomere)` : ""}">${structDiv(m.smiles)}${esc(c.unicode)}${c.n_matches > 1 ? ` <span class="small">(${c.n_matches})</span>` : ""}</span>`;
-    if (c.simple) return `<span class="chip" style="padding-left:8px" title="Ion bzw. Element">${esc(c.unicode)}</span>`;
+    if (c.simple || c.ion) return `<span class="chip" style="padding-left:8px" title="${c.ion ? esc(EN() ? c.ion.en : c.ion.de) : "Ion bzw. Element"}">${esc(c.unicode)}</span>`;
     return `<span class="chip unk" data-unknown="${esc(c.text)}" title="Nicht in der Sammlung">⚠ ${esc(c.unicode)} unbekannt <button data-unk-own title="Als eigenen Stoff anlegen (ohne Struktur möglich)">anlegen</button><button data-unk-draw title="Im Moleküldesigner zeichnen">zeichnen</button></span>`;
   });
   $("#molEq").innerHTML = `<div class="small" style="margin-top:6px">In der Gleichung:</div><div class="chips">${chips.join("")}</div>`;
@@ -1730,7 +1756,7 @@ function desLoadText(text) {
   try { mol = /M\s+END|V2000|V3000/.test(text) ? OCL.Molecule.fromMolfile(text) : OCL.Molecule.fromSmiles(text); } catch (e) { mol = null; }
   if (!mol || !mol.getAllAtoms()) {                  // kein SMILES: Name, CAS oder Formel aus der Sammlung
     api("api/substance", { q: text }).then(j => {
-      const s = j.substance && j.substance.smiles;
+      const s = (j.substance && j.substance.smiles) || (j.ion && j.ion.smiles);
       if (!s) { toast(j.error || `„${text}“: weder lesbare Struktur noch Stoff mit Struktur in der Sammlung`, true); return; }
       desLoadText(s);
     });
@@ -1895,7 +1921,7 @@ function drawOverlay() {
 }
 function bondHint() {
   const el = $("#desHint"); if (!el) return;
-  el.textContent = DGRID.bond ? LabUI.t(DGRID.from ? "er.pal_b_next" : "er.pal_b_start") : "";
+  el.textContent = el.title = DGRID.bond ? LabUI.t(DGRID.from ? "er.pal_b_next" : "er.pal_b_start") : "";
 }
 function setBondTool(order) {
   DGRID.bond = DGRID.bond === order ? 0 : order;
@@ -1931,11 +1957,11 @@ function renderPal() {
   const cur = DGRID.bond ? DGRID.el : DGRID.arm;
   const extra = cur && !PAL.includes(cur) ? [cur] : [];
   const bonds = [[1, "—"], [2, "="], [3, "≡"]].map(([o, g]) => `<button type="button" data-bond="${o}" aria-pressed="${DGRID.bond === o}" title="${esc(LabUI.t("er.pal_b_t", { b: LabUI.t("er.pal_b" + o) }))}" aria-label="${esc(LabUI.t("er.pal_b" + o))}">${g}</button>`).join("");
-  $("#desPal").innerHTML = bonds + `<span class="sep" aria-hidden="true"></span>`
+  $("#desPal").innerHTML = `<div class="row">` + bonds + `<span class="sep" aria-hidden="true"></span>`
     + [...PAL, ...extra].map(s => `<button type="button" data-el="${esc(s)}" aria-pressed="${cur === s}" title="${esc(LabUI.t(DGRID.bond ? "er.pal_el_b" : "er.pal_el", { el: s }))}">${esc(s)}</button>`).join("")
-    + `<button type="button" data-el-pt title="${esc(LabUI.t("er.pal_pt_t"))}">${esc(LabUI.t("er.pal_pt"))}</button><span class="small" id="desHint" aria-live="polite"></span><span class="grow"></span>`
+    + `<button type="button" data-el-pt title="${esc(LabUI.t("er.pal_pt_t"))}">${esc(LabUI.t("er.pal_pt"))}</button></div><div class="row"><span class="small" id="desHint" aria-live="polite"></span>`
     + `<label class="small" title="${esc(LabUI.t("er.pal_grid_t"))}"><input type="checkbox" id="desGridOn"${DGRID.on ? " checked" : ""}> ${esc(LabUI.t("er.pal_grid"))}</label>`
-    + `<button type="button" id="desTidy" title="${esc(LabUI.t("er.pal_tidy_t"))}">${esc(LabUI.t("er.pal_tidy"))}</button>`;
+    + `<button type="button" id="desTidy" title="${esc(LabUI.t("er.pal_tidy_t"))}">${esc(LabUI.t("er.pal_tidy"))}</button></div>`;
   $("#desEd").classList.toggle("armed", !!(DGRID.arm || DGRID.bond));
   const cv = desCanvas()[1]; if (cv) cv.style.cursor = DGRID.arm || DGRID.bond ? "crosshair" : "";
   bondHint();
@@ -1979,7 +2005,7 @@ function oclProps(mol) {
     return { logP: p.logP, logS: p.logS, tpsa: p.polarSurfaceArea, hba: p.acceptorCount, hbd: p.donorCount, rot: p.rotatableBondCount, stereo: p.stereoCenterCount };
   } catch (e) { console.warn("MoleculeProperties", e); return null; }
 }
-function desRecognise(mol, cands) {
+function desRecognise(mol, cands, ion) {
   const id = mol.getIDCode(), m0 = mol.getCompactCopy(); m0.stripStereoInformation();
   const id0 = m0.getIDCode();
   let same = null, cons = null;
@@ -1991,13 +2017,15 @@ function desRecognise(mol, cands) {
       if (!cons && cm.getIDCode() === id0) cons = c;
     } catch (e) { /* Eintrag ohne lesbare Struktur */ }
   }
-  return same ? { kind: "same", c: same } : cons ? { kind: "constitution", c: cons } : null;
+  const reso = cands.find(c => c.resonance);          // gleiches Atomgerüst, nur Bindungen und Ladungen anders verteilt
+  return same ? { kind: "same", c: same } : cons ? { kind: "constitution", c: cons } : reso ? { kind: "resonance", c: reso } : ion ? { kind: "ion", c: ion } : null;
 }
 async function desChanged(force) {
   if (!DES.ed) return;
   const mol = desMol();
   if (!mol.getAllAtoms()) {
     DES.smiles = ""; DES.res = null;
+    renderLewis();
     $("#desOut").innerHTML = `<div class="small">Struktur zeichnen (Werkzeugleiste links: Atome, Bindungen, Ladungen, Ringe), SMILES/Molfile einfügen oder einen Stoff der Sammlung laden. Name, Summenformel und Eigenschaften erscheinen hier.</div>`;
     return;
   }
@@ -2009,16 +2037,72 @@ async function desChanged(force) {
   $("#desOut").innerHTML = `<div class="small">Werte die Struktur aus …</div>`;
   const res = await api("api/design/analyze", { smiles: smi });
   if (seq !== DES.seq) return;                       // inzwischen weitergezeichnet
-  if (res.error) { DES.res = null; $("#desOut").innerHTML = `<div class="note err">${esc(res.error)}</div>`; return; }
+  if (res.error) { DES.res = null; renderLewis(); $("#desOut").innerHTML = `<div class="note err">${esc(res.error)}</div>`; return; }
   res.ocl = oclProps(mol);
-  res.match = desRecognise(mol, res.candidates || []);
+  res.match = desRecognise(mol, res.candidates || [], res.ion);
   res.molfile = mol.toMolfile();
+  res.h = [...Array(mol.getAllAtoms()).keys()].map(i => mol.getImplicitHydrogens(i));   // Reihenfolge wie im Molfile
   DES.res = res;
   if (!DES.names || DES.names.smiles !== smi) DES.names = { smiles: smi, ...desNameSuggestion(res) };
-  renderDesigner();
+  renderDesigner(); renderLewis();
+}
+// ------------------------------------------------------------------ Lewis-Formel (gezeichnet vom Server, wie im Bericht)
+const LWKEY = "folio.elementrechner.lewis";
+const LW = { opt: { pairs: "dots", charge: "bracket", h: "atoms" }, rep: true, seq: 0, info: null };
+function lwInit() {
+  try { const p = JSON.parse(localStorage.getItem(LWKEY) || "null"); if (p) { Object.assign(LW.opt, p.opt || {}); LW.rep = p.rep !== false; $("#desLw").open = !!p.open; } } catch (e) { /* Standard */ }
+  const sel = { pairs: $("#lwPairs"), charge: $("#lwCharge"), h: $("#lwH") };
+  const keep = () => { try { localStorage.setItem(LWKEY, JSON.stringify({ opt: LW.opt, rep: LW.rep, open: $("#desLw").open })); } catch (e) { /* gesperrt */ } };
+  for (const [k, el] of Object.entries(sel)) { el.value = LW.opt[k]; if (!el.value) { el.selectedIndex = 0; LW.opt[k] = el.value; } el.addEventListener("change", () => { LW.opt[k] = el.value; keep(); renderLewis(); }); }
+  $("#lwRep").checked = LW.rep; $("#lwRep").addEventListener("change", (e) => { LW.rep = e.target.checked; keep(); });
+  $("#desLw").addEventListener("toggle", () => { keep(); renderLewis(); });
+  $("#desLw").addEventListener("click", (e) => { const b = e.target.closest("[data-lw-save]"); if (b) lwSave(b.dataset.lwSave); });
+}
+const lwBody = (format) => ({ molfile: DES.res.molfile, h: DES.res.h, options: LW.opt, format });
+const lwMime = { svg: "image/svg+xml", png: "image/png", pdf: "application/pdf" };
+async function renderLewis() {
+  const box = $("#desLw"), seq = ++LW.seq;
+  LW.info = null; $("#lwSum").textContent = "";
+  box.hidden = !(DES.res && DES.res.molfile); if (box.hidden) { $("#lwImg").innerHTML = $("#lwInfo").innerHTML = ""; return; }
+  if (!box.open) return;
+  if (!$("#lwImg").firstChild) $("#lwImg").innerHTML = `<span class="small">${esc(L("wird gezeichnet …", "drawing …"))}</span>`;
+  const j = await api("api/design/lewis", lwBody("svg"));
+  if (seq !== LW.seq) return;                        // inzwischen weitergezeichnet
+  if (j.error) { $("#lwImg").innerHTML = `<div class="note warn">${esc(j.error)}</div>`; $("#lwInfo").innerHTML = ""; return; }
+  LW.info = j.info;
+  const nm = (DES.names || {})[EN() ? "en" : "de"] || DES.res.hill;
+  $("#lwImg").innerHTML = `<img alt="${esc(L("Lewis-Formel von ", "Lewis structure of ") + nm)}" src="data:image/svg+xml;base64,${j.data}" style="width:${Math.round(j.width_in * 110)}px">`;
+  $("#lwInfo").innerHTML = lwInfo(j.info);
+  $("#lwSum").innerHTML = j.info.valence == null ? "" : `${lwN(j.info)} ${L("Valenzelektronen", "valence electrons")}`;
+}
+// Valenzelektronen mit Rechenweg (Kopfzeile und Aufzählung)
+const lwN = (i) => labEq("Valenzelektronen", "Valence electrons", "N = \\sum_i n_i\\,V_i - q",
+  `N = ${i.terms.map(t => `${t[1]} \\cdot ${t[2]}`).join(" + ")}${i.charge ? (i.charge > 0 ? " - " : " + ") + Math.abs(i.charge) : ""} = ${i.valence}`, i.valence);
+function lwInfo(i) {
+  const open = i.undrawn.length, out = [], row = (de, en, eq, eqn, v) => out.push(`${L(de, en)}: <b>${labEq(de, en, eq, eqn, v)}</b>`);
+  if (i.valence != null) out.push(`${L("Valenzelektronen", "Valence electrons")}: <b>${lwN(i)}</b>`);
+  row("Bindungspaare", "Bonding pairs", "n_{\\mathrm{B}} = \\sum_k b_k", `n_{\\mathrm{B}} = ${i.bonding_pairs}`, i.bonding_pairs);
+  row("Freie Elektronenpaare", "Lone pairs", open ? "" : "n_{\\mathrm{L}} = \\frac{N - 2\\,n_{\\mathrm{B}} - n_{\\mathrm{u}}}{2}",
+    open || i.valence == null ? "" : `n_{\\mathrm{L}} = \\frac{${i.valence} - 2 \\cdot ${i.bonding_pairs} - ${i.unpaired}}{2} = ${i.lone_pairs}`, i.lone_pairs);
+  if (i.unpaired) row("Ungepaarte Elektronen", "Unpaired electrons", open ? "" : "n_{\\mathrm{u}} = N - 2\\,(n_{\\mathrm{B}} + n_{\\mathrm{L}})", open ? "" : `n_{\\mathrm{u}} = ${i.unpaired}`, i.unpaired);
+  let h = out.join(" · ");
+  const list = (a) => [...new Map(a.map(x => [x.el + x.n, x])).values()].map(x =>
+    `${esc(x.el)} (${labEq(`Elektronen um ${x.el}`, `Electrons around ${x.el}`, `n = 2 \\sum_k b_k + n_{\\mathrm{${L("frei", "free")}}}`, `n = ${x.n}`, x.n)} e⁻)`).join(", ");
+  if (i.over.length) h += `<div>${L("Mehr als ein Oktett", "More than an octet")}: ${list(i.over)}</div>`;
+  if (i.under.length) h += `<div>${L("Weniger als ein Oktett", "Less than an octet")}: ${list(i.under)}</div>`;
+  if (open) h += `<div>${L("d- bzw. f-Elektronen am Metall sind nicht gezeichnet", "d or f electrons at the metal are not drawn")}: ${[...new Set(i.undrawn.map(x => x.el))].map(esc).join(", ")}</div>`;
+  return h + `<div>${L("Gezählt wird die gezeichnete Grenzformel; andere Grenzformeln werden nicht gesucht.", "The resonance structure drawn is counted; others are not searched for.")}</div>`;
+}
+async function lwSave(fmt) {
+  const j = DES.res ? await api("api/design/lewis", lwBody(fmt)) : { error: L("keine Struktur", "no structure") };
+  if (j.error) { toast(j.error, true); return; }
+  const bytes = Uint8Array.from(atob(j.data), c => c.charCodeAt(0));
+  const nm = ((DES.names || {})[EN() ? "en" : "de"] || DES.res.hill || "").replace(/[^\p{L}\p{N}()+-]+/gu, "_");
+  LabCore.download(`lewis_${nm}.${fmt}`, new Blob([bytes], { type: lwMime[fmt] }));
 }
 function desNameSuggestion(r) {
-  if (r.match && r.match.kind === "same") return { de: r.match.c.de || r.match.c.en || "", en: r.match.c.en || "", src: r.match.c.own ? "eigener Stoff" : "Sammlung" };
+  if (r.match && r.match.kind === "ion") return { de: r.match.c.de, en: r.match.c.en, src: "Ionenliste" };
+  if (r.match && (r.match.kind === "same" || r.match.kind === "resonance")) return { de: r.match.c.de || r.match.c.en || "", en: r.match.c.en || "", src: r.match.c.own ? "eigener Stoff" : "Sammlung" };
   if (r.name && r.name.en) return { de: r.name.de, en: r.name.en, src: "nach Regeln erzeugt (IUPAC 2013)" };
   return { de: "", en: "", src: "" };
 }
@@ -2026,11 +2110,14 @@ const fK = (v, d = 1) => v == null ? "–" : fx(v, d);
 function renderDesigner() {
   const r = DES.res; if (!r) return;
   const n = DES.names || {}, o = r.ocl || {}, jb = r.joback || {}, J = jb.values || {};
+  const mN = (c) => esc((EN() ? c.en || c.de : c.de || c.en) || "");
   let h = `<div class="names"><label>Name (deutsch)<input id="desNameDe" value="${esc(n.de)}"></label><label>Name (englisch)<input id="desNameEn" value="${esc(n.en)}"></label></div>`;
   h += `<div class="small" style="margin:3px 0 6px">Herkunft des Namens: <b id="desNameSrc">${esc(n.src || "noch keiner")}</b> · der Name bleibt frei änderbar.</div>`;
   // 1. Wiedererkennung
-  if (r.match && r.match.kind === "same") h += `<div class="note ok">Erkannt: <b>${esc(r.match.c.de || r.match.c.en)}</b> ${r.match.c.own ? "(eigener Stoff)" : "aus der Sammlung"} – gleiche Struktur. <button data-des-card="${esc(r.match.c.key)}">Stoffkarte</button></div>`;
-  else if (r.match) h += `<div class="note warn">Gleiche Konstitution wie <b>${esc(r.match.c.de || r.match.c.en)}</b>, aber andere oder fehlende Stereoangabe. <button data-des-card="${esc(r.match.c.key)}">Stoffkarte</button></div>`;
+  if (r.match && r.match.kind === "ion") h += `<div class="note ok">${L("Erkannt", "Recognised")}: <b>${mN(r.match.c)}</b> ${L("(Ion)", "(ion)")}</div>`;
+  else if (r.match && r.match.kind === "resonance") h += `<div class="note ok">${L("Erkannt", "Recognised")}: <b>${mN(r.match.c)}</b> – ${L("gleiches Atomgerüst, in der Sammlung mit einer anderen Grenzformel gezeichnet.", "same atoms and connections, drawn as another resonance structure in the collection.")} <button data-des-card="${esc(r.match.c.key)}">${L("Stoffkarte", "Substance card")}</button></div>`;
+  else if (r.match && r.match.kind === "same") h += `<div class="note ok">Erkannt: <b>${mN(r.match.c)}</b> ${r.match.c.own ? "(eigener Stoff)" : "aus der Sammlung"} – gleiche Struktur. <button data-des-card="${esc(r.match.c.key)}">Stoffkarte</button></div>`;
+  else if (r.match) h += `<div class="note warn">Gleiche Konstitution wie <b>${mN(r.match.c)}</b>, aber andere oder fehlende Stereoangabe. <button data-des-card="${esc(r.match.c.key)}">Stoffkarte</button></div>`;
   else if ((r.candidates || []).length) h += `<div class="small">Nicht in der Sammlung. Gleiche Summenformel (Isomere): ${r.candidates.slice(0, 6).map(c => `<a href="#" data-des-card="${esc(c.key)}">${esc(c.de || c.en)}</a>`).join(", ")}${r.candidates.length > 6 ? " …" : ""}</div>`;
   else h += `<div class="small">Weder in der Sammlung noch unter den eigenen Stoffen.</div>`;
   // 2. Regelname
@@ -2038,7 +2125,7 @@ function renderDesigner() {
   const nmNotes = (EN() ? nm.notes_en : nm.notes) || [], stT = ((r.stereo_text || {})[EN() ? "en" : "de"]) || [];
   const ruleName = nm.en
     ? `${esc(EN() ? nm.en : nm.de)} · <i>${esc(EN() ? nm.de : nm.en)}</i> <span class="tag">${L("nach Regeln erzeugt", "generated by rules")}</span>${nmNotes.map(x => ` <span class="small">(${esc(x)})</span>`).join("")} <button id="desUseRule" class="small">${L("übernehmen", "use")}</button>`
-    : `<b>${L("Kein Name verfügbar.", "No name available.")}</b> <span class="small">${L("Für diese Struktur kann der Namensgenerator keinen Namen bilden", "The name generator cannot name this structure")}${nm.reason ? ` (${L("Grund", "reason")}: ${esc(nm.reason)})` : ""}. ${L("Name unten selbst eintragen oder bei PubChem nachschlagen.", "Enter a name above yourself or look it up at PubChem.")}</span>${stT.map(x => `<div class="small">${esc(x)}</div>`).join("")}`;
+    : `<b>${L("Kein Name verfügbar.", "No name available.")}</b> <span class="small">${L("Für diese Struktur kann der Namensgenerator keinen Namen bilden", "The name generator cannot name this structure")}${nm.reason ? ` (${L("Grund", "reason")}: ${esc(nm.reason)})` : ""}.${r.match ? "" : " " + L("Name oben selbst eintragen oder bei PubChem nachschlagen.", "Enter a name above yourself or look it up at PubChem.")}</span>${stT.map(x => `<div class="small">${esc(x)}</div>`).join("")}`;
   h += `<dl class="kv"><dt>${L("Regelname", "Rule-based name")}</dt><dd>${ruleName}</dd>`;
   // 3. PubChem
   const pb = DES.pub;
@@ -2053,7 +2140,7 @@ function renderDesigner() {
   if (r.mono != null) t += row("Monoisotopische Masse", `${r.mono.toFixed(5).replace(".", DS())} u`, "x", `häufigstes Isotop je Element; Massen ${esc(srcShort("ame2020"))}`);
   if (r.dbe != null) t += row("Doppelbindungsäquivalente", dk("mol-dbe", fmt(r.dbe, 3)), "x", "C − H/2 + N/2 + 1 (Halogene wie H)");
   if (r.charge) t += row("Ladung", dk("mol-q", String(r.charge)), "x", "");
-  if ((r.groups || []).length) t += row("Funktionelle Gruppen", r.groups.map(g => esc(g.de) + (g.n > 1 ? ` ×${g.n}` : "")).join(", "), "x", "Strukturerkennung");
+  if ((r.groups || []).length) t += row("Funktionelle Gruppen", r.groups.map(g => esc(EN() ? g.en || g.de : g.de) + (g.n > 1 ? ` ×${g.n}` : "")).join(", "), "x", "Strukturerkennung");
   if (o.hbd != null) t += row("H-Brücken-Donoren / -Akzeptoren", `${o.hbd} / ${o.hba}`, "x", `Zählregel ${esc(srcShort("openchemlib"))}`);
   if (o.rot != null) t += row("Drehbare Bindungen", String(o.rot), "x", esc(srcShort("openchemlib")));
   if (o.stereo) t += row("Stereozentren", String(o.stereo), "x", esc(srcShort("openchemlib")));
@@ -2467,7 +2554,8 @@ function reportState() {
   const ay = ayReq(); if (ay.list.length) state.assay = ay.list;
   if (Array.isArray(S.tools)) state.tools = [...S.tools];        // the server drops sections of tools that are not on the board
   if (VAP_LAST) state.vapor = VAP_LAST;
-  if (typeof DES !== "undefined" && DES.res && DES.res.smiles) state.design = { smiles: DES.res.smiles, molfile: DES.res.molfile || "", names: DES.names || {}, ocl: DES.res.ocl || {}, pub: DES.pub && DES.pub.found ? { cid: DES.pub.cid, iupac: DES.pub.iupac, title: DES.pub.title } : null };
+  if (typeof DES !== "undefined" && DES.res && DES.res.smiles) state.design = { smiles: DES.res.smiles, molfile: DES.res.molfile || "", names: DES.names || {}, ocl: DES.res.ocl || {}, pub: DES.pub && DES.pub.found ? { cid: DES.pub.cid, iupac: DES.pub.iupac, title: DES.pub.title } : null,
+    ...(LW.rep && $("#desLw").open && DES.res.molfile ? { lewis: { h: DES.res.h, options: { ...LW.opt } } } : {}) };
   if ((S.plans || []).length > 1) state.plans = S.plans.map(p => ({ label: p.label, req: p.req }));
   for (const [tool, keys] of Object.entries({ ansetzen: ["prep", "plans"], kern: ["nuclear"], echem: ["echem"], kinetik: ["kinetics"], ph: ["titration", "speciation", "saturation"], thermo: ["equilibrium"], gehalt: ["assay"] }))
     if (!toolOn(tool)) for (const k of keys) { delete state[k]; delete stale[k]; }
@@ -4230,6 +4318,7 @@ function bind() {
   $("#desLoad").addEventListener("click", () => desLoadText($("#desIn").value));
   $("#desIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); desLoadText($("#desIn").value); } });
   $("#desClear").addEventListener("click", () => { if (DES.ed) { DES.ed.clearAll(); DGRID.prev = []; DES.names = null; $("#desIn").value = ""; desChanged(true); } });
+  lwInit();
   $("#desPal").addEventListener("click", onPalClick);
   $("#desPal").addEventListener("change", (e) => { if (e.target.id === "desGridOn") { DGRID.on = e.target.checked; $("#desEd").classList.toggle("nogrid", !DGRID.on); } });
   $("#desOut").addEventListener("click", onDesClick);
@@ -5442,7 +5531,10 @@ LabUI.strings({
         "er.pal_b_t": "{b} Punkt zu Punkt: Startpunkt (Rasterpunkt oder Atom) anklicken, dann den nächsten Punkt; das Ende ist der nächste Start. Esc oder Rechtsklick: Kette beenden; nochmals klicken: aus",
         "er.pal_b_start": "Startpunkt anklicken (Rasterpunkt oder Atom)", "er.pal_b_next": "Nächsten Punkt anklicken – Esc oder Rechtsklick: beenden, Strg+Z: zurück",
         "er.pal_b_full": "Dieses Atom hat keine freie Valenz mehr für diese Bindung.",
-        "er.pal_el_b": "{el}: Element neuer Atome des Bindungswerkzeugs (nochmals klicken: C)" },
+        "er.pal_el_b": "{el}: Element neuer Atome des Bindungswerkzeugs (nochmals klicken: C)",
+        "er.sp_open": "Im Designer öffnen", "er.lw": "Lewis-Formel", "er.lw_pairs": "Freie Elektronen", "er.lw_dots": "Punkte", "er.lw_bars": "Striche", "er.lw_none": "ohne",
+        "er.lw_charge": "Ladung", "er.lw_bracket": "eckige Klammer", "er.lw_atoms": "an den Atomen", "er.lw_both": "beides", "er.lw_h": "H-Atome", "er.lw_h_atoms": "einzeln", "er.lw_h_symbol": "am Symbol (CH₃)",
+        "er.lw_rep": "im Bericht", "er.lw_rep_t": "Die Zeichnung kommt als eigene Abbildung in den Bericht, solange dieser Bereich offen ist" },
   en: { "er.more": "More ▾", "er.syn": "How to write the equation", "er.tasks": "What would you like to do?", "er.tasks_sum": "Start from a task", "er.eq": "Reaction equation",
         "er.g_sub": "Substances", "er.g_sol": "Solutions", "er.g_rx": "Reaction and nuclear",
         "er.t_stoff": "Substance", "er.t_analyse": "Elemental analysis", "er.t_element": "Element", "er.t_werte": "Look up", "er.t_eigene": "Own substances",
@@ -5474,7 +5566,10 @@ LabUI.strings({
         "er.pal_b_t": "{b} point to point: click a start point (grid dot or atom), then the next point; the end is the next start. Esc or right-click: end the chain; click again: off",
         "er.pal_b_start": "Click a start point (grid dot or atom)", "er.pal_b_next": "Click the next point – Esc or right-click: end, Ctrl+Z: undo",
         "er.pal_b_full": "This atom has no free valence left for this bond.",
-        "er.pal_el_b": "{el}: element of new atoms of the bond tool (click again: C)" },
+        "er.pal_el_b": "{el}: element of new atoms of the bond tool (click again: C)",
+        "er.sp_open": "Open in the designer", "er.lw": "Lewis structure", "er.lw_pairs": "Lone electrons", "er.lw_dots": "dots", "er.lw_bars": "bars", "er.lw_none": "none",
+        "er.lw_charge": "Charge", "er.lw_bracket": "square brackets", "er.lw_atoms": "at the atoms", "er.lw_both": "both", "er.lw_h": "H atoms", "er.lw_h_atoms": "drawn singly", "er.lw_h_symbol": "at the symbol (CH₃)",
+        "er.lw_rep": "in the report", "er.lw_rep_t": "The drawing goes into the report as a figure of its own while this section is open" },
 });
 // UI-11: Übersicht, Werkzeugkarten, Modulmenü
 LabUI.strings({
@@ -5912,7 +6007,7 @@ const EN_GLOSS = {
   "Der pKa des gezeichneten Moleküls kann durch Nachbargruppen deutlich abweichen.": "The pKa of the drawn molecule can differ markedly because of neighbouring groups.",
   "Typische Reaktionen": "Typical reactions", "der erkannten Gruppen": "of the recognised groups", "Lehrbuchwissen nach": "Textbook knowledge after", "Die Gleichung erwartet": "The equation expects",
   "Als eigenen Stoff speichern": "Save as own substance", "Editor und Strukturbild:": "Editor and structure image:", "Regelname übernehmen oder selbst eintragen": "use the rule-based name or enter one yourself",
-  "Schätzwert aus dem Moleküldesigner": "Estimate from the molecule designer", "eigene Eingabe": "own input", "Im Moleküldesigner gezeichnet. Name:": "Drawn in the molecule designer. Name:",
+  "Schätzwert aus dem Moleküldesigner": "Estimate from the molecule designer", "eigene Eingabe": "own input", "noch keiner": "none yet", "Ionenliste": "list of ions", "Im Moleküldesigner gezeichnet. Name:": "Drawn in the molecule designer. Name:",
   "Geschätzte Werte sind als Schätzung gekennzeichnet.": "Estimated values are marked as estimates.", "in Gleichungen per Name oder Formel nutzbar.": "usable in equations by name or formula.",
   "Struktur ins Formular übernommen.": "Structure copied into the form.", "Zündtemperatur": "Autoignition temperature", "Löslichkeit": "Solubility", "Oberflächenspannung": "Surface tension", "Stabilität": "Stability",
   "erster von mehreren": "first of several", "alle im Tooltip": "all in the tooltip", "alle Eigenschaften": "all properties", "kritisch ausgewählt": "critically selected", "zuverlässig": "reliable", "näherungsweise": "approximate",
@@ -6209,6 +6304,8 @@ const EN_GLOSS2 = {
   "hat keine Einheit: k unverändert übernommen": "has no unit: k taken over unchanged",
   "gebräuchlich:": "usual name:",
   "Struktur zu gross": "Structure too large",
+  "Wasserstoffzahlen passen nicht zu den Atomen": "Hydrogen counts do not match the atoms", "aromatische oder unbestimmte Bindung: bitte als Einfach- und Doppelbindungen zeichnen": "aromatic or undefined bond: please draw single and double bonds",
+  "Bindungen und Ladung passen nicht zu": "bonds and charge do not fit", "Valenzelektronen": "valence electrons", "Lewis-Formel nur bis 250 Atome": "Lewis structure up to 250 atoms only",
   "Formel für Gleichungen nicht bildbar:": "Formula for equations cannot be formed:",
   "abgeleitet:": "derived:",
   "Elemente nach CODATA Key Values": "elements after CODATA Key Values",

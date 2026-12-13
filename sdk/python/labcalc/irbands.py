@@ -128,6 +128,7 @@ GROUP_BANDS = {
     "amine3": ([("cn_amine",)], None),
     "arylamine": ([("nh_amine",), ("arom_1600", "arom_1500")], "amine"),
     "imine": ([("cn_imine",)], None),
+    "isocyanate": ([("nco",)], None),
     "nitro": ([("no2_as",), ("no2_s",)], "nitro"),
     "ether": ([("ether", "aryl_ether")], "ether"),
     "epoxide": ([("epoxide", "epoxide_ring")], None),

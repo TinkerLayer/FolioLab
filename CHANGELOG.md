@@ -8,6 +8,30 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.37] – 2026-12-13
+
+Elementrechner 0.27.0. All other modules are unchanged.
+
+**New (molecule designer):**
+
+- **Lewis structure** of the drawn molecule or ion: every atom with its symbol, lone pairs as dots or bars, unpaired electrons as
+  single dots, ions in square brackets with their charge, or formal charges at the atoms. The same drawing goes into the report and
+  can be saved as SVG, PNG (600 dpi) or PDF. It shows the numbers of valence electrons, bonding pairs, lone pairs and unpaired
+  electrons with their calculation, and names atoms above or below the octet.
+- **Names for common ions.** 91 inorganic and small organic ions (e.g. thiosulfate, tetrathionate, triiodide) and the ions of single
+  atoms get a German and an English name, in the designer, on the substance cards of an equation and in the report. They can be loaded by name or formula.
+- Another resonance structure of a collection substance or of a listed ion is recognised as the same substance.
+
+**Fixed:**
+
+- Functional groups: a disulfide, peroxide, azo group and anhydride counted twice ("Disulfid ×2" for CH₃SSCH₃). Inorganic ions and
+  molecules no longer get organic groups (CO₂ was a ketone, SCN⁻ an imine). Isocyanate, isothiocyanate, polysulfide, sulfate ester and
+  nitrate ester are groups of their own.
+- The group names follow the language of the page.
+- The drawing area no longer moves down when a bond tool is chosen.
+- The report and "Customise graphs" stopped with an error for equations where ΔrG° is known but ΔrH° or ΔrS° is not, e.g.
+  I₂ + 2 S₂O₃²⁻ → 2 I⁻ + S₄O₆²⁻.
+
 ## [0.9.36] – 2026-12-13
 
 FTIR 1.12.0. All other modules are unchanged.
