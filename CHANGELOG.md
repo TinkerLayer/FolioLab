@@ -8,6 +8,23 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.38] – 2026-12-13
+
+Elementrechner 0.28.0. All other modules are unchanged.
+
+**New:**
+
+- Lewis structure: choice of **black or element colours**, on the page, in the saved files and as an option of the report figure.
+  Symbol, lone electrons and formal charge of an atom have its colour; bonds and brackets stay black. Black is the default.
+
+**Changed:**
+
+- Iodine is purple in the structure figure of the report, as in the drawing area (before: black).
+
+**Fixed:**
+
+- Molecule designer: the palette and the electron count kept the former language after a language switch.
+
 ## [0.9.37] – 2026-12-13
 
 Elementrechner 0.27.0. All other modules are unchanged.

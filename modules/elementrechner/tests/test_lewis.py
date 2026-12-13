@@ -78,6 +78,19 @@ class Drawing(unittest.TestCase):
             self.assertTrue(base64.b64decode(r["data"]).startswith(head), fmt)
             self.assertEqual(r["info"]["valence"], 32)
 
+    def test_colours(self):
+        def cols(**o):
+            ax = ST.draw_lewis(THIOSULFATE, [0] * 5, {"charge": "both", **o}).axes[0]
+            return ({(t.get_text(), t.get_color()) for t in ax.texts},
+                    {ln.get_color() for ln in ax.lines if ln.get_marker() == "o"}, {ln.get_color() for ln in ax.lines if ln.get_marker() != "o"})
+        texts, dots, lines = cols()
+        self.assertEqual(({c for _, c in texts}, dots, lines), ({"black"}, {"black"}, {"black"}))      # Vorgabe
+        texts, dots, lines = cols(color="element")
+        O, S = ST.ELEMENT_COLOR["O"], ST.ELEMENT_COLOR["S"]
+        self.assertEqual(texts, {("O", O), ("S", S), ("\u2212", O), ("\u2212", S), ("2\u2212", "black")})
+        self.assertEqual((dots, lines), ({O, S}, {"black"}))                                           # Bindungen und Klammern schwarz
+        self.assertEqual(ST.lewis_options({"color": "pink"})["color"], "black")
+
     def test_errors_are_messages(self):
         with self.assertRaises(ValueError):
             ST.lewis_response("CCO", None, {})
@@ -123,6 +136,17 @@ class Report(unittest.TestCase):
             t = "".join(base64.b64decode(v).decode("utf-8") for k, v in d["files"].items() if k.endswith(".tex"))
             self.assertIn(word, t)
             self.assertNotIn("endotherm", t)
+
+    def test_colour_is_an_option_of_the_figure(self):
+        for lang in ("de", "en"):
+            d = self.build(lang, {"h": [0] * 5, "options": {"color": "element"}}, describe_figures=True)
+            it = next(i for i in d["items"] if i.get("id") == "lewis-formel")
+            o = next(o for o in it["describe"]["compose"]["options"] if o["id"] == "farbe")
+            self.assertEqual(o["default"], "element")
+        png = [self.build(lewis={"h": [0] * 5, "options": {"color": c}}, styles=s)["files"]["fig/lewis-formel.png"] for c, s in (
+            ("black", {}), ("element", {}), ("black", {"lewis-formel": {"options": {"farbe": "element"}}}))]
+        self.assertNotEqual(png[0], png[1])
+        self.assertEqual(png[1], png[2])                     # im Bericht umgestellt = im Designer gewählt
 
     def test_bad_structure_leaves_the_card(self):
         d = self.build(lewis={"h": [8, 8, 8, 8, 8]})

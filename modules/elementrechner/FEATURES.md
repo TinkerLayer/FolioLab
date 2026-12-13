@@ -110,6 +110,7 @@ estimates and calculated values are always labelled.
   substituted substituents, retained names (acetic acid, phenol, toluene …); now also common heterocycles,
   secondary/tertiary amines and N-substituted amides. Refused instead of guessed: fused/bridged/spiro rings, lactams,
   partly hydrogenated rings, salts and ions, several equal rings. Checked on more than 140 structures.
+- **0.28.0:** Lewis structure in black or in element colours.
 - **0.27.0:** Lewis structure of the drawing (lone pairs as dots or bars, unpaired electrons, brackets with the charge or formal
   charges, H atoms drawn singly or at the symbol), with the electron count and its calculation; as SVG, PNG or PDF and as a report
   figure. Names for 91 common ions and the ions of single atoms. Other resonance structures of a known substance are recognised.

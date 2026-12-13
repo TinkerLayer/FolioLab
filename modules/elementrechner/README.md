@@ -211,7 +211,7 @@ Task **Nuclear chemistry (Kernchemie)**, or the **Nuclear (Kern)** tab. The tab 
 * *Designer* (F4): draw a structure, or paste SMILES or a molfile. You get:
   * the exact formula, molar mass and monoisotopic mass;
   * a rule-based IUPAC name, or the name of the matching collection entry or ion;
-  * the Lewis structure (fold *Lewis-Formel*): lone pairs as dots or bars, ions in square brackets or with formal charges, and the
+  * the Lewis structure (fold *Lewis-Formel*): lone pairs as dots or bars, ions in square brackets or with formal charges, black or coloured by element, and the
     electron count. While the fold is open and *im Bericht* is ticked, the drawing goes into the report;
   * estimated properties, each labelled with its method.
 

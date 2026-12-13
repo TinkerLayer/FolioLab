@@ -23,6 +23,11 @@ VALENCE = {"C": 4, "N": 3, "O": 2, "S": 2, "P": 3, "B": 3, "F": 1, "Cl": 1, "Br"
 _OLD_CHG = {1: 3, 2: 2, 3: 1, 4: 0, 5: -1, 6: -2, 7: -3}
 
 
+# Farben der Symbole (Strukturbild und Lewis-Formel), dunkel genug für weisses Papier; alle anderen Elemente schwarz
+ELEMENT_COLOR = {"O": "#c0392b", "N": "#1f4fbf", "S": "#a07800", "Cl": "#1d8a3a", "F": "#1d8a3a", "Br": "#8b3a1d", "P": "#c06000",
+                 "I": "#7d2a94"}
+
+
 class MolfileError(ValueError):
     pass
 
@@ -152,8 +157,7 @@ def draw(molfile: str, ax=None, scale_in: float = 0.45):
                     ls=ls, solid_capstyle="round")
     for a, lab in zip(A, labels):
         if lab:
-            col = {"O": "#c0392b", "N": "#1f4fbf", "S": "#a07800", "Cl": "#1d8a3a", "F": "#1d8a3a", "Br": "#8b3a1d",
-                   "P": "#c06000"}.get(a["el"], "black")
+            col = ELEMENT_COLOR.get(a["el"], "black")
             ax.text(a["x"], a["y"], lab, ha="center", va="center", fontsize=11, color=col)
     ax.set_aspect("equal")
     ax.set_xlim(min(xs) - 0.6 * L, max(xs) + 0.6 * L)
@@ -163,11 +167,12 @@ def draw(molfile: str, ax=None, scale_in: float = 0.45):
 
 
 # ----------------------------------------------------------------------------- Lewis-Formel
-LEWIS_OPTIONS = {"pairs": ("dots", "bars", "none"), "charge": ("bracket", "atoms", "both"), "h": ("atoms", "symbol")}
+LEWIS_OPTIONS = {"pairs": ("dots", "bars", "none"), "charge": ("bracket", "atoms", "both"), "h": ("atoms", "symbol"),
+                 "color": ("black", "element")}
 
 
 def lewis_options(o) -> dict:
-    """Wahl des Nutzers; Unbekanntes fällt auf den ersten Wert (Punkte, Klammer, H-Atome einzeln) zurück."""
+    """Wahl des Nutzers; Unbekanntes fällt auf den ersten Wert (Punkte, Klammer, H-Atome einzeln, schwarz) zurück."""
     o = o if isinstance(o, dict) else {}
     return {k: (o.get(k) if o.get(k) in v else v[0]) for k, v in LEWIS_OPTIONS.items()}
 
@@ -318,6 +323,9 @@ def draw_lewis(molfile: str, h=None, options=None, show=None, scale_in: float = 
     ax = fig.add_axes((0, 0, 1, 1))
     fs, lw, ink = 12.5 * f, 1.25 * max(f, 0.5), "black"
 
+    def of(i):                                  # Symbol, freie Elektronen und Formalladung eines Atoms; Bindungen und Klammern schwarz
+        return ELEMENT_COLOR.get(mol["atoms"][i]["el"], ink) if opt["color"] == "element" else ink
+
     def line(p, q, pad1, pad2, t1, t2, order):
         d = math.dist(p, q) or 1.0
         ux, uy = (q[0] - p[0]) / d, (q[1] - p[1]) / d
@@ -335,17 +343,17 @@ def draw_lewis(molfile: str, h=None, options=None, show=None, scale_in: float = 
         ax.text(t["x"], t["y"], "H", ha="center", va="center_baseline", fontsize=fs, color=ink)
     for t in g["texts"]:
         s = (f"$^{{{t['iso']}}}$" if t["iso"] else "") + t["t"] + (f"$_{{{t['sub']}}}$" if t.get("sub") else "")
-        ax.text(t["x"], t["y"], s, ha="center", va="center_baseline", fontsize=fs, color=ink)
+        ax.text(t["x"], t["y"], s, ha="center", va="center_baseline", fontsize=fs, color=ink if t["t"] == "H" else of(t["atom"]))
     arts = []
     for e in g["electrons"] if show is None or "freie-paare" in show else []:
         a = math.radians(e["angle"])
         r = _edge(e["t"], e["angle"], 0.26)
         cx, cy, tx, ty = e["x"] + r * math.cos(a), e["y"] + r * math.sin(a), -math.sin(a), math.cos(a)
         if e["n"] == 2 and opt["pairs"] == "bars":
-            arts += ax.plot([cx - 0.12 * tx, cx + 0.12 * tx], [cy - 0.12 * ty, cy + 0.12 * ty], color=ink, lw=1.15 * lw, solid_capstyle="butt")
+            arts += ax.plot([cx - 0.12 * tx, cx + 0.12 * tx], [cy - 0.12 * ty, cy + 0.12 * ty], color=of(e["atom"]), lw=1.15 * lw, solid_capstyle="butt")
         else:
             for o in ((-0.058, 0.058) if e["n"] == 2 else (0.0,)):
-                arts += ax.plot([cx + o * tx], [cy + o * ty], ls="", marker="o", ms=2.5 * f, color=ink, mew=0)
+                arts += ax.plot([cx + o * tx], [cy + o * ty], ls="", marker="o", ms=2.5 * f, color=of(e["atom"]), mew=0)
     labstyle.mark(arts, "freie-paare")
     for b in g["brackets"]:
         bx0, by0, bx1, by1 = b["box"]
@@ -353,7 +361,7 @@ def draw_lewis(molfile: str, h=None, options=None, show=None, scale_in: float = 
             ax.plot([x + 0.13 * s, x, x, x + 0.13 * s], [by1, by1, by0, by0], color=ink, lw=lw, solid_joinstyle="miter", solid_capstyle="butt")
         ax.text(bx1 + 0.07, by1, b["t"], ha="left", va="center", fontsize=0.85 * fs, color=ink)
     for c in g["charges"]:
-        ax.text(c["x"], c["y"], c["t"], ha="center", va="center", fontsize=0.8 * fs, color=ink)
+        ax.text(c["x"], c["y"], c["t"], ha="center", va="center", fontsize=0.8 * fs, color=of(c["atom"]))
     ax.set_xlim(x0, x1)
     ax.set_ylim(y0, y1)
     ax.set_aspect("equal")

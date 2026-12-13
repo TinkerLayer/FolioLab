@@ -150,7 +150,7 @@ Elementrechner and FTIR suites with it.
 | Datenaufbereitung (data preparation) | 197 | 5: four page checks need the local Node in `tools/node`; writing `.xls` needs a writer that is not installed; reading `.xls` is tested via xlrd. Without pyarrow the Parquet tests are skipped too | [datenaufbereitung](methods/datenaufbereitung.md) |
 | Diagramme (graphs) | 271 | 0 | [diagramme](../modules/diagramme/README.md) |
 | Elektrochemie (electrochemistry) | 19 | 0 | [elektrochemie](methods/elektrochemie.md) |
-| Elementrechner | 492 | 54: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
+| Elementrechner | 494 | 54: need optional data (stability constants, Burcat, NIST ASD, IUPAC pKa) | [elementrechner](methods/elementrechner.md) |
 | FTIR | 167 | 4: need the optional Open Specy spectra | [ftir](methods/ftir.md) |
 | Mikroskopie (microscopy) | 141 | 0 | [mikroskopie](methods/mikroskopie.md) |
 | Rechner (calculator) | 341 | 1: the check of the page script needs the local Node in `tools/node` | [rechner](methods/rechner.md) |
@@ -158,7 +158,7 @@ Elementrechner and FTIR suites with it.
 | Werkstoffe (materials) | 390 | 2: the info board page checks need the local Node in `tools/node` | [werkstoffe](methods/werkstoffe.md) |
 | Zugversuch (tensile test) | 259 | 0 | [zugversuch](methods/zugversuch.md) |
 | Bibliothek (library) | 22 | 0 | [library](../modules/bibliothek/README.md) |
-| **Total** | 3982 | 87 | |
+| **Total** | 3984 | 87 | |
 | Hub scripts (`tools/test_*.js`), 23 scripts | all pass | those that need LaTeX are skipped when it is missing | – |
 
 Run of 13.12.2026 (suite version 0.9.34): 3949 Python tests and all 23 hub scripts, every suite in the full working folder; SDK and
@@ -166,7 +166,7 @@ Elementrechner also in the public repository layout. No failures after a correct
 (`BundledLibraryTest::test_measured_references_found_and_collapsed`): it had filled the range in which a reference was not measured with zeros.
 The FTIR suite was run again for 0.9.36 with 6 new tests (167); the other suites were not affected. For 0.9.37 the SDK (1509) and
 Elementrechner (492) suites were run again. Nine SDK tests in `test_antideriv.py` hit their 12 s time limit on the busy machine and
-passed when that file was run alone.
+passed when that file was run alone. For 0.9.38 the Elementrechner suite was run again with 2 new tests (494).
 
 The counts come from one run of every suite on one machine (Windows 11, Python 3.12); the
 run date and the suite version are stated with them. With the optional data installed

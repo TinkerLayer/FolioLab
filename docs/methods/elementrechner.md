@@ -1219,14 +1219,16 @@ order, gives an error message instead of a count.
 
 The layout uses the coordinates of the drawing. Lone pairs and H atoms are spread evenly in the gaps between the bonds. This is a
 flat formula, not a molecular geometry. Each ion gets a bracket with its total charge; formal charges inside a neutral molecule
-always stand at the atoms. **The program counts the resonance structure that was drawn and does not search for others or rate them.**
+always stand at the atoms. Symbols, lone electrons and formal charges can be coloured by element, with the colours of the
+structure figure (`structure.ELEMENT_COLOR`); this changes the drawing only. **The program counts the resonance structure that
+was drawn and does not search for others or rate them.**
 
 | Test | Checks | Reference as stated |
 |---|---|---|
 | `sdk/python/tests/test_lewis_ions.py::ValenceElectrons::test_group_numbers` | 21 elements | group numbers |
 | `sdk/python/tests/test_lewis_ions.py::Count::*` | H₂O, CO, NO, N atom, Cl⁻; BF₃ (6 electrons) and I₃⁻ (10); impossible drawings refused | counted by hand |
 | `modules/elementrechner/tests/test_lewis.py::Count::test_counts` | S₂O₃²⁻ 32, I₃⁻ 22, ethanol 20, glycine 30, NO₂ 17, BH₄⁻ 8, MnO₄⁻ 32 valence electrons with their pairs | counted by hand |
-| `modules/elementrechner/tests/test_lewis.py::Layout::*`, `::Drawing::*`, `::Report::*` | Position of the pairs, brackets and charges; file formats; figure, text and values of the report | — |
+| `modules/elementrechner/tests/test_lewis.py::Layout::*`, `::Drawing::*`, `::Report::*` | Position of the pairs, brackets and charges; black and element colours; file formats; figure, text and values of the report | — |
 
 ## 18 Other look-ups
 

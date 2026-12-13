@@ -2162,7 +2162,8 @@ DT = {
            "lw_part_c": "freien Elektronenpaaren", "lw_part_u": "freien und ungepaarten Elektronen", "lw_name": "Lewis-Formel",
            "lw_o": {"elektronen": ("Freie Elektronen als", {"dots": "Punkte", "bars": "Striche"}),
                     "ladung": ("Ladung", {"bracket": "eckige Klammer", "atoms": "an den Atomen", "both": "beides"}),
-                    "wasserstoff": ("H-Atome", {"atoms": "einzeln", "symbol": "am Symbol"})},
+                    "wasserstoff": ("H-Atome", {"atoms": "einzeln", "symbol": "am Symbol"}),
+                    "farbe": ("Farbe", {"black": "schwarz", "element": "nach Element"})},
            "lw_N": "Die Lewis-Formel verteilt {N} Valenzelektronen auf {B} Bindungspaare und {L} freie Elektronenpaare{u}.",
            "lw_0": "Die Lewis-Formel zeigt {B} Bindungspaare und {L} freie Elektronenpaare{u}; d- und f-Elektronen des Metalls "
                    "sind nicht gezeichnet.",
@@ -2196,7 +2197,8 @@ DT = {
            "lw_part_c": "lone pairs", "lw_part_u": "lone pairs and unpaired electrons", "lw_name": "Lewis structure",
            "lw_o": {"elektronen": ("Lone electrons as", {"dots": "dots", "bars": "bars"}),
                     "ladung": ("Charge", {"bracket": "square brackets", "atoms": "at the atoms", "both": "both"}),
-                    "wasserstoff": ("H atoms", {"atoms": "drawn singly", "symbol": "at the symbol"})},
+                    "wasserstoff": ("H atoms", {"atoms": "drawn singly", "symbol": "at the symbol"}),
+                    "farbe": ("Colour", {"black": "black", "element": "by element"})},
            "lw_N": "The Lewis structure places {N} valence electrons in {B} bonding pairs and {L} lone pairs{u}.",
            "lw_0": "The Lewis structure shows {B} bonding pairs and {L} lone pairs{u}; d and f electrons of the metal are "
                    "not drawn.",
@@ -2220,8 +2222,8 @@ def _lewis_count(d) -> dict | None:
 def _lewis_figure(b, D, d, lw, name_t):
     from . import structure as ST
     base = ST.lewis_options(d["lewis"].get("options"))
-    ids = {"elektronen": "pairs", "ladung": "charge", "wasserstoff": "h"}
-    has = {"elektronen": lw["lone_pairs"] > 0 and base["pairs"] != "none", "ladung": True, "wasserstoff": True}
+    ids = {"elektronen": "pairs", "ladung": "charge", "wasserstoff": "h", "farbe": "color"}
+    has = {"elektronen": lw["lone_pairs"] > 0 and base["pairs"] != "none", "ladung": True, "wasserstoff": True, "farbe": True}
     opts = [{"id": k, "label": lab, "default": base[ids[k]], "choices": list(ch.items())} for k, (lab, ch) in D["lw_o"].items() if has[k]]
     parts = [{"id": "freie-paare", "label": D["lw_part"], "caption": D["lw_part_u"] if lw["unpaired"] else D["lw_part_c"],
               "off": base["pairs"] == "none"}] if lw["lone_pairs"] or lw["unpaired"] else []

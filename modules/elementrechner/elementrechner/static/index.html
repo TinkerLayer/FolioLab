@@ -723,6 +723,7 @@ button.shr:hover, button.shr:focus-visible { opacity: 1; }
       <label class="small"><span data-i18n="er.lw_pairs">Freie Elektronen</span> <select id="lwPairs"><option value="dots" data-i18n="er.lw_dots">Punkte</option><option value="bars" data-i18n="er.lw_bars">Striche</option><option value="none" data-i18n="er.lw_none">ohne</option></select></label>
       <label class="small"><span data-i18n="er.lw_charge">Ladung</span> <select id="lwCharge"><option value="bracket" data-i18n="er.lw_bracket">eckige Klammer</option><option value="atoms" data-i18n="er.lw_atoms">an den Atomen</option><option value="both" data-i18n="er.lw_both">beides</option></select></label>
       <label class="small"><span data-i18n="er.lw_h">H-Atome</span> <select id="lwH"><option value="atoms" data-i18n="er.lw_h_atoms">einzeln</option><option value="symbol" data-i18n="er.lw_h_symbol">am Symbol (CH₃)</option></select></label>
+      <label class="small"><span data-i18n="er.lw_color">Farbe</span> <select id="lwColor"><option value="black" data-i18n="er.lw_black">schwarz</option><option value="element" data-i18n="er.lw_element">nach Element</option></select></label>
     </div>
     <div class="lwimg" id="lwImg"></div>
     <div class="small" id="lwInfo"></div>
@@ -2048,10 +2049,10 @@ async function desChanged(force) {
 }
 // ------------------------------------------------------------------ Lewis-Formel (gezeichnet vom Server, wie im Bericht)
 const LWKEY = "folio.elementrechner.lewis";
-const LW = { opt: { pairs: "dots", charge: "bracket", h: "atoms" }, rep: true, seq: 0, info: null };
+const LW = { opt: { pairs: "dots", charge: "bracket", h: "atoms", color: "black" }, rep: true, seq: 0, info: null };
 function lwInit() {
   try { const p = JSON.parse(localStorage.getItem(LWKEY) || "null"); if (p) { Object.assign(LW.opt, p.opt || {}); LW.rep = p.rep !== false; $("#desLw").open = !!p.open; } } catch (e) { /* Standard */ }
-  const sel = { pairs: $("#lwPairs"), charge: $("#lwCharge"), h: $("#lwH") };
+  const sel = { pairs: $("#lwPairs"), charge: $("#lwCharge"), h: $("#lwH"), color: $("#lwColor") };
   const keep = () => { try { localStorage.setItem(LWKEY, JSON.stringify({ opt: LW.opt, rep: LW.rep, open: $("#desLw").open })); } catch (e) { /* gesperrt */ } };
   for (const [k, el] of Object.entries(sel)) { el.value = LW.opt[k]; if (!el.value) { el.selectedIndex = 0; LW.opt[k] = el.value; } el.addEventListener("change", () => { LW.opt[k] = el.value; keep(); renderLewis(); }); }
   $("#lwRep").checked = LW.rep; $("#lwRep").addEventListener("change", (e) => { LW.rep = e.target.checked; keep(); });
@@ -4796,6 +4797,7 @@ function rerunLang() {
   const T = (f) => { try { const r = f(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* the tool is not built yet */ } };
   if (S.equation) T(run);
   if (S.species) T(runSpecies);
+  if (DES.ed) T(() => { renderPal(); renderDesigner(); return renderLewis(); });      // palette, results and Lewis count of the drawing
   T(runEA);
   if (Array.isArray(S.steps) && S.steps.length > 1) T(runChain);
   if (toolOn("ph")) {
@@ -5533,7 +5535,7 @@ LabUI.strings({
         "er.pal_b_full": "Dieses Atom hat keine freie Valenz mehr für diese Bindung.",
         "er.pal_el_b": "{el}: Element neuer Atome des Bindungswerkzeugs (nochmals klicken: C)",
         "er.sp_open": "Im Designer öffnen", "er.lw": "Lewis-Formel", "er.lw_pairs": "Freie Elektronen", "er.lw_dots": "Punkte", "er.lw_bars": "Striche", "er.lw_none": "ohne",
-        "er.lw_charge": "Ladung", "er.lw_bracket": "eckige Klammer", "er.lw_atoms": "an den Atomen", "er.lw_both": "beides", "er.lw_h": "H-Atome", "er.lw_h_atoms": "einzeln", "er.lw_h_symbol": "am Symbol (CH₃)",
+        "er.lw_charge": "Ladung", "er.lw_bracket": "eckige Klammer", "er.lw_atoms": "an den Atomen", "er.lw_both": "beides", "er.lw_h": "H-Atome", "er.lw_h_atoms": "einzeln", "er.lw_h_symbol": "am Symbol (CH₃)", "er.lw_color": "Farbe", "er.lw_black": "schwarz", "er.lw_element": "nach Element",
         "er.lw_rep": "im Bericht", "er.lw_rep_t": "Die Zeichnung kommt als eigene Abbildung in den Bericht, solange dieser Bereich offen ist" },
   en: { "er.more": "More ▾", "er.syn": "How to write the equation", "er.tasks": "What would you like to do?", "er.tasks_sum": "Start from a task", "er.eq": "Reaction equation",
         "er.g_sub": "Substances", "er.g_sol": "Solutions", "er.g_rx": "Reaction and nuclear",
@@ -5568,7 +5570,7 @@ LabUI.strings({
         "er.pal_b_full": "This atom has no free valence left for this bond.",
         "er.pal_el_b": "{el}: element of new atoms of the bond tool (click again: C)",
         "er.sp_open": "Open in the designer", "er.lw": "Lewis structure", "er.lw_pairs": "Lone electrons", "er.lw_dots": "dots", "er.lw_bars": "bars", "er.lw_none": "none",
-        "er.lw_charge": "Charge", "er.lw_bracket": "square brackets", "er.lw_atoms": "at the atoms", "er.lw_both": "both", "er.lw_h": "H atoms", "er.lw_h_atoms": "drawn singly", "er.lw_h_symbol": "at the symbol (CH₃)",
+        "er.lw_charge": "Charge", "er.lw_bracket": "square brackets", "er.lw_atoms": "at the atoms", "er.lw_both": "both", "er.lw_h": "H atoms", "er.lw_h_atoms": "drawn singly", "er.lw_h_symbol": "at the symbol (CH₃)", "er.lw_color": "Colour", "er.lw_black": "black", "er.lw_element": "by element",
         "er.lw_rep": "in the report", "er.lw_rep_t": "The drawing goes into the report as a figure of its own while this section is open" },
 });
 // UI-11: Übersicht, Werkzeugkarten, Modulmenü
