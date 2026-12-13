@@ -8,6 +8,32 @@ follows [Semantic Versioning](https://semver.org/). Each analysis module also ha
 Versions below 1.0.0 mean that the methods are tested by the project's own test suites (see `docs/VALIDATION.md`)
 but have not yet been validated independently.
 
+## [0.9.33] – 2026-12-12
+
+Elementrechner 0.25.0.
+
+Corrections of the content determination after a test with a real gravimetric analysis. Contents, means and intervals are unchanged.
+
+**Fixed:**
+
+- **The reagent check drew the wrong conclusion.** When a run gave more analyte than the added reagent can convert, the result
+  and the report said that the content is too low. It is too high: the precipitate holds something else (moisture, salts,
+  co-precipitation), or a weighing or the amount of reagent is wrong. The message now says so and names the runs. A real
+  shortage is now recognised by an excess below 1.05, or by too little reagent for the reference value.
+- Excluded runs no longer count in the reagent check.
+- The report printed inputs with more digits than were entered (2.5 g as 2.5000 g). It now prints them as typed, in the text,
+  the table, the values and the equations.
+
+**New:**
+
+- Warning when the replicates scatter widely, with two runs as well, where no outlier test exists. The limit of the relative
+  standard deviation is an input; the default of 2 % is a setting of Folio Lab and not taken from a standard. Replicate
+  titrations in the titration tool get the same warning.
+- t test against the reference value: when the difference is not significant, the result says which deviation would have been
+  detected.
+- The weighings empty and with precipitate each have their own ±. An entry from 0.24.0 applies to both.
+- Runs can be named; messages, table and values use the name.
+
 ## [0.9.32] – 2026-12-12
 
 Elementrechner 0.24.0, Rechner 1.17.2, Datenaufbereitung 0.9.2, Zugversuch 1.10.3, Mikroskopie 1.9.2, FTIR 1.11.2, TGA 0.20.3,

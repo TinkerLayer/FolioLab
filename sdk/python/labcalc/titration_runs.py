@@ -14,7 +14,7 @@ import math
 
 from . import acidbase as AB
 from . import titration_unknown as TU
-from .stats import outlier_note, outliers, summary      # noqa: F401  (summary: also used through this module)
+from .stats import outlier_note, outliers, scatter_note, summary      # noqa: F401  (summary: also used through this module)
 
 MAX_RUNS = 12          # runs in one plot, the first one included
 MAX_CURVES = 6         # calculated comparison curves beside the main curve
@@ -109,8 +109,7 @@ def replicates(main: dict, runs: list, *, known, c, V0, role: str = "titrant", T
         if ot and ot[k]:
             ot[k]["run"] = whole[ot[k]["i"]]["name"]
     said = outlier_note(ot, [f"{r['name']} ($c$)".replace("$", "") for r in whole], lang)
-    if said:
-        notes.append(said)
+    notes += [x for x in (said, scatter_note(stats["c_eq"], lang=lang)) if x]
     if len(ok) < 2:
         notes.append(_t(lang, "Für Standardabweichung und Vertrauensbereich braucht es mindestens zwei auswertbare Läufe.",
                         "Standard deviation and confidence interval need at least two usable runs."))

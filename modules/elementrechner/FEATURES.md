@@ -327,6 +327,9 @@ Rules from the specification adopted for all new work (most already apply):
 - End volumes from the titration tool or a dataset; the titre goes into every titration with the same titrant.
 - Uncertainty budget with the four methods; report section, table of the runs and every number as a value.
 - Rechner functions `gravfactor` and `eqratio`.
+- **0.25.0:** a run that gives more than the added reagent can convert is named as too high; warnings for hardly any excess and
+  for too little reagent at the reference value; limit for the scatter of the runs (default 2 %, also in the titration
+  tool); the deviation a t test could detect; named runs; a ± for each of the two weighings; inputs printed as typed.
 
 ### X – Results from other tools and calculation history (done, see "Overview, environments and sharing")
 - Take a TGA step result (mass loss %) and compare it with the theoretical loss of a decomposition from the equation

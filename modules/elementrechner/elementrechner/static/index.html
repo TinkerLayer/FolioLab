@@ -3971,17 +3971,17 @@ function bindSpz() {
 const AY = () => { const a = (S.ay = S.ay || {}); if (!Array.isArray(a.list)) a.list = []; return a; };
 let ayT = null, AY_RUN = 0, AY_LAST = null;
 const AY_FIELDS = {
-  titration: ["analyte", "titrant", "equations", "ratio", "c", "titer", "blank", "V_stock", "V_aliquot", "m_sample", "V_sample", "reference"],
+  titration: ["analyte", "titrant", "equations", "ratio", "c", "titer", "blank", "V_stock", "V_aliquot", "m_sample", "V_sample", "reference", "max_rsd"],
   back: ["excess", "c_excess", "V_excess", "equations_back", "ratio_back"],
-  gravimetry: ["analyte", "form", "equations", "ratio", "blank_mg", "tol_mg", "V_stock", "V_aliquot", "m_sample", "V_sample", "reference"],
-  standard: ["analyte", "titrant", "equations", "ratio", "c", "blank", "purity", "V_stock", "V_aliquot", "m_sample", "c_sample", "V_sample"],
+  gravimetry: ["analyte", "form", "equations", "ratio", "blank_mg", "tol_mg", "V_stock", "V_aliquot", "m_sample", "V_sample", "reference", "max_rsd"],
+  standard: ["analyte", "titrant", "equations", "ratio", "c", "blank", "purity", "V_stock", "V_aliquot", "m_sample", "c_sample", "V_sample", "max_rsd"],
 };
 const ayBack = (d) => d.kind === "titration" && d.method === "back";
 const ayFields = (d) => AY_FIELDS[d.kind].concat(ayBack(d) ? AY_FIELDS.back : []);
 const ayTxt = (v) => String(v ?? "").trim();
 // field -> [quantity of the uncertainty budget, unit]
 const ayU = (d) => ({ ...(d.kind === "standard" ? {} : { c: ["c_T", "mol/L"], titer: ["f", ""] }), blank: ["V_b", "mL"], blank_mg: ["m_b", "mg"], V_stock: ["V_s", "mL"], V_aliquot: ["V_a", "mL"], m_sample: ["m_s", "g"],
-  V_sample: [d.kind === "standard" ? "V_S" : "V_P", "mL"], c_sample: ["c_S", "mol/L"], purity: ["P", "%"], c_excess: ["c_R", "mol/L"], V_excess: ["V_R", "mL"], _read: [d.kind === "gravimetry" ? "m_F" : "V", d.kind === "gravimetry" ? "g" : "mL"] });
+  V_sample: [d.kind === "standard" ? "V_S" : "V_P", "mL"], c_sample: ["c_S", "mol/L"], purity: ["P", "%"], c_excess: ["c_R", "mol/L"], V_excess: ["V_R", "mL"], ...(d.kind === "gravimetry" ? { _tare: ["m_t", "g"], _read: ["m_g", "g"] } : { _read: ["V", "mL"] }) });
 function ayAdd(o) { const a = AY(); a.n = (a.n || 0) + 1; a.list.push({ id: a.n, kind: "titration", method: "direct", runs: [{}, {}, {}], ...(o || {}) }); }
 function ayReq() {                                                 // what was filled in; a determination without any entry is left out
   const list = [], ids = [];
@@ -3990,7 +3990,7 @@ function ayReq() {                                                 // what was f
     if (ayBack(d)) q.method = "back";
     for (const f of ayFields(d)) if (ayTxt(d[f])) q[f] = ayTxt(d[f]);
     q.runs = (d.runs || []).filter(r => ["V", "tare", "gross", "m"].some(k => ayTxt(r[k])))
-      .map(r => { const o = {}; for (const k of d.kind === "gravimetry" ? ["tare", "gross", "m"] : ["V", "m"]) if (ayTxt(r[k])) o[k] = ayTxt(r[k]); if (r.off) o.off = true; return o; });
+      .map(r => { const o = {}; for (const k of d.kind === "gravimetry" ? ["name", "tare", "gross", "m"] : ["name", "V", "m"]) if (ayTxt(r[k])) o[k] = ayTxt(r[k]); if (r.off) o.off = true; return o; });
     const rg = d.kind === "standard" ? [] : (d.reagents || []).filter(r => ayTxt(r.species) && ayTxt(r.value)).map(r => ({ species: ayTxt(r.species), value: ayTxt(r.value), unit: r.unit || "g", ...(ayTxt(r.c) ? { c: ayTxt(r.c) } : {}) }));
     if (rg.length) q.reagents = rg;
     if (!ayFields(d).some(f => q[f]) && !q.runs.length) continue;
@@ -4029,14 +4029,17 @@ function ayCard(d) {
   // ---- runs
   const rh = k === "gravimetry" ? [["tare", L("leer (Tara) [g]", "empty (tare) [g]"), 110], ["gross", L("mit Niederschlag [g]", "with precipitate [g]"), 150]] : [["V", L("Verbrauch V [mL]", "Volume V [mL]"), 76]];
   rh.push(["m", k === "standard" ? L("Einwaage [g]", "Mass [g]") : L("eigene Einwaage [g]", "own sample mass [g]"), 84]);
-  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Nr.", "No."))}</th>${rh.map(x => `<th class="l">${esc(x[1])}</th>`).join("")}<th class="l" title="${esc(L("Nicht mitrechnen; die Bestimmung bleibt in der Tabelle des Berichts", "Leave out of the result; the run stays in the table of the report"))}">${esc(L("ausschliessen", "exclude"))}</th><th></th></tr>`
-    + (d.runs || []).map((r, i) => `<tr><td class="l">${i + 1}</td>${rh.map(x => `<td class="l"><input data-ayr="${i}.${x[0]}" value="${esc(r[x[0]] || "")}" style="width:${x[2]}px" aria-label="${esc(x[1])} ${i + 1}"></td>`).join("")}<td class="l"><input type="checkbox" data-ayr="${i}.off"${r.off ? " checked" : ""} aria-label="${esc(L("ausschliessen", "exclude"))} ${i + 1}" style="width:auto"></td><td><button type="button" data-ayrdel="${i}" aria-label="${esc(L("Zeile entfernen", "Remove row"))} ${i + 1}">✕</button></td></tr>`).join("") + `</table></div>`;
+  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Bestimmung", "Run"))}</th>${rh.map(x => `<th class="l">${esc(x[1])}</th>`).join("")}<th class="l" title="${esc(L("Nicht mitrechnen; die Bestimmung bleibt in der Tabelle des Berichts", "Leave out of the result; the run stays in the table of the report"))}">${esc(L("ausschliessen", "exclude"))}</th><th></th></tr>`
+    + (d.runs || []).map((r, i) => `<tr><td class="l"><input data-ayr="${i}.name" value="${esc(r.name || "")}" placeholder="${i + 1}" style="width:64px" aria-label="${esc(L("Bezeichnung der Bestimmung", "Name of the run"))} ${i + 1}"></td>${rh.map(x => `<td class="l"><input data-ayr="${i}.${x[0]}" value="${esc(r[x[0]] || "")}" style="width:${x[2]}px" aria-label="${esc(x[1])} ${i + 1}"></td>`).join("")}<td class="l"><input type="checkbox" data-ayr="${i}.off"${r.off ? " checked" : ""} aria-label="${esc(L("ausschliessen", "exclude"))} ${i + 1}" style="width:auto"></td><td><button type="button" data-ayrdel="${i}" aria-label="${esc(L("Zeile entfernen", "Remove row"))} ${i + 1}">✕</button></td></tr>`).join("") + `</table></div>`;
   h += `<div class="row"><button type="button" data-ayradd>+ ${esc(L("Bestimmung", "Run"))}</button>${k === "gravimetry" ? `<span class="small">${esc(L("Mehrere Wägungen bis zur Massenkonstanz mit Leerzeichen trennen; die letzte zählt.", "Separate repeated weighings to constant mass with spaces; the last one counts."))}</span>`
     : `<button type="button" data-aytit title="${esc(L("End- oder Äquivalenzvolumen der Auswertung im Werkzeug „pH einer Lösung“ übernehmen", "Take the end or equivalence volumes evaluated in the tool “pH of a solution”"))}">${esc(L("Volumen aus Titration", "Volumes from titration"))}</button><button type="button" data-ayds>${esc(L("aus Datensatz …", "from dataset …"))}</button>`}`
-    + (UNC_OK() ? `<label class="small">± ${esc(k === "gravimetry" ? L("je Wägung", "per weighing") : L("je Ablesung", "per reading"))} <input data-ayf="_read" readonly tabindex="-1" style="width:64px"> ${k === "gravimetry" ? "g" : "mL"}</label>` : "") + `</div>`;
+    + (UNC_OK() ? (k === "gravimetry" ? [["_tare", L("± Wägung leer", "± weighing empty")], ["_read", L("± mit Niederschlag", "± with precipitate")]] : [["_read", L("± je Ablesung", "± per reading")]])
+      .map(x => `<label class="small">${esc(x[1])} <input data-ayf="${x[0]}" readonly tabindex="-1" style="width:72px"> ${k === "gravimetry" ? "g" : "mL"}</label>`).join("") : "") + `</div>`;
+  const lim = inp("max_rsd", L("Streuung höchstens", "Scatter at most"), 46, "2", "%", L("Grenze der relativen Standardabweichung, ab der das Ergebnis eine Warnung trägt. Die Vorgabe 2 % ist eine Einstellung von Folio Lab, keine Norm", "Limit of the relative standard deviation above which the result carries a warning. The default of 2 % is a setting of Folio Lab, not a standard"));
+  if (k === "standard") h += `<div class="row">${lim}</div>`;
   if (k !== "standard") {
     const rg = d.reagents || [];
-    h += `<div class="row">${inp("reference", L("Sollwert", "Reference value"), 64, "", ayTxt(d.m_sample) || !ayTxt(d.V_sample) ? "%" : "mol/L", L("Zertifizierter oder erwarteter Gehalt: gibt Wiederfindung und t-Test", "Certified or expected content: gives recovery and a t test"))}<button type="button" data-aygadd title="${esc(L("Prüfen, ob ein zugegebenes Reagenz für die Reaktion reicht", "Check whether an added reagent is enough for the reaction"))}">+ ${esc(L("Reagenz prüfen", "Check a reagent"))}</button></div>`;
+    h += `<div class="row">${inp("reference", L("Sollwert", "Reference value"), 64, "", ayTxt(d.m_sample) || !ayTxt(d.V_sample) ? "%" : "mol/L", L("Zertifizierter oder erwarteter Gehalt: gibt Wiederfindung und t-Test", "Certified or expected content: gives recovery and a t test"))}${lim}<button type="button" data-aygadd title="${esc(L("Prüfen, ob ein zugegebenes Reagenz für die Reaktion reicht", "Check whether an added reagent is enough for the reaction"))}">+ ${esc(L("Reagenz prüfen", "Check a reagent"))}</button></div>`;
     h += rg.map((r, i) => `<div class="row"><label>${esc(L("Reagenz", "Reagent"))} <input data-ayg="${i}.species" value="${esc(r.species || "")}" style="width:80px" placeholder="KI"></label><input data-ayg="${i}.value" value="${esc(r.value || "")}" style="width:56px" placeholder="2" aria-label="${esc(L("Menge", "Amount"))}"><select data-ayg="${i}.unit" aria-label="${esc(L("Einheit", "Unit"))}">${["g", "mg", "mmol", "mol", "mL"].map(u => opt(u, u, r.unit || "g")).join("")}</select>${r.unit === "mL" ? `<label>c <input data-ayg="${i}.c" value="${esc(r.c || "")}" style="width:56px"> mol/L</label>` : ""}<span class="small">${esc(L("je Bestimmung", "per run"))}</span><button type="button" data-aygdel="${i}" aria-label="${esc(L("Reagenz entfernen", "Remove reagent"))}">✕</button></div>`).join("");
   }
   return `<section data-ay="${d.id}" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0">${h}<div data-ayout></div></section>`;
@@ -4045,10 +4048,14 @@ function ayRender() {
   const box = $("#ayList"); if (!box) return;
   box.innerHTML = AY().list.map(ayCard).join("");
   for (const d of AY().list) {
-    const c = box.querySelector(`[data-ay="${d.id}"]`), u = ayU(d);
+    const c = box.querySelector(`[data-ay="${d.id}"]`), u = ayU(d), old = `a.${d.id}.m_F`, both = UNC_OK() && LabUnc.all()[old];
+    if (both) {                                                    // up to 0.24.0 one entry stood for both weighings
+      for (const x of ["m_t", "m_g"]) if (!LabUnc.all()[`a.${d.id}.${x}`]) LabUnc.set(`a.${d.id}.${x}`, JSON.parse(JSON.stringify(both)), true);
+      LabUnc.set(old, null, true); S.uncSpecs = LabUnc.all();
+    }
     for (const f of Object.keys(u)) {
       const el = c.querySelector(`[data-ayf="${f}"]`); if (!el) continue;
-      const lab = f === "_read" ? (d.kind === "gravimetry" ? LabCore.L("Wägung", "Weighing") : LabCore.L("Verbrauch", "Volume of titrant")) : (el.parentNode.firstChild.nodeValue || "").trim();
+      const lab = f === "_tare" ? LabCore.L("Wägung leer", "Weighing empty") : f === "_read" ? (d.kind === "gravimetry" ? LabCore.L("Wägung mit Niederschlag", "Weighing with precipitate") : LabCore.L("Verbrauch", "Volume of titrant")) : (el.parentNode.firstChild.nodeValue || "").trim();
       uncAttach(el, `a.${d.id}.${u[f][0]}`, lab, u[f][1]);
     }
   }
@@ -4064,14 +4071,15 @@ function ayHtml(it) {
   h += rat(it.ratio, "verhaeltnis", it.analyte, it.back ? it.excess : it.form || it.titrant) + rat(it.ratio_back, "verhaeltnis-rueck", it.excess, it.titrant);
   if (it.F != null) h += `<div class="small">${esc(L("Gravimetrischer Faktor", "Gravimetric factor"))} F = <b>${K("faktor", fmt(it.F, 5))}</b></div>`;
   const grav = it.kind === "gravimetry", std = it.kind === "standard";
-  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Nr.", "No."))}</th><th>${grav ? "m<sub>F</sub> [g]" : "V [mL]"}</th><th>n(${esc(it.analyte)}) [mmol]</th>${std ? "" : `<th>m(${esc(it.analyte)}) [g]</th>`}${it.quantity === "n" ? "" : `<th>${q}(${who}) [${esc(u)}]</th>`}</tr>`
-    + it.runs.map(r => `<tr${r.off ? ' style="opacity:.55;text-decoration:line-through"' : ""}><td class="l">${esc(r.name)}</td><td>${grav ? K(`${r.i}-auswaage`, fx(r.x, 4)) : K(`${r.i}-v`, fx(r.x, 2))}</td><td>${K(`${r.i}-n`, fmt(std ? r.n_S : r.n, 4))}</td>${std ? "" : `<td>${K(`${r.i}-m`, fmt(r.m, 4))}</td>`}${it.quantity === "n" ? "" : `<td>${K(`${r.i}-${std ? "c" : q}`, fmt(r.y, 5))}</td>`}</tr>`).join("") + `</table></div>`;
+  const dec = (r, n) => (((r.digits || {}).x) || [0, n])[1];      // decimals as typed
+  h += `<div style="overflow-x:auto"><table class="res"><tr><th class="l">${esc(L("Bestimmung", "Run"))}</th><th>${grav ? "m<sub>F</sub> [g]" : "V [mL]"}</th><th>n(${esc(it.analyte)}) [mmol]</th>${std ? "" : `<th>m(${esc(it.analyte)}) [g]</th>`}${it.quantity === "n" ? "" : `<th>${q}(${who}) [${esc(u)}]</th>`}</tr>`
+    + it.runs.map(r => `<tr${r.off ? ' style="opacity:.55;text-decoration:line-through"' : ""}><td class="l">${esc(r.name)}</td><td>${grav ? K(`${r.i}-auswaage`, fx(r.x, dec(r, 4))) : K(`${r.i}-v`, fx(r.x, dec(r, 2)))}</td><td>${K(`${r.i}-n`, fmt(std ? r.n_S : r.n, 4))}</td>${std ? "" : `<td>${K(`${r.i}-m`, fmt(r.m, 4))}</td>`}${it.quantity === "n" ? "" : `<td>${K(`${r.i}-${std ? "c" : q}`, fmt(r.y, 5))}</td>`}</tr>`).join("") + `</table></div>`;
   if (st.s != null) h += `<div class="small">s = ${K("s", fmt(st.s, 3))} ${esc(u)} · s<sub>r</sub> = ${K("rsd", fmt(st.rsd, 3))} %</div>`;
   const ot = it.outliers || {}, g = ot.grubbs, dx = ot.dixon;
   h += outlierHtml(ot, it.key);
   const r = it.reference;
-  if (r) h += `<div>${esc(L("Wiederfindung", "Recovery"))} <b>${K("wiederfindung", fmt(r.recovery, 4))} %</b> · ${esc(L("Abweichung", "Deviation"))} ${K("abweichung", fmt(r.diff, 3))} ${esc(u)}${r.t != null ? ` · t = ${K("t", fmt(r.t, 3))} (${esc(L("kritisch", "critical"))} ${K("t-krit", fmt(r.t_crit, 4))}): ${esc(r.agrees ? L("Unterschied nicht signifikant", "difference not significant") : L("Unterschied signifikant", "difference significant"))}` : ""}</div>`;
-  for (const x of it.reagents || []) { const s = `reagenz-${symFor(x.species).toLowerCase()}`; h += `<div class="small">${esc(x.species)}: ${K(s + "-n", fmt(x.n, 4))} mmol ${esc(L("zugegeben, höchstens", "added, at most"))} ${K(s + "-bedarf", fmt(x.need, 4))} mmol ${esc(L("gebraucht", "needed"))} (× ${K(s + "-faktor", fmt(x.factor, 3))})</div>`; }
+  if (r) h += `<div>${esc(L("Wiederfindung", "Recovery"))} <b>${K("wiederfindung", fmt(r.recovery, 4))} %</b> · ${esc(L("Abweichung", "Deviation"))} ${K("abweichung", fmt(r.diff, 3))} ${esc(u)}${r.t != null ? ` · t = ${K("t", fmt(r.t, 3))} (${esc(L("kritisch", "critical"))} ${K("t-krit", fmt(r.t_crit, 4))}): ${esc(r.agrees ? L(`Unterschied nicht signifikant; erkennbar wäre erst eine Abweichung ab ${fmt(st.ci, 2)} ${u}`, `difference not significant; only a deviation of ${fmt(st.ci, 2)} ${u} or more would be detected`) : L("Unterschied signifikant", "difference significant"))}` : ""}</div>`;
+  for (const x of it.reagents || []) { const s = `reagenz-${symFor(x.species).toLowerCase()}`; h += `<div class="small">${esc(x.species)}: ${K(s + "-n", fmt(x.n, 4))} mmol ${esc(L("zugegeben, höchstens", "added, at most"))} ${K(s + "-bedarf", fmt(x.need, 4))} mmol ${esc(L("gebraucht", "needed"))} (× ${K(s + "-faktor", fmt(x.factor, 3))})${x.need_ref != null ? ` · ${esc(L("beim Sollwert", "at the reference value"))} ${K(s + "-bedarf-soll", fmt(x.need_ref, 4))} mmol (× ${K(s + "-faktor-soll", fmt(x.factor_ref, 3))})` : ""}</div>`; }
   h += it.notes.map(x => `<div class="small" data-lab-plain>${esc(x)}</div>`).join("");
   return h + `<div class="src" data-lab-plain>${esc(refsShort([...(it.refs || []), ...(g ? ["grubbs1969"] : []), ...(dx ? ["dean1951", "rorabacher1991"] : [])]))}${dx ? " · " + esc(L("Dixon-Tabelle nicht gegen die Veröffentlichung geprüft", "Dixon table not checked against the publication")) : ""}</div>`;
 }
@@ -4091,7 +4099,9 @@ async function runAy() {
     el.innerHTML = it.error ? `<div class="note${list[i].runs.length ? " err" : ""}">${esc(it.error)}</div>` : ayHtml(it);
     const read = box.querySelector(`[data-ay="${ids[i]}"] [data-ayf="_read"]`);
     if (it.error) { if (read) read.value = ""; return; }
-    const use = it.runs.filter(r => !r.off); if (read) read.value = fx(use.reduce((a, r) => a + r.x, 0) / use.length, it.kind === "gravimetry" ? 4 : 2);
+    const use = it.runs.filter(r => !r.off), avg = (k, n) => fx(use.reduce((a, r) => a + r[k], 0) / use.length, n), tare = box.querySelector(`[data-ay="${ids[i]}"] [data-ayf="_tare"]`);
+    if (read) read.value = it.kind === "gravimetry" ? avg("gross", 4) : avg("x", 2);
+    if (tare) tare.value = avg("tare", 4);
     it._u = ((j.unc || {}).results || []).find(r => r.name === `assay-${i + 1}`);
     uncShow(el.querySelector("[data-ayunc]"), it._u, "assay", body);
   });
@@ -4128,7 +4138,7 @@ function bindAy() {
     const el = e.target, d = of(el); if (!d) return;
     const x = el.dataset;
     if (x.ayk) { if (e.type === "change") { d[x.ayk] = el.value; ayRender(); runAy(); } return; }
-    if (x.ayf && x.ayf !== "_read") { d[x.ayf] = el.value; later(); }
+    if (x.ayf && x.ayf[0] !== "_") { d[x.ayf] = el.value; later(); }
     else if (x.ayr) { const [i, f] = x.ayr.split("."); d.runs[+i][f] = el.type === "checkbox" ? el.checked : el.value; later(); }
     else if (x.ayg) { const [i, f] = x.ayg.split("."); d.reagents[+i][f] = el.value; if (f === "unit" && e.type === "change") ayRender(); later(); }
   };

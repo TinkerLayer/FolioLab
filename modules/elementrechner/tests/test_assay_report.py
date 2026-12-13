@@ -124,6 +124,28 @@ class Report(unittest.TestCase):
         self.assertFalse(kinds & {"table", "data"})
         self.assertIn("text", kinds)
 
+    def test_names_digits_and_verdicts(self):
+        """Two weighings that disagree: the report names the runs, prints the inputs as typed and says how little two runs show."""
+        item = {"kind": "gravimetry", "analyte": "Ni", "form": "Ni(C4H7N2O2)2", "equations": "Ni^2+ + C4H8N2O2 -> Ni(C4H7N2O2)2 + H^+", "m_sample": "2,4",
+                "V_stock": "200", "V_aliquot": "20", "reference": "30", "reagents": [{"species": "C4H8N2O2", "value": "3", "unit": "mmol"}],
+                "runs": [{"name": "T1", "tare": "30,11", "gross": "30,512"}, {"name": "T2", "tare": "31,25", "gross": "31,850"}]}
+        for lang, words in (("de", ("{,}4$", "Bestimmung T2: gefunden ist mehr Ni", "erkennbar", "streuen stark", "Für den Sollwert")),
+                            ("en", (".4$", "Run T2: more Ni", "would be detected", "scatter widely", "The reference value needs"))):
+            d = build({"assay": [item]}, lang)
+            t, f = tex(d), next(v for k, v in tex(d).items() if k.startswith("text-gehalt-ni"))
+            for w in words:
+                self.assertIn(w, f)
+            self.assertNotIn("2{,}4000", f)
+            table = next(v for k, v in t.items() if "messwerte" in k)
+            for w in ("T1", "T2", "30{,}11$" if lang == "de" else "30.11$", "30{,}512$" if lang == "de" else "30.512$", "0{,}402$" if lang == "de" else "0.402$"):
+                self.assertIn(w, table)
+            v = values(d)
+            self.assertAlmostEqual(v["gehalt-ni-reagenz-c4h8n2o2-bedarf-soll"]["num"], 2 * 10 * 30 * 2.4 / 58.693 / 10, places=9)
+            self.assertAlmostEqual(v["gehalt-ni-reagenz-c4h8n2o2-faktor-soll"]["num"], 3 / (2 * 10 * 30 * 2.4 / 58.693 / 10), places=9)
+            self.assertEqual(v["gehalt-ni-streuung-grenze"]["num"], 2)
+            gaps = labbundle.disclosure_gaps(list(v.values()))
+            self.assertEqual((gaps["no_values"], gaps["no_equation"]), ([], []), lang)
+
     def test_tool_filter(self):
         ids = {i.get("id") for i in build({**STATE, "equation": "Zn + Cu^2+ -> Zn^2+ + Cu", "tools": ["ph"]})["items"]}
         self.assertFalse([i for i in ids if i and i.startswith("gehalt")])
@@ -163,6 +185,15 @@ class Uncertainty(unittest.TestCase):
         rep = it["stats"]["s"] / it["stats"]["mean"] / math.sqrt(3)
         hand = it["mean"] * math.hypot(math.sqrt(2) * 0.0001 / m, rep)
         self.assertAlmostEqual(res["u"] / hand, 1, delta=0.01)                                 # Rest: Unsicherheit der molaren Massen
+
+    def test_each_weighing_has_its_own_uncertainty(self):
+        item = {**NI, "runs": [{"tare": "25,0", "gross": "25,3081"}]}
+        u = lambda **sp: AN.run({"assay": [item], "unc": {"method": "gum", "specs": {f"a.0.{k}": {"parts": [{"kind": "u", "u": x}]} for k, x in sp.items()}}}
+                                )["assay"]["unc"]["results"][0]                                  # noqa: E731
+        y = AN.run({"assay": [item]})["assay"]["items"][0]["mean"]
+        self.assertAlmostEqual(u(m_t=0.003, m_g=0.0004)["u"] / (y * math.hypot(0.003, 0.0004) / 0.3081), 1, delta=0.001)
+        self.assertAlmostEqual(u(m_F=0.0004)["u"], u(m_t=0.0004, m_g=0.0004)["u"], places=12)      # entry of 0.24.0: both weighings
+        self.assertAlmostEqual(u(m_F=0.0004, m_t=0.003)["u"], u(m_t=0.003, m_g=0.0004)["u"], places=12)
 
     def test_all_methods_agree(self):
         c = UC.compare("assay", {"list": [copy.deepcopy(CU)], "unc": {"method": "gum", "specs": {"a.0.V": SPECS["specs"]["a.0.V"]}}}, "assay-1")

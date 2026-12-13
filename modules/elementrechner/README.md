@@ -158,7 +158,9 @@ The tool **Gehaltsbestimmung** (task "Gehalt bestimmen") goes from the titrant v
 4. Read mass fraction or concentration, mean, standard deviation and confidence interval.
 
 Grubbs' and Dixon's test mark a suspicious run but never remove it. Exclude a run only for a reason found in the experiment;
-the table keeps it, marked. With a reference value you get recovery and t test, with an added reagent its excess. The ±
+the table keeps it, marked. If the relative standard deviation is above *Streuung höchstens* (2 % unless you enter another
+limit), the result carries a warning. With a reference value you get recovery and t test, with an added reagent its excess. A
+run that gives more than the reagent can convert is named: its content is too high, e.g. because the precipitate is not dry. The ±
 buttons give the uncertainty budget. *Titer übernehmen* puts a titre into every titration with the same titrant.
 
 ### Preparing solutions and planning reactions

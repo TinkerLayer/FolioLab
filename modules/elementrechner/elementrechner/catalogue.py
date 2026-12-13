@@ -1913,6 +1913,7 @@ def _assay(cat, r):
         R = it["excess_tex"] if it["back"] else T
         g = cat.g("as", it["name"] if it["name"].isascii() else "$" + A + "$")
         add = lambda s, lab, v, unit="", sym="", eq="", w="", d=4, kind="": cat.add(f"{k}-{s}", lab, v, unit, g, sym, eq, w, d, kind)      # noqa: E731
+        dg = lambda key, d=5: (it.get("digits") or {}).get(key, d)                           # an input is printed with the digits typed      # noqa: E731
         # ---- ratios
         for s, x, (a_, b_), sy in (("verhaeltnis", it["ratio"], (A, R), "r"), ("verhaeltnis-rueck", it.get("ratio_back"), (it.get("excess_tex"), T), r"r_{\mathrm{R}}")):
             if not x:
@@ -1934,9 +1935,9 @@ def _assay(cat, r):
                 E(r"<r> \cdot \frac{<a>}{<b>}", r=(it["ratio"]["value"], 6), a=(it["M_A"], 6), b=(it["M_F"], 6)), 5)
         for s, key, unit, sy, de, en in (("c-titrant", "c_T", "mol/L", "c", "Nennkonzentration" if kind == "standard" else "Konzentration", "Nominal concentration" if kind == "standard" else "Concentration"),):
             if it.get(key) is not None:
-                add(s, tr(de, en) + f" ${T}$", it[key], unit, sy, d=5, kind="input")
+                add(s, tr(de, en) + f" ${T}$", it[key], unit, sy, d=dg(key), kind="input")
         if it.get("f") not in (None, 1.0) and kind != "standard":
-            add("titer", tr("Titer ", "Titre ") + f"${T}$", it["f"], "", "f", d=5, kind="input")
+            add("titer", tr("Titer ", "Titre ") + f"${T}$", it["f"], "", "f", d=dg("f"), kind="input")
         for s, key, unit, sy, de, en in (("v-probeloesung", "V_s", "mL", r"V_{\mathrm{s}}", "Volumen der Probelösung", "Volume of the sample solution"),
                                          ("v-aliquot", "V_a", "mL", r"V_{\mathrm{a}}", "Aliquot", "Aliquot"), ("v-probe", "V_P", "mL", r"V_{\mathrm{P}}", "Probevolumen", "Sample volume"),
                                          ("c-reagenz", "c_R", "mol/L", r"c_{\mathrm{R}}", "Konzentration des Reagenzes", "Concentration of the reagent"),
@@ -1944,14 +1945,14 @@ def _assay(cat, r):
                                          ("c-urtiter", "c_S", "mol/L", r"c_{\mathrm{S}}", "Konzentration der Urtiterlösung", "Concentration of the standard solution"),
                                          ("v-urtiter", "V_S", "mL", r"V_{\mathrm{S}}", "Volumen der Urtiterlösung", "Volume of the standard solution")):
             if it.get(key) is not None:
-                add(s, tr(de, en), it[key], unit, sy, d=5, kind="input")
+                add(s, tr(de, en), it[key], unit, sy, d=dg(key), kind="input")
         if kind == "standard" and it["P"] != 100:
-            add("reinheit", tr("Reinheit des Urtiters", "Purity of the primary standard"), it["P"], "%", "P", d=5, kind="input")
+            add("reinheit", tr("Reinheit des Urtiters", "Purity of the primary standard"), it["P"], "%", "P", d=dg("P"), kind="input")
         if it["blank"]:
-            add("blindwert", tr("Blindwert", "Blank"), it["blank"], "g" if kind == "gravimetry" else "mL", r"m_{\mathrm{b}}" if kind == "gravimetry" else r"V_{\mathrm{b}}", d=4, kind="input")
+            add("blindwert", tr("Blindwert", "Blank"), it["blank"], "g" if kind == "gravimetry" else "mL", r"m_{\mathrm{b}}" if kind == "gravimetry" else r"V_{\mathrm{b}}", d=dg("blank", 4), kind="input")
         runs, masses = it["runs"][:MAX_ITEMS], {x["m_s"] for x in it["runs"]}
         if len(masses) == 1 and None not in masses:
-            add("einwaage", tr("Einwaage", "Sample mass"), masses.copy().pop(), "g", r"m_{\mathrm{P}}", d=5, kind="input")
+            add("einwaage", tr("Einwaage", "Sample mass"), masses.copy().pop(), "g", r"m_{\mathrm{P}}", d=((runs[0].get("digits") or {}).get("m_s") or (5,))[0], kind="input")
         # ---- runs
         c, f, rr, al = it.get("c_T"), it.get("f") or 1.0, it["ratio"]["value"], it["V_s"] / it["V_a"] if it.get("V_s") else 1.0
         fe, fw = (r"f\,c", "<f> \\cdot <c>") if f != 1 else ("c", "<c>")
@@ -1960,47 +1961,48 @@ def _assay(cat, r):
         for x in runs:
             h = tr("Bestimmung ", "Run ") + _txt(x["name"])
             i = x["i"]
-            common = dict(Vs=(it.get("V_s"), 5), Va=(it.get("V_a"), 5))
+            rd = lambda key, d=5, x=x: ((x.get("digits") or {}).get(key) or (d,))[0] or d     # noqa: E731
+            common = dict(Vs=(it.get("V_s"), dg("V_s")), Va=(it.get("V_a"), dg("V_a")))
             if len(masses) > 1:
-                add(f"{i}-einwaage", h + tr(": Einwaage", ": sample mass"), x["m_s"], "g", r"m_{\mathrm{P}}", d=5, kind="input")
+                add(f"{i}-einwaage", h + tr(": Einwaage", ": sample mass"), x["m_s"], "g", r"m_{\mathrm{P}}", d=rd("m_s"), kind="input")
             if kind == "gravimetry":
                 if x["tare"]:
                     add(f"{i}-auswaage", h + tr(": Auswaage", ": weighed form"), x["x"], "g", r"m_{\mathrm{F}}", r"m_{\mathrm{F}} = m_{\mathrm{voll}} - m_{\mathrm{leer}}" if cat.de else
-                        r"m_{\mathrm{F}} = m_{\mathrm{full}} - m_{\mathrm{empty}}", E("<a> - <b>", a=(x["gross"], 7), b=(x["tare"], 7)), 5)
+                        r"m_{\mathrm{F}} = m_{\mathrm{full}} - m_{\mathrm{empty}}", E("<a> - <b>", a=(x["gross"], rd("gross", 7)), b=(x["tare"], rd("tare", 7))), _sig_dec(x))
                 else:
-                    add(f"{i}-auswaage", h + tr(": Auswaage", ": weighed form"), x["x"], "g", r"m_{\mathrm{F}}", d=5, kind="input")
+                    add(f"{i}-auswaage", h + tr(": Auswaage", ": weighed form"), x["x"], "g", r"m_{\mathrm{F}}", d=_sig_dec(x), kind="input")
                 dm, dmw = (r"\left(m_{\mathrm{F}} - m_{\mathrm{b}}\right)", r"\left(<x> - <mb>\right)") if it["blank"] else (r"m_{\mathrm{F}}", "<x>")
                 add(f"{i}-n", h + f": $n({A})$", x["n"], "mmol", "n", rf"n = 1000\,r\,\frac{{{dm}}}{{M_{{\mathrm{{F}}}}}}" + ale,
-                    E(rf"1000 \cdot <r> \cdot \frac{{{dmw}}}{{<M>}}" + alw, r=(rr, 6), x=(x["x"], 5), mb=it["blank"], M=(it["M_F"], 6), **common), 5)
+                    E(rf"1000 \cdot <r> \cdot \frac{{{dmw}}}{{<M>}}" + alw, r=(rr, 6), x=(x["x"], _sig_dec(x)), mb=(it["blank"], dg("blank", 4)), M=(it["M_F"], 6), **common), 5)
             else:
-                add(f"{i}-v", h + tr(": Verbrauch", ": volume of titrant"), x["x"], "mL", "V", d=5, kind="input")
+                add(f"{i}-v", h + tr(": Verbrauch", ": volume of titrant"), x["x"], "mL", "V", d=rd("x"), kind="input")
             if kind == "standard":
                 pe, pw = (r"\,P", r" \cdot <P>") if it["P"] != 100 else ("", "")
                 ia, iw = (r"\,\frac{V_{\mathrm{a}}}{V_{\mathrm{s}}}", r" \cdot \frac{<Va>}{<Vs>}") if it.get("V_s") else ("", "")
                 if it["by"] == "m":
-                    e1, w1 = rf"n_{{\mathrm{{S}}}} = 1000\,\frac{{m{pe}}}{{M}}{ia}", E(rf"1000 \cdot \frac{{<m>{pw}}}{{<M>}}{iw}", m=(x["m_s"], 5), P=(it["P"] / 100, 5), M=(it["M_A"], 6), **common)
+                    e1, w1 = rf"n_{{\mathrm{{S}}}} = 1000\,\frac{{m{pe}}}{{M}}{ia}", E(rf"1000 \cdot \frac{{<m>{pw}}}{{<M>}}{iw}", m=(x["m_s"], rd("m_s")), P=(it["P"] / 100, dg("P")), M=(it["M_A"], 6), **common)
                 else:
-                    e1, w1 = rf"n_{{\mathrm{{S}}}} = c_{{\mathrm{{S}}}}\,V_{{\mathrm{{S}}}}{pe}{ia}", E(rf"<c> \cdot <V>{pw}{iw}", c=it["c_S"], V=it["V_S"], P=(it["P"] / 100, 5), **common)
+                    e1, w1 = rf"n_{{\mathrm{{S}}}} = c_{{\mathrm{{S}}}}\,V_{{\mathrm{{S}}}}{pe}{ia}", E(rf"<c> \cdot <V>{pw}{iw}", c=(it["c_S"], dg("c_S")), V=(it["V_S"], dg("V_S")), P=(it["P"] / 100, dg("P")), **common)
                 add(f"{i}-n", h + f": $n({A})$", x["n_S"], "mmol", r"n_{\mathrm{S}}", e1, w1, 5)
                 add(f"{i}-c", h + f": $c({T})$", x["y"], "mol/L", "c", rf"c = \frac{{n_{{\mathrm{{S}}}}}}{{r\,{dve}}}",
-                    E(rf"\frac{{<n>}}{{<r> \cdot {dvw}}}", n=(x["n_S"], 5), r=(rr, 6), V=(x["x"], 5), Vb=it["blank"]), 5)
+                    E(rf"\frac{{<n>}}{{<r> \cdot {dvw}}}", n=(x["n_S"], 5), r=(rr, 6), V=(x["x"], rd("x")), Vb=(it["blank"], dg("blank"))), 5)
                 continue
             if kind == "titration":
-                vals = dict(c=(c, 5), f=(f, 5), V=(x["x"], 5), Vb=(it["blank"], 5), r=(rr, 6), **common)
+                vals = dict(c=(c, dg("c_T")), f=(f, dg("f")), V=(x["x"], rd("x")), Vb=(it["blank"], dg("blank")), r=(rr, 6), **common)
                 if it["back"]:
                     rb = it["ratio_back"]["value"]
                     add(f"{i}-n-reagenz", h + f": $n({R})$ " + tr("verbraucht", "consumed"), x["n_R"], "mmol", r"n_{\mathrm{R}}",
                         rf"n_{{\mathrm{{R}}}} = r_{{\mathrm{{R}}}}\,{fe}\left(V_{{\mathrm{{b}}}} - V\right)" if it["blank_given"] else
                         rf"n_{{\mathrm{{R}}}} = c_{{\mathrm{{R}}}}\,V_{{\mathrm{{R}}}} - r_{{\mathrm{{R}}}}\,{fe}\,V",
                         E(rf"<q> \cdot {fw} \cdot \left(<Vb> - <V>\right)" if it["blank_given"] else rf"<cR> \cdot <VR> - <q> \cdot {fw} \cdot <V>",
-                          q=(rb, 6), cR=(it.get("c_R"), 5), VR=(it.get("V_R"), 5), **vals), 5)
+                          q=(rb, 6), cR=(it.get("c_R"), dg("c_R")), VR=(it.get("V_R"), dg("V_R")), **vals), 5)
                     en, wn = r"n = r\,n_{\mathrm{R}}" + ale, E("<r> \\cdot <n>" + alw, n=(x["n_R"], 5), **vals)
                 else:
                     en, wn = rf"n = r\,{fe}\,{dve}" + ale, E(rf"<r> \cdot {fw} \cdot {dvw}" + alw, **vals)
                 add(f"{i}-n", h + f": $n({A})$", x["n"], "mmol", "n", en, wn, 5)
             add(f"{i}-m", h + f": $m({A})$", x["m"], "g", "m", r"m = \frac{n\,M}{1000}", E(r"\frac{<n> \cdot <M>}{1000}", n=(x["n"], 5), M=(it["M_A"], 6)), 5)
             if q == "w":
-                add(f"{i}-w", h + f": $w({A})$", x["y"], "%", "w", r"w = \frac{m}{m_{\mathrm{P}}} " + PCT, E(r"\frac{<m>}{<s>} " + PCT, m=(x["m"], 5), s=(x["m_s"], 5)), 5)
+                add(f"{i}-w", h + f": $w({A})$", x["y"], "%", "w", r"w = \frac{m}{m_{\mathrm{P}}} " + PCT, E(r"\frac{<m>}{<s>} " + PCT, m=(x["m"], 5), s=(x["m_s"], rd("m_s"))), 5)
             elif q == "c":
                 add(f"{i}-c", h + f": $c({A})$", x["y"], "mol/L", "c", r"c = \frac{n}{V_{\mathrm{P}}}", E(r"\frac{<n>}{<V>}", n=(x["n"], 5), V=(it["V_P"], 5)), 5)
                 add(f"{i}-beta", h + rf": $\beta({A})$", x["beta"], "g/L", r"\beta", r"\beta = \frac{1000\,m}{V_{\mathrm{P}}}", E(r"\frac{1000 \cdot <m>}{<V>}", m=(x["m"], 5), V=(it["V_P"], 5)), 5)
@@ -2015,9 +2017,12 @@ def _assay(cat, r):
         if it.get("titer"):
             add("titer", tr("Titer ", "Titre ") + f"${T}$", it["titer"], "", "f", r"f = \frac{\bar{c}}{c_{\mathrm{nom}}}", E(r"\frac{<a>}{<b>}", a=(it["mean"], 6), b=(it["c_T"], 5)), 5)
         st = it["stats"]
+        if st["s"] is not None:
+            add("streuung-grenze", tr("Grenze der relativen Standardabweichung", "Limit of the relative standard deviation"), it["max_rsd"], "%", r"s_{\mathrm{r,max}}",
+                d=dg("max_rsd", 2), kind="input")
         d = it.get("reference")
         if d:
-            add("sollwert", tr("Sollwert", "Reference value"), d["value"], u, "x_0", d=5, kind="input")
+            add("sollwert", tr("Sollwert", "Reference value"), d["value"], u, "x_0", d=dg("reference"), kind="input")
             add("wiederfindung", tr("Wiederfindung", "Recovery"), d["recovery"], "%", "R", rf"R = \frac{{\bar{{{sy}}}}}{{x_0}} " + PCT, E(r"\frac{<a>}{<b>} " + PCT, a=(it["mean"], 5), b=(d["value"], 5)), 4)
             add("abweichung", tr("Abweichung vom Sollwert", "Deviation from the reference value"), d["diff"], u, r"\Delta", rf"\Delta = \bar{{{sy}}} - x_0",
                 E("<a> - <b>", a=(it["mean"], 6), b=(d["value"], 6)), 3)
@@ -2026,12 +2031,19 @@ def _assay(cat, r):
                     E(r"\frac{<d> \cdot \sqrt{<n>}}{<s>}", d=(abs(d["diff"]), 4), n=st["n"], s=(st["s"], 4)), 3)
                 add("t-krit", tr("t-Test: kritischer Wert (95 %)", "t test: critical value (95 %)"), d["t_crit"], "", r"t_{\mathrm{krit}}" if cat.de else r"t_{\mathrm{crit}}",
                     (r"t_{\mathrm{krit}}" if cat.de else r"t_{\mathrm{crit}}") + " = t_{" + ("0{,}95" if cat.de else "0.95") + r";\,n-1}", d=4)
-        top = max((abs(x["n_aliquot"]) for x in it["runs"] if x.get("n_aliquot") is not None), default=None)
         for x in it.get("reagents") or []:
             s, t = "reagenz-" + slug_n(x["species"].translate(_PLAIN)).lower(), "$" + x["tex"] + "$"
-            add(s + "-n", tr("Zugegeben: ", "Added: ") + t, x["n"], "mmol", "n", kind="input")
-            add(s + "-bedarf", tr("Gebraucht: ", "Needed: ") + t, x["need"], "mmol", r"n_{\min}", r"n_{\min} = \nu\,n_{\max}", E(r"<a> \cdot <b>", a=(x["per"], 6), b=(top, 5)))
+            add(s + "-n", tr("Zugegeben: ", "Added: ") + t, x["n"], "mmol", "n", d=max(x.get("digits") or 4, 4), kind="input")
+            add(s + "-bedarf", tr("Gebraucht: ", "Needed: ") + t, x["need"], "mmol", r"n_{\min}", r"n_{\min} = \nu\,n_{\max}", E(r"<a> \cdot <b>", a=(x["per"], 6), b=(x["n_max"], 5)))
             add(s + "-faktor", tr("Überschuss: ", "Excess: ") + t, x["factor"], "", "k", r"k = \frac{n}{n_{\min}}", E(r"\frac{<a>}{<b>}", a=x["n"], b=x["need"]), 3)
+            if x.get("need_ref") is not None:
+                mp = max((y["m_s"] for y in it["runs"] if y["m_s"] is not None), default=None)
+                ia, iw = (r"\,\frac{V_{\mathrm{a}}}{V_{\mathrm{s}}}", r" \cdot \frac{<Va>}{<Vs>}") if it.get("V_s") else ("", "")
+                e0, w0 = {"w": (r"\frac{10\,x_0\,m_{\mathrm{P}}}{M}", r"\frac{10 \cdot <x> \cdot <m>}{<M>}"), "c": (r"x_0\,V_{\mathrm{P}}", r"<x> \cdot <VP>")}.get(q, ("x_0", "<x>"))
+                add(s + "-bedarf-soll", tr("Für den Sollwert gebraucht: ", "Needed for the reference value: ") + t, x["need_ref"], "mmol", r"n_{0}", r"n_0 = \nu\," + e0 + ia,
+                    E(r"<a> \cdot " + w0 + iw, a=(x["per"], 6), x=(d["value"], 5), m=(mp, 5), M=(it["M_A"], 6), VP=(it.get("V_P"), 5), Va=(it.get("V_a"), 5), Vs=(it.get("V_s"), 5)))
+                add(s + "-faktor-soll", tr("Überschuss beim Sollwert: ", "Excess at the reference value: ") + t, x["factor_ref"], "", "k_0", r"k_0 = \frac{n}{n_0}",
+                    E(r"\frac{<a>}{<b>}", a=x["n"], b=x["need_ref"]), 3)
     t = r.get("total")
     if t:
         g = cat.g("as")
@@ -2039,6 +2051,14 @@ def _assay(cat, r):
         cat.add("gehalt-summe", tr("Summe der Massenanteile", "Sum of the mass fractions"), t["sum"], "%", g, r"\sum w", r"\sum w = \sum_j \bar{w}_j", _plus(cat, ws, 5) and E(_plus(cat, ws, 5)), 5)
         cat.add("gehalt-rest", tr("Rest zu 100 %", "Remainder to 100 %"), t["rest"], "%", g, r"w_{\mathrm{Rest}}" if cat.de else r"w_{\mathrm{rest}}",
                 (r"w_{\mathrm{Rest}}" if cat.de else r"w_{\mathrm{rest}}") + r" = 100\,\% - \sum w", E(r"100\,\% - <s>\,\%", s=(t["sum"], 5)), 4)
+
+
+def _sig_dec(x) -> int:
+    """Significant digits of a weighed difference: as many decimals as the better of the two weighings (at least 2 digits)."""
+    g = (x.get("digits") or {}).get("x")
+    if not g or not x["x"]:
+        return 5
+    return min(max(int(math.floor(math.log10(abs(x["x"])) + 1e-12)) + 1 + g[1], 2), 9)
 
 
 def slug_n(n) -> str:

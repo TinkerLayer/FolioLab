@@ -2976,40 +2976,41 @@ def _assay_section(b, lang, r, tables, cite):
     items = [x for x in r["items"] if not x.get("error")]
     n4 = lambda v, d=4: ntex(v, d, lang)                                                     # noqa: E731
     for it, key in ((x, x["key"]) for x in items):
+        dg = lambda k, d=4, it=it: n4(it[k], (it.get("digits") or {}).get(k, d))             # an input with the digits typed      # noqa: E731
         A, kind = f"${it['analyte_tex']}$", it["kind"]
         T = f"${it.get('form_tex') or it.get('titrant_tex')}$"
         u = {"%": r"\,\%", "mol/L": r"\,mol/L", "mmol": r"\,mmol"}[it["unit"]]
         s = []
-        al = (tr(f" Je Bestimmung ${n4(it['V_a'])}$\\,mL aus ${n4(it['V_s'])}$\\,mL Probelösung.", f" Each run took ${n4(it['V_a'])}$\\,mL of ${n4(it['V_s'])}$\\,mL sample solution.")
+        al = (tr(f" Je Bestimmung ${dg('V_a')}$\\,mL aus ${dg('V_s')}$\\,mL Probelösung.", f" Each run took ${dg('V_a')}$\\,mL of ${dg('V_s')}$\\,mL sample solution.")
               if it.get("V_s") else "")
         ms = {x["m_s"] for x in it["runs"] if x.get("m_s") is not None}
         if len(ms) == 1:                                                    # different masses stand in the table
-            m = f"${'m' if kind == 'standard' else 'm_\\mathrm{P}'} = {n4(ms.pop(), 5)}$\\,g."
+            m = f"${'m' if kind == 'standard' else 'm_\\mathrm{P}'} = {n4(ms.pop(), ((it['runs'][0].get('digits') or {}).get('m_s') or (5,))[0])}$\\,g."
             al = tr(" Einwaage ", " Mass of the standard " if kind == "standard" else " Sample mass ") + m + al
         if it.get("V_P") is not None:
-            al = tr(" Probevolumen ", " Sample volume ") + f"$V_\\mathrm{{P}} = {n4(it['V_P'])}$\\,mL." + al
+            al = tr(" Probevolumen ", " Sample volume ") + f"$V_\\mathrm{{P}} = {dg('V_P')}$\\,mL." + al
         if it.get("by") == "cV":
-            al = (tr(f" Urtiterlösung: ${n4(it['V_S'])}$\\,mL mit $c_\\mathrm{{S}} = {n4(it['c_S'], 5)}$\\,mol/L.",
-                     f" Standard solution: ${n4(it['V_S'])}$\\,mL with $c_\\mathrm{{S}} = {n4(it['c_S'], 5)}$\\,mol/L.")) + al
+            al = (tr(f" Urtiterlösung: ${dg('V_S')}$\\,mL mit $c_\\mathrm{{S}} = {dg('c_S', 5)}$\\,mol/L.",
+                     f" Standard solution: ${dg('V_S')}$\\,mL with $c_\\mathrm{{S}} = {dg('c_S', 5)}$\\,mol/L.")) + al
         if kind == "standard":
             s.append(tr(f"Die Konzentration von {T} wurde gegen den Urtiter {A} bestimmt", f"The concentration of {T} was determined against the primary standard {A}")
-                     + (tr(f" (Reinheit ${n4(it['P'], 5)}$\\,\\%)", f" (purity ${n4(it['P'], 5)}$\\,\\%)") if it["P"] != 100 else "") + "." + al)
+                     + (tr(f" (Reinheit ${dg('P', 5)}$\\,\\%)", f" (purity ${dg('P', 5)}$\\,\\%)") if it["P"] != 100 else "") + "." + al)
         elif kind == "gravimetry":
             s.append(tr(f"{A} wurde gravimetrisch als {T} bestimmt.", f"{A} was determined gravimetrically as {T}.") + al)
         elif it["back"]:
             R = f"${it['excess_tex']}$"
             s.append(tr(f"{A} wurde durch Rücktitration bestimmt: {R} im Überschuss", f"{A} was determined by back titration: {R} in excess")
-                     + (f" (${n4(it['V_R'])}$\\,mL, ${n4(it['c_R'])}$\\,mol/L)" if it.get("V_R") and it.get("c_R") else "")
-                     + tr(f", der Rest titriert mit {T} ($c = {n4(it['c_T'])}$\\,mol/L).", f", the rest titrated with {T} ($c = {n4(it['c_T'])}$\\,mol/L).") + al)
+                     + (f" (${dg('V_R')}$\\,mL, ${dg('c_R')}$\\,mol/L)" if it.get("V_R") and it.get("c_R") else "")
+                     + tr(f", der Rest titriert mit {T} ($c = {dg('c_T')}$\\,mol/L).", f", the rest titrated with {T} ($c = {dg('c_T')}$\\,mol/L).") + al)
             if it.get("blank_given"):
-                s.append(tr(f"Die Menge des Reagenzes folgt aus dem Blindversuch ohne Probe ($V_\\mathrm{{b}} = {n4(it['blank'])}$\\,mL).",
-                            f"The amount of reagent follows from the blank run without a sample ($V_\\mathrm{{b}} = {n4(it['blank'])}$\\,mL)."))
+                s.append(tr(f"Die Menge des Reagenzes folgt aus dem Blindversuch ohne Probe ($V_\\mathrm{{b}} = {dg('blank')}$\\,mL).",
+                            f"The amount of reagent follows from the blank run without a sample ($V_\\mathrm{{b}} = {dg('blank')}$\\,mL)."))
         else:
-            s.append(tr(f"{A} wurde mit {T} ($c = {n4(it['c_T'])}$\\,mol/L) titriert.", f"{A} was titrated with {T} ($c = {n4(it['c_T'])}$\\,mol/L).") + al)
+            s.append(tr(f"{A} wurde mit {T} ($c = {dg('c_T')}$\\,mol/L) titriert.", f"{A} was titrated with {T} ($c = {dg('c_T')}$\\,mol/L).") + al)
         if it.get("f", 1) != 1 and kind != "standard":
-            s.append(tr(f"Titer $f = {n4(it['f'], 5)}$.", f"Titre $f = {n4(it['f'], 5)}$."))
+            s.append(tr(f"Titer $f = {dg('f', 5)}$.", f"Titre $f = {dg('f', 5)}$."))
         if it.get("blank") and not it["back"]:
-            s.append(tr("Blindwert ", "Blank ") + (f"$m_\\mathrm{{b}} = {n4(1000 * it['blank'])}$\\,mg." if kind == "gravimetry" else f"$V_\\mathrm{{b}} = {n4(it['blank'])}$\\,mL."))
+            s.append(tr("Blindwert ", "Blank ") + (f"$m_\\mathrm{{b}} = {n4(1000 * it['blank'], (it.get('digits') or {}).get('blank', 4))}$\\,mg." if kind == "gravimetry" else f"$V_\\mathrm{{b}} = {dg('blank')}$\\,mL."))
         body = [" ".join(s)]
         for q, rt, (x, y) in ((it["ratio"], "r", (A, f"${it['excess_tex']}$" if it["back"] else T)),
                               (it.get("ratio_back"), r"r_{\mathrm{R}}", (f"${it.get('excess_tex')}$", T))):
@@ -3033,8 +3034,8 @@ def _assay_section(b, lang, r, tables, cite):
                        f" from $n = {st['n']}$ runs, $s = {n4(st['s'], 2)}${u} ($s_\\mathrm{{r}} = {n4(st['rsd'], 2)}$\\,\\%), 95\\,\\% confidence interval $\\pm {n4(st['ci'], 2)}${u}")
         end = [line + "."]
         if it.get("titer"):
-            end.append(tr(f"Titer $f = {n4(it['titer'], 5)}$ gegen die Nennkonzentration ${n4(it['c_T'])}$\\,mol/L.",
-                          f"Titre $f = {n4(it['titer'], 5)}$ against the nominal concentration ${n4(it['c_T'])}$\\,mol/L."))
+            end.append(tr(f"Titer $f = {n4(it['titer'], 5)}$ gegen die Nennkonzentration ${dg('c_T')}$\\,mol/L.",
+                          f"Titre $f = {n4(it['titer'], 5)}$ against the nominal concentration ${dg('c_T')}$\\,mol/L."))
         if it.get("beta") is not None or it.get("mean_beta") is not None:
             end.append(tr("Massenkonzentration ", "Mass concentration ") + f"$\\beta = {n4(it['mean_beta'], 5)}$\\,g/L.")
         ot, oc = it["outliers"], []
@@ -3043,16 +3044,20 @@ def _assay_section(b, lang, r, tables, cite):
             oc = _outlier_refs(ot)
         d = it.get("reference")
         if d:
-            z = f"${n4(d['value'], 5)}${u}"
+            z = f"${n4(d['value'], (it.get('digits') or {}).get('reference', 5))}${u}"
             txt = tr(f"Gegen den Sollwert {z}: Wiederfindung ${n4(d['recovery'], 4)}$\\,\\%, Abweichung ${n4(d['diff'], 3)}${u}",
                      f"Against the reference value {z}: recovery ${n4(d['recovery'], 4)}$\\,\\%, deviation ${n4(d['diff'], 3)}${u}")
             if d["t"] is not None:
                 txt += f", $t = {n4(d['t'], 3)}$" + tr(" (kritisch ", " (critical ") + f"${n4(d['t_crit'], 4)}$); " + (
-                    tr("der Unterschied ist nicht signifikant", "the difference is not significant") if d["agrees"] else tr("der Unterschied ist signifikant", "the difference is significant"))
+                    tr(f"der Unterschied ist nicht signifikant. Bei $n = {st['n']}$ und dieser Streuung wäre erst eine Abweichung ab ${n4(st['ci'], 2)}${u} erkennbar",
+                       f"the difference is not significant. With $n = {st['n']}$ and this scatter only a deviation of ${n4(st['ci'], 2)}${u} or more would be detected") if d["agrees"] else tr("der Unterschied ist signifikant", "the difference is significant"))
             end.append(txt + ".")
         for x in it.get("reagents") or []:
             end.append(tr(f"Zugegeben wurden ${n4(x['n'])}$\\,mmol ${x['tex']}$, gebraucht werden höchstens ${n4(x['need'])}$\\,mmol (Faktor ${n4(x['factor'], 3)}$).",
                           f"${n4(x['n'])}$\\,mmol ${x['tex']}$ were added, at most ${n4(x['need'])}$\\,mmol are needed (factor ${n4(x['factor'], 3)}$)."))
+            if x.get("need_ref") is not None:
+                end.append(tr(f"Für den Sollwert braucht es ${n4(x['need_ref'])}$\\,mmol (Faktor ${n4(x['factor_ref'], 3)}$).",
+                              f"The reference value needs ${n4(x['need_ref'])}$\\,mmol (factor ${n4(x['factor_ref'], 3)}$)."))
         end += [tex_escape(c["text"]) + ("" if c["text"].endswith(".") else ".") for c in it["checks"]]
         end += [tex_escape(x) for x in it["notes"] if tables is False or not x.startswith(("Von Hand", "Excluded"))]
         body.append(_cite_end(" ".join(end), ",".join(cite(x) for x in ["harris"] + oc)))
@@ -3061,19 +3066,21 @@ def _assay_section(b, lang, r, tables, cite):
         if tables:
             many_m = len({x["m_s"] for x in it["runs"]}) > 1
             off = any(x["off"] for x in it["runs"])
-            head, col = ["Nr." if not en else "No."], [lambda x: tex_escape(x["name"]) + ("$^{*}$" if x["off"] else "")]
+            named = any(x["name"] != str(x["i"]) for x in it["runs"])
+            dec = lambda x, k, d: ((x.get("digits") or {}).get(k) or (None, d))[1]           # decimals as typed      # noqa: E731
+            head, col = [tr("Bestimmung", "Run") if named else tr("Nr.", "No.")], [lambda x: tex_escape(x["name"]) + ("$^{*}$" if x["off"] else "")]
             if kind == "gravimetry":
                 if any(x["tare"] for x in it["runs"]):
                     head += [tr("leer [g]", "empty [g]"), tr("mit Niederschlag [g]", "with precipitate [g]")]
-                    col += [lambda x: _m(_fx(x["tare"], 4, lang)), lambda x: _m(_fx(x["gross"], 4, lang))]
+                    col += [lambda x: _m(_fx(x["tare"], dec(x, "tare", 4), lang)), lambda x: _m(_fx(x["gross"], dec(x, "gross", 4), lang))]
                 head.append(r"$m_\mathrm{F}$ [g]")
-                col.append(lambda x: _m(_fx(x["x"], 4, lang)))
+                col.append(lambda x: _m(_fx(x["x"], dec(x, "x", 4), lang)))
             else:
                 head.append("$V$ [mL]")
-                col.append(lambda x: _m(_fx(x["x"], 2, lang)))
+                col.append(lambda x: _m(_fx(x["x"], dec(x, "x", 2), lang)))
             if many_m or (kind == "standard" and it["by"] == "m"):
                 head.append("$m$ [g]" if kind == "standard" else r"$m_\mathrm{P}$ [g]")
-                col.append(lambda x: _m(_fx(x["m_s"], 4, lang)))
+                col.append(lambda x: _m(_fx(x["m_s"], dec(x, "m_s", 4), lang)))
             if kind == "standard":
                 head.append(r"$n_\mathrm{S}$ [mmol]")
                 col.append(lambda x: _m(n4(x["n_S"])))

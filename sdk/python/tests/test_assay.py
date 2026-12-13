@@ -163,8 +163,61 @@ class Evaluation(unittest.TestCase):
         e = r["reagents"][0]
         self.assertAlmostEqual(e["need"], 2 * 2.96, places=10)                                     # 4 I⁻ per 2 Cu²⁺, largest run
         self.assertAlmostEqual(e["factor"], 2000 / M("KI") / 5.92, places=10)
-        r = A.evaluate({**TITR, "reagents": [{"species": "KI", "value": 10, "unit": "mL", "c": 0.5}]}, "en")
-        self.assertIn("are not enough", r["checks"][0]["text"])
+        self.assertEqual((e["over"], r["checks"]), ([], []))
+
+    def test_more_found_than_the_reagent_converts(self):
+        """5 mmol KI turn over 2.5 mmol Cu²⁺; 2.95 to 2.96 mmol were found, so the content is too high and not too low."""
+        q = {**TITR, "reagents": [{"species": "KI", "value": 10, "unit": "mL", "c": 0.5}]}
+        for lang, high, low in (("de", "zu gross", "zu klein"), ("en", "too high", "too low")):
+            t = A.evaluate(q, lang)["checks"][0]["text"]
+            self.assertIn(high, t)
+            self.assertNotIn(low, t)
+            self.assertIn("1, 2, 3", t)
+        # precipitate: 2 mmol DMG give 1 mmol complex = 0.2889 g; only the second run holds more, and it is named
+        g = {**GRAV, "equations": "Ni^2+ + C4H8N2O2 -> Ni(C4H7N2O2)2 + H^+", "reagents": [{"species": "C4H8N2O2", "value": 2, "unit": "mmol"}],
+             "runs": [{"name": "A", "gross": "0,2500"}, {"name": "B", "gross": "0,3000"}]}
+        r = A.evaluate(g)
+        self.assertEqual(r["reagents"][0]["over"], ["B"])
+        self.assertTrue(any("Bestimmung B: gefunden ist mehr Ni" in c["text"] and "Feuchte" in c["text"] for c in r["checks"]))
+        off = A.evaluate({**g, "runs": [g["runs"][0], {**g["runs"][1], "off": True}]})
+        self.assertFalse([c for c in off["checks"] if "gefunden ist mehr" in c["text"]])            # only runs that count
+
+    def test_reagent_that_is_hardly_enough(self):
+        """A shortage shows as an excess close to 1 (the reagent limits what is found), or against the expected content."""
+        r = A.evaluate({**TITR, "reagents": [{"species": "KI", "value": 5.95, "unit": "mmol"}]})
+        self.assertIn("kaum Überschuss", r["checks"][0]["text"])
+        r = A.evaluate({**TITR, "reference": 90, "reagents": [{"species": "KI", "value": 6.5, "unit": "mmol"}]})
+        e = r["reagents"][0]
+        self.assertAlmostEqual(e["need_ref"], 2 * 0.9 * 2.5 / M("Cu") * 1000 / 10, places=10)
+        self.assertAlmostEqual(e["factor_ref"], 6.5 / e["need_ref"], places=12)
+        self.assertTrue(any("reichen für den Sollwert nicht" in c["text"] and "zu klein" in c["text"] for c in r["checks"]))
+        # the same amount for a concentration and for a bare amount
+        base = {k: v for k, v in TITR.items() if k != "m_sample"}
+        kI = [{"species": "KI", "value": 20, "unit": "mmol"}]
+        self.assertAlmostEqual(A.evaluate({**base, "reference": 0.3, "V_sample": 100, "reagents": kI})["reagents"][0]["need_ref"], 2 * 0.3 * 100 / 10, places=12)
+        self.assertAlmostEqual(A.evaluate({**base, "reference": 30, "reagents": kI})["reagents"][0]["need_ref"], 2 * 30 / 10, places=12)
+
+    def test_wide_scatter(self):
+        q = {**TITR, "runs": [{"V": 20}, {"V": 30}]}                                               # s_r = 100·√50/25 = 28.3 %
+        t = A.evaluate(q)["checks"][0]["text"]
+        for w in ("streuen stark", "28 %", "Grenze 2 %", "1,5fache", "Aus zwei Werten"):
+            self.assertIn(w, t)
+        self.assertIn("scatter widely", A.evaluate(q, "en")["checks"][0]["text"])
+        self.assertEqual(A.evaluate({**q, "max_rsd": 30})["checks"], [])
+        self.assertEqual(A.evaluate(TITR)["checks"], [])
+        with self.assertRaisesRegex(C.ChemError, "Grenze der Streuung"):
+            A.evaluate({**TITR, "max_rsd": 0})
+
+    def test_digits_as_typed(self):
+        for s, want in (("1,5", (2, 1)), ("1,50", (3, 2)), ("250", (3, 0)), ("0,0275", (3, 4)), ("246.81", (5, 2)), (" 2 ", (1, 0)), ("", None), (None, None), ("1e-3", None), (".", None)):
+            self.assertEqual(A.typed(s), want, s)
+        r = A.evaluate({**GRAV, "m_sample": "0,5", "runs": [{"name": "A", "tare": "25,1 25,12", "gross": "25,4201"}, {"gross": "0,31", "m": "0,50"}]})
+        self.assertEqual(r["digits"]["m_s"], 1)
+        self.assertEqual([x["digits"]["x"][1] for x in r["runs"]], [4, 2])
+        self.assertEqual([x["digits"]["m_s"] for x in r["runs"]], [(1, 1), (2, 2)])
+        self.assertEqual([x["name"] for x in r["runs"]], ["A", "2"])
+        with self.assertRaisesRegex(C.ChemError, "Bestimmung A, Auswaage"):
+            A.evaluate({**GRAV, "runs": [{"name": "A", "gross": "x"}]})
 
     def test_bad_input(self):
         for ch, msg in (({"c": ""}, "Konzentration des Titranten fehlt"), ({"c": -1}, "grösser als 0"), ({"c": "abc"}, "keine Zahl"), ({"runs": []}, "Noch keine Messwerte"),
@@ -233,6 +286,16 @@ class Statistics(unittest.TestCase):
     def test_note(self):
         self.assertEqual(ST.outlier_note(ST.outliers([1, 1.1, 0.9, 1.0]), "abcd"), "")
         self.assertIn("d is an outlier according to Grubbs and Dixon", ST.outlier_note(ST.outliers([1, 1.1, 0.9, 9]), "abcd", "en"))
+
+    def test_scatter_note(self):
+        st = ST.summary([20, 30])
+        self.assertIn("1.5 times the smallest", ST.scatter_note(st, lang="en"))
+        for x in (None, ST.summary([]), ST.summary([1]), ST.summary([1, 1]), ST.summary([1, 1.01]), ST.summary([-1, 1])):
+            self.assertEqual(ST.scatter_note(x), "")
+        self.assertNotIn("fache", ST.scatter_note(ST.summary([-1, 3])))
+        checks = []
+        TK._mark(checks, TK.stats([0.1, 0.12]), ["1", "2"], "de")                                  # the titration tool says the same
+        self.assertIn("streuen stark", checks[0]["text"])
 
     def test_titration_runs_use_the_same_statistics(self):
         s = TK.stats([0.1, 0.11, 0.105])

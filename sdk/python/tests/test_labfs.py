@@ -44,12 +44,14 @@ class AtomicTest(unittest.TestCase):
                         pass
                     except ValueError:
                         bad.append(1)
-            th = threading.Thread(target=reader)
+            th = threading.Thread(target=reader, daemon=True)
             th.start()
-            for i in range(60):
-                labfs.atomic_write_json(p, {"n": i, "pad": "x" * 5000})
-            stop.append(1)
-            th.join()
+            try:
+                for i in range(60):
+                    labfs.atomic_write_json(p, {"n": i, "pad": "x" * 5000})
+            finally:                       # a failed write must not leave the reader running (it kept the process alive)
+                stop.append(1)
+                th.join()
             self.assertEqual(bad, [])
 
 

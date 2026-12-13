@@ -1292,13 +1292,26 @@ The tabulated Dixon values were not checked against the publication (see the
 [Datenaufbereitung](datenaufbereitung.md#8-outlier-tests)). The end volumes and replicate runs of the titration tool use the
 same tests since this version.
 
-**Reference value.** Recovery R = x̄/x₀, deviation, and t = |x̄ − x₀|·√n/s against t(95 %, n − 1). The reference value counts
-as exact.
+**Scatter** (since 0.25.0). If s_r is above the limit, the result carries a warning. The default of 2 % is a setting of Folio Lab and
+not taken from a standard; enter the repeatability of your method instead. This is the only check for two runs, where neither
+Grubbs nor Dixon applies. The titration tool uses the same check with 2 %.
 
-**Reagent excess.** The amount of an added reagent, divided by the amount the equations need for the largest run.
+**Reference value.** Recovery R = x̄/x₀, deviation, and t = |x̄ − x₀|·√n/s against t(95 %, n − 1). The reference value counts
+as exact. If the difference is not significant, the result also gives the smallest deviation that would have been: t(95 %, n − 1)·s/√n,
+the half width of the confidence interval. With two runs this is often larger than any deviation of interest.
+
+**Reagent excess.** k = n/(ν·n_max): the amount of an added reagent, divided by the amount the equations need for the largest run that
+counts. The runs are measured contents, so k says two different things (corrected in 0.25.0):
+
+- k < 1: more analyte was found than the reagent can convert. That is impossible, so the content is too high. The runs concerned are named.
+- 1 ≤ k < 1.05: a reagent that limits the reaction gives a k close to 1. The content may be too low.
+- With a reference value x₀, k₀ = n/(ν·n₀) uses the expected amount n₀ instead. k₀ < 1 means that the reagent is not enough.
+
+**Digits.** Inputs are printed with the digits that were typed. A weighed difference has as many decimals as the better of its two
+weighings. All calculations use the full values.
 
 **Uncertainty** (section 19). The same formula is propagated with the stated ± of volumes, weighings (empty and full
-separately), concentrations, titre and purity, and the atomic weights. The scatter of the runs is an input of its own with
+separately, each with its own ± since 0.25.0), concentrations, titre and purity, and the atomic weights. The scatter of the runs is an input of its own with
 the relative standard uncertainty s_r/√n and n − 1 degrees of freedom. The ± of an instrument counts as common to all runs, so
 it does not shrink with n. If the ± of a reading already contains its scatter, that part counts twice and the result is
 too large rather than too small.
@@ -1310,10 +1323,12 @@ entered as an equation. The result assumes that every reaction entered is comple
 |---|---|---|
 | `sdk/python/tests/test_assay.py::Ratio::*` | Ratios for iodometry, iodate, permanganate, back titration; gravimetric factors | Balanced by hand |
 | `sdk/python/tests/test_assay.py::Evaluation::*` | Every procedure, aliquot, titre, blank, constant mass, excluded runs, refused input | Hand calculation |
+| `sdk/python/tests/test_assay.py::Evaluation::test_more_found_than_the_reagent_converts`, `::test_reagent_that_is_hardly_enough`, `::test_wide_scatter` | Reagent check in both directions, scatter limit | Hand calculation |
 | `sdk/python/tests/test_assay.py::Model::test_relative_sensitivities` | Sensitivities of the uncertainty model | Closed form |
 | `sdk/python/tests/test_assay.py::Statistics::*` | Outlier tests shared with the titration runs | Same functions |
 | `modules/elementrechner/tests/test_assay_report.py::Report::test_values_by_hand` | Values in the report (places 3 to 9) | Hand calculation |
 | `modules/elementrechner/tests/test_assay_report.py::Uncertainty::test_against_a_budget_by_hand` | u(w) of a gravimetric result (within 1 %) | √2·u(m)/m and s_r/√n added in quadrature |
+| `modules/elementrechner/tests/test_assay_report.py::Uncertainty::test_each_weighing_has_its_own_uncertainty` | u(w) with different ± for the two weighings (within 0.1 %) | Quadrature by hand |
 
 ## Running the tests
 

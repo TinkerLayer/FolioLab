@@ -684,8 +684,8 @@ def ph(mixture, T_C=25.0, unc: dict | None = None, lang: str = "de") -> dict:
 
 # ============================================================================== Gehaltsbestimmung
 def assay_jobs(items: list, results: list, unc: dict | None, lang: str = "de") -> list[dict]:
-    """Je Bestimmung ein Modell mit der Formel von labcalc.assay.value. Schlüssel der ±-Angaben: a.<Nummer>.<Grösse>; beide
-    Wägungen einer Auswaage (leer, mit Niederschlag) tragen die Angabe a.<Nummer>.m_F. Ohne Angabe an einer Grösse gibt es
+    """Je Bestimmung ein Modell mit der Formel von labcalc.assay.value. Schlüssel der ±-Angaben: a.<Nummer>.<Grösse>, die
+    Wägungen einer Auswaage sind m_t (leer) und m_g (mit Niederschlag); m_F aus 0.24.0 gilt weiter für beide. Ohne Angabe an einer Grösse gibt es
     kein Ergebnis: die Streuung allein steht schon im Vertrauensbereich."""
     from labcalc import assay as AY
     L, specs = _L(lang), _specs(unc)
@@ -696,7 +696,7 @@ def assay_jobs(items: list, results: list, unc: dict | None, lang: str = "de") -
         p = AY.setup(q, lang)
         ins = []
         for x in AY.inputs(p, lang):
-            sp = specs.get(f"a.{k}." + ("m_F" if x["name"] in ("m_g", "m_t") else x["name"]))
+            sp = specs.get(f"a.{k}.{x['name']}") or (specs.get(f"a.{k}.m_F") if x["name"] in ("m_g", "m_t") else None)
             ins.append(_inp(x["name"], x["value"], x["unit"], x["label"], sp))
         f = p["titrant"] if p["q"] == "c_T" else p["analyte"]
         name, label = f"assay-{k + 1}", L["ay"][p["q"]].format(f=f)

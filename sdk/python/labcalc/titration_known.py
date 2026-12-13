@@ -24,7 +24,7 @@ import re
 
 from . import acidbase as AB
 from . import titration_unknown as TU
-from .stats import outlier_note, outliers, t_crit
+from .stats import outlier_note, outliers, scatter_note, t_crit
 
 SIG_V, SIG_PH = 0.03, 0.03                           # reading error of a volume (mL) and of a pH value
 RMS_FIT = 0.15                                       # mean pH deviation above which the curve fit is not used for c
@@ -44,14 +44,14 @@ def stats(xs: list[float]) -> dict:
     n = len(xs)
     mean = sum(xs) / n if n else None
     s = math.sqrt(sum((x - mean) ** 2 for x in xs) / (n - 1)) if n > 1 else None
-    return {"n": n, "mean": mean, "s": s, "s_r": (s / mean if s is not None and mean else None),
+    return {"n": n, "mean": mean, "s": s, "min": min(xs, default=None), "max": max(xs, default=None), "s_r": (s / mean if s is not None and mean else None),
             "ci95": (t95(n - 1) * s / math.sqrt(n) if s is not None else None), "outliers": outliers(xs)}
 
 
 def _mark(checks: list, st: dict, names: list, lang: str) -> None:
-    said = outlier_note(st.get("outliers"), names, lang)
-    if said:
-        checks.append({"level": "warn", "text": said})
+    for said in (outlier_note(st.get("outliers"), names, lang), scatter_note(st, lang=lang)):
+        if said:
+            checks.append({"level": "warn", "text": said})
 
 
 def _ends_names(Vs, lang) -> list[str]:

@@ -11,8 +11,9 @@
        standardisation       c = n_S / (r · (V − V_b)),  f = c / c_nominal
    and from n the mass m = n·M, the mass fraction w = m / m_sample or the concentrations n/V and m/V.
    V_s/V_a is the aliquot factor (volume of the sample solution / volume taken).
-3. Replicates: mean, s, relative s and 95 % confidence interval (labcalc.stats.summary), outlier tests (Grubbs, Dixon),
-   comparison with a reference value (recovery and t test), excess of the added reagents.
+3. Replicates: mean, s, relative s and 95 % confidence interval (labcalc.stats.summary), outlier tests (Grubbs, Dixon), a
+   limit for the scatter, comparison with a reference value (recovery and t test), excess of the added reagents.
+   A run that gives more analyte than an added reagent can convert is impossible: it is named, and its content is too high.
 
 An outlier is only marked; whether a run counts is the decision of the user (``off`` of the run). The uncertainty budget
 uses the same formula: ``value(p, v, M)`` evaluates the mean result with changed inputs.
@@ -32,6 +33,7 @@ KINDS = ("titration", "gravimetry", "standard")
 MAX_RUNS = 60
 MAX_EQ = 8
 P_CI = 0.95
+LOW_EXCESS = 1.05                                        # below this excess the reagent may have limited the reaction
 TOL_MG = 0.3                                             # constant mass: usual limit for a glass filter crucible
 
 
@@ -62,6 +64,16 @@ def number(v, name="", lang="de", lo=None, strict=False, default=None):
         raise AssayError(_t(lang, f"{name}: der Wert muss {'grösser als' if strict else 'mindestens'} {lo:g} sein",
                             f"{name}: the value must be {'greater than' if strict else 'at least'} {lo:g}"))
     return x
+
+
+def typed(v) -> tuple[int, int] | None:
+    """(significant digits, decimals) of a number as it was typed: "1,50" → (3, 2), "250" → (3, 0). None for an empty input
+    or one with an exponent. Inputs are printed with these digits, so a report never claims a better reading."""
+    s = str(v if v is not None else "").strip().replace("−", "-").replace("'", "").replace(",", ".").lstrip("+-")
+    if not re.fullmatch(r"\d*\.?\d*", s) or not re.search(r"\d", s):
+        return None
+    sig = len(s.replace(".", "").lstrip("0"))
+    return min(max(sig, 1), 12), min(len(s.partition(".")[2]), 10)
 
 
 # ------------------------------------------------------------------------------------------------ reaction equations
@@ -284,8 +296,9 @@ def _public(r):
 
 # ------------------------------------------------------------------------------------------------ one determination
 def _weighings(v, name, lang):
-    """Successive weighings in g, separated by blanks, semicolons or line breaks."""
-    return [number(x, name, lang, 0) for x in re.split(r"[;\s]+", str(v if v is not None else "").strip()) if x]
+    """Successive weighings in g, separated by blanks, semicolons or line breaks: values and the digits of the last one."""
+    parts = [x for x in re.split(r"[;\s]+", str(v if v is not None else "").strip()) if x]
+    return [number(x, name, lang, 0) for x in parts], typed(parts[-1]) if parts else None
 
 
 def setup(req: dict, lang="de") -> dict:
@@ -350,21 +363,27 @@ def setup(req: dict, lang="de") -> dict:
     p["V_s"], p["V_a"] = vs, va
     m, V = number(req.get("m_sample"), T("Einwaage", "Sample mass"), lang, 0, True), number(req.get("V_sample"), T("Probevolumen", "Sample volume"), lang, 0, True)
     p["P"] = number(req.get("purity"), T("Reinheit", "Purity"), lang, 0, True, default=100.0)
+    p["max_rsd"] = number(req.get("max_rsd"), T("Grenze der Streuung", "Limit of the scatter"), lang, 0, True, default=ST.SCATTER_MAX)
+    p["digits"] = {k: d[0] for k, f in (("c_T", "c"), ("f", "titer"), ("blank", "blank_mg" if kind == "gravimetry" else "blank"), ("c_R", "c_excess"),
+                                        ("V_R", "V_excess"), ("V_s", "V_stock"), ("V_a", "V_aliquot"), ("V_P", "V_sample"), ("V_S", "V_sample"), ("c_S", "c_sample"),
+                                        ("P", "purity"), ("m_s", "m_sample"), ("reference", "reference"), ("max_rsd", "max_rsd")) if (d := typed(req.get(f)))}
     if p["P"] > 100:
         raise AssayError(T("Die Reinheit kann nicht über 100 % liegen", "The purity cannot exceed 100 %"))
     runs = []
     for k, r in enumerate((req.get("runs") or [])[:MAX_RUNS], 1):
         r = r if isinstance(r, dict) else {"V": r}
-        nm = T(f"Bestimmung {k}", f"Run {k}")
-        row = {"i": k, "name": str(r.get("name") or "").strip()[:60] or str(k), "off": bool(r.get("off")),
-               "m_s": number(r.get("m"), nm + T(", Einwaage", ", sample mass"), lang, 0, True, default=m)}
+        name = str(r.get("name") or "").strip()[:60] or str(k)
+        nm = T("Bestimmung ", "Run ") + name
+        row = {"i": k, "name": name, "off": bool(r.get("off")), "m_s": number(r.get("m"), nm + T(", Einwaage", ", sample mass"), lang, 0, True, default=m)}
+        row["digits"] = {"m_s": typed(r.get("m")) or typed(req.get("m_sample"))}                   # (significant digits, decimals)
         if kind == "gravimetry":
-            gross, tare = _weighings(r.get("gross"), nm + T(", Auswaage", ", weighing"), lang), _weighings(r.get("tare"), nm + T(", Tara", ", tare"), lang)
+            (gross, dg), (tare, dt) = _weighings(r.get("gross"), nm + T(", Auswaage", ", weighing"), lang), _weighings(r.get("tare"), nm + T(", Tara", ", tare"), lang)
             if not gross:
                 if tare or str(r.get("m") if r.get("m") is not None else "").strip():
                     raise AssayError(nm + T(": die Auswaage fehlt", ": the weighing is missing"))
                 continue
             row.update(gross=gross[-1], tare=tare[-1] if tare else 0.0, x=gross[-1] - (tare[-1] if tare else 0.0))
+            row["digits"].update(gross=dg, tare=dt, x=(None, max(dg[1], dt[1] if dt else 0)) if dg and (dt or not tare) else None)
             row["constant"] = all(abs(s[-1] - s[-2]) * 1000 <= p["tol"] + 1e-9 for s in (gross, tare) if len(s) > 1) if len(gross) > 1 or len(tare) > 1 else None
             row["steps"] = [(s[-1] - s[-2]) * 1000 for s in (gross, tare) if len(s) > 1]
             if row["x"] <= 0:
@@ -376,6 +395,7 @@ def setup(req: dict, lang="de") -> dict:
                     raise AssayError(nm + T(": der Verbrauch fehlt", ": the volume is missing"))
                 continue
             row["x"] = V_
+            row["digits"]["x"] = typed(r.get("V"))
         runs.append(row)
     if not runs:
         raise AssayError(T("Noch keine Messwerte: trage mindestens eine Bestimmung ein", "No measured values yet: enter at least one run"))
@@ -501,8 +521,18 @@ UNITS_N = {"mmol": 1.0, "mol": 1000.0}
 UNITS_M = {"g": 1.0, "mg": 1e-3}
 
 
-def _excess(p, req, rows, lang):
-    """Added reagents against what the largest run needs: [{species, n, need, factor}]."""
+def _n_expected(p, ref):
+    """Amount of analyte (mmol) in one aliquot at the reference value, for the largest sample mass."""
+    al = p["V_s"] / p["V_a"] if p["V_s"] is not None else 1.0
+    if p["q"] == "w":
+        return 10 * ref * max(r["m_s"] for r in p["runs"]) / p["M_A"] / al
+    return ref * p["V_P"] / al if p["q"] == "c" else ref / al
+
+
+def _excess(p, req, rows, lang, ref=None):
+    """Added reagents against what the runs that count need: [{species, n, need, factor, over}]. need and factor belong to the
+    largest run, ``over`` names the runs that found more analyte than the reagent can convert. With a reference value also
+    need_ref and factor_ref, for the expected content."""
     T = lambda de, en: _t(lang, de, en)                                                     # noqa: E731
     out = []
     for q in (req.get("reagents") or [])[:12]:
@@ -541,7 +571,15 @@ def _excess(p, req, rows, lang):
                                f"Reagent {sp.unicode()} does not occur as a reactant in the equations"))
         per = float(need / unit_n / ra["_na"])
         top = max(abs(r["n_aliquot"]) for r in rows)
-        out.append({"species": sp.unicode(), "tex": sp.latex(), "n": n, "per": per, "need": per * top, "factor": n / (per * top) if top else None})
+        e = {"species": sp.unicode(), "tex": sp.latex(), "n": n, "per": per, "n_max": top, "need": per * top, "factor": n / (per * top) if top else None,
+             "over": [r["name"] for r in rows if per * abs(r["n_aliquot"]) > n * (1 + 1e-9)]}
+        dg = typed(q.get("value")), typed(q.get("c")) if unit not in UNITS_N and unit not in UNITS_M else typed(q.get("value"))
+        e["digits"] = min(d[0] for d in dg) if all(dg) else None
+        if ref is not None:
+            e["n_ref"] = _n_expected(p, ref)
+            e["need_ref"] = per * e["n_ref"]
+            e["factor_ref"] = n / e["need_ref"]
+        out.append(e)
     return out
 
 
@@ -570,7 +608,7 @@ def evaluate(req: dict, lang: str = "de") -> dict:
            "mean": st["mean"], "checks": checks, "notes": notes, "refs": list(REFS), "ratio": _public(p["ratio"]),
            "ratio_back": _public(p.get("ratio_back"))}
     for k in ("analyte", "analyte_tex", "titrant", "titrant_tex", "form", "form_tex", "excess", "excess_tex", "M_A", "M_F", "c_T", "f", "blank",
-              "blank_given", "c_R", "V_R", "V_s", "V_a", "V_P", "c_S", "V_S", "P", "by", "tol"):
+              "blank_given", "c_R", "V_R", "V_s", "V_a", "V_P", "c_S", "V_S", "P", "by", "tol", "max_rsd", "digits"):
         if p.get(k) is not None:
             out[k] = p[k]
     for k in ("n", "m", "beta"):
@@ -607,6 +645,9 @@ def evaluate(req: dict, lang: str = "de") -> dict:
     said = ST.outlier_note(ot, [T("Bestimmung ", "Run ") + r["name"] for r in use], lang)
     if said:
         checks.append({"level": "warn", "text": said})
+    wide = ST.scatter_note(st, p["max_rsd"], lang)
+    if wide:
+        checks.append({"level": "warn", "text": wide})
     off = [r["name"] for r in rows if r["off"]]
     if off:
         notes.append(T(f"Von Hand ausgeschlossen: {', '.join(off)}.", f"Excluded by hand: {', '.join(off)}."))
@@ -620,13 +661,31 @@ def evaluate(req: dict, lang: str = "de") -> dict:
             d["t"] = abs(st["mean"] - ref) / (st["s"] / math.sqrt(st["n"]))
             d["agrees"] = d["t"] <= st["t"]
         out["reference"] = d
-    ex = _excess(p, req, rows, lang)
+    ex = _excess(p, req, use, lang, ref)
     if ex:
         out["reagents"] = ex
         for e in ex:
-            if e["factor"] is not None and e["factor"] < 1:
-                warn(f"{e['species']}: {_n(e['n'], lang)} mmol reichen nicht, die Bestimmung braucht {_n(e['need'], lang)} mmol. Der Gehalt wird zu klein",
-                     f"{e['species']}: {_n(e['n'], lang)} mmol are not enough, the run needs {_n(e['need'], lang)} mmol. The content comes out too low", "err")
+            can, names = e["n"] / e["per"], ", ".join(e["over"])
+            if e["over"]:
+                # more product than the reagent allows: the reading holds something else, so the content is too high
+                if p["kind"] == "gravimetry":
+                    why = (f"Die Auswaage enthält noch etwas anderes als {p['form']} (Feuchte, Salze, überschüssiges Reagenz, Mitfällung), oder eine Wägung oder "
+                           "die Reagenzmenge stimmt nicht",
+                           f"The weighed mass holds something other than {p['form']} (moisture, salts, excess reagent, co-precipitation), or a weighing or the "
+                           "amount of reagent is wrong")
+                else:
+                    why = ("Prüfe Verbrauch, Blindwert und Reagenzmenge, und ob andere Stoffe mitreagieren", "Check the volumes, the blank and the amount of reagent, and whether "
+                           "other substances react too")
+                warn(f"Bestimmung {names}: gefunden ist mehr {p['analyte']}, als das zugegebene Reagenz umsetzen kann ({_n(e['n'], lang)} mmol {e['species']} "
+                     f"reichen für {_n(can, lang)} mmol, gefunden sind bis zu {_n(e['n_max'], lang)} mmol). Das ist nicht möglich, der Gehalt ist zu gross. {why[0]}",
+                     f"Run {names}: more {p['analyte']} was found than the added reagent can convert ({_n(e['n'], lang)} mmol {e['species']} are enough for "
+                     f"{_n(can, lang)} mmol, up to {_n(e['n_max'], lang)} mmol were found). That is not possible, the content is too high. {why[1]}", "err")
+            elif e["factor"] is not None and e["factor"] < LOW_EXCESS:
+                warn(f"{e['species']}: kaum Überschuss ({_n(e['factor'], lang, 3)}fach). Das Reagenz kann die Reaktion begrenzt haben, dann ist der Gehalt zu klein",
+                     f"{e['species']}: hardly any excess ({_n(e['factor'], lang, 3)} times the need). The reagent may have limited the reaction; the content is then too low")
+            if e.get("factor_ref") is not None and e["factor_ref"] < 1:
+                warn(f"{e['species']}: {_n(e['n'], lang)} mmol reichen für den Sollwert nicht, nötig sind {_n(e['need_ref'], lang)} mmol. Der Gehalt wird zu klein",
+                     f"{e['species']}: {_n(e['n'], lang)} mmol are not enough for the reference value, which needs {_n(e['need_ref'], lang)} mmol. The content comes out too low", "err")
     return out
 
 

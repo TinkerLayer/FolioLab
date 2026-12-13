@@ -114,7 +114,7 @@ Open items against these rules. Close them when working in that area, and remove
   co-precipitation, no complexes with two different ligands. The ionic strength is an input, not calculated from the
   solution, and constants are converted only up to 0.5 mol/L.
 - Content determination: the end-point error, losses by solubility, co-precipitation and incomplete reactions are not
-  calculated; the ± of an instrument counts as common to all runs; the tabulated Dixon values are not checked against the
+  calculated; the limit for the scatter (2 %) is a setting, not a standard; the ± of an instrument counts as common to all runs; the tabulated Dixon values are not checked against the
   publication.
 - Titration runs: the turning point of a measurement against a calculated curve is the steepest point of its own curve, without the
   refinement the unknown-sample evaluation applies. Calculated comparison curves are drawn in the figure but, like the

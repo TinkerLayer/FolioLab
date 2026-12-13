@@ -250,6 +250,28 @@ def outliers(values, alpha: float = 0.05) -> dict:
     return out
 
 
+SCATTER_MAX = 2.0                                        # %: default limit of scatter_note, a setting of Folio Lab and not taken from a standard
+
+
+def scatter_note(st: dict | None, limit: float = SCATTER_MAX, lang: str = "de") -> str:
+    """The sentence for replicates whose relative standard deviation is above ``limit`` in % ("" otherwise). st: n, mean, s,
+    min, max as in summary(). It is the only check left for two values, where no outlier test exists."""
+    if not st or not st.get("s") or not st.get("mean") or st["n"] < 2:
+        return ""
+    rsd, lo, hi = 100 * st["s"] / abs(st["mean"]), st["min"], st["max"]
+    if rsd <= limit:
+        return ""
+    en = lang == "en"
+    f = lambda x, d: f"{x:.{d}g}" if en else f"{x:.{d}g}".replace(".", ",")                   # noqa: E731
+    by = (f"; the largest value is {f(hi / lo, 3)} times the smallest" if en else f"; der grösste Wert ist das {f(hi / lo, 3)}fache des kleinsten") if lo > 0 else ""
+    two = ("" if st["n"] > 2 else " Two values do not show which of them is wrong." if en else " Aus zwei Werten geht nicht hervor, welcher falsch ist.")
+    if en:
+        return (f"The replicates scatter widely: relative standard deviation {f(rsd, 2)} % (limit {f(limit, 2)} %){by}. The mean is not reliable; "
+                f"find the cause and repeat.{two}")
+    return (f"Die Bestimmungen streuen stark: relative Standardabweichung {f(rsd, 2)} % (Grenze {f(limit, 2)} %){by}. Der Mittelwert ist nicht belastbar; "
+            f"suche die Ursache und wiederhole.{two}")
+
+
 def outlier_note(ot: dict | None, names, lang: str = "de") -> str:
     """The sentence for a flagged value ("" without one). names: what each value of the series is called."""
     hit = [(label, ot[k]["i"]) for k, label in (("grubbs", "Grubbs"), ("dixon", "Dixon")) if ot and ot[k] and ot[k]["flag"]]
